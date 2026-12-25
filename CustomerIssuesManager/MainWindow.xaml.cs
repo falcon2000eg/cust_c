@@ -1677,7 +1677,7 @@ namespace CustomerIssuesManager
             SaveChanges();
         }
 
-        private void PrintButton_Click(object sender, RoutedEventArgs e)
+        private async void PrintButton_Click(object sender, RoutedEventArgs e)
         {
             if (_selectedCase == null)
             {
@@ -1687,11 +1687,18 @@ namespace CustomerIssuesManager
 
             try
             {
+                var fullCase = await LoadFullCaseForPrintAsync(_selectedCase.Id, _selectedCase);
+                if (fullCase == null)
+                {
+                    _notificationService.ShowWarning("تعذر تحميل بيانات المشكلة المحددة للطباعة");
+                    return;
+                }
+
                 var printService = _serviceProvider.GetRequiredService<IPrintService>();
-                var casesToPrint = new List<Case> { _selectedCase };
-                
-                var printPreviewWindow = new PrintPreviewWindow(printService, casesToPrint);
-                printPreviewWindow.Owner = this;
+                var printPreviewWindow = new PrintPreviewWindow(printService, fullCase)
+                {
+                    Owner = this
+                };
                 printPreviewWindow.ShowDialog();
             }
             catch (Exception ex)
@@ -2313,54 +2320,90 @@ namespace CustomerIssuesManager
             }
         }
 
-        private async void PrintAllCasesButton_Click(object sender, RoutedEventArgs e)
+        private async Task<Case?> LoadFullCaseForPrintAsync(int caseId, Case fallbackCase)
         {
+            Case? fullCase = null;
             await _loadingService.ExecuteWithLoadingAsync(async () =>
             {
+                await _caseDataLoadLock.WaitAsync();
                 try
                 {
-                    var cases = await _caseService.GetAllCasesAsync();
-                    var printService = _serviceProvider.GetRequiredService<IPrintService>();
-                    
-                    var printPreviewWindow = new PrintPreviewWindow(printService, cases.ToList());
-                    printPreviewWindow.Owner = this;
-                    printPreviewWindow.ShowDialog();
+                    fullCase = await _caseService.GetCaseByIdAsync(caseId) ?? fallbackCase;
                 }
-                catch (Exception ex)
+                finally
                 {
-                    _notificationService.ShowError("فشل في طباعة جميع المشاكل", ex.Message, "تأكد من إعدادات الطباعة وحاول مرة أخرى");
+                    _caseDataLoadLock.Release();
                 }
-            }, "جاري تحميل المشاكل للطباعة...");
+            }, "جاري تجهيز التقرير للطباعة...");
+
+            return fullCase;
+        }
+
+        private void PrintAllCasesButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var displayedCases = GetCurrentlyDisplayedCases();
+                if (displayedCases.Count == 0)
+                {
+                    _notificationService.ShowWarning("لا توجد مشاكل معروضة حالياً للطباعة");
+                    return;
+                }
+
+                var printService = _serviceProvider.GetRequiredService<IPrintService>();
+                var printPreviewWindow = new PrintPreviewWindow(printService, displayedCases)
+                {
+                    Owner = this
+                };
+                printPreviewWindow.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                _notificationService.ShowError("فشل في طباعة قائمة المشاكل", ex.Message, "تأكد من إعدادات الطباعة وحاول مرة أخرى");
+            }
         }
 
         private async void ShowPrintPreview_Click(object sender, RoutedEventArgs e)
         {
-            await _loadingService.ExecuteWithLoadingAsync(async () =>
+            try
             {
-                try
+                var printService = _serviceProvider.GetRequiredService<IPrintService>();
+
+                if (_selectedCase != null)
                 {
-                    var printService = _serviceProvider.GetRequiredService<IPrintService>();
-                    List<Case> casesToPrint;
-                    
-                    if (_selectedCase != null)
+                    var fullCase = await LoadFullCaseForPrintAsync(_selectedCase.Id, _selectedCase);
+                    if (fullCase == null)
                     {
-                        casesToPrint = new List<Case> { _selectedCase };
+                        _notificationService.ShowWarning("تعذر تحميل بيانات المشكلة المحددة للمعاينة");
+                        return;
                     }
-                    else
+
+                    var printPreviewWindow = new PrintPreviewWindow(printService, fullCase)
                     {
-                        var cases = await _caseService.GetAllCasesAsync();
-                        casesToPrint = cases.ToList();
-                    }
-                    
-                    var printPreviewWindow = new PrintPreviewWindow(printService, casesToPrint);
-                    printPreviewWindow.Owner = this;
+                        Owner = this
+                    };
                     printPreviewWindow.ShowDialog();
                 }
-                catch (Exception ex)
+                else
                 {
-                    _notificationService.ShowError("فشل في معاينة الطباعة", ex.Message, "تأكد من إعدادات الطباعة وحاول مرة أخرى");
+                    var displayedCases = GetCurrentlyDisplayedCases();
+                    if (displayedCases.Count == 0)
+                    {
+                        _notificationService.ShowWarning("لا توجد مشاكل معروضة حالياً للمعاينة");
+                        return;
+                    }
+
+                    var printPreviewWindow = new PrintPreviewWindow(printService, displayedCases)
+                    {
+                        Owner = this
+                    };
+                    printPreviewWindow.ShowDialog();
                 }
-            }, "جاري تحميل البيانات للمعاينة...");
+            }
+            catch (Exception ex)
+            {
+                _notificationService.ShowError("فشل في معاينة الطباعة", ex.Message, "تأكد من إعدادات الطباعة وحاول مرة أخرى");
+            }
         }
 
         // Case Card and Quick Action Event Handlers

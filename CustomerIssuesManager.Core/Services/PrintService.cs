@@ -1,84 +1,572 @@
 using CustomerIssuesManager.Core.Models;
 using System;
-using System.IO;
-using System.Threading.Tasks;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Printing;
+using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Documents;
+using System.Windows.Markup;
+using System.Windows.Media;
+using WpfApplication = System.Windows.Application;
+using WpfBrushes = System.Windows.Media.Brushes;
+using WpfColor = System.Windows.Media.Color;
+using WpfFlowDirection = System.Windows.FlowDirection;
+using WpfFontFamily = System.Windows.Media.FontFamily;
+using WpfPrintDialog = System.Windows.Controls.PrintDialog;
 
 namespace CustomerIssuesManager.Core.Services
 {
+    internal interface IDocumentPrinter
+    {
+        PrintResult PrintDocument(Func<double, double, FlowDocument> documentFactory, string jobDescription);
+    }
+
+    internal sealed class WpfDocumentPrinter : IDocumentPrinter
+    {
+        public PrintResult PrintDocument(Func<double, double, FlowDocument> documentFactory, string jobDescription)
+        {
+            if (documentFactory == null)
+            {
+                throw new ArgumentNullException(nameof(documentFactory));
+            }
+
+            try
+            {
+                // Check installed local and network printers before opening PrintDialog
+                using var printServer = new LocalPrintServer();
+                using var queues = printServer.GetPrintQueues(new[]
+                {
+                    EnumeratedPrintQueueTypes.Local,
+                    EnumeratedPrintQueueTypes.Connections
+                });
+
+                if (queues == null || !queues.Any())
+                {
+                    return PrintResult.NoPrinter();
+                }
+            }
+            catch (PrintServerException)
+            {
+                return PrintResult.Failed("تعذر الاتصال بخدمة الطباعة (Print Spooler). تأكد من تشغيل خدمة الطباعة وحاول مرة أخرى.");
+            }
+            catch (PrintSystemException)
+            {
+                return PrintResult.Failed("تعذر الوصول إلى خدمة الطباعة في النظام. تأكد من تشغيل خدمة الطباعة وحاول مرة أخرى.");
+            }
+            catch (Win32Exception)
+            {
+                return PrintResult.Failed("تعذر قراءة قائمة الطابعات المثبتة على الجهاز. تأكد من تشغيل خدمة الطباعة وحاول مرة أخرى.");
+            }
+            catch (COMException)
+            {
+                return PrintResult.Failed("تعذر الاتصال بخدمة الطباعة في النظام. يرجى المحاولة مرة أخرى.");
+            }
+
+            try
+            {
+                var printDialog = new WpfPrintDialog();
+                bool? dialogResult = printDialog.ShowDialog();
+                if (dialogResult != true)
+                {
+                    return PrintResult.Cancelled();
+                }
+
+                if (printDialog.PrintQueue == null)
+                {
+                    return PrintResult.NoPrinter();
+                }
+
+                double printableWidth = printDialog.PrintableAreaWidth > 0
+                    ? printDialog.PrintableAreaWidth
+                    : PrintService.DefaultPageWidth;
+                double printableHeight = printDialog.PrintableAreaHeight > 0
+                    ? printDialog.PrintableAreaHeight
+                    : PrintService.DefaultPageHeight;
+
+                var document = documentFactory(printableWidth, printableHeight);
+                PrintService.ConfigureForPrinting(document, printableWidth, printableHeight);
+
+                IDocumentPaginatorSource paginatorSource = document;
+                printDialog.PrintDocument(paginatorSource.DocumentPaginator, jobDescription);
+
+                return PrintResult.Success();
+            }
+            catch (Exception ex)
+            {
+                return MapPrintException(ex);
+            }
+        }
+
+        internal static PrintResult MapPrintException(Exception ex)
+        {
+            if (ex is PrintingCanceledException || ex is OperationCanceledException)
+            {
+                return PrintResult.Cancelled();
+            }
+
+            if (ex is Win32Exception w32Canceled && w32Canceled.NativeErrorCode == 1223)
+            {
+                return PrintResult.Cancelled();
+            }
+
+            if (ex is COMException comCanceled && unchecked((uint)comCanceled.HResult) == 0x800704C7)
+            {
+                return PrintResult.Cancelled();
+            }
+
+            // Unwrap inner cancellation or IO errors wrapped by WPF print system exceptions
+            if (ex.InnerException != null)
+            {
+                if (ex.InnerException is PrintingCanceledException
+                    or OperationCanceledException
+                    || (ex.InnerException is Win32Exception innerW32 && innerW32.NativeErrorCode == 1223)
+                    || (ex.InnerException is COMException innerCom && unchecked((uint)innerCom.HResult) == 0x800704C7))
+                {
+                    return PrintResult.Cancelled();
+                }
+
+                if (ex.InnerException is IOException)
+                {
+                    return PrintResult.Failed("تعذر حفظ ملف الطباعة لأن الملف مفتوح حالياً في برنامج آخر أو تعذر الكتابة إليه. برجاء إغلاق الملف أو اختيار مكان آخر والمحاولة مرة أخرى.");
+                }
+            }
+
+            return ex switch
+            {
+                IOException => PrintResult.Failed("تعذر حفظ ملف الطباعة لأن الملف مفتوح حالياً في برنامج آخر أو تعذر الكتابة إليه. برجاء إغلاق الملف أو اختيار مكان آخر والمحاولة مرة أخرى."),
+                PrintServerException => PrintResult.Failed("تعذر الاتصال بخدمة الطباعة (Print Spooler). تأكد من تشغيل خدمة الطباعة وحاول مرة أخرى."),
+                PrintQueueException pqEx => PrintResult.Failed($"تعذرت الطباعة على الطابعة المحددة: {pqEx.Message}"),
+                PrintSystemException psEx => PrintResult.Failed($"حدث خطأ في نظام الطباعة: {psEx.Message}"),
+                Win32Exception w32Ex => PrintResult.Failed($"تعذر إكمال عملية الطباعة عبر طابعة النظام: {w32Ex.Message}"),
+                COMException comEx => PrintResult.Failed($"حدث خطأ أثناء الاتصال بالطابعة: {comEx.Message}"),
+                InvalidOperationException invEx => PrintResult.Failed($"تعذر بدء عملية الطباعة: {invEx.Message}"),
+                _ => PrintResult.Failed($"حدث خطأ غير متوقع أثناء الطباعة: {ex.Message}")
+            };
+        }
+    }
+
     public class PrintService : IPrintService
     {
+        internal const double DefaultPageWidth = 793.7;  // A4 width at 96 DPI
+        internal const double DefaultPageHeight = 1122.5; // A4 height at 96 DPI
+        internal const double DefaultPageMargin = 40.0;
+        internal const string ArabicFontFamilyName = "Segoe UI, Tahoma, Arial";
+
+        private static readonly WpfFontFamily ArabicFontFamily = new(ArabicFontFamilyName);
+        private static readonly XmlLanguage ArabicLanguage = XmlLanguage.GetLanguage("ar-EG");
+
+        private static readonly SolidColorBrush HeaderBackgroundBrush = CreateFrozenBrush(44, 62, 80);       // #2C3E50
+        private static readonly SolidColorBrush TableHeaderBrush = CreateFrozenBrush(52, 73, 94);            // #34495E
+        private static readonly SolidColorBrush AccentBrush = CreateFrozenBrush(41, 128, 185);               // #2980B9
+        private static readonly SolidColorBrush AlternatingRowBrush = CreateFrozenBrush(248, 249, 250);      // #F8F9FA
+        private static readonly SolidColorBrush LabelCellBrush = CreateFrozenBrush(241, 245, 249);           // #F1F5F9
+        private static readonly SolidColorBrush ContentBoxBrush = CreateFrozenBrush(250, 251, 252);          // #FAFBFC
+        private static readonly SolidColorBrush BorderBrush = CreateFrozenBrush(213, 219, 219);              // #D5DBDB
+        private static readonly SolidColorBrush BodyTextBrush = CreateFrozenBrush(34, 34, 34);               // #222222
+        private static readonly SolidColorBrush MutedTextBrush = CreateFrozenBrush(95, 106, 106);            // #5F6A6A
+
         private readonly ICaseService _caseService;
+        private readonly IDocumentPrinter _documentPrinter;
 
         public PrintService(ICaseService caseService)
+            : this(caseService, new WpfDocumentPrinter())
         {
-            _caseService = caseService;
         }
 
-        public async Task PrintCaseReportAsync(int caseId)
+        internal PrintService(ICaseService caseService, IDocumentPrinter documentPrinter)
+        {
+            _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
+            _documentPrinter = documentPrinter ?? throw new ArgumentNullException(nameof(documentPrinter));
+        }
+
+        public async Task<PrintResult> PrintCaseReportAsync(int caseId)
+        {
+            var caseData = await _caseService.GetCaseByIdAsync(caseId);
+            if (caseData == null)
+            {
+                return PrintResult.Failed("تعذر العثور على بيانات المشكلة المطلوبة للطباعة.");
+            }
+
+            return await PrintCaseAsync(caseData);
+        }
+
+        public Task<PrintResult> PrintCaseAsync(Case caseData)
+        {
+            if (caseData == null)
+            {
+                return Task.FromResult(PrintResult.Failed("لا توجد بيانات مشكلة متاحة للطباعة."));
+            }
+
+            string jobTitle = string.IsNullOrWhiteSpace(caseData.CustomerName)
+                ? $"تقرير مشكلة رقم {caseData.Id}"
+                : $"تقرير مشكلة - {caseData.CustomerName}";
+
+            return InvokeOnUiThreadAsync(() => ExecutePrintSafe(
+                (_, _) => BuildCaseReportDocument(caseData),
+                jobTitle));
+        }
+
+        public async Task<PrintResult> PrintCasesListAsync()
+        {
+            var cases = (await _caseService.GetCasesForExportAsync()).ToList();
+            return await PrintCasesAsync(cases);
+        }
+
+        public Task<PrintResult> PrintCases(List<Case> cases)
+        {
+            return PrintCasesAsync(cases ?? new List<Case>());
+        }
+
+        public Task<PrintResult> PrintCasesAsync(IEnumerable<Case> cases, string? reportTitle = null)
+        {
+            var snapshot = (cases ?? Enumerable.Empty<Case>()).ToList();
+            string title = string.IsNullOrWhiteSpace(reportTitle) ? "تقرير قائمة المشاكل" : reportTitle.Trim();
+
+            return InvokeOnUiThreadAsync(() => ExecutePrintSafe(
+                (_, _) => BuildCasesListDocument(snapshot, title),
+                title));
+        }
+
+        private PrintResult ExecutePrintSafe(Func<double, double, FlowDocument> documentFactory, string jobDescription)
         {
             try
             {
-                var reportContent = await _caseService.GenerateCaseReportAsync(caseId);
-                var tempFilePath = Path.GetTempFileName();
-                
-                // Write report to temporary file
-                await File.WriteAllTextAsync(tempFilePath, reportContent, System.Text.Encoding.UTF8);
-                
-                // Print the file using default system printer
-                var processInfo = new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = tempFilePath,
-                    Verb = "print",
-                    UseShellExecute = true
-                };
-                
-                System.Diagnostics.Process.Start(processInfo);
-                
-                // Clean up temp file after a delay
-                await Task.Delay(5000);
-                if (File.Exists(tempFilePath))
-                {
-                    File.Delete(tempFilePath);
-                }
+                return _documentPrinter.PrintDocument(documentFactory, jobDescription);
             }
             catch (Exception ex)
             {
-                throw new InvalidOperationException($"فشل في طباعة التقرير: {ex.Message}", ex);
+                return WpfDocumentPrinter.MapPrintException(ex);
             }
         }
 
-        public async Task PrintCasesListAsync()
+        public async Task<FlowDocument> BuildCaseReportDocumentAsync(int caseId)
         {
-            try
+            var caseData = await _caseService.GetCaseByIdAsync(caseId);
+            if (caseData == null)
             {
-                var cases = await _caseService.GetCasesForExportAsync();
-                var reportContent = GenerateCasesListReport(cases);
-                var tempFilePath = Path.GetTempFileName();
-                
-                await File.WriteAllTextAsync(tempFilePath, reportContent, System.Text.Encoding.UTF8);
-                
-                var processInfo = new System.Diagnostics.ProcessStartInfo
+                throw new ArgumentException("لم يتم العثور على المشكلة المطلوبة.", nameof(caseId));
+            }
+
+            return await InvokeOnUiThreadAsync(() => BuildCaseReportDocument(caseData));
+        }
+
+        public FlowDocument BuildCaseReportDocument(Case caseData)
+        {
+            if (caseData == null)
+            {
+                throw new ArgumentNullException(nameof(caseData));
+            }
+
+            var doc = CreateBaseFlowDocument();
+
+            // Header banner
+            var headerSection = new Section
+            {
+                Background = HeaderBackgroundBrush,
+                Padding = new Thickness(16, 12, 16, 12),
+                Margin = new Thickness(0, 0, 0, 14)
+            };
+
+            var titleParagraph = new Paragraph
+            {
+                FontSize = 17,
+                FontWeight = FontWeights.Bold,
+                Foreground = WpfBrushes.White,
+                Margin = new Thickness(0, 0, 0, 4),
+                KeepTogether = true,
+                KeepWithNext = true
+            };
+            titleParagraph.Inlines.Add(new Run("تقرير تفصيلي لحالة عميل"));
+            if (caseData.Id > 0)
+            {
+                titleParagraph.Inlines.Add(new Run(" — رقم المشكلة: "));
+                titleParagraph.Inlines.Add(CreateLtrInline(caseData.Id.ToString(CultureInfo.InvariantCulture), isBold: true));
+            }
+            headerSection.Blocks.Add(titleParagraph);
+
+            var metaParagraph = new Paragraph
+            {
+                FontSize = 10.5,
+                Foreground = WpfBrushes.White,
+                Margin = new Thickness(0),
+                KeepTogether = true
+            };
+            metaParagraph.Inlines.Add(new Run("تاريخ الطباعة: "));
+            metaParagraph.Inlines.Add(CreateLtrInline(FormatDate(DateTime.Now, includeTime: true)));
+            headerSection.Blocks.Add(metaParagraph);
+
+            doc.Blocks.Add(headerSection);
+
+            // Basic Data section
+            doc.Blocks.Add(CreateSectionHeading("البيانات الأساسية"));
+
+            var basicTable = CreateStyledTable(new[] { 1.5, 2.5, 1.5, 2.5 });
+            var basicGroup = new TableRowGroup();
+
+            var formattedSubscriber = SubscriberNumberFormatter.FormatForDisplay(caseData.SubscriberNumber);
+            string subscriberDisplay = string.IsNullOrWhiteSpace(formattedSubscriber) ? "غير محدد" : formattedSubscriber;
+
+            basicGroup.Rows.Add(CreateKeyValuePairRow(
+                "اسم العميل", FormatText(caseData.CustomerName), false,
+                "رقم المشترك", subscriberDisplay, !string.IsNullOrWhiteSpace(formattedSubscriber)));
+
+            basicGroup.Rows.Add(CreateKeyValuePairRow(
+                "رقم الهاتف", FormatText(caseData.Phone), !string.IsNullOrWhiteSpace(caseData.Phone),
+                "تصنيف المشكلة", FormatText(caseData.Category?.CategoryName), false));
+
+            basicGroup.Rows.Add(CreateKeyValuePairRow(
+                "حالة المشكلة", FormatText(caseData.Status), false,
+                "تاريخ الورود", FormatDate(caseData.ReceivedDate), IsValidDate(caseData.ReceivedDate)));
+
+            basicGroup.Rows.Add(CreateKeyValuePairRow(
+                "آخر قراءة عداد", FormatMeterReading(caseData.LastMeterReading), caseData.LastMeterReading.HasValue,
+                "تاريخ آخر قراءة", FormatDate(caseData.LastReadingDate), IsValidDate(caseData.LastReadingDate)));
+
+            basicGroup.Rows.Add(CreateKeyValuePairRow(
+                "مبلغ المديونية", FormatCurrency(caseData.DebtAmount), false,
+                "تاريخ الإنشاء", FormatDate(caseData.CreatedDate, includeTime: true), IsValidDate(caseData.CreatedDate)));
+
+            basicGroup.Rows.Add(CreateKeyValuePairRow(
+                "أنشئ بواسطة", FormatText(caseData.CreatedBy?.Name), false,
+                "تاريخ آخر تعديل", FormatDate(caseData.ModifiedDate, includeTime: true), IsValidDate(caseData.ModifiedDate)));
+
+            basicGroup.Rows.Add(CreateKeyValuePairRow(
+                "عُدّل بواسطة", FormatText(caseData.ModifiedBy?.Name), false,
+                "تم الحل بواسطة", FormatText(caseData.SolvedBy?.Name), false));
+
+            basicGroup.Rows.Add(CreateKeyValuePairRow(
+                "تاريخ الحل", FormatDate(caseData.SolvedDate, includeTime: true), IsValidDate(caseData.SolvedDate),
+                "العنوان", FormatText(caseData.Address), false));
+
+            basicTable.RowGroups.Add(basicGroup);
+            doc.Blocks.Add(basicTable);
+
+            // Problem description & actions taken
+            doc.Blocks.Add(CreateSectionHeading("وصف المشكلة"));
+            doc.Blocks.Add(CreateContentBox(FormatText(caseData.ProblemDescription, "لا يوجد وصف مسجل للمشكلة.")));
+
+            doc.Blocks.Add(CreateSectionHeading("الإجراءات المتخذة"));
+            doc.Blocks.Add(CreateContentBox(FormatText(caseData.ActionsTaken, "لا توجد إجراءات مسجلة حتى الآن.")));
+
+            // Correspondences section
+            doc.Blocks.Add(CreateSectionHeading("المراسلات"));
+            var correspondences = (caseData.Correspondences ?? Enumerable.Empty<Correspondence>())
+                .OrderBy(c => c.YearlySequenceNumber, StringComparer.Ordinal)
+                .ThenBy(c => c.SentDate)
+                .ToList();
+
+            if (correspondences.Count == 0)
+            {
+                doc.Blocks.Add(CreateMutedParagraph("لا توجد مراسلات مسجلة لهذه المشكلة."));
+            }
+            else
+            {
+                var corrTable = CreateStyledTable(new[] { 1.3, 1.7, 1.5, 3.5 });
+                corrTable.RowGroups.Add(CreateHeaderRowGroup("الرقم السنوي", "المرسل", "تاريخ الإرسال", "محتوى المراسلة"));
+
+                var corrRows = new TableRowGroup();
+                for (int i = 0; i < correspondences.Count; i++)
                 {
-                    FileName = tempFilePath,
-                    Verb = "print",
-                    UseShellExecute = true
-                };
-                
-                System.Diagnostics.Process.Start(processInfo);
-                
-                await Task.Delay(5000);
-                if (File.Exists(tempFilePath))
-                {
-                    File.Delete(tempFilePath);
+                    var item = correspondences[i];
+                    var row = new TableRow
+                    {
+                        Background = i % 2 == 1 ? AlternatingRowBrush : WpfBrushes.White
+                    };
+                    row.Cells.Add(CreateDataCell(
+                        FormatText(item.YearlySequenceNumber, "—"),
+                        isLtr: !string.IsNullOrWhiteSpace(item.YearlySequenceNumber)));
+                    row.Cells.Add(CreateDataCell(FormatText(item.Sender, "—")));
+                    row.Cells.Add(CreateDataCell(
+                        FormatDate(item.SentDate, includeTime: true),
+                        isLtr: IsValidDate(item.SentDate)));
+                    row.Cells.Add(CreateDataCell(FormatText(item.MessageContent, "—")));
+                    corrRows.Rows.Add(row);
                 }
+
+                corrTable.RowGroups.Add(corrRows);
+                doc.Blocks.Add(corrTable);
             }
-            catch (Exception ex)
+
+            // Attachments section
+            doc.Blocks.Add(CreateSectionHeading("المرفقات"));
+            var attachments = (caseData.Attachments ?? Enumerable.Empty<Attachment>())
+                .OrderByDescending(a => a.UploadDate)
+                .ToList();
+
+            if (attachments.Count == 0)
             {
-                throw new InvalidOperationException($"فشل في طباعة قائمة المشاكل: {ex.Message}", ex);
+                doc.Blocks.Add(CreateMutedParagraph("لا توجد مرفقات مسجلة لهذه المشكلة."));
             }
+            else
+            {
+                var attTable = CreateStyledTable(new[] { 2.5, 2.7, 1.2, 1.6 });
+                attTable.RowGroups.Add(CreateHeaderRowGroup("اسم الملف", "الوصف", "الحجم", "تاريخ الرفع"));
+
+                var attRows = new TableRowGroup();
+                for (int i = 0; i < attachments.Count; i++)
+                {
+                    var item = attachments[i];
+                    var row = new TableRow
+                    {
+                        Background = i % 2 == 1 ? AlternatingRowBrush : WpfBrushes.White
+                    };
+                    row.Cells.Add(CreateDataCell(FormatText(item.FileName, "—")));
+                    row.Cells.Add(CreateDataCell(FormatText(item.Description, "—")));
+                    row.Cells.Add(CreateDataCell(
+                        FormatText(item.FormattedFileSize, "—"),
+                        isLtr: item.FileSize.HasValue));
+                    row.Cells.Add(CreateDataCell(
+                        FormatDate(item.UploadDate, includeTime: true),
+                        isLtr: IsValidDate(item.UploadDate)));
+                    attRows.Rows.Add(row);
+                }
+
+                attTable.RowGroups.Add(attRows);
+                doc.Blocks.Add(attTable);
+            }
+
+            // Audit logs section
+            doc.Blocks.Add(CreateSectionHeading("سجل التعديلات"));
+            var auditLogs = (caseData.AuditLogs ?? Enumerable.Empty<AuditLog>())
+                .OrderByDescending(l => l.Timestamp)
+                .ToList();
+
+            if (auditLogs.Count == 0)
+            {
+                doc.Blocks.Add(CreateMutedParagraph("لا يوجد سجل تعديلات لهذه المشكلة."));
+            }
+            else
+            {
+                var logTable = CreateStyledTable(new[] { 1.3, 3.5, 1.6, 1.6 });
+                logTable.RowGroups.Add(CreateHeaderRowGroup("نوع الإجراء", "الوصف", "بواسطة", "التاريخ والوقت"));
+
+                var logRows = new TableRowGroup();
+                for (int i = 0; i < auditLogs.Count; i++)
+                {
+                    var log = auditLogs[i];
+                    var row = new TableRow
+                    {
+                        Background = i % 2 == 1 ? AlternatingRowBrush : WpfBrushes.White
+                    };
+                    row.Cells.Add(CreateDataCell(FormatText(log.ActionType, "—")));
+                    row.Cells.Add(CreateDataCell(FormatText(log.ActionDescription, "—")));
+                    row.Cells.Add(CreateDataCell(FormatText(log.PerformedByName ?? log.PerformedBy?.Name, "—")));
+                    row.Cells.Add(CreateDataCell(
+                        FormatDate(log.Timestamp, includeTime: true),
+                        isLtr: IsValidDate(log.Timestamp)));
+                    logRows.Rows.Add(row);
+                }
+
+                logTable.RowGroups.Add(logRows);
+                doc.Blocks.Add(logTable);
+            }
+
+            return doc;
+        }
+
+        public FlowDocument BuildCasesListDocument(IEnumerable<Case> cases, string? reportTitle = null)
+        {
+            var list = (cases ?? Enumerable.Empty<Case>()).ToList();
+            string title = string.IsNullOrWhiteSpace(reportTitle) ? "تقرير قائمة المشاكل" : reportTitle.Trim();
+
+            var doc = CreateBaseFlowDocument();
+
+            // Header banner
+            var headerSection = new Section
+            {
+                Background = HeaderBackgroundBrush,
+                Padding = new Thickness(16, 12, 16, 12),
+                Margin = new Thickness(0, 0, 0, 14)
+            };
+
+            var titleParagraph = new Paragraph(new Run(title))
+            {
+                FontSize = 17,
+                FontWeight = FontWeights.Bold,
+                Foreground = WpfBrushes.White,
+                Margin = new Thickness(0, 0, 0, 4),
+                KeepTogether = true,
+                KeepWithNext = true
+            };
+            headerSection.Blocks.Add(titleParagraph);
+
+            var metaParagraph = new Paragraph
+            {
+                FontSize = 10.5,
+                Foreground = WpfBrushes.White,
+                Margin = new Thickness(0),
+                KeepTogether = true
+            };
+            metaParagraph.Inlines.Add(new Run("تاريخ التقرير: "));
+            metaParagraph.Inlines.Add(CreateLtrInline(FormatDate(DateTime.Now, includeTime: true)));
+            metaParagraph.Inlines.Add(new Run("   |   عدد المشاكل: "));
+            metaParagraph.Inlines.Add(CreateLtrInline(list.Count.ToString(CultureInfo.InvariantCulture), isBold: true));
+            headerSection.Blocks.Add(metaParagraph);
+
+            doc.Blocks.Add(headerSection);
+
+            if (list.Count == 0)
+            {
+                var emptyParagraph = new Paragraph(new Run("لا توجد مشاكل معروضة في هذا التقرير."))
+                {
+                    FontSize = 13,
+                    Foreground = MutedTextBrush,
+                    TextAlignment = TextAlignment.Center,
+                    Margin = new Thickness(0, 30, 0, 30)
+                };
+                doc.Blocks.Add(emptyParagraph);
+                return doc;
+            }
+
+            doc.Blocks.Add(CreateSectionHeading("تفاصيل قائمة المشاكل"));
+
+            // Proportional star widths so all 7 columns fit cleanly inside A4 margins without clipping
+            var table = CreateStyledTable(new[] { 0.5, 2.0, 2.2, 1.4, 1.1, 1.3, 1.5 });
+            table.RowGroups.Add(CreateHeaderRowGroup(
+                "#",
+                "اسم العميل",
+                "رقم المشترك",
+                "التصنيف",
+                "الحالة",
+                "تاريخ الإنشاء",
+                "أنشئ بواسطة"));
+
+            var dataRows = new TableRowGroup();
+            for (int i = 0; i < list.Count; i++)
+            {
+                var caseItem = list[i];
+                var row = new TableRow
+                {
+                    Background = i % 2 == 1 ? AlternatingRowBrush : WpfBrushes.White
+                };
+
+                var formattedSubscriber = SubscriberNumberFormatter.FormatForDisplay(caseItem.SubscriberNumber);
+                string subscriberDisplay = string.IsNullOrWhiteSpace(formattedSubscriber) ? "—" : formattedSubscriber;
+
+                row.Cells.Add(CreateDataCell((i + 1).ToString(CultureInfo.InvariantCulture), isLtr: true, fontSize: 10.5));
+                row.Cells.Add(CreateDataCell(FormatText(caseItem.CustomerName, "—"), fontSize: 10.5));
+                row.Cells.Add(CreateDataCell(subscriberDisplay, isLtr: !string.IsNullOrWhiteSpace(formattedSubscriber), fontSize: 10.0));
+                row.Cells.Add(CreateDataCell(FormatText(caseItem.Category?.CategoryName, "—"), fontSize: 10.5));
+                row.Cells.Add(CreateDataCell(FormatText(caseItem.Status, "—"), fontSize: 10.5));
+                row.Cells.Add(CreateDataCell(
+                    FormatDate(caseItem.CreatedDate, includeTime: false),
+                    isLtr: IsValidDate(caseItem.CreatedDate),
+                    fontSize: 10.0));
+                row.Cells.Add(CreateDataCell(FormatText(caseItem.CreatedBy?.Name, "—"), fontSize: 10.5));
+
+                dataRows.Rows.Add(row);
+            }
+
+            table.RowGroups.Add(dataRows);
+            doc.Blocks.Add(table);
+
+            return doc;
         }
 
         public async Task<string> GeneratePrintPreviewAsync(int caseId)
@@ -88,37 +576,7 @@ namespace CustomerIssuesManager.Core.Services
 
         public string GeneratePrintPreview(List<Case> cases)
         {
-            return GenerateCasesListReport(cases);
-        }
-
-        public async Task PrintCases(List<Case> cases)
-        {
-            try
-            {
-                var reportContent = GenerateCasesListReport(cases);
-                var tempFilePath = Path.GetTempFileName();
-                
-                await File.WriteAllTextAsync(tempFilePath, reportContent, System.Text.Encoding.UTF8);
-                
-                var processInfo = new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = tempFilePath,
-                    Verb = "print",
-                    UseShellExecute = true
-                };
-                
-                System.Diagnostics.Process.Start(processInfo);
-                
-                await Task.Delay(5000);
-                if (File.Exists(tempFilePath))
-                {
-                    File.Delete(tempFilePath);
-                }
-            }
-            catch (Exception ex)
-            {
-                throw new InvalidOperationException($"فشل في طباعة المشاكل: {ex.Message}", ex);
-            }
+            return GenerateCasesListReport(cases ?? new List<Case>());
         }
 
         public async Task<string> GenerateCaseReportAsync(int caseId)
@@ -126,33 +584,297 @@ namespace CustomerIssuesManager.Core.Services
             return await _caseService.GenerateCaseReportAsync(caseId);
         }
 
-        public async Task<string> GenerateAllCasesReportAsync(IEnumerable<Case> cases)
+        public Task<string> GenerateAllCasesReportAsync(IEnumerable<Case> cases)
         {
-            return GenerateCasesListReport(cases);
+            return Task.FromResult(GenerateCasesListReport(cases ?? Enumerable.Empty<Case>()));
+        }
+
+        internal static void ConfigureForPrinting(FlowDocument document, double printableWidth, double printableHeight)
+        {
+            double safeWidth = printableWidth > 0 && !double.IsNaN(printableWidth) && !double.IsInfinity(printableWidth)
+                ? printableWidth
+                : DefaultPageWidth;
+            double safeHeight = printableHeight > 0 && !double.IsNaN(printableHeight) && !double.IsInfinity(printableHeight)
+                ? printableHeight
+                : DefaultPageHeight;
+
+            double horizontalPadding = safeWidth > 160 ? DefaultPageMargin : Math.Max(10, safeWidth * 0.05);
+            double verticalPadding = safeHeight > 160 ? DefaultPageMargin : Math.Max(10, safeHeight * 0.05);
+
+            document.PageWidth = safeWidth;
+            document.PageHeight = safeHeight;
+            document.PagePadding = new Thickness(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding);
+            document.ColumnWidth = double.PositiveInfinity;
+            document.ColumnGap = 0;
+            document.IsHyphenationEnabled = false;
+            document.IsOptimalParagraphEnabled = false;
+            document.FlowDirection = WpfFlowDirection.RightToLeft;
+            document.FontFamily = ArabicFontFamily;
+            document.Language = ArabicLanguage;
+        }
+
+        internal static string FormatDate(DateTime? date, bool includeTime = false)
+        {
+            if (!IsValidDate(date))
+            {
+                return "غير محدد";
+            }
+
+            return includeTime
+                ? date!.Value.ToString("yyyy/MM/dd HH:mm", CultureInfo.InvariantCulture)
+                : date!.Value.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture);
+        }
+
+        private static bool IsValidDate(DateTime? date)
+        {
+            return date.HasValue && date.Value != DateTime.MinValue && date.Value.Year > 1;
+        }
+
+        private static string FormatText(string? value, string fallback = "غير محدد")
+        {
+            return string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
+        }
+
+        private static string FormatMeterReading(decimal? reading)
+        {
+            return reading.HasValue
+                ? reading.Value.ToString("0.##", CultureInfo.InvariantCulture)
+                : "غير محدد";
+        }
+
+        private static string FormatCurrency(decimal? amount)
+        {
+            return amount.HasValue
+                ? $"{amount.Value.ToString("N2", CultureInfo.InvariantCulture)} ج.م"
+                : "غير محدد";
+        }
+
+        private static FlowDocument CreateBaseFlowDocument()
+        {
+            return new FlowDocument
+            {
+                FlowDirection = WpfFlowDirection.RightToLeft,
+                FontFamily = ArabicFontFamily,
+                FontSize = 11.5,
+                Foreground = BodyTextBrush,
+                Background = WpfBrushes.White,
+                Language = ArabicLanguage,
+                PagePadding = new Thickness(DefaultPageMargin),
+                ColumnWidth = double.PositiveInfinity,
+                ColumnGap = 0,
+                IsHyphenationEnabled = false,
+                IsOptimalParagraphEnabled = false
+            };
+        }
+
+        private static Paragraph CreateSectionHeading(string text)
+        {
+            return new Paragraph(new Run(text))
+            {
+                FontSize = 13.5,
+                FontWeight = FontWeights.Bold,
+                Foreground = HeaderBackgroundBrush,
+                Margin = new Thickness(0, 12, 0, 6),
+                Padding = new Thickness(0, 0, 6, 3),
+                BorderBrush = AccentBrush,
+                BorderThickness = new Thickness(0, 0, 3, 1),
+                KeepTogether = true,
+                KeepWithNext = true
+            };
+        }
+
+        private static Paragraph CreateMutedParagraph(string text)
+        {
+            return new Paragraph(new Run(text))
+            {
+                FontSize = 11,
+                Foreground = MutedTextBrush,
+                Margin = new Thickness(0, 2, 4, 8)
+            };
+        }
+
+        private static Section CreateContentBox(string text)
+        {
+            var section = new Section
+            {
+                Background = ContentBoxBrush,
+                BorderBrush = BorderBrush,
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(10, 8, 10, 8),
+                Margin = new Thickness(0, 0, 0, 10)
+            };
+
+            var paragraph = new Paragraph(new Run(text))
+            {
+                FontSize = 11.5,
+                LineHeight = 20,
+                Margin = new Thickness(0)
+            };
+            section.Blocks.Add(paragraph);
+
+            return section;
+        }
+
+        private static Table CreateStyledTable(double[] starColumnWeights)
+        {
+            var table = new Table
+            {
+                CellSpacing = 0,
+                Margin = new Thickness(0, 0, 0, 10),
+                BorderBrush = BorderBrush,
+                BorderThickness = new Thickness(1),
+                FlowDirection = WpfFlowDirection.RightToLeft
+            };
+
+            foreach (var weight in starColumnWeights)
+            {
+                table.Columns.Add(new TableColumn
+                {
+                    Width = new GridLength(weight, GridUnitType.Star)
+                });
+            }
+
+            return table;
+        }
+
+        private static TableRowGroup CreateHeaderRowGroup(params string[] headers)
+        {
+            var group = new TableRowGroup();
+            var row = new TableRow
+            {
+                Background = TableHeaderBrush
+            };
+
+            foreach (var header in headers)
+            {
+                var p = new Paragraph(new Run(header))
+                {
+                    FontSize = 10.5,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = WpfBrushes.White,
+                    Margin = new Thickness(0),
+                    KeepTogether = true
+                };
+
+                row.Cells.Add(new TableCell(p)
+                {
+                    Padding = new Thickness(6, 6, 6, 6),
+                    BorderBrush = BorderBrush,
+                    BorderThickness = new Thickness(0.5)
+                });
+            }
+
+            group.Rows.Add(row);
+            return group;
+        }
+
+        private static TableRow CreateKeyValuePairRow(
+            string label1, string value1, bool isLtr1,
+            string label2, string value2, bool isLtr2)
+        {
+            var row = new TableRow();
+            row.Cells.Add(CreateLabelCell(label1));
+            row.Cells.Add(CreateDataCell(value1, isLtr: isLtr1));
+            row.Cells.Add(CreateLabelCell(label2));
+            row.Cells.Add(CreateDataCell(value2, isLtr: isLtr2));
+            return row;
+        }
+
+        private static TableCell CreateLabelCell(string label)
+        {
+            var paragraph = new Paragraph(new Run(label))
+            {
+                FontSize = 10.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = HeaderBackgroundBrush,
+                Margin = new Thickness(0),
+                KeepTogether = true
+            };
+
+            return new TableCell(paragraph)
+            {
+                Background = LabelCellBrush,
+                Padding = new Thickness(6, 5, 6, 5),
+                BorderBrush = BorderBrush,
+                BorderThickness = new Thickness(0.5)
+            };
+        }
+
+        private static TableCell CreateDataCell(string value, bool isLtr = false, double fontSize = 11.0)
+        {
+            var paragraph = new Paragraph
+            {
+                FontSize = fontSize,
+                Foreground = BodyTextBrush,
+                Margin = new Thickness(0),
+                LineHeight = 18
+            };
+
+            paragraph.Inlines.Add(isLtr ? CreateLtrInline(value) : new Run(value));
+
+            return new TableCell(paragraph)
+            {
+                Padding = new Thickness(6, 5, 6, 5),
+                BorderBrush = BorderBrush,
+                BorderThickness = new Thickness(0.5)
+            };
+        }
+
+        private static Inline CreateLtrInline(string text, bool isBold = false)
+        {
+            var run = new Run(text);
+            if (isBold)
+            {
+                run.FontWeight = FontWeights.Bold;
+            }
+
+            return new Span(run)
+            {
+                FlowDirection = WpfFlowDirection.LeftToRight
+            };
+        }
+
+        private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
+        {
+            var brush = new SolidColorBrush(WpfColor.FromRgb(r, g, b));
+            brush.Freeze();
+            return brush;
+        }
+
+        private static Task<T> InvokeOnUiThreadAsync<T>(Func<T> action)
+        {
+            var dispatcher = WpfApplication.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess())
+            {
+                return dispatcher.InvokeAsync(action).Task;
+            }
+
+            return Task.FromResult(action());
         }
 
         private string GenerateCasesListReport(IEnumerable<Case> cases)
         {
-            var report = new System.Text.StringBuilder();
+            var caseList = cases.ToList();
+            var report = new StringBuilder();
             report.AppendLine("========== تقرير قائمة المشاكل ==========");
             report.AppendLine();
-            report.AppendLine($"تاريخ التقرير: {DateTime.Now:yyyy/MM/dd HH:mm:ss}");
-            report.AppendLine($"إجمالي المشاكل: {cases.Count()}");
+            report.AppendLine($"تاريخ التقرير: {FormatDate(DateTime.Now, includeTime: true)}");
+            report.AppendLine($"إجمالي المشاكل: {caseList.Count}");
             report.AppendLine();
             report.AppendLine("--- تفاصيل المشاكل ---");
-            
-            foreach (var caseItem in cases)
+
+            foreach (var caseItem in caseList)
             {
                 report.AppendLine($"اسم العميل: {caseItem.CustomerName}");
                 report.AppendLine($"رقم المشترك: {SubscriberNumberFormatter.FormatForDisplay(caseItem.SubscriberNumber)}");
                 report.AppendLine($"تصنيف المشكلة: {caseItem.Category?.CategoryName ?? ""}");
                 report.AppendLine($"حالة المشكلة: {caseItem.Status}");
-                report.AppendLine($"تاريخ الإنشاء: {caseItem.CreatedDate}");
+                report.AppendLine($"تاريخ الإنشاء: {FormatDate(caseItem.CreatedDate, includeTime: true)}");
                 report.AppendLine($"أنشئ بواسطة: {caseItem.CreatedBy?.Name ?? ""}");
                 report.AppendLine("---");
             }
-            
+
             return report.ToString();
         }
     }
-} 
+}
