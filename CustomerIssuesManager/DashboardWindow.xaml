@@ -320,6 +320,7 @@
                                 <DataGridTextColumn Header="حالة المشكلة" Binding="{Binding Status}" Width="120"/>
                                 <DataGridTextColumn Header="تاريخ الإضافة" Binding="{Binding CreatedDate, StringFormat=yyyy/MM/dd}" Width="120"/>
                                 <DataGridTextColumn Header="أنشئ بواسطة" Binding="{Binding CreatedBy.Name}" Width="150"/>
+                                <DataGridTextColumn Header="الموظف المسؤول" Binding="{Binding ResponsibleEmployee.Name, TargetNullValue='غير محدد'}" Width="140"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </StackPanel>

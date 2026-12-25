@@ -340,6 +340,9 @@ namespace CustomerIssuesManager.Core.Services
                 "أنشئ بواسطة", FormatText(caseData.CreatedBy?.Name), false,
                 "عُدّل بواسطة", FormatText(caseData.ModifiedBy?.Name), false));
 
+            basicGroup.Rows.Add(CreateFullWidthKeyValueRow(
+                "الموظف المسؤول", FormatText(caseData.ResponsibleEmployee?.Name), false));
+
             basicGroup.Rows.Add(CreateKeyValuePairRow(
                 "تم الحل بواسطة", FormatText(caseData.SolvedBy?.Name), false,
                 "تاريخ الحل", FormatDate(caseData.SolvedDate, includeTime: true), IsValidDate(caseData.SolvedDate)));
@@ -529,8 +532,8 @@ namespace CustomerIssuesManager.Core.Services
 
             doc.Blocks.Add(CreateSectionHeading("تفاصيل قائمة المشاكل"));
 
-            // Proportional star widths so all 8 columns fit cleanly inside A4 margins without clipping
-            var table = CreateStyledTable(new[] { 0.45, 1.85, 2.1, 1.3, 1.0, 0.9, 1.2, 1.3 });
+            // Proportional star widths so all 9 columns fit cleanly inside A4 margins without clipping
+            var table = CreateStyledTable(new[] { 0.45, 1.7, 2.0, 1.2, 0.95, 0.85, 1.1, 1.2, 1.2 });
             table.RowGroups.Add(CreateHeaderRowGroup(
                 "#",
                 "اسم العميل",
@@ -539,7 +542,8 @@ namespace CustomerIssuesManager.Core.Services
                 "الحالة",
                 "الأولوية",
                 "تاريخ الإنشاء",
-                "أنشئ بواسطة"));
+                "أنشئ بواسطة",
+                "الموظف المسؤول"));
 
             var dataRows = new TableRowGroup();
             for (int i = 0; i < list.Count; i++)
@@ -553,17 +557,18 @@ namespace CustomerIssuesManager.Core.Services
                 var formattedSubscriber = SubscriberNumberFormatter.FormatForDisplay(caseItem.SubscriberNumber);
                 string subscriberDisplay = string.IsNullOrWhiteSpace(formattedSubscriber) ? "—" : formattedSubscriber;
 
-                row.Cells.Add(CreateDataCell((i + 1).ToString(CultureInfo.InvariantCulture), isLtr: true, fontSize: 10.5));
-                row.Cells.Add(CreateDataCell(FormatText(caseItem.CustomerName, "—"), fontSize: 10.5));
-                row.Cells.Add(CreateDataCell(subscriberDisplay, isLtr: !string.IsNullOrWhiteSpace(formattedSubscriber), fontSize: 10.0));
-                row.Cells.Add(CreateDataCell(FormatText(caseItem.Category?.CategoryName, "—"), fontSize: 10.5));
-                row.Cells.Add(CreateDataCell(FormatText(caseItem.Status, "—"), fontSize: 10.5));
-                row.Cells.Add(CreateDataCell(CasePriorities.Normalize(caseItem.Priority), fontSize: 10.5));
+                row.Cells.Add(CreateDataCell((i + 1).ToString(CultureInfo.InvariantCulture), isLtr: true, fontSize: 10.0));
+                row.Cells.Add(CreateDataCell(FormatText(caseItem.CustomerName, "—"), fontSize: 10.0));
+                row.Cells.Add(CreateDataCell(subscriberDisplay, isLtr: !string.IsNullOrWhiteSpace(formattedSubscriber), fontSize: 9.5));
+                row.Cells.Add(CreateDataCell(FormatText(caseItem.Category?.CategoryName, "—"), fontSize: 10.0));
+                row.Cells.Add(CreateDataCell(FormatText(caseItem.Status, "—"), fontSize: 10.0));
+                row.Cells.Add(CreateDataCell(CasePriorities.Normalize(caseItem.Priority), fontSize: 10.0));
                 row.Cells.Add(CreateDataCell(
                     FormatDate(caseItem.CreatedDate, includeTime: false),
                     isLtr: IsValidDate(caseItem.CreatedDate),
-                    fontSize: 10.0));
-                row.Cells.Add(CreateDataCell(FormatText(caseItem.CreatedBy?.Name, "—"), fontSize: 10.5));
+                    fontSize: 9.5));
+                row.Cells.Add(CreateDataCell(FormatText(caseItem.CreatedBy?.Name, "—"), fontSize: 10.0));
+                row.Cells.Add(CreateDataCell(FormatText(caseItem.ResponsibleEmployee?.Name, "—"), fontSize: 10.0));
 
                 dataRows.Rows.Add(row);
             }
@@ -944,6 +949,7 @@ namespace CustomerIssuesManager.Core.Services
                 report.AppendLine($"الأولوية: {CasePriorities.Normalize(caseItem.Priority)}");
                 report.AppendLine($"تاريخ الإنشاء: {FormatDate(caseItem.CreatedDate, includeTime: true)}");
                 report.AppendLine($"أنشئ بواسطة: {caseItem.CreatedBy?.Name ?? ""}");
+                report.AppendLine($"الموظف المسؤول: {caseItem.ResponsibleEmployee?.Name ?? "غير محدد"}");
                 report.AppendLine("---");
             }
 

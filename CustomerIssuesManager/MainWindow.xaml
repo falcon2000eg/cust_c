@@ -387,6 +387,13 @@
                                                       SelectionChanged="SearchTypeComboBox_SelectionChanged"/>
                                         </StackPanel>
                                     </Grid>
+
+                                    <!-- Responsible Employee Filter -->
+                                    <StackPanel Margin="0,10,0,0">
+                                        <Label Content="الموظف المسؤول" Style="{StaticResource NormalLabelStyle}"/>
+                                        <ComboBox x:Name="ResponsibleEmployeeFilterComboBox"
+                                                  SelectionChanged="ResponsibleEmployeeFilterComboBox_SelectionChanged"/>
+                                    </StackPanel>
                                     
                                     <!-- Yearly Number Search -->
                                     <Grid Margin="0,10,0,0">
@@ -506,6 +513,23 @@
                                                                FontSize="9"/>
                                                 </Border>
                                             </StackPanel>
+                                            <TextBlock Foreground="{StaticResource TextSubtle}"
+                                                       FontSize="10.5"
+                                                       Margin="0,4,0,0"
+                                                       TextTrimming="CharacterEllipsis">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding ResponsibleEmployee}" Value="{x:Null}">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                                <Run Text="المسؤول: " FontWeight="SemiBold"/>
+                                                <Run Text="{Binding ResponsibleEmployee.Name, Mode=OneWay}"/>
+                                            </TextBlock>
                                         </StackPanel>
                                         
                                         <!-- Quick Actions -->
@@ -760,20 +784,31 @@
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
                                             
-                                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                            <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,10,0">
                                                 <Label Content="أنشأ بواسطة: *" FontWeight="Bold" Foreground="{StaticResource TextMain}"/>
                                                 <ComboBox x:Name="CreatedByComboBox" Margin="0,0,0,10" DisplayMemberPath="Name" SelectedValuePath="Id"/>
                                             </StackPanel>
+
+                                            <StackPanel Grid.Row="0" Grid.Column="1" Margin="10,0,0,0">
+                                                <Label Content="الموظف المسؤول:" FontWeight="Bold" Foreground="{StaticResource TextMain}"/>
+                                                <ComboBox x:Name="ResponsibleEmployeeComboBox"
+                                                          Margin="0,0,0,10"
+                                                          DisplayMemberPath="DisplayName"
+                                                          SelectionChanged="ResponsibleEmployeeComboBox_SelectionChanged"/>
+                                            </StackPanel>
                                             
-                                            <StackPanel Grid.Column="1" Margin="10,0">
+                                            <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,10,0">
                                                 <Label Content="عدل بواسطة:" FontWeight="Bold" Foreground="{StaticResource TextSubtle}"/>
                                                 <ComboBox x:Name="ModifiedByComboBox" Margin="0,0,0,10" DisplayMemberPath="Name" SelectedValuePath="Id"/>
                                             </StackPanel>
                                             
-                                            <StackPanel Grid.Column="2" Margin="10,0,0,0">
+                                            <StackPanel Grid.Row="1" Grid.Column="1" Margin="10,0,0,0">
                                                 <Label Content="حل بواسطة:" FontWeight="Bold" Foreground="{StaticResource TextSubtle}"/>
                                                 <ComboBox x:Name="SolvedByComboBox" Margin="0,0,0,10" DisplayMemberPath="Name" SelectedValuePath="Id"/>
                                             </StackPanel>

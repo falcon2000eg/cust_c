@@ -92,6 +92,10 @@ public class Case
     [ForeignKey("SolvedById")]
     public virtual Employee? SolvedBy { get; set; }
 
+    public int? ResponsibleEmployeeId { get; set; }
+    [ForeignKey("ResponsibleEmployeeId")]
+    public virtual Employee? ResponsibleEmployee { get; set; }
+
     // Navigation Properties
     public virtual ICollection<Correspondence> Correspondences { get; set; } = new List<Correspondence>();
     public virtual ICollection<Attachment> Attachments { get; set; } = new List<Attachment>();

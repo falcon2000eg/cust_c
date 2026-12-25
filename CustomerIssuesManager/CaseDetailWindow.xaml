@@ -4,7 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="تفاصيل المشكلة" Height="700" Width="600"
+        Title="تفاصيل المشكلة" Height="680" Width="600" MinHeight="550" MinWidth="520"
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft">
     <Grid Margin="15">
@@ -66,6 +66,7 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0" Grid.Column="0" Text="تاريخ الاستلام:" VerticalAlignment="Center"/>
@@ -80,20 +81,23 @@
                             <TextBlock Grid.Row="3" Grid.Column="0" Text="الأولوية:" VerticalAlignment="Center"/>
                             <ComboBox Grid.Row="3" Grid.Column="1" x:Name="PriorityComboBox" Margin="5"/>
 
-                            <TextBlock Grid.Row="4" Grid.Column="0" Text="وصف المشكلة:" VerticalAlignment="Top" Margin="0,8,0,0"/>
-                            <TextBox Grid.Row="4" Grid.Column="1" x:Name="ProblemDescriptionTextBox" Margin="5" Height="80" TextWrapping="Wrap" AcceptsReturn="True"/>
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="الموظف المسؤول:" VerticalAlignment="Center"/>
+                            <ComboBox Grid.Row="4" Grid.Column="1" x:Name="ResponsibleEmployeeComboBox" Margin="5" DisplayMemberPath="DisplayName"/>
 
-                            <TextBlock Grid.Row="5" Grid.Column="0" Text="الإجراءات المتخذة:" VerticalAlignment="Top" Margin="0,8,0,0"/>
-                            <TextBox Grid.Row="5" Grid.Column="1" x:Name="ActionsTakenTextBox" Margin="5" Height="80" TextWrapping="Wrap" AcceptsReturn="True"/>
+                            <TextBlock Grid.Row="5" Grid.Column="0" Text="وصف المشكلة:" VerticalAlignment="Top" Margin="0,8,0,0"/>
+                            <TextBox Grid.Row="5" Grid.Column="1" x:Name="ProblemDescriptionTextBox" Margin="5" Height="80" TextWrapping="Wrap" AcceptsReturn="True"/>
+
+                            <TextBlock Grid.Row="6" Grid.Column="0" Text="الإجراءات المتخذة:" VerticalAlignment="Top" Margin="0,8,0,0"/>
+                            <TextBox Grid.Row="6" Grid.Column="1" x:Name="ActionsTakenTextBox" Margin="5" Height="80" TextWrapping="Wrap" AcceptsReturn="True"/>
                             
-                            <TextBlock Grid.Row="6" Grid.Column="0" Text="آخر قراءة للعداد:" VerticalAlignment="Center"/>
-                            <TextBox Grid.Row="6" Grid.Column="1" x:Name="LastMeterReadingTextBox" Margin="5"/>
+                            <TextBlock Grid.Row="7" Grid.Column="0" Text="آخر قراءة للعداد:" VerticalAlignment="Center"/>
+                            <TextBox Grid.Row="7" Grid.Column="1" x:Name="LastMeterReadingTextBox" Margin="5"/>
 
-                            <TextBlock Grid.Row="7" Grid.Column="0" Text="تاريخ آخر قراءة:" VerticalAlignment="Center"/>
-                            <DatePicker Grid.Row="7" Grid.Column="1" x:Name="LastReadingDatePicker" Margin="5"/>
+                            <TextBlock Grid.Row="8" Grid.Column="0" Text="تاريخ آخر قراءة:" VerticalAlignment="Center"/>
+                            <DatePicker Grid.Row="8" Grid.Column="1" x:Name="LastReadingDatePicker" Margin="5"/>
 
-                            <TextBlock Grid.Row="8" Grid.Column="0" Text="مبلغ المديونية:" VerticalAlignment="Center"/>
-                            <TextBox Grid.Row="8" Grid.Column="1" x:Name="DebtAmountTextBox" Margin="5"/>
+                            <TextBlock Grid.Row="9" Grid.Column="0" Text="مبلغ المديونية:" VerticalAlignment="Center"/>
+                            <TextBox Grid.Row="9" Grid.Column="1" x:Name="DebtAmountTextBox" Margin="5"/>
                         </Grid>
                     </StackPanel>
                 </ScrollViewer>

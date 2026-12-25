@@ -25,6 +25,7 @@ public class CaseExportTests : IDisposable
         "آخر تعديل",
         "أنشئ بواسطة",
         "عدل بواسطة",
+        "الموظف المسؤول",
         "رقم الهاتف",
         "تاريخ الاستلام",
         "تاريخ الحل"
@@ -78,6 +79,7 @@ public class CaseExportTests : IDisposable
         DateTime? modifiedDate = null,
         string createdByName = "كريم علي",
         string? modifiedByName = "منى حسن",
+        string? responsibleEmployeeName = null,
         string? phone = "01001234567",
         DateTime? receivedDate = null,
         DateTime? solvedDate = null)
@@ -86,6 +88,9 @@ public class CaseExportTests : IDisposable
         var creator = new Employee { Id = 1, Name = createdByName, PerformanceNumber = "EMP-001", IsActive = true };
         var modifier = modifiedByName != null
             ? new Employee { Id = 2, Name = modifiedByName, PerformanceNumber = "EMP-002", IsActive = true }
+            : null;
+        var responsible = responsibleEmployeeName != null
+            ? new Employee { Id = 3, Name = responsibleEmployeeName, PerformanceNumber = "EMP-003", IsActive = true }
             : null;
 
         return new Case
@@ -103,6 +108,8 @@ public class CaseExportTests : IDisposable
             CreatedBy = creator,
             ModifiedById = modifier?.Id,
             ModifiedBy = modifier,
+            ResponsibleEmployeeId = responsible?.Id,
+            ResponsibleEmployee = responsible,
             Phone = phone,
             ReceivedDate = receivedDate,
             SolvedDate = solvedDate
@@ -132,7 +139,7 @@ public class CaseExportTests : IDisposable
     }
 
     [Fact]
-    public async Task ExportCasesToCsvAsync_WritesAll12ColumnsInExpectedOrderWithUtf8Bom()
+    public async Task ExportCasesToCsvAsync_WritesAll13ColumnsInExpectedOrderWithUtf8Bom()
     {
         var (context, service, connection) = CreateSqliteService();
         using var _ = connection;
@@ -148,6 +155,7 @@ public class CaseExportTests : IDisposable
             modifiedDate: new DateTime(2025, 3, 16, 14, 45, 0),
             createdByName: "أحمد سمير",
             modifiedByName: "ندى عادل",
+            responsibleEmployeeName: "سلمى طارق",
             phone: "01098765432",
             receivedDate: new DateTime(2025, 3, 14),
             solvedDate: new DateTime(2025, 3, 16, 15, 0, 0));
@@ -176,6 +184,7 @@ public class CaseExportTests : IDisposable
             "2025-03-16 14:45",
             "أحمد سمير",
             "ندى عادل",
+            "سلمى طارق",
             "01098765432",
             "2025-03-14",
             "2025-03-16 15:00"
@@ -183,7 +192,7 @@ public class CaseExportTests : IDisposable
     }
 
     [Fact]
-    public async Task ExportCasesToExcelAsync_WritesRtlWorksheetWithStyledHeadersAndAll12Columns()
+    public async Task ExportCasesToExcelAsync_WritesRtlWorksheetWithStyledHeadersAndAll13Columns()
     {
         var (context, service, connection) = CreateSqliteService();
         using var _ = connection;
@@ -199,6 +208,7 @@ public class CaseExportTests : IDisposable
             modifiedDate: new DateTime(2025, 3, 16, 14, 45, 0),
             createdByName: "أحمد سمير",
             modifiedByName: "ندى عادل",
+            responsibleEmployeeName: "سلمى طارق",
             phone: "01098765432",
             receivedDate: new DateTime(2025, 3, 14),
             solvedDate: new DateTime(2025, 3, 16, 15, 0, 0));
@@ -235,6 +245,7 @@ public class CaseExportTests : IDisposable
             "2025-03-16 14:45",
             "أحمد سمير",
             "ندى عادل",
+            "سلمى طارق",
             "01098765432",
             "2025-03-14",
             "2025-03-16 15:00"
@@ -290,15 +301,15 @@ public class CaseExportTests : IDisposable
         {
             Assert.Equal(string.Empty, csvRows[rowIdx][5]);  // تاريخ الإضافة
             Assert.Equal(string.Empty, csvRows[rowIdx][6]);  // آخر تعديل
-            Assert.Equal(string.Empty, csvRows[rowIdx][10]); // تاريخ الاستلام
-            Assert.Equal(string.Empty, csvRows[rowIdx][11]); // تاريخ الحل
+            Assert.Equal(string.Empty, csvRows[rowIdx][11]); // تاريخ الاستلام
+            Assert.Equal(string.Empty, csvRows[rowIdx][12]); // تاريخ الحل
         }
 
         using var workbook = new XLWorkbook(xlsxPath);
         var ws = workbook.Worksheets.First();
         foreach (int excelRow in new[] { 2, 3 })
         {
-            foreach (int dateCol in new[] { 6, 7, 11, 12 })
+            foreach (int dateCol in new[] { 6, 7, 12, 13 })
             {
                 var cellValue = ws.Cell(excelRow, dateCol).GetString();
                 Assert.Equal(string.Empty, cellValue);
@@ -334,7 +345,7 @@ public class CaseExportTests : IDisposable
         // CSV: neutralized with leading single quote BEFORE RFC-4180 escaping
         var csvRows = ReadCsvRows(csvPath);
         Assert.Equal("'" + payload, csvRows[1][0]);
-        Assert.Equal("'+201001234567", csvRows[1][9]);
+        Assert.Equal("'+201001234567", csvRows[1][10]);
 
         // Excel: exact original literal string stored as text, never formula, with IncludeQuotePrefix=true and "@" format
         using var workbook = new XLWorkbook(xlsxPath);
@@ -348,7 +359,7 @@ public class CaseExportTests : IDisposable
         Assert.Equal("@", nameCell.Style.NumberFormat.Format);
         Assert.True(nameCell.Style.IncludeQuotePrefix);
 
-        var phoneCell = ws.Cell(2, 10);
+        var phoneCell = ws.Cell(2, 11);
         Assert.False(phoneCell.HasFormula);
         Assert.Equal(XLDataType.Text, phoneCell.DataType);
         Assert.Equal("+201001234567", phoneCell.GetString());
@@ -479,9 +490,10 @@ public class CaseExportTests : IDisposable
         Assert.Equal("عميل أول", ws.Cell(2, 1).GetString());
         Assert.Equal("متوسطة", ws.Cell(2, 5).GetString());
         Assert.Equal("هبة الله", ws.Cell(2, 9).GetString());
-        Assert.Equal("01112223334", ws.Cell(2, 10).GetString());
-        Assert.Equal("2025-03-31", ws.Cell(2, 11).GetString());
-        Assert.Equal(string.Empty, ws.Cell(2, 12).GetString());
+        Assert.Equal(string.Empty, ws.Cell(2, 10).GetString());
+        Assert.Equal("01112223334", ws.Cell(2, 11).GetString());
+        Assert.Equal("2025-03-31", ws.Cell(2, 12).GetString());
+        Assert.Equal(string.Empty, ws.Cell(2, 13).GetString());
     }
 
     [Fact]
@@ -664,9 +676,10 @@ public class CaseExportTests : IDisposable
             Assert.Equal("متوسطة", ws.Cell(2, 5).GetString());
             Assert.Equal("خالد منصور", ws.Cell(2, 8).GetString());
             Assert.Equal("دينا سامي", ws.Cell(2, 9).GetString());
-            Assert.Equal("01223344556", ws.Cell(2, 10).GetString());
-            Assert.Equal("2025-05-30", ws.Cell(2, 11).GetString());
-            Assert.Equal("2025-06-02", ws.Cell(2, 12).GetString());
+            Assert.Equal(string.Empty, ws.Cell(2, 10).GetString());
+            Assert.Equal("01223344556", ws.Cell(2, 11).GetString());
+            Assert.Equal("2025-05-30", ws.Cell(2, 12).GetString());
+            Assert.Equal("2025-06-02", ws.Cell(2, 13).GetString());
         }
 
         var csvRows = ReadCsvRows(csvPath);

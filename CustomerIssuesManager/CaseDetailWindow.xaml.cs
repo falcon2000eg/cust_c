@@ -11,13 +11,15 @@ namespace CustomerIssuesManager;
 public partial class CaseDetailWindow : Window
 {
     private readonly ICaseService _caseService;
+    private readonly IEmployeeService _employeeService;
     private Case? _currentCase; // Null for new cases, existing for editing
     private string? _originalSubscriberNumber;
 
-    public CaseDetailWindow(ICaseService caseService, Case? caseToEdit = null)
+    public CaseDetailWindow(ICaseService caseService, IEmployeeService employeeService, Case? caseToEdit = null)
     {
         InitializeComponent();
         _caseService = caseService;
+        _employeeService = employeeService;
         _currentCase = caseToEdit;
         SubscriberNumberInputHelper.Attach(
             SubscriberNumberTextBox,
@@ -28,6 +30,9 @@ public partial class CaseDetailWindow : Window
 
     private async void CaseDetailWindow_Loaded(object sender, RoutedEventArgs e)
     {
+        var activeEmployees = new System.Collections.Generic.List<Employee>();
+        var allEmployees = new System.Collections.Generic.List<Employee>();
+
         try
         {
             // Load categories
@@ -37,10 +42,14 @@ public partial class CaseDetailWindow : Window
             // Load statuses & priorities
             StatusComboBox.ItemsSource = new[] { "جديدة", "قيد التنفيذ", "تم حلها", "مغلقة" };
             PriorityComboBox.ItemsSource = CasePriorities.All;
+
+            // Load active & all employees for responsible employee picker
+            activeEmployees = (await _employeeService.GetActiveEmployeesAsync()).ToList();
+            allEmployees = (await _employeeService.GetAllEmployeesAsync()).ToList();
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"CaseDetailWindow: Error loading categories: {ex.Message}");
+            System.Diagnostics.Debug.WriteLine($"CaseDetailWindow: Error loading categories or employees: {ex.Message}");
         }
 
         if (_currentCase != null) // Edit mode
@@ -67,6 +76,16 @@ public partial class CaseDetailWindow : Window
             CategoryComboBox.SelectedValue = _currentCase.CategoryId;
             StatusComboBox.SelectedItem = _currentCase.Status;
             PriorityComboBox.SelectedItem = CasePriorities.Normalize(_currentCase.Priority);
+
+            var responsibleOptions = EmployeePickerOption.BuildOptions(
+                activeEmployees,
+                _currentCase.ResponsibleEmployeeId,
+                _currentCase.ResponsibleEmployee,
+                allEmployees);
+            ResponsibleEmployeeComboBox.ItemsSource = responsibleOptions;
+            ResponsibleEmployeeComboBox.SelectedItem =
+                responsibleOptions.FirstOrDefault(o => o.Id == _currentCase.ResponsibleEmployeeId) ?? responsibleOptions[0];
+
             ProblemDescriptionTextBox.Text = _currentCase.ProblemDescription ?? "";
             ActionsTakenTextBox.Text = _currentCase.ActionsTaken ?? "";
             LastMeterReadingTextBox.Text = _currentCase.LastMeterReading?.ToString();
@@ -84,6 +103,10 @@ public partial class CaseDetailWindow : Window
             StatusComboBox.SelectedItem = "جديدة";
             PriorityComboBox.SelectedItem = CasePriorities.Default;
             ReceivedDatePicker.SelectedDate = DateTime.Now;
+
+            var responsibleOptions = EmployeePickerOption.BuildOptions(activeEmployees);
+            ResponsibleEmployeeComboBox.ItemsSource = responsibleOptions;
+            ResponsibleEmployeeComboBox.SelectedItem = responsibleOptions[0];
         }
     }
 
@@ -205,6 +228,8 @@ public partial class CaseDetailWindow : Window
                 }
             }
 
+            var selectedResponsibleEmployeeId = (ResponsibleEmployeeComboBox.SelectedItem as EmployeePickerOption)?.Id;
+
             Case caseToSave;
             if (isNewCase)
             {
@@ -214,6 +239,7 @@ public partial class CaseDetailWindow : Window
                     CategoryId = selectedCategory.Id,
                     Status = StatusComboBox.SelectedItem as string ?? "جديدة",
                     Priority = CasePriorities.Normalize(PriorityComboBox.SelectedItem as string),
+                    ResponsibleEmployeeId = selectedResponsibleEmployeeId,
                     CreatedById = App.CurrentUser.Id,
                     CreatedBy = App.CurrentUser,
                     Category = selectedCategory,
@@ -233,6 +259,8 @@ public partial class CaseDetailWindow : Window
             caseToSave.CategoryId = selectedCategory.Id;
             caseToSave.Status = StatusComboBox.SelectedItem as string ?? "جديدة";
             caseToSave.Priority = CasePriorities.Normalize(PriorityComboBox.SelectedItem as string);
+            caseToSave.ResponsibleEmployeeId = selectedResponsibleEmployeeId;
+            caseToSave.ResponsibleEmployee = null;
             caseToSave.ProblemDescription = ProblemDescriptionTextBox.Text;
             caseToSave.ActionsTaken = ActionsTakenTextBox.Text;
             caseToSave.LastMeterReading = parsedLastMeterReading;

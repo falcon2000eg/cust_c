@@ -48,6 +48,8 @@ namespace CustomerIssuesManager
         private bool _yearlySearchPlaceholderInitialized;
         private List<Case> _allCases = new();
         private List<Case>? _advancedSearchResults;
+        private List<Employee> _allEmployees = new();
+        private List<Employee> _activeEmployees = new();
         private Case? _selectedCase;
         private int _selectedCaseIndex = -1;
 
@@ -659,6 +661,7 @@ namespace CustomerIssuesManager
                         SortComboBox.Items.Add("رقم المشترك");
                         SortComboBox.Items.Add("حالة المشكلة");
                         SortComboBox.Items.Add("الأولوية");
+                        SortComboBox.Items.Add("الموظف المسؤول");
                         SortComboBox.Items.Add("التصنيف");
                         SortComboBox.SelectedIndex = 0;
                     }
@@ -688,7 +691,8 @@ namespace CustomerIssuesManager
                     "رقم المشترك",
                     "التصنيف",
                     "حالة المشكلة",
-                    "الأولوية"
+                    "الأولوية",
+                    "الموظف المسؤول"
                 };
 
                 await Dispatcher.InvokeAsync(() =>
@@ -723,6 +727,7 @@ namespace CustomerIssuesManager
                 
                 await Dispatcher.InvokeAsync(() =>
                 {
+                    RefreshResponsibleEmployeeFilterOptions();
                     UpdateCasesList();
                     _notificationService.ShowSuccess("تم تحميل البيانات بنجاح", $"تم تحميل {_allCases.Count} مشكلة بنجاح");
                 });
@@ -742,11 +747,35 @@ namespace CustomerIssuesManager
             {
                 var employeeService = _serviceProvider.GetRequiredService<IEmployeeService>();
                 var employees = (await employeeService.GetAllEmployeesAsync()).ToList();
+                var activeEmployees = (await employeeService.GetActiveEmployeesAsync()).ToList();
+                _allEmployees = employees;
+                _activeEmployees = activeEmployees;
+
                 await Dispatcher.InvokeAsync(() =>
                 {
                     CreatedByComboBox.ItemsSource = new List<Employee>(employees);
                     ModifiedByComboBox.ItemsSource = new List<Employee>(employees);
                     SolvedByComboBox.ItemsSource = new List<Employee>(employees);
+
+                    if (_selectedCase != null)
+                    {
+                        SetResponsibleEmployeePicker(_selectedCase.ResponsibleEmployeeId, _selectedCase.ResponsibleEmployee);
+                    }
+                    else
+                    {
+                        ResponsibleEmployeeComboBox.SelectionChanged -= ResponsibleEmployeeComboBox_SelectionChanged;
+                        try
+                        {
+                            ResponsibleEmployeeComboBox.ItemsSource = EmployeePickerOption.BuildOptions(_activeEmployees);
+                            ResponsibleEmployeeComboBox.SelectedItem = null;
+                        }
+                        finally
+                        {
+                            ResponsibleEmployeeComboBox.SelectionChanged += ResponsibleEmployeeComboBox_SelectionChanged;
+                        }
+                    }
+
+                    RefreshResponsibleEmployeeFilterOptions();
                 });
             }
             catch (Exception ex)
@@ -755,6 +784,86 @@ namespace CustomerIssuesManager
                 {
                     _notificationService.ShowDatabaseError("تحميل بيانات الموظفين", ex);
                 });
+            }
+        }
+
+        private void RefreshResponsibleEmployeeFilterOptions()
+        {
+            if (ResponsibleEmployeeFilterComboBox == null)
+            {
+                return;
+            }
+
+            var previousSelection = GetComboBoxSelectedText(ResponsibleEmployeeFilterComboBox);
+            var filterOptions = EmployeePickerOption.BuildFilterOptions(_activeEmployees, _allCases);
+
+            _isUpdatingFilters = true;
+            try
+            {
+                ResponsibleEmployeeFilterComboBox.ItemsSource = filterOptions;
+                if (!string.IsNullOrWhiteSpace(previousSelection) && filterOptions.Contains(previousSelection))
+                {
+                    ResponsibleEmployeeFilterComboBox.SelectedItem = previousSelection;
+                }
+                else
+                {
+                    ResponsibleEmployeeFilterComboBox.SelectedIndex = 0;
+                }
+            }
+            finally
+            {
+                _isUpdatingFilters = false;
+            }
+        }
+
+        private void SetResponsibleEmployeePicker(int? responsibleEmployeeId, Employee? responsibleEmployee)
+        {
+            if (ResponsibleEmployeeComboBox == null)
+            {
+                return;
+            }
+
+            var options = EmployeePickerOption.BuildOptions(
+                _activeEmployees,
+                responsibleEmployeeId,
+                responsibleEmployee,
+                _allEmployees);
+
+            ResponsibleEmployeeComboBox.SelectionChanged -= ResponsibleEmployeeComboBox_SelectionChanged;
+            try
+            {
+                ResponsibleEmployeeComboBox.ItemsSource = options;
+                ResponsibleEmployeeComboBox.SelectedItem =
+                    options.FirstOrDefault(o => o.Id == responsibleEmployeeId) ?? options[0];
+            }
+            finally
+            {
+                ResponsibleEmployeeComboBox.SelectionChanged += ResponsibleEmployeeComboBox_SelectionChanged;
+            }
+        }
+
+        private void ResponsibleEmployeeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (ResponsibleEmployeeComboBox.SelectedItem is EmployeePickerOption selectedOption && _selectedCase != null)
+            {
+                if (_selectedCase.ResponsibleEmployeeId != selectedOption.Id)
+                {
+                    var oldName = !string.IsNullOrWhiteSpace(_selectedCase.ResponsibleEmployee?.Name)
+                        ? _selectedCase.ResponsibleEmployee.Name
+                        : EmployeePickerOption.UnassignedLabel;
+                    var newName = selectedOption.Id.HasValue
+                        ? selectedOption.ActualName
+                        : EmployeePickerOption.UnassignedLabel;
+
+                    _selectedCase.ResponsibleEmployeeId = selectedOption.Id;
+                    _selectedCase.ResponsibleEmployee = selectedOption.Id.HasValue
+                        ? _allEmployees.FirstOrDefault(emp => emp.Id == selectedOption.Id.Value)
+                        : null;
+                    _selectedCase.ModifiedDate = DateTime.Now;
+
+                    _notificationService.ShowInfo($"تم تحديث الموظف المسؤول من '{oldName}' إلى '{newName}'");
+                    UpdateCasesList();
+                }
             }
         }
 
@@ -836,7 +945,7 @@ namespace CustomerIssuesManager
                 {
                     await LoadPriorityOptionsAsync();
                 }
-                if (CreatedByComboBox.ItemsSource == null)
+                if (CreatedByComboBox.ItemsSource == null || ResponsibleEmployeeComboBox.ItemsSource == null)
                 {
                     await LoadEmployeesAsync();
                 }
@@ -878,6 +987,12 @@ namespace CustomerIssuesManager
                         {
                             PriorityComboBox.SelectionChanged += PriorityComboBox_SelectionChanged;
                         }
+                    }
+
+                    var selectedResponsibleId = (ResponsibleEmployeeComboBox.SelectedItem as EmployeePickerOption)?.Id;
+                    if (selectedResponsibleId != _selectedCase.ResponsibleEmployeeId)
+                    {
+                        SetResponsibleEmployeePicker(_selectedCase.ResponsibleEmployeeId, _selectedCase.ResponsibleEmployee);
                     }
                 });
                 
@@ -992,6 +1107,8 @@ namespace CustomerIssuesManager
             {
                 SolvedByComboBox.SelectedValue = caseItem.SolvedById;
             }
+
+            SetResponsibleEmployeePicker(caseItem.ResponsibleEmployeeId, caseItem.ResponsibleEmployee);
             
             // Update header labels
             CustomerNameLabel.Text = caseItem.CustomerName;
@@ -1197,6 +1314,17 @@ namespace CustomerIssuesManager
             CreatedByComboBox.SelectedItem = null;
             ModifiedByComboBox.SelectedItem = null;
             SolvedByComboBox.SelectedItem = null;
+
+            ResponsibleEmployeeComboBox.SelectionChanged -= ResponsibleEmployeeComboBox_SelectionChanged;
+            try
+            {
+                ResponsibleEmployeeComboBox.ItemsSource = EmployeePickerOption.BuildOptions(_activeEmployees);
+                ResponsibleEmployeeComboBox.SelectedItem = null;
+            }
+            finally
+            {
+                ResponsibleEmployeeComboBox.SelectionChanged += ResponsibleEmployeeComboBox_SelectionChanged;
+            }
             
                             CustomerNameLabel.Text = "اختر مشكلة من القائمة";
             SolvedByLabel.Text = "";
@@ -1309,6 +1437,8 @@ namespace CustomerIssuesManager
                     }
 
                     _selectedCase.Priority = CasePriorities.Normalize(PriorityComboBox.SelectedItem as string);
+                    _selectedCase.ResponsibleEmployeeId = (ResponsibleEmployeeComboBox.SelectedItem as EmployeePickerOption)?.Id;
+                    _selectedCase.ResponsibleEmployee = null;
 
                     // Save to database
                     await _caseService.UpdateCaseAsync(_selectedCase, App.CurrentUser?.Id ?? 1);
@@ -1532,13 +1662,14 @@ namespace CustomerIssuesManager
             }
         }
 
-        private void ManageEmployeesButton_Click(object sender, RoutedEventArgs e)
+        private async void ManageEmployeesButton_Click(object sender, RoutedEventArgs e)
         {
             try
             {
                 var manageEmployeesWindow = _serviceProvider.GetRequiredService<ManageEmployeesWindow>();
                 manageEmployeesWindow.Owner = this;
                 manageEmployeesWindow.ShowDialog();
+                await LoadEmployeesAsync();
             }
             catch (Exception ex)
             {
@@ -1706,6 +1837,11 @@ namespace CustomerIssuesManager
             OnSidebarFilterChanged();
         }
 
+        private void ResponsibleEmployeeFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            OnSidebarFilterChanged();
+        }
+
         private void ApplyCurrentFilters()
         {
             if (_isUpdatingFilters || _isRestoringDatabase || CasesListBox?.ItemsSource == null)
@@ -1725,8 +1861,9 @@ namespace CustomerIssuesManager
             var statusFilter = GetComboBoxSelectedText(StatusFilterComboBox);
             var categoryFilter = GetComboBoxSelectedText(CategoryFilterComboBox);
             var priorityFilter = GetComboBoxSelectedText(PriorityFilterComboBox);
+            var responsibleEmployeeFilter = GetComboBoxSelectedText(ResponsibleEmployeeFilterComboBox);
 
-            if (!CaseFilterHelper.HasActiveFilter(searchText, yearFilter, statusFilter, categoryFilter, priorityFilter))
+            if (!CaseFilterHelper.HasActiveFilter(searchText, yearFilter, statusFilter, categoryFilter, priorityFilter, responsibleEmployeeFilter))
             {
                 view.Filter = null;
             }
@@ -1741,7 +1878,8 @@ namespace CustomerIssuesManager
                         yearFilter,
                         statusFilter,
                         categoryFilter,
-                        priorityFilter);
+                        priorityFilter,
+                        responsibleEmployeeFilter);
             }
 
             var displayedCount = CasesListBox.Items.Count;
@@ -1831,6 +1969,11 @@ namespace CustomerIssuesManager
                 "رقم المشترك" => source.OrderBy(c => c.SubscriberNumber ?? "").ToList(),
                 "حالة المشكلة" => source.OrderBy(c => c.Status).ToList(),
                 "الأولوية" => source.OrderBy(c => CasePriorities.GetSortOrder(c.Priority)).ThenByDescending(c => c.CreatedDate).ToList(),
+                "الموظف المسؤول" => source
+                    .OrderBy(c => string.IsNullOrWhiteSpace(c.ResponsibleEmployee?.Name) ? 1 : 0)
+                    .ThenBy(c => c.ResponsibleEmployee?.Name ?? string.Empty)
+                    .ThenByDescending(c => c.CreatedDate)
+                    .ToList(),
                 "التصنيف" => source.OrderBy(c => c.Category?.CategoryName).ToList(),
                 _ => source.OrderByDescending(c => c.CreatedDate).ToList()
             };
@@ -2605,6 +2748,12 @@ namespace CustomerIssuesManager
                 parts.Add($"الأولوية: {priorityFilter}");
             }
 
+            var responsibleFilter = GetComboBoxSelectedText(ResponsibleEmployeeFilterComboBox);
+            if (!string.IsNullOrWhiteSpace(responsibleFilter) && responsibleFilter != "الكل")
+            {
+                parts.Add($"الموظف المسؤول: {responsibleFilter}");
+            }
+
             var yearFilter = GetComboBoxSelectedText(YearComboBox);
             if (!string.IsNullOrWhiteSpace(yearFilter) && yearFilter != "الكل")
             {
@@ -3035,7 +3184,8 @@ namespace CustomerIssuesManager
                         ?? _allCases.FirstOrDefault(c => c.Id == caseId);
                     if (selectedCase != null)
                     {
-                        var caseDetailWindow = new CaseDetailWindow(_caseService, selectedCase);
+                        var employeeService = _serviceProvider.GetRequiredService<IEmployeeService>();
+                        var caseDetailWindow = new CaseDetailWindow(_caseService, employeeService, selectedCase);
                         caseDetailWindow.Owner = this;
                         if (caseDetailWindow.ShowDialog() == true)
                         {
