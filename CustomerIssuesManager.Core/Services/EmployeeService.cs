@@ -37,7 +37,28 @@ namespace CustomerIssuesManager.Core.Services
 
         public async Task UpdateEmployeeAsync(Employee employee)
         {
-            _context.Entry(employee).State = EntityState.Modified;
+            if (employee == null)
+            {
+                throw new System.ArgumentNullException(nameof(employee));
+            }
+
+            var existing = await _context.Employees.FindAsync(employee.Id);
+            if (existing == null)
+            {
+                throw new KeyNotFoundException($"الموظف رقم {employee.Id} غير موجود.");
+            }
+
+            var entry = _context.Entry(existing);
+            var originalCreatedDate = entry.Property(e => e.CreatedDate).OriginalValue;
+
+            existing.Name = employee.Name;
+            existing.Position = employee.Position;
+            existing.PerformanceNumber = employee.PerformanceNumber;
+            existing.IsActive = employee.IsActive;
+
+            entry.Property(e => e.CreatedDate).CurrentValue = originalCreatedDate;
+            entry.Property(e => e.CreatedDate).IsModified = false;
+
             await _context.SaveChangesAsync();
         }
 

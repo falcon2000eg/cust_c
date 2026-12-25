@@ -4,7 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="تفاصيل المشكلة" Height="680" Width="600" MinHeight="550" MinWidth="520"
+        Title="تفاصيل المشكلة" Height="620" Width="580" MinHeight="440" MinWidth="460"
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft">
     <Grid Margin="15">
@@ -30,7 +30,7 @@
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="اسم العميل:" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="اسم العميل: *" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             <TextBox Grid.Row="0" Grid.Column="1" x:Name="CustomerNameTextBox" Margin="5"/>
 
                             <TextBlock Grid.Row="1" Grid.Column="0" Text="رقم المشترك:" VerticalAlignment="Center"/>
@@ -69,26 +69,26 @@
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="تاريخ الاستلام:" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="تاريخ الاستلام: *" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             <DatePicker Grid.Row="0" Grid.Column="1" x:Name="ReceivedDatePicker" Margin="5"/>
 
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="التصنيف:" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="التصنيف: *" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             <ComboBox Grid.Row="1" Grid.Column="1" x:Name="CategoryComboBox" Margin="5" DisplayMemberPath="CategoryName" SelectedValuePath="Id"/>
 
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="الحالة:" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="الحالة: *" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             <ComboBox Grid.Row="2" Grid.Column="1" x:Name="StatusComboBox" Margin="5" SelectionChanged="StatusComboBox_SelectionChanged"/>
 
-                            <TextBlock Grid.Row="3" Grid.Column="0" Text="الأولوية:" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="الأولوية: *" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             <ComboBox Grid.Row="3" Grid.Column="1" x:Name="PriorityComboBox" Margin="5"/>
 
                             <TextBlock Grid.Row="4" Grid.Column="0" Text="الموظف المسؤول:" VerticalAlignment="Center"/>
                             <ComboBox Grid.Row="4" Grid.Column="1" x:Name="ResponsibleEmployeeComboBox" Margin="5" DisplayMemberPath="DisplayName"/>
 
-                            <TextBlock Grid.Row="5" Grid.Column="0" Text="وصف المشكلة:" VerticalAlignment="Top" Margin="0,8,0,0"/>
-                            <TextBox Grid.Row="5" Grid.Column="1" x:Name="ProblemDescriptionTextBox" Margin="5" Height="80" TextWrapping="Wrap" AcceptsReturn="True"/>
+                            <TextBlock Grid.Row="5" Grid.Column="0" Text="وصف المشكلة: *" FontWeight="SemiBold" VerticalAlignment="Top" Margin="0,8,0,0"/>
+                            <TextBox Grid.Row="5" Grid.Column="1" x:Name="ProblemDescriptionTextBox" Margin="5" Height="80" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
 
                             <TextBlock Grid.Row="6" Grid.Column="0" Text="الإجراءات المتخذة:" VerticalAlignment="Top" Margin="0,8,0,0"/>
-                            <TextBox Grid.Row="6" Grid.Column="1" x:Name="ActionsTakenTextBox" Margin="5" Height="80" TextWrapping="Wrap" AcceptsReturn="True"/>
+                            <TextBox Grid.Row="6" Grid.Column="1" x:Name="ActionsTakenTextBox" Margin="5" Height="80" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
                             
                             <TextBlock Grid.Row="7" Grid.Column="0" Text="آخر قراءة للعداد:" VerticalAlignment="Center"/>
                             <TextBox Grid.Row="7" Grid.Column="1" x:Name="LastMeterReadingTextBox" Margin="5"/>

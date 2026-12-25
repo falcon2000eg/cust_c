@@ -115,6 +115,56 @@ namespace CustomerIssuesManager
         }
 
         /// <summary>
+        /// Validates phone number format (supports ASCII and Arabic digits with standard separators)
+        /// </summary>
+        /// <param name="textBox">The TextBox containing the phone number</param>
+        /// <param name="isRequired">Whether an empty value should fail validation</param>
+        /// <returns>True if valid, false otherwise</returns>
+        public static bool ValidatePhoneNumber(WpfTextBox textBox, bool isRequired = false)
+        {
+            string phone = textBox.Text?.Trim() ?? string.Empty;
+
+            if (string.IsNullOrEmpty(phone))
+            {
+                if (isRequired)
+                {
+                    SetValidationError(textBox, "رقم الهاتف مطلوب");
+                    return false;
+                }
+
+                ClearValidationError(textBox);
+                return true;
+            }
+
+            int digitCount = 0;
+            foreach (char c in phone)
+            {
+                if (SubscriberNumberFormatter.TryNormalizeDigit(c, out _))
+                {
+                    digitCount++;
+                    continue;
+                }
+
+                if (c == '+' || c == '-' || c == ' ' || c == '(' || c == ')')
+                {
+                    continue;
+                }
+
+                SetValidationError(textBox, "رقم الهاتف لازم يحتوي على أرقام فقط (ويُسمح بـ + و - والمسافات)");
+                return false;
+            }
+
+            if (digitCount < 7 || digitCount > 15)
+            {
+                SetValidationError(textBox, "رقم الهاتف غير صحيح (لازم يكون من 7 إلى 15 رقم)");
+                return false;
+            }
+
+            ClearValidationError(textBox);
+            return true;
+        }
+
+        /// <summary>
         /// Validates debt amount format
         /// </summary>
         /// <param name="textBox">The TextBox containing the debt amount</param>

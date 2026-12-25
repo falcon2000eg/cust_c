@@ -2,7 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="لوحة التحكم - نظام إدارة مشاكل العملاء" 
-        Height="800" Width="1200"
+        Height="660" Width="1100"
+        MinHeight="460" MinWidth="760"
         WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft"
         Background="#f8f9fa">
@@ -107,27 +108,27 @@
         </Grid.RowDefinitions>
         
         <!-- Header -->
-        <Border Grid.Row="0" Background="{StaticResource Header}" Padding="20">
+        <Border Grid.Row="0" Background="{StaticResource Header}" Padding="16,12">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 
-                <StackPanel Grid.Column="0">
+                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                     <TextBlock Text="لوحة التحكم" Style="{StaticResource HeaderTextStyle}"/>
                     <TextBlock Text="نظام إدارة مشاكل العملاء" Foreground="{StaticResource TextSubtle}" FontSize="14"/>
                 </StackPanel>
                 
-                <StackPanel Grid.Column="1" Orientation="Horizontal">
-                    <Button Content="📋 إدارة المشاكل" Click="OpenCasesManagement_Click" Style="{StaticResource ButtonStyle}" Margin="5"/>
-                    <Button Content="🔍 البحث المتقدم" Click="OpenAdvancedSearch_Click" Style="{StaticResource ButtonStyle}" Margin="5"/>
-                    <Button Content="👥 إدارة الموظفين" Click="OpenEmployeeManagement_Click" Style="{StaticResource ButtonStyle}" Margin="5"/>
-                    <Button Content="⚙️ الإعدادات" Click="OpenSettings_Click" Style="{StaticResource ButtonStyle}" Margin="5"/>
-                    <Button Content=" تحديث" Click="RefreshStatistics_Click" Style="{StaticResource ButtonStyle}" Margin="5"/>
-                    <Button Content="❓ مساعدة" Click="Help_Click" Style="{StaticResource ButtonStyle}" Margin="5"/>
-                    <Button Content="ℹ️ حول" Click="About_Click" Style="{StaticResource ButtonStyle}" Margin="5"/>
-                </StackPanel>
+                <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button Content="📋 إدارة المشاكل" Click="OpenCasesManagement_Click" Style="{StaticResource ButtonStyle}" Margin="4"/>
+                    <Button Content="🔍 البحث المتقدم" Click="OpenAdvancedSearch_Click" Style="{StaticResource ButtonStyle}" Margin="4"/>
+                    <Button Content="👥 إدارة الموظفين" Click="OpenEmployeeManagement_Click" Style="{StaticResource ButtonStyle}" Margin="4"/>
+                    <Button Content="⚙️ الإعدادات" Click="OpenSettings_Click" Style="{StaticResource ButtonStyle}" Margin="4"/>
+                    <Button Content="🔄 تحديث" Click="RefreshStatistics_Click" Style="{StaticResource ButtonStyle}" Margin="4"/>
+                    <Button Content="❓ مساعدة" Click="Help_Click" Style="{StaticResource ButtonStyle}" Margin="4"/>
+                    <Button Content="ℹ️ حول" Click="About_Click" Style="{StaticResource ButtonStyle}" Margin="4"/>
+                </WrapPanel>
             </Grid>
         </Border>
         
@@ -293,19 +294,20 @@
                                        Foreground="{StaticResource TextSubtle}"
                                        VerticalAlignment="Center"/>
 
-                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                                 <Button Content="📄 تصدير الحالة المحددة PDF"
                                         Click="ExportSelectedCasePdf_Click"
                                         Style="{StaticResource ButtonStyle}"
-                                        Margin="0,0,8,0"/>
+                                        Margin="0,2,8,2"/>
                                 <Button Content="📑 تقرير المشاكل النشطة PDF"
                                         Click="ExportActiveCasesPdf_Click"
                                         Style="{StaticResource ButtonStyle}"
-                                        Margin="0,0,8,0"/>
+                                        Margin="0,2,8,2"/>
                                 <Button Content="✉️ تقرير المراسلات PDF"
                                         Click="ExportCorrespondencesPdf_Click"
-                                        Style="{StaticResource ButtonStyle}"/>
-                            </StackPanel>
+                                        Style="{StaticResource ButtonStyle}"
+                                        Margin="0,2,0,2"/>
+                            </WrapPanel>
                         </Grid>
                         <DataGrid x:Name="ActiveCasesDataGrid" 
                                   Style="{StaticResource DashboardDataGridStyle}"

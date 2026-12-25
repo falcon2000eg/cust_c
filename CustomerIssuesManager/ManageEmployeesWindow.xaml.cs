@@ -18,6 +18,7 @@ namespace CustomerIssuesManager
         private readonly IServiceProvider _serviceProvider;
         private readonly NotificationService _notificationService;
         private List<Employee> _allEmployees = new();
+        private Employee? _editingEmployee;
 
         public ManageEmployeesWindow(IEmployeeService employeeService, IServiceProvider serviceProvider)
         {
@@ -61,9 +62,11 @@ namespace CustomerIssuesManager
             try
             {
                 // Clear form
+                _editingEmployee = null;
                 NameTextBox.Text = string.Empty;
                 PositionTextBox.Text = string.Empty;
                 PerformanceNumberTextBox.Text = string.Empty;
+                IsActiveCheckBox.IsChecked = true;
                 
                 // Show form
                 EmployeeFormPanel.Visibility = Visibility.Visible;
@@ -82,10 +85,13 @@ namespace CustomerIssuesManager
             {
                 if (EmployeesDataGrid.SelectedItem is Employee selectedEmployee)
                 {
+                    _editingEmployee = selectedEmployee;
+
                     // Fill form with selected employee data
                     NameTextBox.Text = selectedEmployee.Name;
                     PositionTextBox.Text = selectedEmployee.Position ?? string.Empty;
                     PerformanceNumberTextBox.Text = selectedEmployee.PerformanceNumber;
+                    IsActiveCheckBox.IsChecked = selectedEmployee.IsActive;
                     
                     // Show form
                     EmployeeFormPanel.Visibility = Visibility.Visible;
@@ -120,30 +126,43 @@ namespace CustomerIssuesManager
                     return;
                 }
 
-                var employee = new Employee
-                {
-                    Name = NameTextBox.Text.Trim(),
-                    Position = PositionTextBox.Text.Trim(),
-                    PerformanceNumber = PerformanceNumberTextBox.Text.Trim(),
-                    IsActive = true
-                };
-
                 if (AddButton.Tag is int employeeId)
                 {
-                    // Update existing employee
-                    employee.Id = employeeId;
+                    // Update existing employee while preserving CreatedDate and explicit IsActive choice
+                    var originalEmployee = _editingEmployee ?? _allEmployees.FirstOrDefault(emp => emp.Id == employeeId);
+                    var employee = new Employee
+                    {
+                        Id = employeeId,
+                        Name = NameTextBox.Text.Trim(),
+                        Position = PositionTextBox.Text.Trim(),
+                        PerformanceNumber = PerformanceNumberTextBox.Text.Trim(),
+                        IsActive = IsActiveCheckBox.IsChecked ?? originalEmployee?.IsActive ?? false,
+                        CreatedDate = originalEmployee?.CreatedDate ?? DateTime.Now
+                    };
+
                     await _employeeService.UpdateEmployeeAsync(employee);
+                    _editingEmployee = null;
                     _notificationService.ShowNotification("تم تحديث الموظف بنجاح", NotificationType.Success);
                 }
                 else
                 {
                     // Add new employee
+                    var employee = new Employee
+                    {
+                        Name = NameTextBox.Text.Trim(),
+                        Position = PositionTextBox.Text.Trim(),
+                        PerformanceNumber = PerformanceNumberTextBox.Text.Trim(),
+                        IsActive = IsActiveCheckBox.IsChecked ?? true,
+                        CreatedDate = DateTime.Now
+                    };
+
                     await _employeeService.CreateEmployeeAsync(employee);
                     _notificationService.ShowNotification("تم إضافة الموظف بنجاح", NotificationType.Success);
                 }
 
                 // Hide form and reload data
                 EmployeeFormPanel.Visibility = Visibility.Collapsed;
+                AddButton.Tag = null;
                 await LoadEmployees();
             }
             catch (Exception ex)
@@ -184,6 +203,8 @@ namespace CustomerIssuesManager
 
         private void CancelButton_Click(object sender, RoutedEventArgs e)
         {
+            _editingEmployee = null;
+            AddButton.Tag = null;
             EmployeeFormPanel.Visibility = Visibility.Collapsed;
         }
 

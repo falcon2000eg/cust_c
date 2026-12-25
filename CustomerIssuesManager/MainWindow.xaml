@@ -5,7 +5,8 @@
         WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft"
         Background="#f8f9fa"
-        MinHeight="600" MinWidth="1000"
+        Height="680" Width="1180"
+        MinHeight="460" MinWidth="820"
         WindowState="Maximized">
     
     <Window.Resources>
@@ -236,20 +237,20 @@
     
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="40"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         
         <!-- Header -->
-        <Border Grid.Row="0" Background="{StaticResource Header}">
+        <Border Grid.Row="0" Background="{StaticResource Header}" MinHeight="42" Padding="0,4">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="15,0,0,0">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                     <!-- Primary Actions -->
                     <Button Content="➕ إضافة حالة جديدة" 
                             Style="{StaticResource PrimaryButtonStyle}" 
@@ -268,26 +269,30 @@
                             Click="Exit_Click"/>
                     
                     <!-- Secondary Actions Menu -->
-                    <Menu>
+                    <Menu VerticalAlignment="Center">
                         <MenuItem Header="⚙️ المزيد">
-                            <MenuItem Header="🗑️ حذف الحالة" Click="DeleteButton_Click"/>
                             <MenuItem Header="👥 إدارة الموظفين" Click="ManageEmployeesButton_Click"/>
-                            <MenuItem Header="️ عرض جميع المشاكل" Click="ShowAllCases_Click"/>
-                            <MenuItem Header="💾 نسخة احتياطية" Click="BackupButton_Click"/>
-                            <MenuItem Header="🖨️ طباعة" Click="PrintButton_Click"/>
+                            <MenuItem Header="📋 عرض جميع المشاكل" Click="ShowAllCases_Click"/>
+                            <MenuItem Header="🏠 العودة للوحة التحكم" Click="BackToDashboard_Click"/>
+                            <Separator/>
+                            <MenuItem Header="🖨️ طباعة / معاينة الحالة" Click="PrintButton_Click"/>
+                            <MenuItem Header="📋 طباعة المشاكل المعروضة" Click="PrintAllCasesButton_Click"/>
                             <MenuItem Header="📊 تصدير البيانات" Click="ExportButton_Click"/>
                             <MenuItem Header="📄 تصدير الحالة PDF" Click="ExportSingleCasePdf_Click"/>
                             <MenuItem Header="📑 تقرير المشاكل المعروضة PDF" Click="ExportFilteredCasesPdf_Click"/>
                             <MenuItem Header="✉️ تقرير المراسلات PDF" Click="ExportAllCorrespondencesPdf_Click"/>
-                            <MenuItem Header="📋 طباعة جميع المشاكل" Click="PrintAllCasesButton_Click"/>
-                            <MenuItem Header="️ معاينة الطباعة" Click="ShowPrintPreview_Click"/>
-                            <MenuItem Header="العودة" Click="BackToDashboard_Click"/>
+                            <MenuItem Header="💾 نسخة احتياطية" Click="BackupButton_Click"/>
                             <Separator/>
                             <MenuItem Header="⚙️ الإعدادات" Click="SettingsButton_Click"/>
                             <MenuItem Header="❓ مساعدة" Click="HelpGuide_Click"/>
                             <MenuItem Header="ℹ️ حول" Click="About_Click"/>
                             <Separator/>
-                            <MenuItem Header="خروج" Click="Exit_Click"/>
+                            <MenuItem Header="🗑️ حذف الحالة (Ctrl+Delete)"
+                                      Foreground="{StaticResource ButtonDelete}"
+                                      FontWeight="Bold"
+                                      Click="DeleteButton_Click"/>
+                            <Separator/>
+                            <MenuItem Header="🚪 خروج" Click="Exit_Click"/>
                         </MenuItem>
                     </Menu>
                 </StackPanel>
@@ -298,7 +303,7 @@
         <!-- Main Content -->
         <Grid Grid.Row="1" Margin="5">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="400"/>
+                <ColumnDefinition Width="320" MinWidth="240" MaxWidth="460"/>
                 <ColumnDefinition Width="5"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
@@ -597,41 +602,42 @@
                     <!-- Display Buttons -->
                     <Border Grid.Row="1" 
                             Background="{StaticResource BgCard}" 
-                            Height="50">
-                        <StackPanel Orientation="Horizontal" 
-                                    HorizontalAlignment="Right" 
-                                    VerticalAlignment="Center" 
-                                    Margin="12">
+                            MinHeight="46"
+                            Padding="10,6">
+                        <WrapPanel Orientation="Horizontal" 
+                                   HorizontalAlignment="Right" 
+                                   VerticalAlignment="Center">
                             
                             <Button Content="💾 حفظ التغييرات" 
                                     Style="{StaticResource ButtonStyle}"
                                     Background="{StaticResource ButtonSave}"
-                                    Margin="0,0,10,0"
+                                    Margin="0,2,8,2"
                                     Click="SaveButton_Click"/>
                             
                             <Button Content="🖨️ طباعة" 
                                     Style="{StaticResource ButtonStyle}"
                                     Background="{StaticResource ButtonAction}"
-                                    Margin="0,0,10,0"
+                                    Margin="0,2,8,2"
                                     Click="PrintButton_Click"/>
 
                             <Button Content="📄 تصدير PDF" 
                                     Style="{StaticResource ButtonStyle}"
                                     Background="{StaticResource ButtonAction}"
-                                    Margin="0,0,10,0"
+                                    Margin="0,2,8,2"
                                     Click="ExportSingleCasePdf_Click"/>
                             
                             <Button Content="🔄 إعادة تحميل" 
                                     Style="{StaticResource ButtonStyle}"
                                     Background="{StaticResource ButtonSecondary}"
-                                    Margin="0,0,10,0"
+                                    Margin="0,2,8,2"
                                     Click="RefreshButton_Click"/>
                             
                             <Button Content="⚙️ الإعدادات" 
                                     Style="{StaticResource ButtonStyle}"
                                     Background="{StaticResource ButtonSecondary}"
+                                    Margin="0,2,0,2"
                                     Click="SettingsButton_Click"/>
-                        </StackPanel>
+                        </WrapPanel>
                     </Border>
                     
                     <!-- Tab Control -->

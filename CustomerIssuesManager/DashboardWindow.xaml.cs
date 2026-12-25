@@ -32,6 +32,7 @@ namespace CustomerIssuesManager
                 _serviceProvider = serviceProvider;
                 _notificationService = new NotificationService(this);
                 
+                this.SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
                 this.Loaded += DashboardWindow_Loaded;
                 this.Closed += DashboardWindow_Closed;
             }
@@ -53,6 +54,7 @@ namespace CustomerIssuesManager
         {
             try
             {
+                WindowBoundsHelper.ClampToWorkArea(this);
                 System.Diagnostics.Debug.WriteLine("DashboardWindow_Loaded started");
                 
                 // Load statistics asynchronously
