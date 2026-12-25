@@ -383,6 +383,82 @@ public sealed class PrintServiceTests : IDisposable
         Assert.Equal("2026/12/25 14:30", PrintService.FormatDate(new DateTime(2026, 12, 25, 14, 30, 0), includeTime: true));
     }
 
+    [Fact]
+    public void BuildStatisticsReportDocument_PopulatedStatistics_RendersRtlTablesAndBreakdowns()
+    {
+        RunOnStaThread(() =>
+        {
+            using var context = CreateInitializedContext();
+            var printService = new PrintService(new CaseService(context), new StubDocumentPrinter(_ => PrintResult.Success()));
+            var stats = new CaseStatistics
+            {
+                TotalCases = 10,
+                NewCases = 3,
+                InProgressCases = 2,
+                SolvedCases = 4,
+                ClosedCases = 1,
+                ActiveCases = 5,
+                CasesThisMonth = 2,
+                CasesThisYear = 7,
+                AverageResolutionTime = 2.5,
+                MostCommonCategory = "مشكلة فواتير",
+                MostActiveEmployee = "منى حسن",
+                LastCaseDate = new DateTime(2026, 12, 24),
+                TotalAttachments = 15,
+                TotalCorrespondences = 8,
+                CasesByCategory = new Dictionary<string, int>
+                {
+                    ["مشكلة فواتير"] = 6,
+                    ["عطل عداد"] = 4
+                },
+                CasesByYear = new Dictionary<int, int>
+                {
+                    [2026] = 7,
+                    [2025] = 3
+                }
+            };
+
+            var generatedAt = new DateTime(2026, 12, 25, 16, 45, 0);
+            var doc = printService.BuildStatisticsReportDocument(stats, generatedAt);
+
+            Assert.Equal(FlowDirection.RightToLeft, doc.FlowDirection);
+            Assert.Contains("Segoe UI", doc.FontFamily.Source, StringComparison.OrdinalIgnoreCase);
+
+            var allText = ExtractPlainText(doc);
+            Assert.Contains("تقرير إحصائيات لوحة التحكم", allText);
+            Assert.Contains("2026/12/25 16:45", allText);
+            Assert.Contains("2.5 يوم", allText);
+            Assert.Contains("مشكلة فواتير", allText);
+            Assert.Contains("منى حسن", allText);
+            Assert.Contains("2026", allText);
+            Assert.Contains("2025", allText);
+
+            var tables = doc.Blocks.OfType<Table>().ToList();
+            Assert.Equal(4, tables.Count);
+            foreach (var table in tables)
+            {
+                Assert.All(table.Columns, col => Assert.Equal(GridUnitType.Star, col.Width.GridUnitType));
+            }
+        });
+    }
+
+    [Fact]
+    public void BuildStatisticsReportDocument_EmptyStatistics_HandlesZerosAndFallbacksGracefully()
+    {
+        RunOnStaThread(() =>
+        {
+            using var context = CreateInitializedContext();
+            var printService = new PrintService(new CaseService(context), new StubDocumentPrinter(_ => PrintResult.Success()));
+            var emptyStats = new CaseStatistics();
+
+            var doc = printService.BuildStatisticsReportDocument(emptyStats, new DateTime(2026, 12, 25, 17, 0, 0));
+            var allText = ExtractPlainText(doc);
+
+            Assert.Contains("لا يوجد", allText);
+            Assert.DoesNotContain("0001", allText);
+        });
+    }
+
     private AppDbContext CreateInitializedContext()
     {
         var dbPath = Path.Combine(_tempDir, $"print_{Guid.NewGuid():N}.db");

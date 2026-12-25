@@ -17,6 +17,9 @@ namespace CustomerIssuesManager.Core.Services
         bool IsCopyMode(string? attachmentManagementMode);
         void OpenFile(string filePath);
         void OpenCaseFolder(int caseId);
+        string GetCaseFolderPath(int caseId);
+        bool CaseFolderExists(int caseId);
+        bool TryOpenCaseFolder(int caseId, out string? errorMessage);
         FileInfo? GetFileInfo(string filePath);
         Task<string> CopyAttachmentAsync(string sourcePath, int caseId);
         

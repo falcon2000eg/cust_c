@@ -2,42 +2,506 @@ using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using WpfCursors = System.Windows.Input.Cursors;
+using WpfKeyEventArgs = System.Windows.Input.KeyEventArgs;
+using WpfMessageBox = System.Windows.MessageBox;
 
 namespace CustomerIssuesManager
 {
     public partial class AllCasesWindow : System.Windows.Window
     {
+        private static readonly string[] DefaultStatuses = { "جديدة", "قيد التنفيذ", "تم حلها", "مغلقة" };
+
         private readonly ICaseService _caseService;
-        public AllCasesWindow(ICaseService caseService)
+        private readonly IEmployeeService _employeeService;
+        private readonly IFileManagerService _fileManagerService;
+        private readonly IPrintService _printService;
+
+        private List<Case> _allCases = new();
+        private List<Case> _filteredCases = new();
+        private bool _isUpdatingFilters;
+        private bool _isOpeningCase;
+
+        public bool HasChanges { get; private set; }
+
+        public AllCasesWindow(
+            ICaseService caseService,
+            IEmployeeService employeeService,
+            IFileManagerService fileManagerService,
+            IPrintService printService)
         {
-            this.InitializeComponent();
-            _caseService = caseService;
+            InitializeComponent();
+            _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
+            _employeeService = employeeService ?? throw new ArgumentNullException(nameof(employeeService));
+            _fileManagerService = fileManagerService ?? throw new ArgumentNullException(nameof(fileManagerService));
+            _printService = printService ?? throw new ArgumentNullException(nameof(printService));
+
+            SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
             Loaded += AllCasesWindow_Loaded;
+            PreviewKeyDown += AllCasesWindow_PreviewKeyDown;
         }
 
         private async void AllCasesWindow_Loaded(object sender, RoutedEventArgs e)
         {
+            WindowBoundsHelper.ClampToWorkArea(this);
             await ReloadAfterDatabaseRestoreAsync();
+        }
+
+        private void AllCasesWindow_PreviewKeyDown(object sender, WpfKeyEventArgs e)
+        {
+            if (e.Key == Key.Escape)
+            {
+                // Let Esc close an open ComboBox dropdown first instead of closing the window
+                if (IsAnyFilterDropDownOpen())
+                {
+                    return;
+                }
+
+                e.Handled = true;
+                Close();
+            }
+        }
+
+        private bool IsAnyFilterDropDownOpen()
+        {
+            return (StatusFilterComboBox?.IsDropDownOpen ?? false)
+                || (YearFilterComboBox?.IsDropDownOpen ?? false)
+                || (PriorityFilterComboBox?.IsDropDownOpen ?? false);
         }
 
         public async Task ReloadAfterDatabaseRestoreAsync()
         {
+            var previousCursor = Mouse.OverrideCursor;
             try
             {
+                Mouse.OverrideCursor = WpfCursors.Wait;
                 var cases = (await _caseService.GetAllCasesAsync()).ToList();
+                _allCases = cases;
+
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    CasesDataGrid.ItemsSource = null;
-                    CasesDataGrid.ItemsSource = cases;
+                    PopulateFilterOptions();
+                    ApplyFilters();
                 });
             }
             catch (Exception ex)
             {
-                System.Windows.MessageBox.Show($"خطأ في تحميل المشاكل: {ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                WpfMessageBox.Show(
+                    $"خطأ في تحميل المشاكل:\n{ex.Message}",
+                    "خطأ في التحميل",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
             }
+            finally
+            {
+                Mouse.OverrideCursor = previousCursor;
+            }
+        }
+
+        private void PopulateFilterOptions()
+        {
+            var previousStatus = StatusFilterComboBox.SelectedItem as string;
+            var previousYear = YearFilterComboBox.SelectedItem as string;
+            var previousPriority = PriorityFilterComboBox.SelectedItem as string;
+
+            var statuses = new List<string> { CaseFilterHelper.AllSentinel };
+            statuses.AddRange(DefaultStatuses);
+            foreach (var status in _allCases
+                .Select(c => c.Status?.Trim())
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(s => s, StringComparer.Ordinal))
+            {
+                if (!statuses.Contains(status!, StringComparer.Ordinal))
+                {
+                    statuses.Add(status!);
+                }
+            }
+
+            var years = new List<string> { CaseFilterHelper.AllSentinel };
+            years.AddRange(_allCases
+                .Where(c => c.CreatedDate.HasValue && c.CreatedDate.Value != DateTime.MinValue && c.CreatedDate.Value.Year > 1)
+                .Select(c => c.CreatedDate!.Value.Year)
+                .Distinct()
+                .OrderByDescending(y => y)
+                .Select(y => y.ToString()));
+
+            var priorities = new List<string> { CaseFilterHelper.AllSentinel };
+            priorities.AddRange(CasePriorities.All);
+
+            _isUpdatingFilters = true;
+            try
+            {
+                StatusFilterComboBox.ItemsSource = statuses;
+                StatusFilterComboBox.SelectedItem =
+                    !string.IsNullOrWhiteSpace(previousStatus) && statuses.Contains(previousStatus)
+                        ? previousStatus
+                        : CaseFilterHelper.AllSentinel;
+
+                YearFilterComboBox.ItemsSource = years;
+                YearFilterComboBox.SelectedItem =
+                    !string.IsNullOrWhiteSpace(previousYear) && years.Contains(previousYear)
+                        ? previousYear
+                        : CaseFilterHelper.AllSentinel;
+
+                PriorityFilterComboBox.ItemsSource = priorities;
+                PriorityFilterComboBox.SelectedItem =
+                    !string.IsNullOrWhiteSpace(previousPriority) && priorities.Contains(previousPriority)
+                        ? previousPriority
+                        : CaseFilterHelper.AllSentinel;
+            }
+            finally
+            {
+                _isUpdatingFilters = false;
+            }
+        }
+
+        private void ApplyFilters()
+        {
+            if (_isUpdatingFilters)
+            {
+                return;
+            }
+
+            var searchTerm = SearchTextBox?.Text?.Trim() ?? string.Empty;
+            var statusFilter = StatusFilterComboBox?.SelectedItem as string;
+            var yearFilter = YearFilterComboBox?.SelectedItem as string;
+            var priorityFilter = PriorityFilterComboBox?.SelectedItem as string;
+
+            _filteredCases = _allCases
+                .Where(c => MatchesAllCasesFilter(c, searchTerm, statusFilter, yearFilter, priorityFilter))
+                .ToList();
+
+            CasesDataGrid.ItemsSource = null;
+            CasesDataGrid.ItemsSource = _filteredCases;
+
+            UpdateCountAndEmptyState();
+        }
+
+        private static bool MatchesAllCasesFilter(
+            Case caseItem,
+            string searchTerm,
+            string? statusFilter,
+            string? yearFilter,
+            string? priorityFilter)
+        {
+            if (!string.IsNullOrWhiteSpace(searchTerm))
+            {
+                bool matchesCustomer = (caseItem.CustomerName ?? string.Empty)
+                    .Contains(searchTerm, StringComparison.OrdinalIgnoreCase);
+                bool matchesSubscriber = SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, searchTerm);
+                bool matchesDescription = (caseItem.ProblemDescription ?? string.Empty)
+                    .Contains(searchTerm, StringComparison.OrdinalIgnoreCase);
+                bool matchesCategory = (caseItem.Category?.CategoryName ?? string.Empty)
+                    .Contains(searchTerm, StringComparison.OrdinalIgnoreCase);
+                bool matchesResponsible = (caseItem.ResponsibleEmployee?.Name ?? string.Empty)
+                    .Contains(searchTerm, StringComparison.OrdinalIgnoreCase);
+
+                if (!matchesCustomer && !matchesSubscriber && !matchesDescription && !matchesCategory && !matchesResponsible)
+                {
+                    return false;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(statusFilter) &&
+                !string.Equals(statusFilter, CaseFilterHelper.AllSentinel, StringComparison.Ordinal) &&
+                !string.Equals(caseItem.Status, statusFilter, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            if (!string.IsNullOrWhiteSpace(yearFilter) &&
+                !string.Equals(yearFilter, CaseFilterHelper.AllSentinel, StringComparison.Ordinal))
+            {
+                if (!caseItem.CreatedDate.HasValue ||
+                    caseItem.CreatedDate.Value == DateTime.MinValue ||
+                    caseItem.CreatedDate.Value.Year.ToString() != yearFilter)
+                {
+                    return false;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(priorityFilter) &&
+                !string.Equals(priorityFilter, CaseFilterHelper.AllSentinel, StringComparison.Ordinal))
+            {
+                var normalizedPriority = CasePriorities.Normalize(caseItem.Priority);
+                if (!string.Equals(normalizedPriority, priorityFilter, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private void UpdateCountAndEmptyState()
+        {
+            int filteredCount = _filteredCases.Count;
+            int totalCount = _allCases.Count;
+
+            CountTextBlock.Text = $"عرض {filteredCount} من إجمالي {totalCount} مشكلة";
+
+            if (filteredCount == 0)
+            {
+                if (totalCount == 0)
+                {
+                    EmptyStateTitleTextBlock.Text = "لا توجد مشاكل مسجلة في النظام حالياً";
+                    EmptyStateHintTextBlock.Text = "ابدأ بإضافة مشكلة جديدة من الشاشة الرئيسية.";
+                }
+                else
+                {
+                    EmptyStateTitleTextBlock.Text = "لا توجد مشاكل مطابقة للبحث أو الفلاتر الحالية";
+                    EmptyStateHintTextBlock.Text = "جرّب تعديل نص البحث أو اضغط على «مسح الفلاتر» لعرض كل المشاكل.";
+                }
+
+                EmptyStatePanel.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                EmptyStatePanel.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private void SearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            ApplyFilters();
+        }
+
+        private void FilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            ApplyFilters();
+        }
+
+        private void ClearFiltersButton_Click(object sender, RoutedEventArgs e)
+        {
+            _isUpdatingFilters = true;
+            try
+            {
+                SearchTextBox.Text = string.Empty;
+                if (StatusFilterComboBox.Items.Count > 0) StatusFilterComboBox.SelectedIndex = 0;
+                if (YearFilterComboBox.Items.Count > 0) YearFilterComboBox.SelectedIndex = 0;
+                if (PriorityFilterComboBox.Items.Count > 0) PriorityFilterComboBox.SelectedIndex = 0;
+            }
+            finally
+            {
+                _isUpdatingFilters = false;
+            }
+
+            ApplyFilters();
+        }
+
+        private async void CasesDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            if (_isOpeningCase)
+            {
+                return;
+            }
+
+            if (FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+            {
+                return;
+            }
+
+            if (CasesDataGrid.SelectedItem is not Case selectedCase)
+            {
+                return;
+            }
+
+            _isOpeningCase = true;
+            var previousCursor = Mouse.OverrideCursor;
+            try
+            {
+                Mouse.OverrideCursor = WpfCursors.Wait;
+                var fullCase = await _caseService.GetCaseByIdAsync(selectedCase.Id);
+                Mouse.OverrideCursor = previousCursor;
+
+                if (fullCase == null)
+                {
+                    WpfMessageBox.Show(
+                        "المشكلة دي مش موجودة حالياً في قاعدة البيانات، ممكن تكون اتحذفت.",
+                        "المشكلة غير موجودة",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    await ReloadAfterDatabaseRestoreAsync();
+                    return;
+                }
+
+                var detailWindow = new CaseDetailWindow(_caseService, _employeeService, _fileManagerService, fullCase)
+                {
+                    Owner = this
+                };
+
+                if (detailWindow.ShowDialog() == true)
+                {
+                    HasChanges = true;
+                    await ReloadAfterDatabaseRestoreAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                Mouse.OverrideCursor = previousCursor;
+                WpfMessageBox.Show(
+                    $"حصل خطأ أثناء فتح تفاصيل المشكلة:\n{ex.Message}",
+                    "خطأ في فتح المشكلة",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+            finally
+            {
+                Mouse.OverrideCursor = previousCursor;
+                _isOpeningCase = false;
+            }
+        }
+
+        private async void ExportButton_Click(object sender, RoutedEventArgs e)
+        {
+            var rowsToExport = _filteredCases.ToList();
+            if (rowsToExport.Count == 0)
+            {
+                WpfMessageBox.Show(
+                    "لا توجد مشاكل معروضة حالياً للتصدير. عدّل الفلاتر أو امسحها وحاول مرة أخرى.",
+                    "لا توجد بيانات للتصدير",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
+
+            var saveFileDialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "تصدير المشاكل المعروضة",
+                Filter = "ملف Excel (*.xlsx)|*.xlsx|ملف CSV (*.csv)|*.csv",
+                FilterIndex = 1,
+                DefaultExt = ".xlsx",
+                AddExtension = true,
+                FileName = $"all_cases_export_{DateTime.Now:yyyyMMdd_HHmmss}"
+            };
+
+            if (saveFileDialog.ShowDialog(this) != true)
+            {
+                return;
+            }
+
+            var filePath = saveFileDialog.FileName;
+            var extension = Path.GetExtension(filePath);
+            bool exportAsCsv;
+
+            if (string.Equals(extension, ".csv", StringComparison.OrdinalIgnoreCase))
+            {
+                exportAsCsv = true;
+            }
+            else if (string.Equals(extension, ".xlsx", StringComparison.OrdinalIgnoreCase))
+            {
+                exportAsCsv = false;
+            }
+            else
+            {
+                exportAsCsv = saveFileDialog.FilterIndex == 2;
+                filePath += exportAsCsv ? ".csv" : ".xlsx";
+            }
+
+            var previousCursor = Mouse.OverrideCursor;
+            try
+            {
+                Mouse.OverrideCursor = WpfCursors.Wait;
+                if (exportAsCsv)
+                {
+                    await _caseService.ExportCasesToCsvAsync(rowsToExport, filePath);
+                }
+                else
+                {
+                    await _caseService.ExportCasesToExcelAsync(rowsToExport, filePath);
+                }
+
+                Mouse.OverrideCursor = previousCursor;
+                WpfMessageBox.Show(
+                    $"تم تصدير {rowsToExport.Count} مشكلة بنجاح إلى:\n{filePath}",
+                    "تم التصدير بنجاح",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            catch (IOException)
+            {
+                Mouse.OverrideCursor = previousCursor;
+                WpfMessageBox.Show(
+                    "تعذر حفظ ملف التصدير لأن الملف مفتوح حالياً في برنامج آخر (مثل Excel). برجاء إغلاقه أو اختيار اسم مختلف والمحاولة مرة أخرى.",
+                    "تعذر حفظ الملف",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+            catch (Exception ex)
+            {
+                Mouse.OverrideCursor = previousCursor;
+                WpfMessageBox.Show(
+                    $"حصل خطأ أثناء تصدير البيانات:\n{ex.Message}",
+                    "خطأ في التصدير",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+            finally
+            {
+                Mouse.OverrideCursor = previousCursor;
+            }
+        }
+
+        private void PrintButton_Click(object sender, RoutedEventArgs e)
+        {
+            var rowsToPrint = _filteredCases.ToList();
+            if (rowsToPrint.Count == 0)
+            {
+                WpfMessageBox.Show(
+                    "لا توجد مشاكل معروضة حالياً للطباعة. عدّل الفلاتر أو امسحها وحاول مرة أخرى.",
+                    "لا توجد بيانات للطباعة",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
+
+            try
+            {
+                var previewWindow = new PrintPreviewWindow(_printService, rowsToPrint, "تقرير قائمة المشاكل المعروضة")
+                {
+                    Owner = this
+                };
+                previewWindow.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                WpfMessageBox.Show(
+                    $"تعذر فتح معاينة الطباعة:\n{ex.Message}",
+                    "خطأ في الطباعة",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+        }
+
+        private void CloseButton_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
+        }
+
+        private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject
+        {
+            var current = child;
+            while (current != null)
+            {
+                if (current is T target)
+                {
+                    return target;
+                }
+
+                current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
+                    ? VisualTreeHelper.GetParent(current)
+                    : LogicalTreeHelper.GetParent(current);
+            }
+
+            return null;
         }
     }
 }

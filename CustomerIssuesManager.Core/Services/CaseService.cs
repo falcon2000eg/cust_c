@@ -1157,10 +1157,20 @@ namespace CustomerIssuesManager.Core.Services
 
         public async Task<CaseStatistics> GetCaseStatisticsAsync()
         {
-            var allCases = await _context.Cases.ToListAsync();
+            var allCases = await _context.Cases
+                .AsNoTracking()
+                .Include(c => c.Category)
+                .Include(c => c.CreatedBy)
+                .ToListAsync();
+
             var currentDate = DateTime.Now;
             var currentMonth = currentDate.Month;
             var currentYear = currentDate.Year;
+
+            var validCreatedDates = allCases
+                .Where(c => c.CreatedDate.HasValue && c.CreatedDate.Value != DateTime.MinValue && c.CreatedDate.Value.Year > 1)
+                .Select(c => c.CreatedDate!.Value)
+                .ToList();
 
             var statistics = new CaseStatistics
             {
@@ -1170,49 +1180,72 @@ namespace CustomerIssuesManager.Core.Services
                 SolvedCases = allCases.Count(c => c.Status == "تم حلها"),
                 ClosedCases = allCases.Count(c => c.Status == "مغلقة"),
                 ActiveCases = allCases.Count(c => c.Status != "تم حلها" && c.Status != "مغلقة"),
-                CasesThisMonth = allCases.Count(c => c.CreatedDate.HasValue && c.CreatedDate.Value.Month == currentMonth && c.CreatedDate.Value.Year == currentYear),
-                CasesThisYear = allCases.Count(c => c.CreatedDate.HasValue && c.CreatedDate.Value.Year == currentYear),
-                LastCaseDate = allCases.Any() ? allCases.Max(c => c.CreatedDate ?? DateTime.MinValue) : DateTime.MinValue
+                CasesThisMonth = validCreatedDates.Count(d => d.Month == currentMonth && d.Year == currentYear),
+                CasesThisYear = validCreatedDates.Count(d => d.Year == currentYear),
+                LastCaseDate = validCreatedDates.Count > 0 ? validCreatedDates.Max() : DateTime.MinValue
             };
 
-            // Calculate most common category
-            var categoryStats = await _context.Cases
-                .Include(c => c.Category)
-                .Where(c => c.Category != null)
-                .GroupBy(c => c.Category!.CategoryName)
+            // Breakdown by category (handling null/blank category names safely with "غير مصنف")
+            var categoryGroups = allCases
+                .GroupBy(c => string.IsNullOrWhiteSpace(c.Category?.CategoryName)
+                    ? "غير مصنف"
+                    : c.Category!.CategoryName.Trim())
                 .Select(g => new { Category = g.Key, Count = g.Count() })
                 .OrderByDescending(x => x.Count)
-                .FirstOrDefaultAsync();
+                .ThenBy(x => x.Category, StringComparer.Ordinal)
+                .ToList();
 
-            if (categoryStats != null)
+            foreach (var group in categoryGroups)
             {
-                statistics.MostCommonCategory = categoryStats.Category;
+                statistics.CasesByCategory[group.Category] = group.Count;
             }
 
-            // Calculate most active employee
-            var employeeStats = await _context.Cases
-                .Include(c => c.CreatedBy)
-                .Where(c => c.CreatedBy != null)
-                .GroupBy(c => c.CreatedBy!.Name)
+            if (categoryGroups.Count > 0)
+            {
+                statistics.MostCommonCategory = categoryGroups[0].Category;
+            }
+
+            // Breakdown by year (excluding null / DateTime.MinValue / invalid years)
+            var yearGroups = validCreatedDates
+                .GroupBy(d => d.Year)
+                .Select(g => new { Year = g.Key, Count = g.Count() })
+                .OrderByDescending(x => x.Year)
+                .ToList();
+
+            foreach (var group in yearGroups)
+            {
+                statistics.CasesByYear[group.Year] = group.Count;
+            }
+
+            // Most active employee (by created cases)
+            var topEmployee = allCases
+                .Where(c => !string.IsNullOrWhiteSpace(c.CreatedBy?.Name))
+                .GroupBy(c => c.CreatedBy!.Name.Trim())
                 .Select(g => new { Employee = g.Key, Count = g.Count() })
                 .OrderByDescending(x => x.Count)
-                .FirstOrDefaultAsync();
+                .ThenBy(x => x.Employee, StringComparer.Ordinal)
+                .FirstOrDefault();
 
-            if (employeeStats != null)
+            if (topEmployee != null)
             {
-                statistics.MostActiveEmployee = employeeStats.Employee;
+                statistics.MostActiveEmployee = topEmployee.Employee;
             }
 
-            // Calculate total attachments and correspondences
+            // Total attachments and correspondences
             statistics.TotalAttachments = await _context.Attachments.CountAsync();
             statistics.TotalCorrespondences = await _context.Correspondences.CountAsync();
 
-            // Calculate average resolution time (simplified)
-            var solvedCases = allCases.Where(c => c.Status == "تم حلها" && c.SolvedDate.HasValue && c.CreatedDate.HasValue);
-            if (solvedCases.Any())
+            // Average resolution time (days) for solved cases with valid dates
+            var solvedCases = allCases
+                .Where(c => c.Status == "تم حلها"
+                    && c.SolvedDate.HasValue && c.SolvedDate.Value != DateTime.MinValue && c.SolvedDate.Value.Year > 1
+                    && c.CreatedDate.HasValue && c.CreatedDate.Value != DateTime.MinValue && c.CreatedDate.Value.Year > 1)
+                .ToList();
+
+            if (solvedCases.Count > 0)
             {
                 var totalDays = solvedCases.Sum(c => (c.SolvedDate!.Value - c.CreatedDate!.Value).TotalDays);
-                statistics.AverageResolutionTime = totalDays / solvedCases.Count();
+                statistics.AverageResolutionTime = totalDays / solvedCases.Count;
             }
 
             return statistics;

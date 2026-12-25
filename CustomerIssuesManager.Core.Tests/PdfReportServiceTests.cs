@@ -386,6 +386,180 @@ public sealed class PdfReportServiceTests : IDisposable
         AssertValidPdfBytes(corrReportStream.ToArray());
     }
 
+    [Fact]
+    public async Task GenerateStatisticsReport_PopulatedStatistics_WritesValidPdfToStreamAndFile()
+    {
+        var statistics = new CaseStatistics
+        {
+            TotalCases = 25,
+            NewCases = 6,
+            InProgressCases = 8,
+            SolvedCases = 7,
+            ClosedCases = 4,
+            ActiveCases = 14,
+            CasesThisMonth = 5,
+            CasesThisYear = 18,
+            AverageResolutionTime = 3.6,
+            MostCommonCategory = "مشكلة فواتير",
+            MostActiveEmployee = "أحمد محمود",
+            LastCaseDate = new DateTime(2026, 12, 20),
+            TotalAttachments = 32,
+            TotalCorrespondences = 19,
+            CasesByCategory = new Dictionary<string, int>
+            {
+                ["مشكلة فواتير"] = 12,
+                ["عطل عداد"] = 8,
+                ["خطأ قراءة"] = 5
+            },
+            CasesByYear = new Dictionary<int, int>
+            {
+                [2026] = 18,
+                [2025] = 7
+            }
+        };
+
+        using var stream = new MemoryStream();
+        await _pdfService.GenerateStatisticsReportAsync(statistics, stream, "تقرير إحصائيات لوحة التحكم");
+        AssertValidPdfBytes(stream.ToArray());
+
+        var outputPath = Path.Combine(_tempDir, "dashboard_statistics_populated.pdf");
+        await _pdfService.GenerateStatisticsReportAsync(statistics, outputPath, "تقرير إحصائيات لوحة التحكم");
+        AssertValidPdfFile(outputPath);
+    }
+
+    [Fact]
+    public async Task GenerateStatisticsReport_EmptyZeroStatistics_WritesValidPdfWithoutExceptions()
+    {
+        var emptyStatistics = new CaseStatistics
+        {
+            TotalCases = 0,
+            NewCases = 0,
+            InProgressCases = 0,
+            SolvedCases = 0,
+            ClosedCases = 0,
+            ActiveCases = 0,
+            CasesThisMonth = 0,
+            CasesThisYear = 0,
+            AverageResolutionTime = 0,
+            MostCommonCategory = string.Empty,
+            MostActiveEmployee = string.Empty,
+            LastCaseDate = DateTime.MinValue,
+            TotalAttachments = 0,
+            TotalCorrespondences = 0,
+            CasesByCategory = new Dictionary<string, int>(),
+            CasesByYear = new Dictionary<int, int>()
+        };
+
+        using var stream = new MemoryStream();
+        await _pdfService.GenerateStatisticsReportAsync(emptyStatistics, stream);
+        AssertValidPdfBytes(stream.ToArray());
+
+        var outputPath = Path.Combine(_tempDir, "dashboard_statistics_empty.pdf");
+        await _pdfService.GenerateStatisticsReportAsync(emptyStatistics, outputPath);
+        AssertValidPdfFile(outputPath);
+    }
+
+    [Fact]
+    public async Task GetCaseStatisticsAsync_PopulatedAndEmptyDatabase_PopulatesBreakdownsAndGeneratesValidPdf()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite(connection)
+            .Options;
+
+        await using var context = new AppDbContext(options);
+        await context.Database.EnsureCreatedAsync();
+
+        var caseService = new CaseService(context);
+
+        // Empty DB: must return zeros and empty dictionaries cleanly
+        var emptyStats = await caseService.GetCaseStatisticsAsync();
+        Assert.Equal(0, emptyStats.TotalCases);
+        Assert.Empty(emptyStats.CasesByCategory);
+        Assert.Empty(emptyStats.CasesByYear);
+        Assert.Equal(DateTime.MinValue, emptyStats.LastCaseDate);
+
+        using (var emptyPdfStream = new MemoryStream())
+        {
+            await _pdfService.GenerateStatisticsReportAsync(emptyStats, emptyPdfStream);
+            AssertValidPdfBytes(emptyPdfStream.ToArray());
+        }
+
+        // Seed populated data across categories and years (plus an invalid DateTime.MinValue row)
+        var cat1 = new IssueCategory { CategoryName = "فواتير اختبار", ColorCode = "#3498DB" };
+        var cat2 = new IssueCategory { CategoryName = "عداد اختبار", ColorCode = "#E74C3C" };
+        var emp = new Employee { Name = "سعيد علي", PerformanceNumber = "EMP-777", IsActive = true };
+        context.IssueCategories.AddRange(cat1, cat2);
+        context.Employees.Add(emp);
+        await context.SaveChangesAsync();
+
+        await caseService.CreateCaseAsync(new Case
+        {
+            CustomerName = "عميل 1",
+            CategoryId = cat1.Id,
+            Category = cat1,
+            Status = "جديدة",
+            CreatedDate = new DateTime(2026, 2, 10),
+            CreatedById = emp.Id,
+            CreatedBy = emp
+        }, emp.Id);
+
+        await caseService.CreateCaseAsync(new Case
+        {
+            CustomerName = "عميل 2",
+            CategoryId = cat1.Id,
+            Category = cat1,
+            Status = "تم حلها",
+            CreatedDate = new DateTime(2026, 3, 1),
+            SolvedDate = new DateTime(2026, 3, 5),
+            CreatedById = emp.Id,
+            CreatedBy = emp
+        }, emp.Id);
+
+        await caseService.CreateCaseAsync(new Case
+        {
+            CustomerName = "عميل 3",
+            CategoryId = cat2.Id,
+            Category = cat2,
+            Status = "مغلقة",
+            CreatedDate = new DateTime(2025, 11, 15),
+            CreatedById = emp.Id,
+            CreatedBy = emp
+        }, emp.Id);
+
+        await caseService.CreateCaseAsync(new Case
+        {
+            CustomerName = "عميل قديم بدون تاريخ",
+            CategoryId = cat2.Id,
+            Category = cat2,
+            Status = "قيد التنفيذ",
+            CreatedDate = DateTime.MinValue,
+            CreatedById = emp.Id,
+            CreatedBy = emp
+        }, emp.Id);
+
+        var stats = await caseService.GetCaseStatisticsAsync();
+        Assert.Equal(4, stats.TotalCases);
+        Assert.Equal(1, stats.NewCases);
+        Assert.Equal(1, stats.InProgressCases);
+        Assert.Equal(1, stats.SolvedCases);
+        Assert.Equal(1, stats.ClosedCases);
+        Assert.Equal(2, stats.ActiveCases);
+        Assert.Equal(4.0, stats.AverageResolutionTime, precision: 2);
+        Assert.Equal("سعيد علي", stats.MostActiveEmployee);
+        Assert.Equal(2, stats.CasesByCategory["فواتير اختبار"]);
+        Assert.Equal(2, stats.CasesByCategory["عداد اختبار"]);
+        Assert.Equal(2, stats.CasesByYear[2026]);
+        Assert.Equal(1, stats.CasesByYear[2025]);
+        Assert.DoesNotContain(1, stats.CasesByYear.Keys);
+
+        using var populatedPdfStream = new MemoryStream();
+        await _pdfService.GenerateStatisticsReportAsync(stats, populatedPdfStream);
+        AssertValidPdfBytes(populatedPdfStream.ToArray());
+    }
+
     private static void AssertValidPdfFile(string path)
     {
         Assert.True(File.Exists(path), $"Expected PDF file at {path}");

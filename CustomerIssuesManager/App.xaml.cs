@@ -80,6 +80,7 @@ public App()
         ));
     services.AddTransient<CaseDetailWindow>();
     services.AddTransient<DashboardWindow>();
+    services.AddTransient<AllCasesWindow>();
     services.AddTransient<ManageEmployeesWindow>();
     services.AddTransient<SettingsWindow>(provider =>
         new SettingsWindow(

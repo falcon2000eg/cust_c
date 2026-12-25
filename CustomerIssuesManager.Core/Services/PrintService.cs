@@ -233,6 +233,21 @@ namespace CustomerIssuesManager.Core.Services
                 title));
         }
 
+        public Task<PrintResult> PrintStatisticsAsync(CaseStatistics statistics, DateTime? generatedAt = null, string? reportTitle = null)
+        {
+            if (statistics == null)
+            {
+                return Task.FromResult(PrintResult.Failed("لا توجد بيانات إحصائيات متاحة للطباعة."));
+            }
+
+            var reportTime = generatedAt ?? DateTime.Now;
+            string title = string.IsNullOrWhiteSpace(reportTitle) ? "تقرير إحصائيات لوحة التحكم" : reportTitle.Trim();
+
+            return InvokeOnUiThreadAsync(() => ExecutePrintSafe(
+                (_, _) => BuildStatisticsReportDocument(statistics, reportTime, title),
+                title));
+        }
+
         private PrintResult ExecutePrintSafe(Func<double, double, FlowDocument> documentFactory, string jobDescription)
         {
             try
@@ -577,6 +592,195 @@ namespace CustomerIssuesManager.Core.Services
             doc.Blocks.Add(table);
 
             return doc;
+        }
+
+        public FlowDocument BuildStatisticsReportDocument(
+            CaseStatistics statistics,
+            DateTime? generatedAt = null,
+            string? reportTitle = null)
+        {
+            if (statistics == null)
+            {
+                throw new ArgumentNullException(nameof(statistics));
+            }
+
+            var reportTime = generatedAt ?? DateTime.Now;
+            string title = string.IsNullOrWhiteSpace(reportTitle) ? "تقرير إحصائيات لوحة التحكم" : reportTitle.Trim();
+            var doc = CreateBaseFlowDocument();
+
+            // Header banner
+            var headerSection = new Section
+            {
+                Background = HeaderBackgroundBrush,
+                Padding = new Thickness(16, 12, 16, 12),
+                Margin = new Thickness(0, 0, 0, 14)
+            };
+
+            var titleParagraph = new Paragraph(new Run(title))
+            {
+                FontSize = 17,
+                FontWeight = FontWeights.Bold,
+                Foreground = WpfBrushes.White,
+                Margin = new Thickness(0, 0, 0, 4),
+                KeepTogether = true,
+                KeepWithNext = true
+            };
+            headerSection.Blocks.Add(titleParagraph);
+
+            var metaParagraph = new Paragraph
+            {
+                FontSize = 10.5,
+                Foreground = WpfBrushes.White,
+                Margin = new Thickness(0),
+                KeepTogether = true
+            };
+            metaParagraph.Inlines.Add(new Run("نظام إدارة مشاكل العملاء   |   تاريخ ووقت إنشاء التقرير: "));
+            metaParagraph.Inlines.Add(CreateLtrInline(FormatDate(reportTime, includeTime: true)));
+            headerSection.Blocks.Add(metaParagraph);
+            doc.Blocks.Add(headerSection);
+
+            // Section 1: Totals by Status
+            doc.Blocks.Add(CreateSectionHeading("إجمالي المشاكل حسب الحالة"));
+            var statusTable = CreateStyledTable(new[] { 3.2, 1.4, 1.4 });
+            statusTable.RowGroups.Add(CreateHeaderRowGroup("البند", "العدد", "النسبة"));
+            var statusRows = new TableRowGroup();
+
+            var statusEntries = new (string Label, int Count)[]
+            {
+                ("إجمالي المشاكل", statistics.TotalCases),
+                ("المشاكل الجديدة", statistics.NewCases),
+                ("قيد التنفيذ", statistics.InProgressCases),
+                ("تم حلها", statistics.SolvedCases),
+                ("مغلقة", statistics.ClosedCases),
+                ("المشاكل النشطة (غير محلولة وغير مغلقة)", statistics.ActiveCases),
+                ("مشاكل هذا الشهر", statistics.CasesThisMonth),
+                ("مشاكل هذا العام", statistics.CasesThisYear)
+            };
+
+            for (int i = 0; i < statusEntries.Length; i++)
+            {
+                var (label, count) = statusEntries[i];
+                var row = new TableRow
+                {
+                    Background = i % 2 == 1 ? AlternatingRowBrush : WpfBrushes.White
+                };
+                row.Cells.Add(CreateDataCell(label));
+                row.Cells.Add(CreateDataCell(count.ToString(CultureInfo.InvariantCulture), isLtr: true));
+                row.Cells.Add(CreateDataCell(FormatPercentage(count, statistics.TotalCases), isLtr: true));
+                statusRows.Rows.Add(row);
+            }
+
+            statusTable.RowGroups.Add(statusRows);
+            doc.Blocks.Add(statusTable);
+
+            // Section 2: Key Performance Indicators & Related Totals
+            doc.Blocks.Add(CreateSectionHeading("المؤشرات العامة والمرفقات والمراسلات"));
+            var kpiTable = CreateStyledTable(new[] { 1.8, 2.2, 1.8, 2.2 });
+            var kpiGroup = new TableRowGroup();
+
+            string avgResolutionText = statistics.AverageResolutionTime > 0
+                ? $"{statistics.AverageResolutionTime.ToString("F1", CultureInfo.InvariantCulture)} يوم"
+                : "لا يوجد";
+            string commonCategoryText = FormatText(statistics.MostCommonCategory, "لا يوجد");
+            string activeEmployeeText = FormatText(statistics.MostActiveEmployee, "لا يوجد");
+            string lastCaseDateText = IsValidDate(statistics.LastCaseDate)
+                ? FormatDate(statistics.LastCaseDate)
+                : "لا يوجد";
+
+            kpiGroup.Rows.Add(CreateKeyValuePairRow(
+                "متوسط وقت الحل", avgResolutionText, false,
+                "التصنيف الأكثر شيوعاً", commonCategoryText, false));
+
+            kpiGroup.Rows.Add(CreateKeyValuePairRow(
+                "الموظف الأكثر نشاطاً", activeEmployeeText, false,
+                "تاريخ آخر مشكلة", lastCaseDateText, IsValidDate(statistics.LastCaseDate)));
+
+            kpiGroup.Rows.Add(CreateKeyValuePairRow(
+                "إجمالي المرفقات", statistics.TotalAttachments.ToString(CultureInfo.InvariantCulture), true,
+                "إجمالي المراسلات", statistics.TotalCorrespondences.ToString(CultureInfo.InvariantCulture), true));
+
+            kpiTable.RowGroups.Add(kpiGroup);
+            doc.Blocks.Add(kpiTable);
+
+            // Section 3: Breakdown by Category
+            doc.Blocks.Add(CreateSectionHeading("التوزيع حسب التصنيف"));
+            var categoryRowsData = (statistics.CasesByCategory ?? new Dictionary<string, int>())
+                .OrderByDescending(kv => kv.Value)
+                .ThenBy(kv => kv.Key, StringComparer.Ordinal)
+                .ToList();
+
+            if (categoryRowsData.Count == 0)
+            {
+                doc.Blocks.Add(CreateMutedParagraph("لا يوجد"));
+            }
+            else
+            {
+                var catTable = CreateStyledTable(new[] { 3.2, 1.4, 1.4 });
+                catTable.RowGroups.Add(CreateHeaderRowGroup("التصنيف", "عدد المشاكل", "النسبة"));
+                var catRows = new TableRowGroup();
+
+                for (int i = 0; i < categoryRowsData.Count; i++)
+                {
+                    var item = categoryRowsData[i];
+                    var row = new TableRow
+                    {
+                        Background = i % 2 == 1 ? AlternatingRowBrush : WpfBrushes.White
+                    };
+                    row.Cells.Add(CreateDataCell(FormatText(item.Key, "غير مصنف")));
+                    row.Cells.Add(CreateDataCell(item.Value.ToString(CultureInfo.InvariantCulture), isLtr: true));
+                    row.Cells.Add(CreateDataCell(FormatPercentage(item.Value, statistics.TotalCases), isLtr: true));
+                    catRows.Rows.Add(row);
+                }
+
+                catTable.RowGroups.Add(catRows);
+                doc.Blocks.Add(catTable);
+            }
+
+            // Section 4: Breakdown by Year
+            doc.Blocks.Add(CreateSectionHeading("التوزيع حسب السنة"));
+            var yearRowsData = (statistics.CasesByYear ?? new Dictionary<int, int>())
+                .OrderByDescending(kv => kv.Key)
+                .ToList();
+
+            if (yearRowsData.Count == 0)
+            {
+                doc.Blocks.Add(CreateMutedParagraph("لا يوجد"));
+            }
+            else
+            {
+                var yearTable = CreateStyledTable(new[] { 3.2, 1.4, 1.4 });
+                yearTable.RowGroups.Add(CreateHeaderRowGroup("السنة", "عدد المشاكل", "النسبة"));
+                var yearRows = new TableRowGroup();
+
+                for (int i = 0; i < yearRowsData.Count; i++)
+                {
+                    var item = yearRowsData[i];
+                    var row = new TableRow
+                    {
+                        Background = i % 2 == 1 ? AlternatingRowBrush : WpfBrushes.White
+                    };
+                    row.Cells.Add(CreateDataCell(item.Key.ToString(CultureInfo.InvariantCulture), isLtr: true));
+                    row.Cells.Add(CreateDataCell(item.Value.ToString(CultureInfo.InvariantCulture), isLtr: true));
+                    row.Cells.Add(CreateDataCell(FormatPercentage(item.Value, statistics.TotalCases), isLtr: true));
+                    yearRows.Rows.Add(row);
+                }
+
+                yearTable.RowGroups.Add(yearRows);
+                doc.Blocks.Add(yearTable);
+            }
+
+            return doc;
+        }
+
+        private static string FormatPercentage(int count, int total)
+        {
+            if (total <= 0)
+            {
+                return "0%";
+            }
+
+            double pct = (double)count / total * 100.0;
+            return $"{pct.ToString("F1", CultureInfo.InvariantCulture)}%";
         }
 
         public async Task<string> GeneratePrintPreviewAsync(int caseId)

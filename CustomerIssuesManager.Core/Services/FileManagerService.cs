@@ -11,6 +11,8 @@ namespace CustomerIssuesManager.Core.Services
     {
         private readonly string _defaultAttachmentsBasePath;
         private readonly ISettingsService? _settingsService;
+        private readonly Action<string>? _openPathAction;
+        private readonly Action<string, string, System.Windows.MessageBoxImage>? _notifyAction;
         private string _attachmentManagementMode = "KeepOriginal";
         private string _customAttachmentsFolder = "";
         private bool _organizeByDate = true;
@@ -20,6 +22,16 @@ namespace CustomerIssuesManager.Core.Services
             _defaultAttachmentsBasePath = ResolveBasePath(attachmentsBasePath);
             _settingsService = null;
             EnsureBaseDirectory();
+        }
+
+        internal FileManagerService(
+            string attachmentsBasePath,
+            Action<string>? openPathAction,
+            Action<string, string, System.Windows.MessageBoxImage>? notifyAction = null)
+            : this(attachmentsBasePath)
+        {
+            _openPathAction = openPathAction;
+            _notifyAction = notifyAction;
         }
 
         public FileManagerService(ISettingsService settingsService, string defaultAttachmentsBasePath = "Attachments")
@@ -237,30 +249,73 @@ namespace CustomerIssuesManager.Core.Services
             }
         }
 
-        public void OpenCaseFolder(int caseId)
+        public string GetCaseFolderPath(int caseId)
         {
-            string caseFolder = Path.Combine(GetManagedAttachmentsBasePath(), $"Case_{caseId}");
-            if (Directory.Exists(caseFolder))
+            return Path.GetFullPath(Path.Combine(GetManagedAttachmentsBasePath(), $"Case_{caseId}"));
+        }
+
+        public bool CaseFolderExists(int caseId)
+        {
+            if (caseId <= 0)
+                return false;
+
+            string caseFolder = GetCaseFolderPath(caseId);
+            return Directory.Exists(caseFolder);
+        }
+
+        public bool TryOpenCaseFolder(int caseId, out string? errorMessage)
+        {
+            if (caseId <= 0)
             {
-                try
+                errorMessage = "لا يوجد مجلد محفوظ لهذه القضية حالياً لأنها لم تُحفظ بعد.";
+                return false;
+            }
+
+            string caseFolder = GetCaseFolderPath(caseId);
+            if (!Directory.Exists(caseFolder))
+            {
+                errorMessage = $"مجلد مرفقات القضية رقم {caseId} غير موجود حالياً على الجهاز (لم يتم نسخ أي مرفقات لهذه القضية بعد).";
+                return false;
+            }
+
+            try
+            {
+                if (_openPathAction != null)
+                {
+                    _openPathAction(caseFolder);
+                }
+                else
                 {
                     Process.Start(new ProcessStartInfo(caseFolder) { UseShellExecute = true });
                 }
-                catch (Exception ex)
-                {
-                    // Provide user feedback instead of just debug output
-                    System.Windows.MessageBox.Show(
-                        $"فشل في فتح مجلد المشكلة:\n{ex.Message}",
-                        "خطأ في فتح المجلد",
-                        System.Windows.MessageBoxButton.OK,
-                        System.Windows.MessageBoxImage.Error);
-                }
+
+                errorMessage = null;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                errorMessage = $"فشل في فتح مجلد القضية:\n{ex.Message}";
+                return false;
+            }
+        }
+
+        public void OpenCaseFolder(int caseId)
+        {
+            if (TryOpenCaseFolder(caseId, out var errorMessage))
+            {
+                return;
+            }
+
+            var message = errorMessage ?? "مجلد مرفقات القضية غير موجود حالياً على الجهاز.";
+            if (_notifyAction != null)
+            {
+                _notifyAction(message, "مجلد القضية غير موجود", System.Windows.MessageBoxImage.Warning);
             }
             else
             {
                 System.Windows.MessageBox.Show(
-                    "مجلد المشكلة غير موجود",
-                    "خطأ",
+                    message,
+                    "مجلد القضية غير موجود",
                     System.Windows.MessageBoxButton.OK,
                     System.Windows.MessageBoxImage.Warning);
             }
@@ -325,20 +380,30 @@ namespace CustomerIssuesManager.Core.Services
 
         public FileAttachmentInfo? GetAttachmentInfo(string filePath, string description = "")
         {
-            if (!File.Exists(filePath))
+            if (string.IsNullOrWhiteSpace(filePath))
                 return null;
 
-            var fileInfo = new FileInfo(filePath);
-            return new FileAttachmentInfo
+            try
             {
-                FileName = fileInfo.Name,
-                FilePath = fileInfo.FullName,
-                FileType = GetFileType(fileInfo.Name),
-                Description = description,
-                Size = FormatFileSize(fileInfo.Length),
-                SizeBytes = fileInfo.Length,
-                ModifiedDate = fileInfo.LastWriteTime
-            };
+                if (!File.Exists(filePath))
+                    return null;
+
+                var fileInfo = new FileInfo(filePath);
+                return new FileAttachmentInfo
+                {
+                    FileName = fileInfo.Name,
+                    FilePath = fileInfo.FullName,
+                    FileType = GetFileType(fileInfo.Name),
+                    Description = description ?? string.Empty,
+                    Size = FormatFileSize(fileInfo.Length),
+                    SizeBytes = fileInfo.Length,
+                    ModifiedDate = fileInfo.LastWriteTime
+                };
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
         }
 
         public bool MoveFileToCase(string sourcePath, int targetCaseId, string description = "")
