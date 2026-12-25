@@ -48,6 +48,13 @@ public class AppDbContext : DbContext
             .HasForeignKey(c => c.SolvedById)
             .OnDelete(DeleteBehavior.SetNull); // عند حذف الموظف، اجعل الحقل فارغًا
 
+        // علاقة Case مع Employee (ResponsibleEmployee)
+        modelBuilder.Entity<Case>()
+            .HasOne(c => c.ResponsibleEmployee)
+            .WithMany(e => e.ResponsibleCases)
+            .HasForeignKey(c => c.ResponsibleEmployeeId)
+            .OnDelete(DeleteBehavior.SetNull); // عند حذف الموظف، اجعل الحقل فارغًا
+
         // علاقة Correspondence مع Case
         modelBuilder.Entity<Correspondence>()
             .HasOne(corr => corr.Case)

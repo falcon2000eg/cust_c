@@ -365,6 +365,9 @@ namespace CustomerIssuesManager.Core.Services
                                 "أنشئ بواسطة", FormatText(caseData.CreatedBy?.Name), false,
                                 "عُدّل بواسطة", FormatText(caseData.ModifiedBy?.Name), false);
 
+                            AddFullWidthKeyValueRow(table,
+                                "الموظف المسؤول", FormatText(caseData.ResponsibleEmployee?.Name), false);
+
                             AddKeyValueRow(table,
                                 "تم الحل بواسطة", FormatText(caseData.SolvedBy?.Name), false,
                                 "تاريخ الحل", FormatDate(caseData.SolvedDate, includeTime: true), IsValidDate(caseData.SolvedDate));
@@ -540,17 +543,18 @@ namespace CustomerIssuesManager.Core.Services
                             {
                                 table.ColumnsDefinition(columns =>
                                 {
-                                    columns.RelativeColumn(0.5f);  // #
-                                    columns.RelativeColumn(0.8f);  // رقم الحالة
-                                    columns.RelativeColumn(1.9f);  // اسم العميل
-                                    columns.RelativeColumn(2.0f);  // رقم المشترك
-                                    columns.RelativeColumn(1.3f);  // التصنيف
-                                    columns.RelativeColumn(1.0f);  // الحالة
-                                    columns.RelativeColumn(0.9f);  // الأولوية
-                                    columns.RelativeColumn(1.1f);  // تاريخ الاستلام
-                                    columns.RelativeColumn(1.1f);  // المديونية
-                                    columns.RelativeColumn(1.1f);  // تاريخ الإنشاء
-                                    columns.RelativeColumn(1.3f);  // أنشئ بواسطة
+                                    columns.RelativeColumn(0.45f); // #
+                                    columns.RelativeColumn(0.75f); // رقم الحالة
+                                    columns.RelativeColumn(1.75f); // اسم العميل
+                                    columns.RelativeColumn(1.95f); // رقم المشترك
+                                    columns.RelativeColumn(1.20f); // التصنيف
+                                    columns.RelativeColumn(0.95f); // الحالة
+                                    columns.RelativeColumn(0.85f); // الأولوية
+                                    columns.RelativeColumn(1.05f); // تاريخ الاستلام
+                                    columns.RelativeColumn(1.05f); // المديونية
+                                    columns.RelativeColumn(1.05f); // تاريخ الإنشاء
+                                    columns.RelativeColumn(1.20f); // أنشئ بواسطة
+                                    columns.RelativeColumn(1.25f); // الموظف المسؤول
                                 });
 
                                 table.Header(header =>
@@ -566,6 +570,7 @@ namespace CustomerIssuesManager.Core.Services
                                     AddTableHeaderCell(header, "المديونية");
                                     AddTableHeaderCell(header, "تاريخ الإنشاء");
                                     AddTableHeaderCell(header, "أنشئ بواسطة");
+                                    AddTableHeaderCell(header, "الموظف المسؤول");
                                 });
 
                                 for (int i = 0; i < cases.Count; i++)
@@ -586,6 +591,7 @@ namespace CustomerIssuesManager.Core.Services
                                     AddTableBodyCell(table, FormatCurrency(item.DebtAmount, "—"), bg, fontSize: 8.5f);
                                     AddTableBodyCell(table, FormatDate(item.CreatedDate, includeTime: false, fallback: "—"), bg, isLtr: IsValidDate(item.CreatedDate), fontSize: 8.5f);
                                     AddTableBodyCell(table, FormatText(item.CreatedBy?.Name, "—"), bg, fontSize: 8.5f);
+                                    AddTableBodyCell(table, FormatText(item.ResponsibleEmployee?.Name, "—"), bg, fontSize: 8.5f);
                                 }
                             });
                         }

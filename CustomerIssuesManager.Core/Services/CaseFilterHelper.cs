@@ -6,18 +6,20 @@ using CustomerIssuesManager.Core.Models;
 namespace CustomerIssuesManager.Core.Services;
 
 /// <summary>
-/// منطق الفلترة الموحد لقائمة المشاكل (البحث السريع، نوع البحث، السنة، الحالة، التصنيف، الأولوية).
+/// منطق الفلترة الموحد لقائمة المشاكل (البحث السريع، نوع البحث، السنة، الحالة، التصنيف، الأولوية، الموظف المسؤول).
 /// </summary>
 public static class CaseFilterHelper
 {
     public const string AllSentinel = "الكل";
+    public const string UnassignedSentinel = "غير محدد";
 
     public static bool HasActiveFilter(
         string? searchText,
         string? yearFilter,
         string? statusFilter,
         string? categoryFilter,
-        string? priorityFilter = null)
+        string? priorityFilter = null,
+        string? responsibleEmployeeFilter = null)
     {
         if (!string.IsNullOrWhiteSpace(searchText))
         {
@@ -27,7 +29,8 @@ public static class CaseFilterHelper
         return IsSpecificFilter(yearFilter) ||
                IsSpecificFilter(statusFilter) ||
                IsSpecificFilter(categoryFilter) ||
-               IsSpecificFilter(priorityFilter);
+               IsSpecificFilter(priorityFilter) ||
+               IsSpecificFilter(responsibleEmployeeFilter);
     }
 
     public static bool MatchesFilter(
@@ -37,7 +40,8 @@ public static class CaseFilterHelper
         string? yearFilter,
         string? statusFilter,
         string? categoryFilter,
-        string? priorityFilter = null)
+        string? priorityFilter = null,
+        string? responsibleEmployeeFilter = null)
     {
         if (caseItem == null)
         {
@@ -45,6 +49,7 @@ public static class CaseFilterHelper
         }
 
         var normalizedPriority = CasePriorities.Normalize(caseItem.Priority);
+        var responsibleName = caseItem.ResponsibleEmployee?.Name?.Trim() ?? string.Empty;
 
         var trimmedSearch = searchText?.Trim();
         bool matchesSearch = string.IsNullOrEmpty(trimmedSearch);
@@ -61,11 +66,13 @@ public static class CaseFilterHelper
                 "التصنيف" => categoryName.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase),
                 "حالة المشكلة" => status.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase),
                 "الأولوية" => normalizedPriority.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase),
+                "الموظف المسؤول" => responsibleName.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase),
                 _ => customerName.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase) ||
                      SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, trimmedSearch) ||
                      categoryName.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase) ||
                      status.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase) ||
-                     normalizedPriority.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase)
+                     normalizedPriority.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase) ||
+                     responsibleName.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase)
             };
         }
 
@@ -87,7 +94,23 @@ public static class CaseFilterHelper
         bool matchesPriority = !IsSpecificFilter(trimmedPriority) ||
                                string.Equals(normalizedPriority, trimmedPriority, StringComparison.Ordinal);
 
-        return matchesSearch && matchesYear && matchesStatus && matchesCategory && matchesPriority;
+        var trimmedResponsible = responsibleEmployeeFilter?.Trim();
+        bool matchesResponsible;
+        if (!IsSpecificFilter(trimmedResponsible))
+        {
+            matchesResponsible = true;
+        }
+        else if (string.Equals(trimmedResponsible, UnassignedSentinel, StringComparison.Ordinal))
+        {
+            matchesResponsible = !caseItem.ResponsibleEmployeeId.HasValue &&
+                                 string.IsNullOrEmpty(responsibleName);
+        }
+        else
+        {
+            matchesResponsible = string.Equals(responsibleName, trimmedResponsible, StringComparison.Ordinal);
+        }
+
+        return matchesSearch && matchesYear && matchesStatus && matchesCategory && matchesPriority && matchesResponsible;
     }
 
     public static List<Case> FilterCases(
@@ -97,12 +120,13 @@ public static class CaseFilterHelper
         string? yearFilter,
         string? statusFilter,
         string? categoryFilter,
-        string? priorityFilter = null)
+        string? priorityFilter = null,
+        string? responsibleEmployeeFilter = null)
     {
         ArgumentNullException.ThrowIfNull(cases);
 
         return cases
-            .Where(c => MatchesFilter(c, searchText, searchType, yearFilter, statusFilter, categoryFilter, priorityFilter))
+            .Where(c => MatchesFilter(c, searchText, searchType, yearFilter, statusFilter, categoryFilter, priorityFilter, responsibleEmployeeFilter))
             .ToList();
     }
 

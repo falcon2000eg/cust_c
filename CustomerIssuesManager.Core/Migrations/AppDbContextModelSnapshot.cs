@@ -153,6 +153,9 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Property<DateTime?>("ReceivedDate")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("ResponsibleEmployeeId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int?>("SolvedById")
                         .HasColumnType("INTEGER");
 
@@ -173,6 +176,8 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.HasIndex("CreatedById");
 
                     b.HasIndex("ModifiedById");
+
+                    b.HasIndex("ResponsibleEmployeeId");
 
                     b.HasIndex("SolvedById");
 
@@ -436,6 +441,11 @@ namespace CustomerIssuesManager.Core.Migrations
                         .HasForeignKey("ModifiedById")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("CustomerIssuesManager.Core.Models.Employee", "ResponsibleEmployee")
+                        .WithMany("ResponsibleCases")
+                        .HasForeignKey("ResponsibleEmployeeId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("CustomerIssuesManager.Core.Models.Employee", "SolvedBy")
                         .WithMany("SolvedCases")
                         .HasForeignKey("SolvedById")
@@ -446,6 +456,8 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Navigation("CreatedBy");
 
                     b.Navigation("ModifiedBy");
+
+                    b.Navigation("ResponsibleEmployee");
 
                     b.Navigation("SolvedBy");
                 });
@@ -489,6 +501,8 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Navigation("CreatedCases");
 
                     b.Navigation("ModifiedCases");
+
+                    b.Navigation("ResponsibleCases");
 
                     b.Navigation("SolvedCases");
                 });

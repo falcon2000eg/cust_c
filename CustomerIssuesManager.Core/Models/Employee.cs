@@ -27,6 +27,7 @@ public class Employee
     public virtual ICollection<Case> CreatedCases { get; set; } = new List<Case>();
     public virtual ICollection<Case> ModifiedCases { get; set; } = new List<Case>();
     public virtual ICollection<Case> SolvedCases { get; set; } = new List<Case>();
+    public virtual ICollection<Case> ResponsibleCases { get; set; } = new List<Case>();
     public virtual ICollection<Correspondence> Correspondences { get; set; } = new List<Correspondence>();
     public virtual ICollection<Attachment> Attachments { get; set; } = new List<Attachment>();
     public virtual ICollection<AuditLog> AuditLogs { get; set; } = new List<AuditLog>();

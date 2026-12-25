@@ -11,6 +11,7 @@
                 <DataGridTextColumn Header="التصنيف" Binding="{Binding Category.CategoryName}" Width="120"/>
                 <DataGridTextColumn Header="حالة المشكلة" Binding="{Binding Status}" Width="100"/>
                 <DataGridTextColumn Header="الأولوية" Binding="{Binding Priority}" Width="90"/>
+                <DataGridTextColumn Header="الموظف المسؤول" Binding="{Binding ResponsibleEmployee.Name, TargetNullValue='غير محدد'}" Width="130"/>
                 <DataGridTextColumn Header="تاريخ الإنشاء" Binding="{Binding CreatedDate, StringFormat=yyyy/MM/dd}" Width="120"/>
                 <DataGridTextColumn Header="وصف المشكلة" Binding="{Binding ProblemDescription}" Width="*"/>
             </DataGrid.Columns>

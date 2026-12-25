@@ -34,6 +34,8 @@ namespace CustomerIssuesManager.Core.Services
                 .Include(c => c.Category)
                 .Include(c => c.CreatedBy)
                 .Include(c => c.ModifiedBy)
+                .Include(c => c.SolvedBy)
+                .Include(c => c.ResponsibleEmployee)
                 .OrderByDescending(c => c.CreatedDate)
                 .ToListAsync();
         }
@@ -46,6 +48,7 @@ namespace CustomerIssuesManager.Core.Services
                 .Include(c => c.CreatedBy)
                 .Include(c => c.ModifiedBy)
                 .Include(c => c.SolvedBy)
+                .Include(c => c.ResponsibleEmployee)
                 .Include(c => c.Correspondences)
                     .ThenInclude(co => co.CreatedBy)
                 .Include(c => c.Attachments)
@@ -60,13 +63,22 @@ namespace CustomerIssuesManager.Core.Services
             if (newCase == null)
                 throw new ArgumentNullException(nameof(newCase));
 
-            newCase.Priority = CasePriorities.Normalize(newCase.Priority);
-            newCase.CreatedById = creatorId;
-            _context.Cases.Add(newCase);
-
             var creator = await _context.Employees.FindAsync(creatorId);
             if (creator == null)
                 throw new ArgumentException($"Employee with ID {creatorId} not found", nameof(creatorId));
+
+            Employee? responsibleEmployee = null;
+            if (newCase.ResponsibleEmployeeId.HasValue)
+            {
+                responsibleEmployee = await _context.Employees.FindAsync(newCase.ResponsibleEmployeeId.Value);
+                if (responsibleEmployee == null)
+                    throw new ArgumentException($"Employee with ID {newCase.ResponsibleEmployeeId.Value} not found", nameof(newCase));
+            }
+
+            newCase.Priority = CasePriorities.Normalize(newCase.Priority);
+            newCase.CreatedById = creatorId;
+            newCase.ResponsibleEmployee = responsibleEmployee;
+            _context.Cases.Add(newCase);
 
             // Save the case first to get the ID
             await _context.SaveChangesAsync();
@@ -94,20 +106,32 @@ namespace CustomerIssuesManager.Core.Services
             if (caseToUpdate == null)
                 throw new ArgumentNullException(nameof(caseToUpdate));
 
-            var originalCase = await _context.Cases.AsNoTracking().FirstOrDefaultAsync(c => c.Id == caseToUpdate.Id);
+            var originalCase = await _context.Cases
+                .AsNoTracking()
+                .Include(c => c.ResponsibleEmployee)
+                .FirstOrDefaultAsync(c => c.Id == caseToUpdate.Id);
             if (originalCase == null)
                 throw new ArgumentException($"Case with ID {caseToUpdate.Id} not found", nameof(caseToUpdate));
-
-            var originalPriority = CasePriorities.Normalize(originalCase.Priority);
-            var normalizedNewPriority = CasePriorities.Normalize(caseToUpdate.Priority);
-            caseToUpdate.Priority = normalizedNewPriority;
-            
-            caseToUpdate.ModifiedById = modifierId;
-            caseToUpdate.ModifiedDate = System.DateTime.Now;
 
             var modifier = await _context.Employees.FindAsync(modifierId);
             if (modifier == null)
                 throw new ArgumentException($"Employee with ID {modifierId} not found", nameof(modifierId));
+
+            Employee? newResponsibleEmployee = null;
+            if (caseToUpdate.ResponsibleEmployeeId.HasValue)
+            {
+                newResponsibleEmployee = await _context.Employees.FindAsync(caseToUpdate.ResponsibleEmployeeId.Value);
+                if (newResponsibleEmployee == null)
+                    throw new ArgumentException($"Employee with ID {caseToUpdate.ResponsibleEmployeeId.Value} not found", nameof(caseToUpdate));
+            }
+
+            var originalPriority = CasePriorities.Normalize(originalCase.Priority);
+            var normalizedNewPriority = CasePriorities.Normalize(caseToUpdate.Priority);
+            caseToUpdate.Priority = normalizedNewPriority;
+            caseToUpdate.ResponsibleEmployee = newResponsibleEmployee;
+            
+            caseToUpdate.ModifiedById = modifierId;
+            caseToUpdate.ModifiedDate = System.DateTime.Now;
 
             var now = System.DateTime.Now;
             var auditLog = new AuditLog
@@ -141,6 +165,39 @@ namespace CustomerIssuesManager.Core.Services
                     NewValues = JsonSerializer.Serialize(new { Priority = normalizedNewPriority }, ReadableAuditJsonOptions)
                 };
                 _context.AuditLogs.Add(priorityAuditLog);
+            }
+
+            if (originalCase.ResponsibleEmployeeId != caseToUpdate.ResponsibleEmployeeId)
+            {
+                var oldResponsibleName = !string.IsNullOrWhiteSpace(originalCase.ResponsibleEmployee?.Name)
+                    ? originalCase.ResponsibleEmployee.Name
+                    : "غير محدد";
+                var newResponsibleName = !string.IsNullOrWhiteSpace(newResponsibleEmployee?.Name)
+                    ? newResponsibleEmployee.Name
+                    : "غير محدد";
+
+                var responsibleAuditLog = new AuditLog
+                {
+                    Case = caseToUpdate,
+                    CaseId = caseToUpdate.Id,
+                    ActionType = "تغيير الموظف المسؤول",
+                    ActionDescription = $"تم تغيير الموظف المسؤول من '{oldResponsibleName}' إلى '{newResponsibleName}'",
+                    PerformedById = modifierId,
+                    PerformedBy = modifier,
+                    PerformedByName = modifier.Name,
+                    Timestamp = now,
+                    OldValues = JsonSerializer.Serialize(new
+                    {
+                        ResponsibleEmployeeId = originalCase.ResponsibleEmployeeId,
+                        ResponsibleEmployeeName = oldResponsibleName
+                    }, ReadableAuditJsonOptions),
+                    NewValues = JsonSerializer.Serialize(new
+                    {
+                        ResponsibleEmployeeId = caseToUpdate.ResponsibleEmployeeId,
+                        ResponsibleEmployeeName = newResponsibleName
+                    }, ReadableAuditJsonOptions)
+                };
+                _context.AuditLogs.Add(responsibleAuditLog);
             }
 
             _context.Entry(caseToUpdate).State = EntityState.Modified;
@@ -460,6 +517,8 @@ namespace CustomerIssuesManager.Core.Services
                 .Include(c => c.Category)
                 .Include(c => c.CreatedBy)
                 .Include(c => c.ModifiedBy)
+                .Include(c => c.SolvedBy)
+                .Include(c => c.ResponsibleEmployee)
                 .Where(c =>
                     c.CustomerName.ToLower().Contains(lowerCaseSearchTerm) ||
                     (c.SubscriberNumber != null && (
@@ -468,7 +527,8 @@ namespace CustomerIssuesManager.Core.Services
                          c.SubscriberNumber.Replace("/", "").Replace(" ", "").ToLower().Contains(normalizedSubscriberSearch)))) ||
                     (c.Phone != null && c.Phone.Contains(lowerCaseSearchTerm)) ||
                     c.Category.CategoryName.ToLower().Contains(lowerCaseSearchTerm) ||
-                    c.Status.ToLower().Contains(lowerCaseSearchTerm)
+                    c.Status.ToLower().Contains(lowerCaseSearchTerm) ||
+                    (c.ResponsibleEmployee != null && c.ResponsibleEmployee.Name.ToLower().Contains(lowerCaseSearchTerm))
                 )
                 .OrderByDescending(c => c.CreatedDate)
                 .ToListAsync();
@@ -490,6 +550,7 @@ namespace CustomerIssuesManager.Core.Services
                 .Include(c => c.CreatedBy)
                 .Include(c => c.ModifiedBy)
                 .Include(c => c.SolvedBy)
+                .Include(c => c.ResponsibleEmployee)
                 .Include(c => c.Correspondences)
                 .Include(c => c.Attachments)
                 .AsQueryable();
@@ -565,6 +626,7 @@ namespace CustomerIssuesManager.Core.Services
                 .Include(c => c.CreatedBy)
                 .Include(c => c.ModifiedBy)
                 .Include(c => c.SolvedBy)
+                .Include(c => c.ResponsibleEmployee)
                 .Include(c => c.Correspondences)
                 .Include(c => c.Attachments)
                 .AsQueryable();
@@ -583,6 +645,7 @@ namespace CustomerIssuesManager.Core.Services
                     (c.Address != null && c.Address.ToLower().Contains(searchValue)) ||
                     (c.ProblemDescription != null && c.ProblemDescription.ToLower().Contains(searchValue)) ||
                     (c.ActionsTaken != null && c.ActionsTaken.ToLower().Contains(searchValue)) ||
+                    (c.ResponsibleEmployee != null && c.ResponsibleEmployee.Name.ToLower().Contains(searchValue)) ||
                     c.Correspondences.Any(co =>
                         co.MessageContent.ToLower().Contains(searchValue) ||
                         (co.Subject != null && co.Subject.ToLower().Contains(searchValue)) ||
@@ -620,7 +683,8 @@ namespace CustomerIssuesManager.Core.Services
 
                 if (!string.IsNullOrWhiteSpace(criteria.EmployeeName))
                     query = query.Where(c => c.CreatedBy.Name == criteria.EmployeeName || 
-                                           (c.ModifiedBy != null && c.ModifiedBy.Name == criteria.EmployeeName));
+                                           (c.ModifiedBy != null && c.ModifiedBy.Name == criteria.EmployeeName) ||
+                                           (c.ResponsibleEmployee != null && c.ResponsibleEmployee.Name == criteria.EmployeeName));
 
                 if (!string.IsNullOrWhiteSpace(criteria.ProblemDescription))
                     query = query.Where(c => c.ProblemDescription.Contains(criteria.ProblemDescription));
@@ -670,6 +734,8 @@ namespace CustomerIssuesManager.Core.Services
                 .Include(c => c.Category)
                 .Include(c => c.CreatedBy)
                 .Include(c => c.ModifiedBy)
+                .Include(c => c.SolvedBy)
+                .Include(c => c.ResponsibleEmployee)
                 .AsQueryable();
 
             if (year.HasValue)
@@ -743,6 +809,7 @@ namespace CustomerIssuesManager.Core.Services
             report.AppendLine($"أنشئ بواسطة: {caseData.CreatedBy?.Name ?? ""}");
             report.AppendLine($"تاريخ التعديل: {caseData.ModifiedDate}");
             report.AppendLine($"عدل بواسطة: {caseData.ModifiedBy?.Name ?? ""}");
+            report.AppendLine($"الموظف المسؤول: {caseData.ResponsibleEmployee?.Name ?? "غير محدد"}");
             report.AppendLine($"تم الحل بواسطة: {caseData.SolvedBy?.Name ?? ""}");
             report.AppendLine($"تاريخ الحل: {caseData.SolvedDate}");
 
@@ -814,6 +881,7 @@ namespace CustomerIssuesManager.Core.Services
             "آخر تعديل",
             "أنشئ بواسطة",
             "عدل بواسطة",
+            "الموظف المسؤول",
             "رقم الهاتف",
             "تاريخ الاستلام",
             "تاريخ الحل"
@@ -832,6 +900,7 @@ namespace CustomerIssuesManager.Core.Services
                 FormatExportDate(caseItem.ModifiedDate),
                 caseItem.CreatedBy?.Name ?? string.Empty,
                 caseItem.ModifiedBy?.Name ?? string.Empty,
+                caseItem.ResponsibleEmployee?.Name ?? string.Empty,
                 caseItem.Phone ?? string.Empty,
                 FormatExportDate(caseItem.ReceivedDate),
                 FormatExportDate(caseItem.SolvedDate)
@@ -996,7 +1065,7 @@ namespace CustomerIssuesManager.Core.Services
                         }
 
                         cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-                        cell.Style.Alignment.Horizontal = col is 1 or 3 or 4 or 5 or 6 or 9 or 10 or 11
+                        cell.Style.Alignment.Horizontal = col is 1 or 3 or 4 or 5 or 6 or 10 or 11 or 12
                             ? XLAlignmentHorizontalValues.Center
                             : XLAlignmentHorizontalValues.Right;
 
@@ -1044,6 +1113,8 @@ namespace CustomerIssuesManager.Core.Services
                 .Include(c => c.Category)
                 .Include(c => c.CreatedBy)
                 .Include(c => c.ModifiedBy)
+                .Include(c => c.SolvedBy)
+                .Include(c => c.ResponsibleEmployee)
                 .OrderByDescending(c => c.CreatedDate)
                 .ToListAsync();
         }
