@@ -52,9 +52,15 @@ public App()
     // Initialize QuestPDF Community License (personal use)
     QuestPDF.Settings.License = LicenseType.Community;
 
+    // Register File Manager as Singleton before CaseService so CaseService receives it via DI
+    services.AddSingleton<IFileManagerService>(provider =>
+        new FileManagerService(provider.GetRequiredService<ISettingsService>()));
+
     // Register Stateless Factory-Backed Services as Singletons (explicitly binding to IDbContextFactory<AppDbContext>)
     services.AddSingleton<ICaseService>(provider =>
-        new CaseService(provider.GetRequiredService<IDbContextFactory<AppDbContext>>()));
+        new CaseService(
+            provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+            provider.GetRequiredService<IFileManagerService>()));
     services.AddSingleton<IAuthService>(provider =>
         new AuthService(provider.GetRequiredService<IDbContextFactory<AppDbContext>>()));
     services.AddSingleton<IEmployeeService>(provider =>
@@ -67,10 +73,6 @@ public App()
             provider.GetService<ILoggingService>()));
     services.AddSingleton<IPrintService, PrintService>();
     services.AddSingleton<IPdfReportService, PdfReportService>();
-
-    // Register File Manager as Singleton for better performance
-    services.AddSingleton<IFileManagerService>(provider =>
-        new FileManagerService(provider.GetRequiredService<ISettingsService>()));
 
 
 

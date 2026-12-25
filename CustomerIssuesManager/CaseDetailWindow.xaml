@@ -109,6 +109,55 @@
                 </ScrollViewer>
             </TabItem>
 
+            <TabItem Header="المرفقات">
+                <Grid Margin="6">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <WrapPanel Grid.Row="0"
+                               Orientation="Horizontal"
+                               HorizontalAlignment="Right"
+                               Margin="0,0,0,8">
+                        <Button x:Name="BackupAttachmentsZipButton"
+                                Content="🗜️ نسخ المرفقات (ZIP)"
+                                Style="{StaticResource AccentButtonStyle}"
+                                IsEnabled="False"
+                                ToolTip="حفظ جميع مرفقات هذه القضية في ملف مضغوط ZIP"
+                                Margin="0,2,0,2"
+                                Click="BackupAttachmentsZipButton_Click"/>
+                    </WrapPanel>
+
+                    <Grid Grid.Row="1">
+                        <DataGrid x:Name="AttachmentsDataGrid" Style="{StaticResource AppDataGridStyle}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="اسم الملف" Binding="{Binding FileName}" Width="*"/>
+                                <DataGridTextColumn Header="النوع" Binding="{Binding FileType}" Width="75"/>
+                                <DataGridTextColumn Header="الحجم" Binding="{Binding FormattedFileSize}" Width="90"/>
+                                <DataGridTextColumn Header="الوصف" Binding="{Binding Description}" Width="140"/>
+                                <DataGridTextColumn Header="تاريخ الرفع" Binding="{Binding UploadDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="95"/>
+                                <DataGridTextColumn Header="رفع بواسطة" Binding="{Binding UploadedBy.Name}" Width="105"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <Border x:Name="AttachmentsEmptyStatePanel"
+                                Style="{StaticResource EmptyStateOverlayStyle}"
+                                Margin="1,28,1,1">
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <TextBlock Text="📎" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                                <TextBlock x:Name="AttachmentsEmptyStateTitleTextBlock"
+                                           Text="لا توجد مرفقات لهذه المشكلة"
+                                           Style="{StaticResource EmptyStateTitleStyle}"/>
+                                <TextBlock x:Name="AttachmentsEmptyStateHintTextBlock"
+                                           Text="يمكنك إضافة مرفقات من الشاشة الرئيسية بعد حفظ المشكلة."
+                                           Style="{StaticResource EmptyStateHintStyle}"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
             <TabItem Header="سجل التدقيق">
                 <Grid Margin="6">
                     <DataGrid x:Name="AuditLogDataGrid" Style="{StaticResource AppDataGridStyle}">

@@ -272,6 +272,15 @@ public partial class CaseDetailWindow : Window
                 LastReadingDatePicker.SelectedDate = _currentCase.LastReadingDate;
                 DebtAmountTextBox.Text = _currentCase.DebtAmount?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
 
+                // Populate Attachments (always loaded via GetCaseByIdAsync regardless of caller window)
+                var attachmentsSnapshot = _currentCase.Attachments != null
+                    ? _currentCase.Attachments
+                        .OrderByDescending(a => a.UploadDate)
+                        .ToList()
+                    : new List<Attachment>();
+                AttachmentsDataGrid.ItemsSource = attachmentsSnapshot;
+                UpdateAttachmentsEmptyState(isNewCase: false, attachmentsSnapshot.Count);
+
                 // Populate Audit Log (materialized snapshot list)
                 var auditLogsSnapshot = _currentCase.AuditLogs
                     .OrderByDescending(log => log.Timestamp)
@@ -293,6 +302,8 @@ public partial class CaseDetailWindow : Window
                 var responsibleOptions = EmployeePickerOption.BuildOptions(activeEmployees);
                 ResponsibleEmployeeComboBox.ItemsSource = responsibleOptions;
                 ResponsibleEmployeeComboBox.SelectedItem = responsibleOptions[0];
+                AttachmentsDataGrid.ItemsSource = null;
+                UpdateAttachmentsEmptyState(isNewCase: true, 0);
                 AuditLogDataGrid.ItemsSource = null;
                 UpdateAuditLogEmptyState(isNewCase: true, 0);
             }
@@ -308,9 +319,74 @@ public partial class CaseDetailWindow : Window
 
     private void UpdateOpenCaseFolderButtonState()
     {
+        bool hasSavedCase = _currentCase != null && _currentCase.Id > 0;
         if (OpenCaseFolderButton != null)
         {
-            OpenCaseFolderButton.IsEnabled = _currentCase != null && _currentCase.Id > 0;
+            OpenCaseFolderButton.IsEnabled = hasSavedCase;
+        }
+        if (BackupAttachmentsZipButton != null)
+        {
+            BackupAttachmentsZipButton.IsEnabled = hasSavedCase;
+        }
+    }
+
+    private void UpdateAttachmentsEmptyState(bool isNewCase, int attachmentCount)
+    {
+        if (AttachmentsEmptyStatePanel == null)
+        {
+            return;
+        }
+
+        if (attachmentCount > 0)
+        {
+            AttachmentsEmptyStatePanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        if (isNewCase)
+        {
+            AttachmentsEmptyStateTitleTextBlock.Text = "لا توجد مرفقات بعد";
+            AttachmentsEmptyStateHintTextBlock.Text = "احفظ المشكلة أولاً ثم أضف المرفقات من الشاشة الرئيسية.";
+        }
+        else
+        {
+            AttachmentsEmptyStateTitleTextBlock.Text = "لا توجد مرفقات مسجلة لهذه المشكلة";
+            AttachmentsEmptyStateHintTextBlock.Text = "يمكنك إضافة مرفقات من تبويب «المرفقات» في الشاشة الرئيسية.";
+        }
+
+        AttachmentsEmptyStatePanel.Visibility = Visibility.Visible;
+    }
+
+    private async void BackupAttachmentsZipButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentCase == null || _currentCase.Id <= 0)
+        {
+            WpfMessageBox.Show(
+                "لا يمكن عمل نسخة مضغوطة لمرفقات قضية جديدة قبل حفظها أولاً.",
+                "تنبيه",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            await AttachmentZipBackupHelper.BackupCaseAttachmentsToZipAsync(
+                this,
+                _currentCase.Id,
+                _caseService,
+                _fileManagerService,
+                setStatus: null,
+                BackupAttachmentsZipButton,
+                SaveButton);
+        }
+        catch (Exception ex)
+        {
+            WpfMessageBox.Show(
+                $"حصل خطأ أثناء عمل نسخة مضغوطة للمرفقات:\n{ex.Message}",
+                "خطأ في النسخ الاحتياطي للمرفقات",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
         }
     }
 
