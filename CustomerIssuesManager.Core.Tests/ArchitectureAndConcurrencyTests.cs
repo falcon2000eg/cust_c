@@ -495,6 +495,13 @@ public class ArchitectureAndConcurrencyTests : IDisposable
                 sp.GetRequiredService<IBackupService>(),
                 sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
                 sp.GetService<ILoggingService>()));
+        services.AddSingleton<IDatabaseMaintenanceService>(sp =>
+            new DatabaseMaintenanceService(
+                sp.GetRequiredService<ICurrentUserSession>(),
+                sp.GetRequiredService<ISettingsService>(),
+                sp.GetRequiredService<IBackupService>(),
+                sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+                sp.GetService<ILoggingService>()));
 
         await using var provider = services.BuildServiceProvider(new ServiceProviderOptions
         {
@@ -504,6 +511,9 @@ public class ArchitectureAndConcurrencyTests : IDisposable
 
         var migrationService = provider.GetRequiredService<IDatabaseMigrationService>();
         await migrationService.InitializeDatabaseAsync(Path.Combine(_tempRoot, "di_backups"));
+
+        var maintenanceService = provider.GetRequiredService<IDatabaseMaintenanceService>();
+        Assert.NotNull(maintenanceService);
 
         var authService = provider.GetRequiredService<IAuthService>();
         var admin = await authService.LoginByPerformanceNumberAsync("1");

@@ -19,6 +19,7 @@ public class BackupService : IBackupService
     private const int MaxFileOperationRetries = 6;
     private static readonly byte[] SqliteHeaderMagic = Encoding.ASCII.GetBytes("SQLite format 3\0");
     private static readonly string[] RequiredCoreTables = { "Cases", "Employees", "IssueCategories" };
+    private static readonly string[] SidecarSuffixes = { "-journal", "-wal", "-shm" };
 
     private readonly ISettingsService? _settingsService;
     private readonly ILoggingService? _loggingService;
@@ -119,6 +120,107 @@ public class BackupService : IBackupService
 
             return backupPath;
         });
+    }
+
+    public Task<string> CreatePreMaintenanceBackupAsync(
+        string? databasePath = null,
+        string? backupDirectory = null,
+        CancellationToken cancellationToken = default)
+    {
+        _currentUserSession?.EnsureAdmin();
+
+        return Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var resolvedDbPath = string.IsNullOrWhiteSpace(databasePath)
+                ? ResolveDatabasePath()
+                : DatabasePathResolver.ResolveDatabasePath(databasePath);
+
+            if (!File.Exists(resolvedDbPath) || new FileInfo(resolvedDbPath).Length == 0)
+            {
+                throw new FileNotFoundException("ملف قاعدة البيانات غير موجود لإنشاء نسخة احتياطية قبل الصيانة.", resolvedDbPath);
+            }
+
+            var targetDirectory = string.IsNullOrWhiteSpace(backupDirectory)
+                ? _backupDirectory
+                : backupDirectory;
+
+            Directory.CreateDirectory(targetDirectory);
+
+            var timestamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss-fff");
+            var uniqueSuffix = Guid.NewGuid().ToString("N")[..6];
+            var backupFileName = $"pre_maintenance_{timestamp}_{uniqueSuffix}.db";
+            var backupPath = Path.Combine(targetDirectory, backupFileName);
+
+            CreateSqliteBackupFile(resolvedDbPath, backupPath, SqliteOpenMode.ReadWrite);
+
+            if (!File.Exists(backupPath) || new FileInfo(backupPath).Length < MinimumSqliteFileSizeBytes)
+            {
+                throw new IOException("تعذر التحقق من سلامة النسخة الاحتياطية المنشأة قبل الصيانة.");
+            }
+
+            return backupPath;
+        }, cancellationToken);
+    }
+
+    public IReadOnlyList<BackupFileInfo> GetAvailableBackups()
+    {
+        if (!Directory.Exists(_backupDirectory))
+        {
+            return Array.Empty<BackupFileInfo>();
+        }
+
+        var protectedPaths = BuildProtectedActiveDatabasePaths(ResolveDatabasePath());
+        var results = new List<BackupFileInfo>();
+
+        try
+        {
+            foreach (var file in new DirectoryInfo(_backupDirectory).EnumerateFiles())
+            {
+                try
+                {
+                    if (!string.Equals(file.Extension, ".db", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    var fullPath = Path.GetFullPath(file.FullName);
+                    if (protectedPaths.Contains(fullPath))
+                    {
+                        continue;
+                    }
+
+                    if (file.Length <= 0)
+                    {
+                        continue;
+                    }
+
+                    results.Add(new BackupFileInfo
+                    {
+                        FileName = file.Name,
+                        FullPath = fullPath,
+                        SizeBytes = file.Length,
+                        CreatedAtUtc = file.CreationTimeUtc,
+                        LastWriteTimeUtc = file.LastWriteTimeUtc,
+                        IsSafetyBackup = IsSafetyBackupFileName(file.Name)
+                    });
+                }
+                catch
+                {
+                    // Skip files that vanish or cannot be inspected concurrently
+                }
+            }
+        }
+        catch
+        {
+            return Array.Empty<BackupFileInfo>();
+        }
+
+        return results
+            .OrderByDescending(f => f.LastWriteTimeUtc)
+            .ThenByDescending(f => f.FileName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     public Task<BackupValidationResult> ValidateBackupFileAsync(
@@ -259,6 +361,309 @@ public class BackupService : IBackupService
         CleanupOldBackupsInternal();
     }
 
+    public Task<BackupArtifactCleanupResult> CleanupBackupArtifactsAsync(CancellationToken cancellationToken = default)
+    {
+        _currentUserSession?.EnsureAdmin();
+        return Task.Run(() => CleanupBackupArtifactsInternal(cancellationToken), cancellationToken);
+    }
+
+    internal static BackupArtifactsSummary InspectBackupArtifacts(string backupDirectory, string? activeDatabasePath)
+    {
+        if (string.IsNullOrWhiteSpace(backupDirectory) || !Directory.Exists(backupDirectory))
+        {
+            return new BackupArtifactsSummary();
+        }
+
+        var protectedPaths = BuildProtectedActiveDatabasePaths(activeDatabasePath);
+        int zeroByteCount = 0;
+        int orphanedCompanionsCount = 0;
+        int tempFilesCount = 0;
+        long totalSizeBytes = 0;
+
+        try
+        {
+            var zeroByteDbPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var files = new DirectoryInfo(backupDirectory).GetFiles();
+
+            // Pass 1: Identify 0-byte .db files and leftover .tmp / .tmp-* files
+            foreach (var file in files)
+            {
+                try
+                {
+                    var fullPath = Path.GetFullPath(file.FullName);
+                    if (protectedPaths.Contains(fullPath))
+                    {
+                        continue;
+                    }
+
+                    if (IsTempBackupArtifact(file.Name))
+                    {
+                        tempFilesCount++;
+                        totalSizeBytes += file.Length;
+                        continue;
+                    }
+
+                    if (string.Equals(file.Extension, ".db", StringComparison.OrdinalIgnoreCase) && file.Length == 0)
+                    {
+                        zeroByteDbPaths.Add(fullPath);
+                        zeroByteCount++;
+                        totalSizeBytes += file.Length;
+                    }
+                }
+                catch
+                {
+                    // Skip files that cannot be inspected
+                }
+            }
+
+            // Pass 2: Identify orphaned *.db-journal / *.db-wal / *.db-shm files
+            // (parent .db missing OR parent .db is a corrupted 0-byte file)
+            foreach (var file in files)
+            {
+                try
+                {
+                    var fullPath = Path.GetFullPath(file.FullName);
+                    if (protectedPaths.Contains(fullPath))
+                    {
+                        continue;
+                    }
+
+                    if (!TryGetParentDbPathForSidecar(fullPath, out var parentDbPath))
+                    {
+                        continue;
+                    }
+
+                    if (protectedPaths.Contains(parentDbPath))
+                    {
+                        continue;
+                    }
+
+                    if (!File.Exists(parentDbPath) || zeroByteDbPaths.Contains(parentDbPath))
+                    {
+                        orphanedCompanionsCount++;
+                        totalSizeBytes += file.Length;
+                    }
+                }
+                catch
+                {
+                    // Skip files that cannot be inspected
+                }
+            }
+        }
+        catch
+        {
+            return new BackupArtifactsSummary();
+        }
+
+        return new BackupArtifactsSummary
+        {
+            ZeroByteBackupsCount = zeroByteCount,
+            OrphanedCompanionsCount = orphanedCompanionsCount,
+            TempFilesCount = tempFilesCount,
+            TotalArtifactsSizeBytes = totalSizeBytes
+        };
+    }
+
+    private BackupArtifactCleanupResult CleanupBackupArtifactsInternal(CancellationToken cancellationToken = default)
+    {
+        if (!Directory.Exists(_backupDirectory))
+        {
+            return new BackupArtifactCleanupResult();
+        }
+
+        var protectedPaths = BuildProtectedActiveDatabasePaths(ResolveDatabasePath());
+        var handledPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        int deletedZeroByteCount = 0;
+        int deletedOrphanedCompanionsCount = 0;
+        int deletedTempFilesCount = 0;
+        long reclaimedBytes = 0;
+        int skippedLockedCount = 0;
+
+        FileInfo[] files;
+        try
+        {
+            files = new DirectoryInfo(_backupDirectory).GetFiles();
+        }
+        catch (Exception ex)
+        {
+            _loggingService?.LogWarning($"Failed to enumerate backup directory '{_backupDirectory}' for artifact cleanup: {ex.Message}");
+            return new BackupArtifactCleanupResult();
+        }
+
+        // Step 1: Delete corrupted 0-byte .db files and their companion sidecars
+        foreach (var file in files)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            string fullPath;
+            long fileLength;
+            try
+            {
+                fullPath = Path.GetFullPath(file.FullName);
+                if (protectedPaths.Contains(fullPath) || handledPaths.Contains(fullPath))
+                {
+                    continue;
+                }
+
+                if (!string.Equals(file.Extension, ".db", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                fileLength = file.Length;
+            }
+            catch
+            {
+                continue;
+            }
+
+            if (fileLength != 0)
+            {
+                continue;
+            }
+
+            handledPaths.Add(fullPath);
+            if (TryDeleteArtifactFile(fullPath, out var bytesFreed, out var wasLocked))
+            {
+                deletedZeroByteCount++;
+                reclaimedBytes += bytesFreed;
+            }
+            else if (wasLocked)
+            {
+                skippedLockedCount++;
+            }
+
+            // Also delete companions of this 0-byte .db file
+            foreach (var suffix in SidecarSuffixes)
+            {
+                var companionPath = fullPath + suffix;
+                if (protectedPaths.Contains(companionPath) || !File.Exists(companionPath) || !handledPaths.Add(companionPath))
+                {
+                    continue;
+                }
+
+                if (TryDeleteArtifactFile(companionPath, out var companionBytes, out var companionLocked))
+                {
+                    deletedOrphanedCompanionsCount++;
+                    reclaimedBytes += companionBytes;
+                }
+                else if (companionLocked)
+                {
+                    skippedLockedCount++;
+                }
+            }
+        }
+
+        // Step 2: Delete leftover *.tmp files and their companion .tmp-journal / .tmp-wal / .tmp-shm files
+        foreach (var file in files)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            string fullPath;
+            try
+            {
+                fullPath = Path.GetFullPath(file.FullName);
+                if (protectedPaths.Contains(fullPath) || handledPaths.Contains(fullPath))
+                {
+                    continue;
+                }
+
+                if (!IsTempBackupArtifact(file.Name))
+                {
+                    continue;
+                }
+            }
+            catch
+            {
+                continue;
+            }
+
+            handledPaths.Add(fullPath);
+            if (TryDeleteArtifactFile(fullPath, out var bytesFreed, out var wasLocked))
+            {
+                deletedTempFilesCount++;
+                reclaimedBytes += bytesFreed;
+            }
+            else if (wasLocked)
+            {
+                skippedLockedCount++;
+            }
+
+            if (file.Name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var suffix in SidecarSuffixes)
+                {
+                    var companionPath = fullPath + suffix;
+                    if (protectedPaths.Contains(companionPath) || !File.Exists(companionPath) || !handledPaths.Add(companionPath))
+                    {
+                        continue;
+                    }
+
+                    if (TryDeleteArtifactFile(companionPath, out var companionBytes, out var companionLocked))
+                    {
+                        deletedTempFilesCount++;
+                        reclaimedBytes += companionBytes;
+                    }
+                    else if (companionLocked)
+                    {
+                        skippedLockedCount++;
+                    }
+                }
+            }
+        }
+
+        // Step 3: Delete orphaned *.db-journal / *.db-wal / *.db-shm files whose parent .db does not exist
+        foreach (var file in files)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            string fullPath;
+            try
+            {
+                fullPath = Path.GetFullPath(file.FullName);
+                if (protectedPaths.Contains(fullPath) || handledPaths.Contains(fullPath))
+                {
+                    continue;
+                }
+
+                if (!TryGetParentDbPathForSidecar(fullPath, out var parentDbPath))
+                {
+                    continue;
+                }
+
+                if (protectedPaths.Contains(parentDbPath) || File.Exists(parentDbPath))
+                {
+                    continue;
+                }
+            }
+            catch
+            {
+                continue;
+            }
+
+            handledPaths.Add(fullPath);
+            if (TryDeleteArtifactFile(fullPath, out var bytesFreed, out var wasLocked))
+            {
+                deletedOrphanedCompanionsCount++;
+                reclaimedBytes += bytesFreed;
+            }
+            else if (wasLocked)
+            {
+                skippedLockedCount++;
+            }
+        }
+
+        return new BackupArtifactCleanupResult
+        {
+            DeletedZeroByteBackupsCount = deletedZeroByteCount,
+            DeletedOrphanedCompanionsCount = deletedOrphanedCompanionsCount,
+            DeletedTempFilesCount = deletedTempFilesCount,
+            ReclaimedBytes = reclaimedBytes,
+            SkippedLockedFilesCount = skippedLockedCount
+        };
+    }
+
     private void CleanupOldBackupsInternal()
     {
         if (!Directory.Exists(_backupDirectory))
@@ -266,17 +671,24 @@ public class BackupService : IBackupService
             return;
         }
 
+        // First scrub corrupted 0-byte .db files, leftover .tmp files, and orphaned companion journals
+        CleanupBackupArtifactsInternal();
+
         var maxBackupsToKeep = _settingsService?.GetBackupCount() is int configuredCount && configuredCount >= 1
             ? configuredCount
             : DefaultMaxBackupsToKeep;
 
-        // Strictly target regular backup_*.db files; NEVER delete pre_restore_*.db or pre_migration_*.db safety backups.
+        var protectedPaths = BuildProtectedActiveDatabasePaths(ResolveDatabasePath());
+
+        // Strictly target valid regular backup_*.db files; NEVER delete pre_restore_*.db, pre_migration_*.db, or pre_maintenance_*.db safety backups.
         var backupFiles = new DirectoryInfo(_backupDirectory)
             .GetFiles("backup_*.db")
             .Where(f =>
+                string.Equals(f.Extension, ".db", StringComparison.OrdinalIgnoreCase) &&
+                f.Length > 0 &&
+                !protectedPaths.Contains(Path.GetFullPath(f.FullName)) &&
                 f.Name.StartsWith("backup_", StringComparison.OrdinalIgnoreCase) &&
-                !f.Name.StartsWith("pre_restore_", StringComparison.OrdinalIgnoreCase) &&
-                !f.Name.StartsWith("pre_migration_", StringComparison.OrdinalIgnoreCase))
+                !IsSafetyBackupFileName(f.Name))
             .OrderByDescending(f => f.CreationTimeUtc)
             .Skip(maxBackupsToKeep);
 
@@ -284,13 +696,122 @@ public class BackupService : IBackupService
         {
             try
             {
+                var fullPath = Path.GetFullPath(file.FullName);
                 file.Delete();
+
+                // Always remove any companion journal/wal/shm files belonging to the deleted backup
+                foreach (var suffix in SidecarSuffixes)
+                {
+                    var companionPath = fullPath + suffix;
+                    if (!protectedPaths.Contains(companionPath))
+                    {
+                        TryDeleteFileQuietly(companionPath);
+                    }
+                }
             }
             catch (Exception ex)
             {
                 // Log the error but don't throw to avoid breaking the cleanup process
                 System.Diagnostics.Debug.WriteLine($"Error deleting old backup file {file.Name}: {ex.Message}");
             }
+        }
+    }
+
+    private static bool IsSafetyBackupFileName(string fileName)
+    {
+        return fileName.StartsWith("pre_restore_", StringComparison.OrdinalIgnoreCase) ||
+               fileName.StartsWith("pre_migration_", StringComparison.OrdinalIgnoreCase) ||
+               fileName.StartsWith("pre_maintenance_", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsTempBackupArtifact(string fileName)
+    {
+        return fileName.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) ||
+               fileName.EndsWith(".tmp-journal", StringComparison.OrdinalIgnoreCase) ||
+               fileName.EndsWith(".tmp-wal", StringComparison.OrdinalIgnoreCase) ||
+               fileName.EndsWith(".tmp-shm", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool TryGetParentDbPathForSidecar(string fullPath, out string parentDbPath)
+    {
+        foreach (var suffix in SidecarSuffixes)
+        {
+            var dbSidecarSuffix = ".db" + suffix;
+            if (fullPath.EndsWith(dbSidecarSuffix, StringComparison.OrdinalIgnoreCase))
+            {
+                parentDbPath = fullPath[..^suffix.Length];
+                return true;
+            }
+        }
+
+        parentDbPath = string.Empty;
+        return false;
+    }
+
+    private static HashSet<string> BuildProtectedActiveDatabasePaths(string? activeDatabasePath)
+    {
+        var protectedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(activeDatabasePath))
+        {
+            return protectedPaths;
+        }
+
+        try
+        {
+            var fullActiveDbPath = Path.GetFullPath(activeDatabasePath);
+            protectedPaths.Add(fullActiveDbPath);
+            foreach (var suffix in SidecarSuffixes)
+            {
+                protectedPaths.Add(fullActiveDbPath + suffix);
+            }
+        }
+        catch
+        {
+            // Ignore invalid path
+        }
+
+        return protectedPaths;
+    }
+
+    private static bool TryDeleteArtifactFile(string filePath, out long bytesFreed, out bool wasLocked)
+    {
+        bytesFreed = 0;
+        wasLocked = false;
+
+        try
+        {
+            if (!File.Exists(filePath))
+            {
+                return false;
+            }
+
+            long length = 0;
+            try
+            {
+                length = new FileInfo(filePath).Length;
+            }
+            catch
+            {
+                // Keep 0 if size cannot be read
+            }
+
+            File.Delete(filePath);
+            bytesFreed = length;
+            return true;
+        }
+        catch (IOException)
+        {
+            wasLocked = true;
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            wasLocked = true;
+            return false;
+        }
+        catch
+        {
+            return false;
         }
     }
 
@@ -495,6 +1016,16 @@ public class BackupService : IBackupService
         string destinationBackupPath,
         SqliteOpenMode sourceOpenMode)
     {
+        var destinationDirectory = Path.GetDirectoryName(destinationBackupPath);
+        if (!string.IsNullOrWhiteSpace(destinationDirectory))
+        {
+            Directory.CreateDirectory(destinationDirectory);
+        }
+
+        // Write to a temporary file inside the target directory first so failed/interrupted backups
+        // can NEVER leave 0-byte .db files or stray journals behind.
+        var tempBackupPath = $"{destinationBackupPath}.{Guid.NewGuid():N}.tmp";
+
         var sourceConnectionString = new SqliteConnectionStringBuilder
         {
             DataSource = sourceDatabasePath,
@@ -504,30 +1035,101 @@ public class BackupService : IBackupService
 
         var destinationConnectionString = new SqliteConnectionStringBuilder
         {
-            DataSource = destinationBackupPath,
+            DataSource = tempBackupPath,
             Mode = SqliteOpenMode.ReadWriteCreate,
             Pooling = false
         }.ToString();
 
         try
         {
-            using var sourceConnection = new SqliteConnection(sourceConnectionString);
-            using var destinationConnection = new SqliteConnection(destinationConnectionString);
+            using (var sourceConnection = new SqliteConnection(sourceConnectionString))
+            using (var destinationConnection = new SqliteConnection(destinationConnectionString))
+            {
+                sourceConnection.Open();
+                destinationConnection.Open();
+                sourceConnection.BackupDatabase(destinationConnection);
 
-            sourceConnection.Open();
-            destinationConnection.Open();
-            sourceConnection.BackupDatabase(destinationConnection);
+                SqliteConnection.ClearPool(destinationConnection);
+                SqliteConnection.ClearPool(sourceConnection);
+            }
+
+            // Ensure native SQLite handles are fully released on Windows before verifying and moving
+            SqliteConnection.ClearAllPools();
+
+            VerifyTempSqliteBackupHeader(tempBackupPath);
+
+            // Delete any companion files generated next to the temp file (or existing destination)
+            DeleteSidecarFilesWithRetry(tempBackupPath);
+            DeleteSidecarFilesWithRetry(destinationBackupPath);
+
+            // Atomic move into the final backup path
+            MoveFileWithRetry(tempBackupPath, destinationBackupPath);
         }
         catch
         {
             SqliteConnection.ClearAllPools();
-            TryDeleteFileQuietly(destinationBackupPath);
-            TryDeleteSidecarFilesQuietly(destinationBackupPath);
+            TryDeleteFileWithRetryQuietly(tempBackupPath);
+            TryDeleteSidecarFilesWithRetryQuietly(tempBackupPath);
             throw;
         }
         finally
         {
             SqliteConnection.ClearAllPools();
+        }
+    }
+
+    private static void TryDeleteSidecarFilesWithRetryQuietly(string databasePath)
+    {
+        foreach (var suffix in SidecarSuffixes)
+        {
+            TryDeleteFileWithRetryQuietly(databasePath + suffix);
+        }
+    }
+
+    private static void VerifyTempSqliteBackupHeader(string tempBackupPath)
+    {
+        if (!File.Exists(tempBackupPath))
+        {
+            throw new IOException("تعذر العثور على ملف النسخة الاحتياطية المؤقت بعد انتهاء النسخ.");
+        }
+
+        var fileInfo = new FileInfo(tempBackupPath);
+        if (fileInfo.Length < SqliteHeaderMagic.Length)
+        {
+            throw new IOException("ملف النسخة الاحتياطية المؤقت فارغ أو غير مكتمل.");
+        }
+
+        var headerBuffer = new byte[SqliteHeaderMagic.Length];
+        using (var stream = new FileStream(tempBackupPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            var totalRead = 0;
+            while (totalRead < headerBuffer.Length)
+            {
+                var bytesRead = stream.Read(headerBuffer, totalRead, headerBuffer.Length - totalRead);
+                if (bytesRead == 0)
+                {
+                    break;
+                }
+
+                totalRead += bytesRead;
+            }
+
+            if (totalRead < SqliteHeaderMagic.Length || !headerBuffer.SequenceEqual(SqliteHeaderMagic))
+            {
+                throw new IOException("ملف النسخة الاحتياطية المؤقت لا يحتوي على ترويسة SQLite صالحة.");
+            }
+        }
+    }
+
+    private static void TryDeleteFileWithRetryQuietly(string filePath)
+    {
+        try
+        {
+            DeleteFileWithRetry(filePath);
+        }
+        catch
+        {
+            TryDeleteFileQuietly(filePath);
         }
     }
 

@@ -88,6 +88,13 @@ public partial class App : WpfApplication
                 provider.GetRequiredService<IBackupService>(),
                 provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
                 provider.GetService<ILoggingService>()));
+        services.AddSingleton<IDatabaseMaintenanceService>(provider =>
+            new DatabaseMaintenanceService(
+                provider.GetRequiredService<ICurrentUserSession>(),
+                provider.GetRequiredService<ISettingsService>(),
+                provider.GetRequiredService<IBackupService>(),
+                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+                provider.GetService<ILoggingService>()));
         services.AddSingleton<IPrintService, PrintService>();
         services.AddSingleton<IPdfReportService, PdfReportService>();
 
@@ -117,6 +124,7 @@ public partial class App : WpfApplication
                 provider.GetRequiredService<IBackupService>(),
                 provider.GetRequiredService<IFileManagerService>(),
                 provider.GetRequiredService<ISettingsService>(),
+                provider.GetRequiredService<IDatabaseMaintenanceService>(),
                 provider
             ));
         services.AddTransient<AdvancedSearchWindow>();
