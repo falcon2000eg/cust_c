@@ -216,6 +216,129 @@
                     </StackPanel>
                 </GroupBox>
 
+                <!-- Database Maintenance (Admin-Only) -->
+                <GroupBox Header="🛠️ صيانة قاعدة البيانات"
+                          Margin="0,0,0,14"
+                          FontWeight="SemiBold"
+                          BorderBrush="{StaticResource PrimaryBrush}"
+                          BorderThickness="1.5">
+                    <StackPanel Margin="10">
+                        <TextBlock Text="فحص وتنظيف سجلات التدقيق المتضخمة القديمة وضغط ملف قاعدة البيانات (VACUUM) لاستعادة المساحة المهدرة، مع تنظيف ملفات النسخ الاحتياطي التالفة أو اليتيمة."
+                                   Style="{StaticResource MutedTextStyle}"
+                                   FontWeight="Normal"
+                                   Margin="0,0,0,10"
+                                   TextWrapping="Wrap"/>
+
+                        <Border Style="{StaticResource AppSubtleCardStyle}" Margin="0,0,0,10">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0"
+                                           Text="حجم قاعدة البيانات الحالي:"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                           Margin="0,0,12,6"/>
+                                <TextBlock x:Name="MaintenanceDbSizeTextBlock"
+                                           Grid.Row="0" Grid.Column="1"
+                                           Text="جاري الفحص..."
+                                           FontWeight="Normal"
+                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,6"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0"
+                                           Text="سجلات التدقيق المتضخمة (&gt; 64 كيلوبايت):"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                           Margin="0,0,12,6"/>
+                                <TextBlock x:Name="MaintenanceBloatedAuditTextBlock"
+                                           Grid.Row="1" Grid.Column="1"
+                                           Text="جاري الفحص..."
+                                           FontWeight="Normal"
+                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,6"/>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0"
+                                           Text="ملفات النسخ الاحتياطي التالفة/اليتيمة:"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                           Margin="0,0,12,6"/>
+                                <TextBlock x:Name="MaintenanceBackupArtifactsTextBlock"
+                                           Grid.Row="2" Grid.Column="1"
+                                           Text="جاري الفحص..."
+                                           FontWeight="Normal"
+                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,6"/>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0"
+                                           Text="النسخ السليمة / المساحة المتاحة:"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                           Margin="0,0,12,0"/>
+                                <TextBlock x:Name="MaintenanceDiskAndBackupsTextBlock"
+                                           Grid.Row="3" Grid.Column="1"
+                                           Text="جاري الفحص..."
+                                           FontWeight="Normal"
+                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap"/>
+                            </Grid>
+                        </Border>
+
+                        <CheckBox x:Name="SanitizeBloatedAuditLogsCheckBox"
+                                  IsChecked="True"
+                                  FontWeight="Normal"
+                                  Margin="0,0,0,6">
+                            <TextBlock Text="تنظيف سجلات التدقيق المتضخمة القديمة (أكبر من 64 كيلوبايت مع الحفاظ على سجل العملية)"
+                                       TextWrapping="Wrap"/>
+                        </CheckBox>
+
+                        <CheckBox x:Name="PreMaintenanceBackupCheckBox"
+                                  IsChecked="True"
+                                  FontWeight="Normal"
+                                  Margin="0,0,0,10">
+                            <TextBlock Text="إنشاء نسخة احتياطية قبل الصيانة"
+                                       TextWrapping="Wrap"/>
+                        </CheckBox>
+
+                        <WrapPanel Orientation="Horizontal">
+                            <Button x:Name="RefreshMaintenanceStatsButton"
+                                    Content="🔄 تحديث الإحصائيات"
+                                    MinWidth="145"
+                                    Margin="0,2,10,4"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    ToolTip="إعادة فحص حجم قاعدة البيانات وسجلات التدقيق وملفات النسخ الاحتياطي"
+                                    Click="RefreshMaintenanceStats_Click"/>
+
+                            <Button x:Name="RunDatabaseMaintenanceButton"
+                                    Content="🧹 صيانة وضغط قاعدة البيانات (VACUUM)"
+                                    MinWidth="240"
+                                    Margin="0,2,10,4"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    ToolTip="تنظيف سجلات التدقيق المتضخمة وضغط ملف قاعدة البيانات لاستعادة المساحة"
+                                    Click="RunDatabaseMaintenance_Click"/>
+
+                            <Button x:Name="CleanupBackupArtifactsButton"
+                                    Content="🗑️ تنظيف ملفات النسخ الاحتياطي التالفة/اليتيمة"
+                                    MinWidth="250"
+                                    Margin="0,2,0,4"
+                                    Style="{StaticResource WarningButtonStyle}"
+                                    ToolTip="حذف ملفات النسخ الفارغة (0 بايت) والملفات المؤقتة وملفات journal/wal اليتيمة"
+                                    Click="CleanupBackupArtifacts_Click"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </GroupBox>
+
                 <!-- UI Settings -->
                 <GroupBox Header="إعدادات الإشعارات"
                           Margin="0,0,0,14"

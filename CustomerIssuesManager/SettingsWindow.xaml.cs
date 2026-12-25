@@ -7,6 +7,7 @@ using Microsoft.Win32;
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Forms;
 using System.Windows.Input;
@@ -24,21 +25,25 @@ namespace CustomerIssuesManager
         private readonly IBackupService _backupService;
         private readonly IFileManagerService _fileManagerService;
         private readonly ISettingsService _settingsService;
+        private readonly IDatabaseMaintenanceService _databaseMaintenanceService;
         private readonly IServiceProvider? _serviceProvider;
         private readonly NotificationService _notificationService;
         private bool _isBackupOrRestoreInProgress;
+        private bool _isRefreshingMaintenanceStats;
         private bool _forceClose;
 
         public SettingsWindow(
             IBackupService backupService,
             IFileManagerService fileManagerService,
             ISettingsService settingsService,
+            IDatabaseMaintenanceService databaseMaintenanceService,
             IServiceProvider? serviceProvider = null)
         {
             InitializeComponent();
             _backupService = backupService;
             _fileManagerService = fileManagerService;
             _settingsService = settingsService;
+            _databaseMaintenanceService = databaseMaintenanceService;
             _serviceProvider = serviceProvider;
             _notificationService = new NotificationService(this);
             
@@ -73,10 +78,15 @@ namespace CustomerIssuesManager
             if (!_forceClose && _isBackupOrRestoreInProgress)
             {
                 e.Cancel = true;
+                WpfMessageBox.Show(
+                    "لا يمكن إغلاق نافذة الإعدادات أثناء تنفيذ عملية النسخ الاحتياطي أو الاستعادة أو صيانة قاعدة البيانات. يرجى الانتظار حتى انتهاء العملية.",
+                    "عملية قيد التنفيذ",
+                    WpfMessageBoxButton.OK,
+                    WpfMessageBoxImage.Warning);
             }
         }
 
-        private void SettingsWindow_Loaded(object sender, RoutedEventArgs e)
+        private async void SettingsWindow_Loaded(object sender, RoutedEventArgs e)
         {
             if (!IsCurrentUserAdmin())
             {
@@ -91,6 +101,7 @@ namespace CustomerIssuesManager
 
             WindowBoundsHelper.ClampToWorkArea(this);
             LoadCurrentSettings();
+            await RefreshMaintenanceStatsAsync(showErrorNotification: false);
         }
 
         private void LoadCurrentSettings()
@@ -294,6 +305,11 @@ namespace CustomerIssuesManager
             CleanupFilesButton.IsEnabled = enabled;
             ExportSettingsButton.IsEnabled = enabled;
             ImportSettingsButton.IsEnabled = enabled;
+            RefreshMaintenanceStatsButton.IsEnabled = enabled;
+            RunDatabaseMaintenanceButton.IsEnabled = enabled;
+            CleanupBackupArtifactsButton.IsEnabled = enabled;
+            SanitizeBloatedAuditLogsCheckBox.IsEnabled = enabled;
+            PreMaintenanceBackupCheckBox.IsEnabled = enabled;
         }
 
         private async void CreateBackup_Click(object sender, RoutedEventArgs e)
@@ -333,6 +349,7 @@ namespace CustomerIssuesManager
             }
 
             _notificationService.ShowNotification("تم إنشاء النسخة الاحتياطية بنجاح", NotificationType.Success);
+            await RefreshMaintenanceStatsAsync(showErrorNotification: false);
         }
 
         private async void RestoreBackup_Click(object sender, RoutedEventArgs e)
@@ -474,7 +491,257 @@ namespace CustomerIssuesManager
                 "تمت الاستعادة بنجاح",
                 WpfMessageBoxButton.OK,
                 WpfMessageBoxImage.Information);
+
+            await RefreshMaintenanceStatsAsync(showErrorNotification: false);
         }
+
+        #region Database Maintenance & Backup Artifact Hygiene
+        private async Task RefreshMaintenanceStatsAsync(bool showErrorNotification = true)
+        {
+            if (_isRefreshingMaintenanceStats || !IsLoaded)
+            {
+                return;
+            }
+
+            _isRefreshingMaintenanceStats = true;
+            try
+            {
+                var stats = await _databaseMaintenanceService.GetMaintenanceStatsAsync();
+                if (!IsLoaded)
+                {
+                    return;
+                }
+
+                var dbSizeText = FileManagerService.FormatFileSizeBytes(stats.TotalDatabaseSizeBytes);
+                if (stats.WalFileSizeBytes > 0)
+                {
+                    dbSizeText += $" (شامل ملف WAL بحجم {FileManagerService.FormatFileSizeBytes(stats.WalFileSizeBytes)})";
+                }
+                MaintenanceDbSizeTextBlock.Text = dbSizeText;
+
+                MaintenanceBloatedAuditTextBlock.Text = stats.BloatedAuditLogCount == 0
+                    ? "لا يوجد (سجلات التدقيق سليمة)"
+                    : $"{stats.BloatedAuditLogCount} سجل (حوالي {FileManagerService.FormatFileSizeBytes(stats.BloatedAuditPayloadBytes)})";
+
+                MaintenanceBackupArtifactsTextBlock.Text = stats.CorruptedOrOrphanedBackupArtifactsCount == 0
+                    ? "لا يوجد"
+                    : $"{stats.CorruptedOrOrphanedBackupArtifactsCount} ملف ({FileManagerService.FormatFileSizeBytes(stats.CorruptedOrOrphanedBackupArtifactsSizeBytes)})";
+
+                var freeSpaceText = stats.AvailableDiskSpaceBytes >= 0
+                    ? FileManagerService.FormatFileSizeBytes(stats.AvailableDiskSpaceBytes)
+                    : "غير متاحة";
+                MaintenanceDiskAndBackupsTextBlock.Text = $"{stats.ValidBackupsCount} نسخة سليمة  |  المساحة المتاحة: {freeSpaceText}";
+            }
+            catch (Exception ex)
+            {
+                if (IsLoaded)
+                {
+                    MaintenanceDbSizeTextBlock.Text = "تعذر قراءة الإحصائيات";
+                    MaintenanceBloatedAuditTextBlock.Text = "—";
+                    MaintenanceBackupArtifactsTextBlock.Text = "—";
+                    MaintenanceDiskAndBackupsTextBlock.Text = "—";
+                }
+
+                if (showErrorNotification)
+                {
+                    _notificationService.ShowNotification($"تعذر تحديث إحصائيات الصيانة: {ex.Message}", NotificationType.Error);
+                }
+            }
+            finally
+            {
+                _isRefreshingMaintenanceStats = false;
+            }
+        }
+
+        private async void RefreshMaintenanceStats_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isBackupOrRestoreInProgress)
+            {
+                return;
+            }
+
+            using (BusyScope.Enter(RefreshMaintenanceStatsButton))
+            {
+                await RefreshMaintenanceStatsAsync(showErrorNotification: true);
+            }
+        }
+
+        private async void RunDatabaseMaintenance_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isBackupOrRestoreInProgress)
+            {
+                return;
+            }
+
+            var sanitizeBloatedLogs = SanitizeBloatedAuditLogsCheckBox.IsChecked ?? true;
+            var createBackup = PreMaintenanceBackupCheckBox.IsChecked ?? true;
+
+            var confirmMessage =
+                "هل أنت متأكد من بدء عملية صيانة وضغط قاعدة البيانات؟\n\n" +
+                $"• تنظيف سجلات التدقيق المتضخمة (> 64 كيلوبايت مع الحفاظ على سجل العملية): {(sanitizeBloatedLogs ? "نعم" : "لا")}\n" +
+                $"• إنشاء نسخة احتياطية قبل الصيانة: {(createBackup ? "نعم" : "لا")}\n" +
+                "• ضغط قاعدة البيانات واستعادة المساحة (VACUUM): نعم\n\n" +
+                "قد تستغرق العملية عدة ثوانٍ أو دقائق حسب حجم قاعدة البيانات. يرجى عدم إغلاق البرنامج أثناء التنفيذ.";
+
+            var confirmResult = WpfMessageBox.Show(
+                confirmMessage,
+                "تأكيد صيانة قاعدة البيانات",
+                WpfMessageBoxButton.YesNo,
+                WpfMessageBoxImage.Question,
+                WpfMessageBoxResult.No);
+
+            if (confirmResult != WpfMessageBoxResult.Yes)
+            {
+                return;
+            }
+
+            DatabaseMaintenanceResult? result = null;
+            Exception? maintenanceException = null;
+
+            _isBackupOrRestoreInProgress = true;
+            SetActionButtonsEnabled(false);
+
+            try
+            {
+                using (BusyScope.Enter())
+                {
+                    var options = new DatabaseMaintenanceOptions
+                    {
+                        SanitizeBloatedAuditLogs = sanitizeBloatedLogs,
+                        CompactDatabase = true,
+                        CreatePreMaintenanceBackup = createBackup,
+                        BloatThresholdBytes = DatabaseMaintenanceOptions.DefaultBloatThresholdBytes
+                    };
+
+                    result = await _databaseMaintenanceService.RunMaintenanceAsync(options);
+                }
+            }
+            catch (Exception ex)
+            {
+                maintenanceException = ex;
+            }
+            finally
+            {
+                if (IsLoaded)
+                {
+                    SetActionButtonsEnabled(true);
+                }
+                _isBackupOrRestoreInProgress = false;
+            }
+
+            if (!IsLoaded)
+            {
+                return;
+            }
+
+            if (maintenanceException != null)
+            {
+                WpfMessageBox.Show(
+                    $"فشلت عملية صيانة قاعدة البيانات:\n\n{maintenanceException.Message}",
+                    "خطأ في الصيانة",
+                    WpfMessageBoxButton.OK,
+                    WpfMessageBoxImage.Error);
+                await RefreshMaintenanceStatsAsync(showErrorNotification: false);
+                return;
+            }
+
+            await RefreshMaintenanceStatsAsync(showErrorNotification: false);
+
+            if (result != null)
+            {
+                var backupNameText = !string.IsNullOrWhiteSpace(result.PreMaintenanceBackupPath)
+                    ? Path.GetFileName(result.PreMaintenanceBackupPath)
+                    : "لم يتم إنشاؤها (غير مفعّل)";
+
+                var summary =
+                    "تمت صيانة وضغط قاعدة البيانات بنجاح!\n\n" +
+                    $"• الحجم قبل الصيانة: {FileManagerService.FormatFileSizeBytes(result.SizeBeforeBytes)}\n" +
+                    $"• الحجم بعد الصيانة: {FileManagerService.FormatFileSizeBytes(result.SizeAfterBytes)}\n" +
+                    $"• المساحة الموفّرة: {FileManagerService.FormatFileSizeBytes(result.ReclaimedBytes)}\n" +
+                    $"• عدد سجلات التدقيق المنظّفة: {result.SanitizedAuditRowsCount}\n" +
+                    $"• النسخة الاحتياطية قبل الصيانة: {backupNameText}\n" +
+                    $"• مدة التنفيذ: {result.Duration.TotalSeconds:F1} ثانية";
+
+                WpfMessageBox.Show(
+                    summary,
+                    "نتيجة صيانة قاعدة البيانات",
+                    WpfMessageBoxButton.OK,
+                    WpfMessageBoxImage.Information);
+            }
+        }
+
+        private async void CleanupBackupArtifacts_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isBackupOrRestoreInProgress)
+            {
+                return;
+            }
+
+            BackupArtifactCleanupResult? cleanupResult = null;
+            Exception? cleanupException = null;
+
+            _isBackupOrRestoreInProgress = true;
+            SetActionButtonsEnabled(false);
+
+            try
+            {
+                using (BusyScope.Enter())
+                {
+                    cleanupResult = await _backupService.CleanupBackupArtifactsAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                cleanupException = ex;
+            }
+            finally
+            {
+                if (IsLoaded)
+                {
+                    SetActionButtonsEnabled(true);
+                }
+                _isBackupOrRestoreInProgress = false;
+            }
+
+            if (!IsLoaded)
+            {
+                return;
+            }
+
+            if (cleanupException != null)
+            {
+                WpfMessageBox.Show(
+                    $"فشل تنظيف ملفات النسخ الاحتياطي التالفة/اليتيمة:\n\n{cleanupException.Message}",
+                    "خطأ في التنظيف",
+                    WpfMessageBoxButton.OK,
+                    WpfMessageBoxImage.Error);
+                return;
+            }
+
+            await RefreshMaintenanceStatsAsync(showErrorNotification: false);
+
+            if (cleanupResult == null || (cleanupResult.TotalDeletedFilesCount == 0 && cleanupResult.SkippedLockedFilesCount == 0))
+            {
+                _notificationService.ShowNotification("لا توجد ملفات نسخ احتياطي تالفة أو يتيمة للتنظيف حالياً.", NotificationType.Info);
+                return;
+            }
+
+            var skippedNote = cleanupResult.SkippedLockedFilesCount > 0
+                ? $"\n• ملفات تم تخطيها لأنها مستخدمة حالياً: {cleanupResult.SkippedLockedFilesCount}"
+                : string.Empty;
+
+            WpfMessageBox.Show(
+                $"تم تنظيف ملفات النسخ الاحتياطي التالفة واليتيمة بنجاح.\n\n" +
+                $"• إجمالي الملفات المحذوفة: {cleanupResult.TotalDeletedFilesCount}\n" +
+                $"• نسخ تالفة (0 بايت): {cleanupResult.DeletedZeroByteBackupsCount}\n" +
+                $"• ملفات journal/wal/shm يتيمة: {cleanupResult.DeletedOrphanedCompanionsCount}\n" +
+                $"• ملفات مؤقتة (.tmp): {cleanupResult.DeletedTempFilesCount}\n" +
+                $"• المساحة الموفّرة: {FileManagerService.FormatFileSizeBytes(cleanupResult.ReclaimedBytes)}{skippedNote}",
+                "نتيجة تنظيف ملفات النسخ الاحتياطي",
+                WpfMessageBoxButton.OK,
+                WpfMessageBoxImage.Information);
+        }
+        #endregion
 
         private void CleanupFiles_Click(object sender, RoutedEventArgs e)
         {
