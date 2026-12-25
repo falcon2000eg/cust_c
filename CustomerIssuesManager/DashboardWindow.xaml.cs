@@ -3,10 +3,14 @@ using CustomerIssuesManager.Core.Services;
 using CustomerIssuesManager.Services;
 using Microsoft.Extensions.DependencyInjection;
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using WpfCursors = System.Windows.Input.Cursors;
 using WpfMessageBox = System.Windows.MessageBox;
 
 namespace CustomerIssuesManager
@@ -14,15 +18,17 @@ namespace CustomerIssuesManager
     public partial class DashboardWindow : Window
     {
         private readonly ICaseService _caseService;
+        private readonly IPdfReportService _pdfReportService;
         private readonly IServiceProvider _serviceProvider;
         private readonly NotificationService? _notificationService;
 
-        public DashboardWindow(ICaseService caseService, IServiceProvider serviceProvider)
+        public DashboardWindow(ICaseService caseService, IPdfReportService pdfReportService, IServiceProvider serviceProvider)
         {
             try
             {
                 InitializeComponent();
                 _caseService = caseService;
+                _pdfReportService = pdfReportService;
                 _serviceProvider = serviceProvider;
                 _notificationService = new NotificationService(this);
                 
@@ -279,6 +285,179 @@ namespace CustomerIssuesManager
             await LoadStatistics();
             await LoadActiveCases();
             _notificationService?.ShowNotification("تم تحديث البيانات بنجاح", NotificationType.Success);
+        }
+
+        private static string EnsurePdfExtension(string filePath)
+        {
+            return string.Equals(Path.GetExtension(filePath), ".pdf", StringComparison.OrdinalIgnoreCase)
+                ? filePath
+                : filePath + ".pdf";
+        }
+
+        private async void ExportSelectedCasePdf_Click(object sender, RoutedEventArgs e)
+        {
+            if (ActiveCasesDataGrid?.SelectedItem is not Case selectedCase)
+            {
+                _notificationService?.ShowWarning("يرجى اختيار مشكلة من جدول المشاكل النشطة أولاً لتصديرها بصيغة PDF");
+                return;
+            }
+
+            var previousCursor = Mouse.OverrideCursor;
+            try
+            {
+                Mouse.OverrideCursor = WpfCursors.Wait;
+                var fullCase = await _caseService.GetCaseByIdAsync(selectedCase.Id) ?? selectedCase;
+                Mouse.OverrideCursor = previousCursor;
+
+                var saveFileDialog = new Microsoft.Win32.SaveFileDialog
+                {
+                    Title = "حفظ تقرير الحالة بصيغة PDF",
+                    Filter = "ملف PDF (*.pdf)|*.pdf",
+                    DefaultExt = ".pdf",
+                    AddExtension = true,
+                    FileName = $"تقرير_حالة_{fullCase.Id}_{DateTime.Now:yyyyMMdd_HHmmss}"
+                };
+
+                if (saveFileDialog.ShowDialog() != true)
+                {
+                    return;
+                }
+
+                var filePath = EnsurePdfExtension(saveFileDialog.FileName);
+
+                Mouse.OverrideCursor = WpfCursors.Wait;
+                await _pdfReportService.GenerateSingleCaseReportAsync(fullCase, filePath);
+                _notificationService?.ShowSuccess(
+                    "تم تصدير تقرير PDF بنجاح",
+                    $"تم حفظ تقرير الحالة رقم {fullCase.Id} في:\n{filePath}");
+            }
+            catch (IOException)
+            {
+                _notificationService?.ShowError(
+                    "تعذر حفظ ملف PDF",
+                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، برجاء إغلاقه والمحاولة مرة أخرى.",
+                    "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
+            }
+            catch (Exception ex)
+            {
+                _notificationService?.ShowFileError("تصدير تقرير الحالة بصيغة PDF", ex);
+            }
+            finally
+            {
+                Mouse.OverrideCursor = previousCursor;
+            }
+        }
+
+        private async void ExportActiveCasesPdf_Click(object sender, RoutedEventArgs e)
+        {
+            // Snapshot exact displayed rows synchronously on the UI thread
+            var displayedCases = ActiveCasesDataGrid?.Items.OfType<Case>().ToList() ?? new List<Case>();
+            if (displayedCases.Count == 0)
+            {
+                _notificationService?.ShowWarning("لا توجد مشاكل نشطة معروضة حالياً لتصديرها إلى PDF");
+                return;
+            }
+
+            var saveFileDialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "حفظ تقرير المشاكل النشطة بصيغة PDF",
+                Filter = "ملف PDF (*.pdf)|*.pdf",
+                DefaultExt = ".pdf",
+                AddExtension = true,
+                FileName = $"تقرير_المشاكل_النشطة_{DateTime.Now:yyyyMMdd_HHmmss}"
+            };
+
+            if (saveFileDialog.ShowDialog() != true)
+            {
+                return;
+            }
+
+            var filePath = EnsurePdfExtension(saveFileDialog.FileName);
+            var previousCursor = Mouse.OverrideCursor;
+            try
+            {
+                Mouse.OverrideCursor = WpfCursors.Wait;
+                await _pdfReportService.GenerateFilteredCasesSummaryReportAsync(
+                    displayedCases,
+                    filePath,
+                    reportTitle: "تقرير ملخص المشاكل النشطة",
+                    filterSummary: "المشاكل النشطة (غير محلولة وغير مغلقة)");
+                _notificationService?.ShowSuccess(
+                    "تم تصدير تقرير PDF بنجاح",
+                    $"تم تصدير {displayedCases.Count} مشكلة إلى:\n{filePath}");
+            }
+            catch (IOException)
+            {
+                _notificationService?.ShowError(
+                    "تعذر حفظ ملف PDF",
+                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، برجاء إغلاقه والمحاولة مرة أخرى.",
+                    "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
+            }
+            catch (Exception ex)
+            {
+                _notificationService?.ShowFileError("تصدير تقرير المشاكل النشطة بصيغة PDF", ex);
+            }
+            finally
+            {
+                Mouse.OverrideCursor = previousCursor;
+            }
+        }
+
+        private async void ExportCorrespondencesPdf_Click(object sender, RoutedEventArgs e)
+        {
+            var previousCursor = Mouse.OverrideCursor;
+            try
+            {
+                Mouse.OverrideCursor = WpfCursors.Wait;
+                var correspondences = (await _caseService.GetAllCorrespondencesAsync()).ToList();
+                Mouse.OverrideCursor = previousCursor;
+
+                if (correspondences.Count == 0)
+                {
+                    _notificationService?.ShowWarning("لا توجد مراسلات مسجلة في النظام لتصديرها إلى PDF");
+                    return;
+                }
+
+                var saveFileDialog = new Microsoft.Win32.SaveFileDialog
+                {
+                    Title = "حفظ تقرير المراسلات بصيغة PDF",
+                    Filter = "ملف PDF (*.pdf)|*.pdf",
+                    DefaultExt = ".pdf",
+                    AddExtension = true,
+                    FileName = $"تقرير_المراسلات_{DateTime.Now:yyyyMMdd_HHmmss}"
+                };
+
+                if (saveFileDialog.ShowDialog() != true)
+                {
+                    return;
+                }
+
+                var filePath = EnsurePdfExtension(saveFileDialog.FileName);
+
+                Mouse.OverrideCursor = WpfCursors.Wait;
+                await _pdfReportService.GenerateCorrespondenceReportAsync(
+                    correspondences,
+                    filePath,
+                    reportTitle: "تقرير جميع المراسلات");
+                _notificationService?.ShowSuccess(
+                    "تم تصدير تقرير المراسلات بنجاح",
+                    $"تم تصدير {correspondences.Count} مراسلة إلى:\n{filePath}");
+            }
+            catch (IOException)
+            {
+                _notificationService?.ShowError(
+                    "تعذر حفظ ملف PDF",
+                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، برجاء إغلاقه والمحاولة مرة أخرى.",
+                    "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
+            }
+            catch (Exception ex)
+            {
+                _notificationService?.ShowFileError("تصدير تقرير المراسلات بصيغة PDF", ex);
+            }
+            finally
+            {
+                Mouse.OverrideCursor = previousCursor;
+            }
         }
 
         private void Help_Click(object sender, RoutedEventArgs e)

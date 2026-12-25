@@ -2444,6 +2444,343 @@ namespace CustomerIssuesManager
             }
         }
 
+        private string? BuildActiveFilterSummaryForPdf()
+        {
+            if (_advancedSearchResults != null)
+            {
+                return "نتائج البحث المتقدم";
+            }
+
+            var parts = new List<string>();
+
+            var searchText = QuickSearchBox?.Text?.Trim();
+            if (!string.IsNullOrWhiteSpace(searchText))
+            {
+                parts.Add($"بحث: \"{searchText}\"");
+            }
+
+            var statusFilter = GetComboBoxSelectedText(StatusFilterComboBox);
+            if (!string.IsNullOrWhiteSpace(statusFilter) && statusFilter != "الكل")
+            {
+                parts.Add($"الحالة: {statusFilter}");
+            }
+
+            var categoryFilter = GetComboBoxSelectedText(CategoryFilterComboBox);
+            if (!string.IsNullOrWhiteSpace(categoryFilter) && categoryFilter != "الكل")
+            {
+                parts.Add($"التصنيف: {categoryFilter}");
+            }
+
+            var yearFilter = GetComboBoxSelectedText(YearComboBox);
+            if (!string.IsNullOrWhiteSpace(yearFilter) && yearFilter != "الكل")
+            {
+                parts.Add($"السنة: {yearFilter}");
+            }
+
+            return parts.Count > 0 ? string.Join(" | ", parts) : "جميع المشاكل";
+        }
+
+        private static string EnsurePdfExtension(string filePath)
+        {
+            return string.Equals(Path.GetExtension(filePath), ".pdf", StringComparison.OrdinalIgnoreCase)
+                ? filePath
+                : filePath + ".pdf";
+        }
+
+        private async void ExportSingleCasePdf_Click(object sender, RoutedEventArgs e)
+        {
+            if (_selectedCase == null)
+            {
+                _notificationService.ShowWarning("يرجى اختيار مشكلة أولاً لتصديرها بصيغة PDF");
+                return;
+            }
+
+            try
+            {
+                SetStatus(StatusLoading);
+                Case? fullCase;
+                try
+                {
+                    fullCase = await LoadFullCaseForPrintAsync(_selectedCase.Id, _selectedCase);
+                }
+                finally
+                {
+                    SetStatus(StatusReady);
+                }
+
+                if (fullCase == null)
+                {
+                    _notificationService.ShowWarning("تعذر تحميل بيانات المشكلة المحددة لتصديرها إلى PDF");
+                    return;
+                }
+
+                var saveFileDialog = new Microsoft.Win32.SaveFileDialog
+                {
+                    Title = "حفظ تقرير الحالة بصيغة PDF",
+                    Filter = "ملف PDF (*.pdf)|*.pdf",
+                    DefaultExt = ".pdf",
+                    AddExtension = true,
+                    FileName = $"تقرير_حالة_{fullCase.Id}_{DateTime.Now:yyyyMMdd_HHmmss}"
+                };
+
+                if (saveFileDialog.ShowDialog() != true)
+                {
+                    return;
+                }
+
+                var filePath = EnsurePdfExtension(saveFileDialog.FileName);
+                var pdfService = _serviceProvider.GetRequiredService<IPdfReportService>();
+
+                await _loadingService.ExecuteWithLoadingAsync(async () =>
+                {
+                    SetStatus("جاري إنشاء تقرير PDF...");
+                    try
+                    {
+                        await pdfService.GenerateSingleCaseReportAsync(fullCase, filePath);
+                        _notificationService.ShowSuccess("تم تصدير تقرير PDF بنجاح", $"تم حفظ تقرير الحالة رقم {fullCase.Id} في:\n{filePath}");
+                    }
+                    finally
+                    {
+                        SetStatus(StatusReady);
+                    }
+                }, "جاري إنشاء تقرير الحالة بصيغة PDF...");
+            }
+            catch (IOException)
+            {
+                SetStatus(StatusReady);
+                _notificationService.ShowError(
+                    "تعذر حفظ ملف PDF",
+                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، برجاء إغلاقه والمحاولة مرة أخرى.",
+                    "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
+            }
+            catch (Exception ex)
+            {
+                SetStatus(StatusReady);
+                _notificationService.ShowFileError("تصدير تقرير الحالة بصيغة PDF", ex);
+            }
+        }
+
+        private async void ExportFilteredCasesPdf_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                // Snapshot exact displayed/filtered rows synchronously on the UI thread
+                var filteredCases = GetCurrentlyDisplayedCases();
+                if (filteredCases.Count == 0)
+                {
+                    _notificationService.ShowWarning("لا توجد مشاكل معروضة حالياً لتصديرها إلى PDF");
+                    return;
+                }
+
+                var filterSummary = BuildActiveFilterSummaryForPdf();
+
+                var saveFileDialog = new Microsoft.Win32.SaveFileDialog
+                {
+                    Title = "حفظ تقرير ملخص المشاكل المفلترة بصيغة PDF",
+                    Filter = "ملف PDF (*.pdf)|*.pdf",
+                    DefaultExt = ".pdf",
+                    AddExtension = true,
+                    FileName = $"تقرير_ملخص_المشاكل_{DateTime.Now:yyyyMMdd_HHmmss}"
+                };
+
+                if (saveFileDialog.ShowDialog() != true)
+                {
+                    return;
+                }
+
+                var filePath = EnsurePdfExtension(saveFileDialog.FileName);
+                var pdfService = _serviceProvider.GetRequiredService<IPdfReportService>();
+
+                await _loadingService.ExecuteWithLoadingAsync(async () =>
+                {
+                    SetStatus("جاري إنشاء تقرير PDF...");
+                    try
+                    {
+                        await pdfService.GenerateFilteredCasesSummaryReportAsync(
+                            filteredCases,
+                            filePath,
+                            reportTitle: "تقرير ملخص المشاكل المفلترة",
+                            filterSummary: filterSummary);
+                        _notificationService.ShowSuccess(
+                            "تم تصدير تقرير PDF بنجاح",
+                            $"تم تصدير {filteredCases.Count} مشكلة إلى:\n{filePath}");
+                    }
+                    finally
+                    {
+                        SetStatus(StatusReady);
+                    }
+                }, "جاري إنشاء تقرير ملخص المشاكل بصيغة PDF...");
+            }
+            catch (IOException)
+            {
+                SetStatus(StatusReady);
+                _notificationService.ShowError(
+                    "تعذر حفظ ملف PDF",
+                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، برجاء إغلاقه والمحاولة مرة أخرى.",
+                    "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
+            }
+            catch (Exception ex)
+            {
+                SetStatus(StatusReady);
+                _notificationService.ShowFileError("تصدير ملخص المشاكل بصيغة PDF", ex);
+            }
+        }
+
+        private async void ExportCaseCorrespondencesPdf_Click(object sender, RoutedEventArgs e)
+        {
+            if (_selectedCase == null)
+            {
+                _notificationService.ShowWarning("يرجى اختيار مشكلة أولاً لتصدير مراسلاتها بصيغة PDF");
+                return;
+            }
+
+            try
+            {
+                SetStatus(StatusLoading);
+                Case? fullCase;
+                try
+                {
+                    fullCase = await LoadFullCaseForPrintAsync(_selectedCase.Id, _selectedCase);
+                }
+                finally
+                {
+                    SetStatus(StatusReady);
+                }
+
+                var correspondences = fullCase?.Correspondences?.ToList() ?? new List<Correspondence>();
+                if (correspondences.Count == 0)
+                {
+                    _notificationService.ShowWarning("لا توجد مراسلات مسجلة لهذه المشكلة لتصديرها إلى PDF");
+                    return;
+                }
+
+                var saveFileDialog = new Microsoft.Win32.SaveFileDialog
+                {
+                    Title = "حفظ تقرير مراسلات الحالة بصيغة PDF",
+                    Filter = "ملف PDF (*.pdf)|*.pdf",
+                    DefaultExt = ".pdf",
+                    AddExtension = true,
+                    FileName = $"تقرير_مراسلات_حالة_{fullCase!.Id}_{DateTime.Now:yyyyMMdd_HHmmss}"
+                };
+
+                if (saveFileDialog.ShowDialog() != true)
+                {
+                    return;
+                }
+
+                var filePath = EnsurePdfExtension(saveFileDialog.FileName);
+                var pdfService = _serviceProvider.GetRequiredService<IPdfReportService>();
+
+                await _loadingService.ExecuteWithLoadingAsync(async () =>
+                {
+                    SetStatus("جاري إنشاء تقرير المراسلات PDF...");
+                    try
+                    {
+                        await pdfService.GenerateCorrespondenceReportAsync(
+                            correspondences,
+                            filePath,
+                            reportTitle: $"تقرير مراسلات الحالة رقم {fullCase.Id}",
+                            singleCaseContext: fullCase);
+                        _notificationService.ShowSuccess(
+                            "تم تصدير تقرير المراسلات بنجاح",
+                            $"تم تصدير {correspondences.Count} مراسلة إلى:\n{filePath}");
+                    }
+                    finally
+                    {
+                        SetStatus(StatusReady);
+                    }
+                }, "جاري إنشاء تقرير المراسلات بصيغة PDF...");
+            }
+            catch (IOException)
+            {
+                SetStatus(StatusReady);
+                _notificationService.ShowError(
+                    "تعذر حفظ ملف PDF",
+                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، برجاء إغلاقه والمحاولة مرة أخرى.",
+                    "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
+            }
+            catch (Exception ex)
+            {
+                SetStatus(StatusReady);
+                _notificationService.ShowFileError("تصدير تقرير المراسلات بصيغة PDF", ex);
+            }
+        }
+
+        private async void ExportAllCorrespondencesPdf_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                List<Correspondence> correspondences = new();
+                await _loadingService.ExecuteWithLoadingAsync(async () =>
+                {
+                    SetStatus(StatusLoading);
+                    try
+                    {
+                        correspondences = (await _caseService.GetAllCorrespondencesAsync()).ToList();
+                    }
+                    finally
+                    {
+                        SetStatus(StatusReady);
+                    }
+                }, "جاري تحميل المراسلات...");
+
+                if (correspondences.Count == 0)
+                {
+                    _notificationService.ShowWarning("لا توجد مراسلات مسجلة في النظام لتصديرها إلى PDF");
+                    return;
+                }
+
+                var saveFileDialog = new Microsoft.Win32.SaveFileDialog
+                {
+                    Title = "حفظ تقرير المراسلات بصيغة PDF",
+                    Filter = "ملف PDF (*.pdf)|*.pdf",
+                    DefaultExt = ".pdf",
+                    AddExtension = true,
+                    FileName = $"تقرير_المراسلات_{DateTime.Now:yyyyMMdd_HHmmss}"
+                };
+
+                if (saveFileDialog.ShowDialog() != true)
+                {
+                    return;
+                }
+
+                var filePath = EnsurePdfExtension(saveFileDialog.FileName);
+                var pdfService = _serviceProvider.GetRequiredService<IPdfReportService>();
+
+                await _loadingService.ExecuteWithLoadingAsync(async () =>
+                {
+                    SetStatus("جاري إنشاء تقرير المراسلات PDF...");
+                    try
+                    {
+                        await pdfService.GenerateCorrespondenceReportAsync(
+                            correspondences,
+                            filePath,
+                            reportTitle: "تقرير جميع المراسلات");
+                        _notificationService.ShowSuccess(
+                            "تم تصدير تقرير المراسلات بنجاح",
+                            $"تم تصدير {correspondences.Count} مراسلة إلى:\n{filePath}");
+                    }
+                    finally
+                    {
+                        SetStatus(StatusReady);
+                    }
+                }, "جاري إنشاء تقرير المراسلات بصيغة PDF...");
+            }
+            catch (IOException)
+            {
+                SetStatus(StatusReady);
+                _notificationService.ShowError(
+                    "تعذر حفظ ملف PDF",
+                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، برجاء إغلاقه والمحاولة مرة أخرى.",
+                    "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
+            }
+            catch (Exception ex)
+            {
+                SetStatus(StatusReady);
+                _notificationService.ShowFileError("تصدير تقرير المراسلات بصيغة PDF", ex);
+            }
+        }
+
         private async Task<Case?> LoadFullCaseForPrintAsync(int caseId, Case fallbackCase)
         {
             Case? fullCase = null;

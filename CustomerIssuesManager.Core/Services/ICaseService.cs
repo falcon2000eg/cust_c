@@ -45,6 +45,7 @@ namespace CustomerIssuesManager.Core.Services
         // New methods for yearly numbering and search
         Task<string> GetNextYearlySequenceNumberAsync(int year);
         Task<IEnumerable<Correspondence>> SearchCorrespondencesByYearlyNumberAsync(string yearlyNumber);
+        Task<IEnumerable<Correspondence>> GetAllCorrespondencesAsync();
         Task<List<Case>> FindCasesBySubscriberNumberAsync(string subscriberNumber, int? excludeCaseId = null);
     }
 }

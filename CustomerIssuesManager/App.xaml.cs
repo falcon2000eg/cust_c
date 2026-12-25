@@ -4,6 +4,7 @@ using CustomerIssuesManager.Core.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using QuestPDF.Infrastructure;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -45,6 +46,9 @@ public App()
         options.UseSqlite(DatabasePathResolver.BuildConnectionString(databasePath));
     });
 
+    // Initialize QuestPDF Community License (personal use)
+    QuestPDF.Settings.License = LicenseType.Community;
+
     // Register Services
     services.AddScoped<ICaseService, CaseService>();
     services.AddScoped<IAuthService, AuthService>();
@@ -52,6 +56,7 @@ public App()
     services.AddScoped<IBackupService, BackupService>();
     services.AddScoped<IDatabaseMigrationService, DatabaseMigrationService>();
     services.AddScoped<IPrintService, PrintService>();
+    services.AddSingleton<IPdfReportService, PdfReportService>();
 
     // Register Settings Service as Singleton for better performance
     services.AddSingleton<ISettingsService, SettingsService>();

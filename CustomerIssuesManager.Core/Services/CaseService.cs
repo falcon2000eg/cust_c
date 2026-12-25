@@ -323,6 +323,20 @@ namespace CustomerIssuesManager.Core.Services
                 .ToListAsync();
         }
 
+        /// <summary>
+        /// الحصول على جميع المراسلات مع بيانات المشكلة المرتبطة ومنشئ المراسلة
+        /// </summary>
+        public async Task<IEnumerable<Correspondence>> GetAllCorrespondencesAsync()
+        {
+            return await _context.Correspondences
+                .AsNoTracking()
+                .Include(c => c.Case)
+                .Include(c => c.CreatedBy)
+                .OrderByDescending(c => c.SentDate)
+                .ThenByDescending(c => c.YearlySequenceNumber)
+                .ToListAsync();
+        }
+
         public async Task<IEnumerable<IssueCategory>> GetAllCategoriesAsync()
         {
             return await _context.IssueCategories.ToListAsync();
