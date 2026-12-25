@@ -215,10 +215,12 @@ public sealed class PrintServiceTests : IDisposable
             Assert.Contains("01/09/15/15/01/01/00", allText);
             Assert.Contains("LEGACY-42", allText);
             Assert.Contains("02/03/04/05/06/07/08", allText);
+            Assert.Contains("الأولوية", allText);
+            Assert.Contains("متوسطة", allText);
             Assert.DoesNotContain("0001", allText);
 
             var table = Assert.Single(doc.Blocks.OfType<Table>());
-            Assert.Equal(7, table.Columns.Count);
+            Assert.Equal(8, table.Columns.Count);
             Assert.All(table.Columns, col => Assert.Equal(GridUnitType.Star, col.Width.GridUnitType));
         });
     }

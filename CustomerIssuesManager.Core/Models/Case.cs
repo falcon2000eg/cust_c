@@ -4,6 +4,47 @@ using System.ComponentModel.DataAnnotations.Schema;
 namespace CustomerIssuesManager.Core.Models;
 
 /// <summary>
+/// القيم المعتمدة لأولوية المشكلة
+/// </summary>
+public static class CasePriorities
+{
+    public const string Normal = "عادية";
+    public const string Medium = "متوسطة";
+    public const string Urgent = "عاجلة";
+    public const string Default = Medium;
+
+    public static IReadOnlyList<string> All { get; } = new[]
+    {
+        Normal,
+        Medium,
+        Urgent
+    };
+
+    public static string Normalize(string? value)
+    {
+        var trimmed = value?.Trim();
+        return trimmed switch
+        {
+            Normal => Normal,
+            Medium => Medium,
+            Urgent => Urgent,
+            _ => Default
+        };
+    }
+
+    public static int GetSortOrder(string? value)
+    {
+        return Normalize(value) switch
+        {
+            Urgent => 0,
+            Medium => 1,
+            Normal => 2,
+            _ => 1
+        };
+    }
+}
+
+/// <summary>
     /// يمثل جدول المشاكل الرئيسي
 /// </summary>
 public class Case
@@ -24,6 +65,9 @@ public class Case
 
     [Required]
     public required string Status { get; set; }
+
+    [Required]
+    public string Priority { get; set; } = CasePriorities.Default;
 
     public string? ProblemDescription { get; set; }
     public string? ActionsTaken { get; set; }

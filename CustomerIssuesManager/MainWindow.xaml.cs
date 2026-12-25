@@ -249,6 +249,7 @@ namespace CustomerIssuesManager
                 {
                     await LoadCategoriesAsync();
                     await LoadStatusOptionsAsync();
+                    await LoadPriorityOptionsAsync();
                     await LoadYearsAsync();
                     await LoadSortOptionsAsync();
                     await LoadSearchTypeOptionsAsync();
@@ -359,6 +360,7 @@ namespace CustomerIssuesManager
                 {
                     await LoadCategoriesAsync();
                     await LoadStatusOptionsAsync();
+                    await LoadPriorityOptionsAsync();
                     await LoadYearsAsync();
                     await LoadSortOptionsAsync();
                     await LoadSearchTypeOptionsAsync();
@@ -562,6 +564,52 @@ namespace CustomerIssuesManager
             }
         }
 
+        private async Task LoadPriorityOptionsAsync()
+        {
+            await Dispatcher.InvokeAsync(() =>
+            {
+                PriorityComboBox.SelectionChanged -= PriorityComboBox_SelectionChanged;
+                try
+                {
+                    PriorityComboBox.ItemsSource = CasePriorities.All.ToList();
+                }
+                finally
+                {
+                    PriorityComboBox.SelectionChanged += PriorityComboBox_SelectionChanged;
+                }
+
+                var filterPriorities = new List<string> { CaseFilterHelper.AllSentinel };
+                filterPriorities.AddRange(CasePriorities.All);
+
+                _isUpdatingFilters = true;
+                try
+                {
+                    PriorityFilterComboBox.ItemsSource = filterPriorities;
+                    PriorityFilterComboBox.SelectedIndex = 0;
+                }
+                finally
+                {
+                    _isUpdatingFilters = false;
+                }
+            });
+        }
+
+        private void PriorityComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (PriorityComboBox.SelectedItem is string selectedPriority && _selectedCase != null)
+            {
+                var oldPriority = CasePriorities.Normalize(_selectedCase.Priority);
+                var newPriority = CasePriorities.Normalize(selectedPriority);
+                if (!string.Equals(oldPriority, newPriority, StringComparison.Ordinal))
+                {
+                    _selectedCase.Priority = newPriority;
+                    _selectedCase.ModifiedDate = DateTime.Now;
+                    _notificationService.ShowInfo($"تم تحديث أولوية المشكلة من '{oldPriority}' إلى '{newPriority}'");
+                    UpdateCasesList();
+                }
+            }
+        }
+
         private async Task LoadYearsAsync()
         {
             try
@@ -610,6 +658,7 @@ namespace CustomerIssuesManager
                         SortComboBox.Items.Add("اسم العميل");
                         SortComboBox.Items.Add("رقم المشترك");
                         SortComboBox.Items.Add("حالة المشكلة");
+                        SortComboBox.Items.Add("الأولوية");
                         SortComboBox.Items.Add("التصنيف");
                         SortComboBox.SelectedIndex = 0;
                     }
@@ -638,7 +687,8 @@ namespace CustomerIssuesManager
                     "اسم العميل",
                     "رقم المشترك",
                     "التصنيف",
-                    "حالة المشكلة"
+                    "حالة المشكلة",
+                    "الأولوية"
                 };
 
                 await Dispatcher.InvokeAsync(() =>
@@ -782,6 +832,10 @@ namespace CustomerIssuesManager
                 {
                     await LoadStatusOptionsAsync();
                 }
+                if (PriorityComboBox.ItemsSource == null)
+                {
+                    await LoadPriorityOptionsAsync();
+                }
                 if (CreatedByComboBox.ItemsSource == null)
                 {
                     await LoadEmployeesAsync();
@@ -810,6 +864,20 @@ namespace CustomerIssuesManager
                     else
                     {
                         System.Diagnostics.Debug.WriteLine("Status was set correctly");
+                    }
+
+                    var normalizedPriority = CasePriorities.Normalize(_selectedCase.Priority);
+                    if (PriorityComboBox.SelectedItem?.ToString() != normalizedPriority)
+                    {
+                        PriorityComboBox.SelectionChanged -= PriorityComboBox_SelectionChanged;
+                        try
+                        {
+                            PriorityComboBox.SelectedItem = normalizedPriority;
+                        }
+                        finally
+                        {
+                            PriorityComboBox.SelectionChanged += PriorityComboBox_SelectionChanged;
+                        }
                     }
                 });
                 
@@ -895,6 +963,19 @@ namespace CustomerIssuesManager
             {
                 System.Diagnostics.Debug.WriteLine("StatusComboBox.ItemsSource is null");
             }
+
+            if (PriorityComboBox.ItemsSource != null)
+            {
+                PriorityComboBox.SelectionChanged -= PriorityComboBox_SelectionChanged;
+                try
+                {
+                    PriorityComboBox.SelectedItem = CasePriorities.Normalize(caseItem.Priority);
+                }
+                finally
+                {
+                    PriorityComboBox.SelectionChanged += PriorityComboBox_SelectionChanged;
+                }
+            }
             
             // Set employee data - with null checks
             if (CreatedByComboBox.ItemsSource != null)
@@ -938,6 +1019,7 @@ namespace CustomerIssuesManager
             ValidationHelper.ClearValidationError(DebtAmountTextBox);
             ValidationHelper.ClearValidationError(CategoryComboBox);
             ValidationHelper.ClearValidationError(StatusComboBox);
+            ValidationHelper.ClearValidationError(PriorityComboBox);
             ValidationHelper.ClearValidationError(ReceivedDatePicker);
             ValidationHelper.ClearValidationError(CreatedByComboBox);
         }
@@ -1093,8 +1175,24 @@ namespace CustomerIssuesManager
             
             // Temporarily remove event handler to avoid triggering during clear
             StatusComboBox.SelectionChanged -= StatusComboBox_SelectionChanged;
-            StatusComboBox.SelectedItem = null;
-            StatusComboBox.SelectionChanged += StatusComboBox_SelectionChanged;
+            try
+            {
+                StatusComboBox.SelectedItem = null;
+            }
+            finally
+            {
+                StatusComboBox.SelectionChanged += StatusComboBox_SelectionChanged;
+            }
+
+            PriorityComboBox.SelectionChanged -= PriorityComboBox_SelectionChanged;
+            try
+            {
+                PriorityComboBox.SelectedItem = null;
+            }
+            finally
+            {
+                PriorityComboBox.SelectionChanged += PriorityComboBox_SelectionChanged;
+            }
             
             CreatedByComboBox.SelectedItem = null;
             ModifiedByComboBox.SelectedItem = null;
@@ -1210,6 +1308,8 @@ namespace CustomerIssuesManager
                         System.Diagnostics.Debug.WriteLine("No status selected, using default status: جديدة");
                     }
 
+                    _selectedCase.Priority = CasePriorities.Normalize(PriorityComboBox.SelectedItem as string);
+
                     // Save to database
                     await _caseService.UpdateCaseAsync(_selectedCase, App.CurrentUser?.Id ?? 1);
                     
@@ -1277,6 +1377,12 @@ namespace CustomerIssuesManager
             if (!ValidationHelper.ValidateRequiredComboBox(StatusComboBox, "حالة المشكلة"))
             {
                 errors.Add("• حالة المشكلة مطلوبة");
+                isValid = false;
+            }
+
+            if (!ValidationHelper.ValidateRequiredComboBox(PriorityComboBox, "الأولوية"))
+            {
+                errors.Add("• أولوية المشكلة مطلوبة");
                 isValid = false;
             }
 
@@ -1362,6 +1468,7 @@ namespace CustomerIssuesManager
             // Add SelectionChanged event handlers for ComboBoxes
             CategoryComboBox.SelectionChanged += (s, e) => ValidationHelper.ValidateRequiredComboBox(CategoryComboBox, "تصنيف المشكلة");
             StatusComboBox.SelectionChanged += (s, e) => ValidationHelper.ValidateRequiredComboBox(StatusComboBox, "حالة المشكلة");
+            PriorityComboBox.SelectionChanged += (s, e) => ValidationHelper.ValidateRequiredComboBox(PriorityComboBox, "الأولوية");
             CreatedByComboBox.SelectionChanged += (s, e) => ValidationHelper.ValidateRequiredComboBox(CreatedByComboBox, "أنشأ بواسطة");
 
             // Add SelectedDateChanged event handlers for DatePickers
@@ -1594,6 +1701,11 @@ namespace CustomerIssuesManager
             OnSidebarFilterChanged();
         }
 
+        private void PriorityFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            OnSidebarFilterChanged();
+        }
+
         private void ApplyCurrentFilters()
         {
             if (_isUpdatingFilters || _isRestoringDatabase || CasesListBox?.ItemsSource == null)
@@ -1612,8 +1724,9 @@ namespace CustomerIssuesManager
             var searchType = GetComboBoxSelectedText(SearchTypeComboBox);
             var statusFilter = GetComboBoxSelectedText(StatusFilterComboBox);
             var categoryFilter = GetComboBoxSelectedText(CategoryFilterComboBox);
+            var priorityFilter = GetComboBoxSelectedText(PriorityFilterComboBox);
 
-            if (!CaseFilterHelper.HasActiveFilter(searchText, yearFilter, statusFilter, categoryFilter))
+            if (!CaseFilterHelper.HasActiveFilter(searchText, yearFilter, statusFilter, categoryFilter, priorityFilter))
             {
                 view.Filter = null;
             }
@@ -1627,7 +1740,8 @@ namespace CustomerIssuesManager
                         searchType,
                         yearFilter,
                         statusFilter,
-                        categoryFilter);
+                        categoryFilter,
+                        priorityFilter);
             }
 
             var displayedCount = CasesListBox.Items.Count;
@@ -1716,6 +1830,7 @@ namespace CustomerIssuesManager
                 "اسم العميل" => source.OrderBy(c => c.CustomerName).ToList(),
                 "رقم المشترك" => source.OrderBy(c => c.SubscriberNumber ?? "").ToList(),
                 "حالة المشكلة" => source.OrderBy(c => c.Status).ToList(),
+                "الأولوية" => source.OrderBy(c => CasePriorities.GetSortOrder(c.Priority)).ThenByDescending(c => c.CreatedDate).ToList(),
                 "التصنيف" => source.OrderBy(c => c.Category?.CategoryName).ToList(),
                 _ => source.OrderByDescending(c => c.CreatedDate).ToList()
             };
@@ -2482,6 +2597,12 @@ namespace CustomerIssuesManager
             if (!string.IsNullOrWhiteSpace(categoryFilter) && categoryFilter != "الكل")
             {
                 parts.Add($"التصنيف: {categoryFilter}");
+            }
+
+            var priorityFilter = GetComboBoxSelectedText(PriorityFilterComboBox);
+            if (!string.IsNullOrWhiteSpace(priorityFilter) && priorityFilter != "الكل")
+            {
+                parts.Add($"الأولوية: {priorityFilter}");
             }
 
             var yearFilter = GetComboBoxSelectedText(YearComboBox);

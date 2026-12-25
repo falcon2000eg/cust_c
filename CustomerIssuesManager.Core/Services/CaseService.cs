@@ -60,6 +60,7 @@ namespace CustomerIssuesManager.Core.Services
             if (newCase == null)
                 throw new ArgumentNullException(nameof(newCase));
 
+            newCase.Priority = CasePriorities.Normalize(newCase.Priority);
             newCase.CreatedById = creatorId;
             _context.Cases.Add(newCase);
 
@@ -96,6 +97,10 @@ namespace CustomerIssuesManager.Core.Services
             var originalCase = await _context.Cases.AsNoTracking().FirstOrDefaultAsync(c => c.Id == caseToUpdate.Id);
             if (originalCase == null)
                 throw new ArgumentException($"Case with ID {caseToUpdate.Id} not found", nameof(caseToUpdate));
+
+            var originalPriority = CasePriorities.Normalize(originalCase.Priority);
+            var normalizedNewPriority = CasePriorities.Normalize(caseToUpdate.Priority);
+            caseToUpdate.Priority = normalizedNewPriority;
             
             caseToUpdate.ModifiedById = modifierId;
             caseToUpdate.ModifiedDate = System.DateTime.Now;
@@ -104,6 +109,7 @@ namespace CustomerIssuesManager.Core.Services
             if (modifier == null)
                 throw new ArgumentException($"Employee with ID {modifierId} not found", nameof(modifierId));
 
+            var now = System.DateTime.Now;
             var auditLog = new AuditLog
             {
                 Case = caseToUpdate,
@@ -113,11 +119,29 @@ namespace CustomerIssuesManager.Core.Services
                 PerformedById = modifierId,
                 PerformedBy = modifier,
                 PerformedByName = modifier.Name,
-                Timestamp = System.DateTime.Now,
+                Timestamp = now,
                 OldValues = JsonSerializer.Serialize(originalCase, new JsonSerializerOptions { ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.Preserve }),
                 NewValues = JsonSerializer.Serialize(caseToUpdate, new JsonSerializerOptions { ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.Preserve })
             };
             _context.AuditLogs.Add(auditLog);
+
+            if (!string.Equals(originalPriority, normalizedNewPriority, StringComparison.Ordinal))
+            {
+                var priorityAuditLog = new AuditLog
+                {
+                    Case = caseToUpdate,
+                    CaseId = caseToUpdate.Id,
+                    ActionType = "تغيير الأولوية",
+                    ActionDescription = $"تم تغيير أولوية المشكلة من '{originalPriority}' إلى '{normalizedNewPriority}'",
+                    PerformedById = modifierId,
+                    PerformedBy = modifier,
+                    PerformedByName = modifier.Name,
+                    Timestamp = now,
+                    OldValues = JsonSerializer.Serialize(new { Priority = originalPriority }, ReadableAuditJsonOptions),
+                    NewValues = JsonSerializer.Serialize(new { Priority = normalizedNewPriority }, ReadableAuditJsonOptions)
+                };
+                _context.AuditLogs.Add(priorityAuditLog);
+            }
 
             _context.Entry(caseToUpdate).State = EntityState.Modified;
             await _context.SaveChangesAsync();
@@ -708,6 +732,7 @@ namespace CustomerIssuesManager.Core.Services
             report.AppendLine($"العنوان: {caseData.Address ?? ""}");
             report.AppendLine($"تصنيف المشكلة: {caseData.Category?.CategoryName ?? ""}");
             report.AppendLine($"حالة المشكلة: {caseData.Status}");
+            report.AppendLine($"الأولوية: {CasePriorities.Normalize(caseData.Priority)}");
             report.AppendLine($"وصف المشكلة: {caseData.ProblemDescription ?? ""}");
             report.AppendLine($"الإجراءات المتخذة: {caseData.ActionsTaken ?? ""}");
             report.AppendLine($"آخر قراءة عداد: {caseData.LastMeterReading}");
@@ -784,6 +809,7 @@ namespace CustomerIssuesManager.Core.Services
             "رقم المشترك",
             "تصنيف المشكلة",
             "حالة المشكلة",
+            "الأولوية",
             "تاريخ الإضافة",
             "آخر تعديل",
             "أنشئ بواسطة",
@@ -801,6 +827,7 @@ namespace CustomerIssuesManager.Core.Services
                 SubscriberNumberFormatter.FormatForDisplay(caseItem.SubscriberNumber),
                 caseItem.Category?.CategoryName ?? string.Empty,
                 caseItem.Status ?? string.Empty,
+                CasePriorities.Normalize(caseItem.Priority),
                 FormatExportDate(caseItem.CreatedDate),
                 FormatExportDate(caseItem.ModifiedDate),
                 caseItem.CreatedBy?.Name ?? string.Empty,
@@ -969,7 +996,7 @@ namespace CustomerIssuesManager.Core.Services
                         }
 
                         cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-                        cell.Style.Alignment.Horizontal = col is 1 or 3 or 4 or 5 or 8 or 9 or 10
+                        cell.Style.Alignment.Horizontal = col is 1 or 3 or 4 or 5 or 6 or 9 or 10 or 11
                             ? XLAlignmentHorizontalValues.Center
                             : XLAlignmentHorizontalValues.Right;
 

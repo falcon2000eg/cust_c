@@ -34,8 +34,9 @@ public partial class CaseDetailWindow : Window
             var categories = await _caseService.GetAllCategoriesAsync();
             CategoryComboBox.ItemsSource = categories;
 
-            // Load statuses
+            // Load statuses & priorities
             StatusComboBox.ItemsSource = new[] { "جديدة", "قيد التنفيذ", "تم حلها", "مغلقة" };
+            PriorityComboBox.ItemsSource = CasePriorities.All;
         }
         catch (Exception ex)
         {
@@ -65,6 +66,7 @@ public partial class CaseDetailWindow : Window
             ReceivedDatePicker.SelectedDate = _currentCase.ReceivedDate;
             CategoryComboBox.SelectedValue = _currentCase.CategoryId;
             StatusComboBox.SelectedItem = _currentCase.Status;
+            PriorityComboBox.SelectedItem = CasePriorities.Normalize(_currentCase.Priority);
             ProblemDescriptionTextBox.Text = _currentCase.ProblemDescription ?? "";
             ActionsTakenTextBox.Text = _currentCase.ActionsTaken ?? "";
             LastMeterReadingTextBox.Text = _currentCase.LastMeterReading?.ToString();
@@ -80,6 +82,7 @@ public partial class CaseDetailWindow : Window
         {
             Title = "إضافة مشكلة جديدة";
             StatusComboBox.SelectedItem = "جديدة";
+            PriorityComboBox.SelectedItem = CasePriorities.Default;
             ReceivedDatePicker.SelectedDate = DateTime.Now;
         }
     }
@@ -210,6 +213,7 @@ public partial class CaseDetailWindow : Window
                     CustomerName = CustomerNameTextBox.Text,
                     CategoryId = selectedCategory.Id,
                     Status = StatusComboBox.SelectedItem as string ?? "جديدة",
+                    Priority = CasePriorities.Normalize(PriorityComboBox.SelectedItem as string),
                     CreatedById = App.CurrentUser.Id,
                     CreatedBy = App.CurrentUser,
                     Category = selectedCategory,
@@ -228,6 +232,7 @@ public partial class CaseDetailWindow : Window
             caseToSave.ReceivedDate = ReceivedDatePicker.SelectedDate;
             caseToSave.CategoryId = selectedCategory.Id;
             caseToSave.Status = StatusComboBox.SelectedItem as string ?? "جديدة";
+            caseToSave.Priority = CasePriorities.Normalize(PriorityComboBox.SelectedItem as string);
             caseToSave.ProblemDescription = ProblemDescriptionTextBox.Text;
             caseToSave.ActionsTaken = ActionsTakenTextBox.Text;
             caseToSave.LastMeterReading = parsedLastMeterReading;

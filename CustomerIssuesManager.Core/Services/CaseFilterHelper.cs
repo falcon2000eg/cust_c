@@ -6,7 +6,7 @@ using CustomerIssuesManager.Core.Models;
 namespace CustomerIssuesManager.Core.Services;
 
 /// <summary>
-/// منطق الفلترة الموحد لقائمة المشاكل (البحث السريع، نوع البحث، السنة، الحالة، التصنيف).
+/// منطق الفلترة الموحد لقائمة المشاكل (البحث السريع، نوع البحث، السنة، الحالة، التصنيف، الأولوية).
 /// </summary>
 public static class CaseFilterHelper
 {
@@ -16,7 +16,8 @@ public static class CaseFilterHelper
         string? searchText,
         string? yearFilter,
         string? statusFilter,
-        string? categoryFilter)
+        string? categoryFilter,
+        string? priorityFilter = null)
     {
         if (!string.IsNullOrWhiteSpace(searchText))
         {
@@ -25,7 +26,8 @@ public static class CaseFilterHelper
 
         return IsSpecificFilter(yearFilter) ||
                IsSpecificFilter(statusFilter) ||
-               IsSpecificFilter(categoryFilter);
+               IsSpecificFilter(categoryFilter) ||
+               IsSpecificFilter(priorityFilter);
     }
 
     public static bool MatchesFilter(
@@ -34,12 +36,15 @@ public static class CaseFilterHelper
         string? searchType,
         string? yearFilter,
         string? statusFilter,
-        string? categoryFilter)
+        string? categoryFilter,
+        string? priorityFilter = null)
     {
         if (caseItem == null)
         {
             return false;
         }
+
+        var normalizedPriority = CasePriorities.Normalize(caseItem.Priority);
 
         var trimmedSearch = searchText?.Trim();
         bool matchesSearch = string.IsNullOrEmpty(trimmedSearch);
@@ -55,10 +60,12 @@ public static class CaseFilterHelper
                 "رقم المشترك" => SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, trimmedSearch),
                 "التصنيف" => categoryName.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase),
                 "حالة المشكلة" => status.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase),
+                "الأولوية" => normalizedPriority.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase),
                 _ => customerName.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase) ||
                      SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, trimmedSearch) ||
                      categoryName.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase) ||
-                     status.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase)
+                     status.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase) ||
+                     normalizedPriority.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase)
             };
         }
 
@@ -76,7 +83,11 @@ public static class CaseFilterHelper
         bool matchesCategory = !IsSpecificFilter(trimmedCategory) ||
                                string.Equals(caseItem.Category?.CategoryName, trimmedCategory, StringComparison.Ordinal);
 
-        return matchesSearch && matchesYear && matchesStatus && matchesCategory;
+        var trimmedPriority = priorityFilter?.Trim();
+        bool matchesPriority = !IsSpecificFilter(trimmedPriority) ||
+                               string.Equals(normalizedPriority, trimmedPriority, StringComparison.Ordinal);
+
+        return matchesSearch && matchesYear && matchesStatus && matchesCategory && matchesPriority;
     }
 
     public static List<Case> FilterCases(
@@ -85,12 +96,13 @@ public static class CaseFilterHelper
         string? searchType,
         string? yearFilter,
         string? statusFilter,
-        string? categoryFilter)
+        string? categoryFilter,
+        string? priorityFilter = null)
     {
         ArgumentNullException.ThrowIfNull(cases);
 
         return cases
-            .Where(c => MatchesFilter(c, searchText, searchType, yearFilter, statusFilter, categoryFilter))
+            .Where(c => MatchesFilter(c, searchText, searchType, yearFilter, statusFilter, categoryFilter, priorityFilter))
             .ToList();
     }
 

@@ -141,6 +141,12 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Property<string>("Phone")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("متوسطة");
+
                     b.Property<string>("ProblemDescription")
                         .HasColumnType("TEXT");
 

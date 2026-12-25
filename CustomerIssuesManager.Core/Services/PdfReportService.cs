@@ -347,7 +347,11 @@ namespace CustomerIssuesManager.Core.Services
 
                             AddKeyValueRow(table,
                                 "حالة المشكلة", FormatText(caseData.Status), false,
-                                "تاريخ الاستلام", FormatDate(caseData.ReceivedDate), IsValidDate(caseData.ReceivedDate));
+                                "الأولوية", CasePriorities.Normalize(caseData.Priority), false);
+
+                            AddKeyValueRow(table,
+                                "تاريخ الاستلام", FormatDate(caseData.ReceivedDate), IsValidDate(caseData.ReceivedDate),
+                                "تاريخ الإنشاء", FormatDate(caseData.CreatedDate, includeTime: true), IsValidDate(caseData.CreatedDate));
 
                             AddKeyValueRow(table,
                                 "آخر قراءة عداد", FormatMeterReading(caseData.LastMeterReading), caseData.LastMeterReading.HasValue,
@@ -355,18 +359,17 @@ namespace CustomerIssuesManager.Core.Services
 
                             AddKeyValueRow(table,
                                 "مبلغ المديونية", FormatCurrency(caseData.DebtAmount), false,
-                                "تاريخ الإنشاء", FormatDate(caseData.CreatedDate, includeTime: true), IsValidDate(caseData.CreatedDate));
-
-                            AddKeyValueRow(table,
-                                "أنشئ بواسطة", FormatText(caseData.CreatedBy?.Name), false,
                                 "تاريخ آخر تعديل", FormatDate(caseData.ModifiedDate, includeTime: true), IsValidDate(caseData.ModifiedDate));
 
                             AddKeyValueRow(table,
-                                "عُدّل بواسطة", FormatText(caseData.ModifiedBy?.Name), false,
-                                "تم الحل بواسطة", FormatText(caseData.SolvedBy?.Name), false);
+                                "أنشئ بواسطة", FormatText(caseData.CreatedBy?.Name), false,
+                                "عُدّل بواسطة", FormatText(caseData.ModifiedBy?.Name), false);
 
                             AddKeyValueRow(table,
-                                "تاريخ الحل", FormatDate(caseData.SolvedDate, includeTime: true), IsValidDate(caseData.SolvedDate),
+                                "تم الحل بواسطة", FormatText(caseData.SolvedBy?.Name), false,
+                                "تاريخ الحل", FormatDate(caseData.SolvedDate, includeTime: true), IsValidDate(caseData.SolvedDate));
+
+                            AddFullWidthKeyValueRow(table,
                                 "العنوان", FormatText(caseData.Address), false);
                         });
 
@@ -539,14 +542,15 @@ namespace CustomerIssuesManager.Core.Services
                                 {
                                     columns.RelativeColumn(0.5f);  // #
                                     columns.RelativeColumn(0.8f);  // رقم الحالة
-                                    columns.RelativeColumn(2.0f);  // اسم العميل
-                                    columns.RelativeColumn(2.1f);  // رقم المشترك
-                                    columns.RelativeColumn(1.4f);  // التصنيف
-                                    columns.RelativeColumn(1.1f);  // الحالة
-                                    columns.RelativeColumn(1.2f);  // تاريخ الاستلام
-                                    columns.RelativeColumn(1.2f);  // المديونية
-                                    columns.RelativeColumn(1.2f);  // تاريخ الإنشاء
-                                    columns.RelativeColumn(1.4f);  // أنشئ بواسطة
+                                    columns.RelativeColumn(1.9f);  // اسم العميل
+                                    columns.RelativeColumn(2.0f);  // رقم المشترك
+                                    columns.RelativeColumn(1.3f);  // التصنيف
+                                    columns.RelativeColumn(1.0f);  // الحالة
+                                    columns.RelativeColumn(0.9f);  // الأولوية
+                                    columns.RelativeColumn(1.1f);  // تاريخ الاستلام
+                                    columns.RelativeColumn(1.1f);  // المديونية
+                                    columns.RelativeColumn(1.1f);  // تاريخ الإنشاء
+                                    columns.RelativeColumn(1.3f);  // أنشئ بواسطة
                                 });
 
                                 table.Header(header =>
@@ -557,6 +561,7 @@ namespace CustomerIssuesManager.Core.Services
                                     AddTableHeaderCell(header, "رقم المشترك");
                                     AddTableHeaderCell(header, "التصنيف");
                                     AddTableHeaderCell(header, "الحالة");
+                                    AddTableHeaderCell(header, "الأولوية");
                                     AddTableHeaderCell(header, "تاريخ الاستلام");
                                     AddTableHeaderCell(header, "المديونية");
                                     AddTableHeaderCell(header, "تاريخ الإنشاء");
@@ -576,6 +581,7 @@ namespace CustomerIssuesManager.Core.Services
                                     AddTableBodyCell(table, subDisplay, bg, isLtr: !string.IsNullOrWhiteSpace(rawFormattedSub), fontSize: 8.5f);
                                     AddTableBodyCell(table, FormatText(item.Category?.CategoryName, "—"), bg, fontSize: 8.5f);
                                     AddTableBodyCell(table, FormatText(item.Status, "—"), bg, fontSize: 8.5f);
+                                    AddTableBodyCell(table, CasePriorities.Normalize(item.Priority), bg, fontSize: 8.5f);
                                     AddTableBodyCell(table, FormatDate(item.ReceivedDate, includeTime: false, fallback: "—"), bg, isLtr: IsValidDate(item.ReceivedDate), fontSize: 8.5f);
                                     AddTableBodyCell(table, FormatCurrency(item.DebtAmount, "—"), bg, fontSize: 8.5f);
                                     AddTableBodyCell(table, FormatDate(item.CreatedDate, includeTime: false, fallback: "—"), bg, isLtr: IsValidDate(item.CreatedDate), fontSize: 8.5f);
@@ -894,6 +900,40 @@ namespace CustomerIssuesManager.Core.Services
                 .FontColor(HeaderBgHex);
 
             AddTableBodyCell(table, value2, WhiteHex, isLtr: isLtr2, fontSize: 9);
+        }
+
+        private static void AddFullWidthKeyValueRow(
+            TableDescriptor table,
+            string label,
+            string value,
+            bool isLtr)
+        {
+            table.Cell()
+                .Background(LabelCellHex)
+                .Border(0.5f)
+                .BorderColor(BorderHex)
+                .PaddingVertical(5)
+                .PaddingHorizontal(6)
+                .Text(label)
+                .FontSize(9)
+                .Bold()
+                .FontColor(HeaderBgHex);
+
+            table.Cell()
+                .ColumnSpan(3)
+                .Background(WhiteHex)
+                .Border(0.5f)
+                .BorderColor(BorderHex)
+                .PaddingVertical(4.5f)
+                .PaddingHorizontal(5)
+                .Text(text =>
+                {
+                    var span = text.Span(value).FontSize(9);
+                    if (isLtr)
+                    {
+                        span.DirectionFromLeftToRight();
+                    }
+                });
         }
 
         private static void AddTableHeaderCell(TableCellDescriptor header, string title)
