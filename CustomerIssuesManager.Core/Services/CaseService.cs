@@ -1,13 +1,15 @@
+using ClosedXML.Excel;
 using CustomerIssuesManager.Core.Data;
 using CustomerIssuesManager.Core.Models;
 using Microsoft.EntityFrameworkCore;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System;
-using CsvHelper;
 using System.Globalization;
 
 namespace CustomerIssuesManager.Core.Services
@@ -31,6 +33,7 @@ namespace CustomerIssuesManager.Core.Services
             return await _context.Cases
                 .Include(c => c.Category)
                 .Include(c => c.CreatedBy)
+                .Include(c => c.ModifiedBy)
                 .OrderByDescending(c => c.CreatedDate)
                 .ToListAsync();
         }
@@ -364,6 +367,7 @@ namespace CustomerIssuesManager.Core.Services
             return await _context.Cases
                 .Include(c => c.Category)
                 .Include(c => c.CreatedBy)
+                .Include(c => c.ModifiedBy)
                 .Where(c =>
                     c.CustomerName.ToLower().Contains(lowerCaseSearchTerm) ||
                     (c.SubscriberNumber != null && (
@@ -684,35 +688,235 @@ namespace CustomerIssuesManager.Core.Services
             return report.ToString();
         }
 
+        private static readonly string[] ExportHeaders =
+        {
+            "اسم العميل",
+            "رقم المشترك",
+            "تصنيف المشكلة",
+            "حالة المشكلة",
+            "تاريخ الإضافة",
+            "آخر تعديل",
+            "أنشئ بواسطة",
+            "عدل بواسطة",
+            "رقم الهاتف",
+            "تاريخ الاستلام",
+            "تاريخ الحل"
+        };
+
+        private static string[] MapCaseToExportRow(Case caseItem)
+        {
+            return new[]
+            {
+                caseItem.CustomerName ?? string.Empty,
+                SubscriberNumberFormatter.FormatForDisplay(caseItem.SubscriberNumber),
+                caseItem.Category?.CategoryName ?? string.Empty,
+                caseItem.Status ?? string.Empty,
+                FormatExportDate(caseItem.CreatedDate),
+                FormatExportDate(caseItem.ModifiedDate),
+                caseItem.CreatedBy?.Name ?? string.Empty,
+                caseItem.ModifiedBy?.Name ?? string.Empty,
+                caseItem.Phone ?? string.Empty,
+                FormatExportDate(caseItem.ReceivedDate),
+                FormatExportDate(caseItem.SolvedDate)
+            };
+        }
+
+        private static string FormatExportDate(DateTime? date)
+        {
+            if (!date.HasValue || date.Value == DateTime.MinValue)
+            {
+                return string.Empty;
+            }
+
+            return date.Value.TimeOfDay == TimeSpan.Zero
+                ? date.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                : date.Value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+        }
+
+        private static bool StartsWithFormulaTrigger(string? value)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                return false;
+            }
+
+            var trimmedStart = value.TrimStart();
+            if (trimmedStart.Length == 0)
+            {
+                return false;
+            }
+
+            return trimmedStart[0] is '=' or '+' or '-' or '@';
+        }
+
+        private static string FormatCsvField(string? rawValue)
+        {
+            var value = rawValue ?? string.Empty;
+            if (StartsWithFormulaTrigger(value))
+            {
+                value = "'" + value;
+            }
+
+            if (value.IndexOfAny(new[] { ',', '"', '\r', '\n' }) >= 0)
+            {
+                return "\"" + value.Replace("\"", "\"\"") + "\"";
+            }
+
+            return value;
+        }
+
+        private static void ApplyFallbackColumnWidths(IXLWorksheet worksheet, IReadOnlyList<string[]> rows, double minWidth, double maxWidth)
+        {
+            for (int col = 0; col < ExportHeaders.Length; col++)
+            {
+                int maxLength = ExportHeaders[col].Length;
+                for (int row = 0; row < rows.Count; row++)
+                {
+                    int len = rows[row][col].Length;
+                    if (len > maxLength)
+                    {
+                        maxLength = len;
+                    }
+                }
+
+                worksheet.Column(col + 1).Width = Math.Clamp(maxLength + 4, minWidth, maxWidth);
+            }
+        }
+
         public async Task<string> ExportCasesToCsvAsync(IEnumerable<Case> cases, string filePath)
         {
-            using var writer = new System.IO.StreamWriter(filePath, false, System.Text.Encoding.UTF8);
-            using var csv = new CsvHelper.CsvWriter(writer, System.Globalization.CultureInfo.InvariantCulture);
+            ArgumentNullException.ThrowIfNull(cases);
+            ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
 
-            // Write headers
-            csv.WriteField("اسم العميل");
-            csv.WriteField("رقم المشترك");
-            csv.WriteField("تصنيف المشكلة");
-            csv.WriteField("حالة المشكلة");
-            csv.WriteField("تاريخ الإضافة");
-            csv.WriteField("آخر تعديل");
-            csv.WriteField("أنشئ بواسطة");
-            csv.WriteField("عدل بواسطة");
-            csv.NextRecord();
+            var rows = cases.Select(MapCaseToExportRow).ToList();
 
-            // Write data
-            foreach (var caseItem in cases)
+            await Task.Run(() =>
             {
-                csv.WriteField(caseItem.CustomerName);
-                csv.WriteField(SubscriberNumberFormatter.FormatForDisplay(caseItem.SubscriberNumber));
-                csv.WriteField(caseItem.Category?.CategoryName ?? "");
-                csv.WriteField(caseItem.Status);
-                csv.WriteField(caseItem.CreatedDate);
-                csv.WriteField(caseItem.ModifiedDate);
-                csv.WriteField(caseItem.CreatedBy?.Name ?? "");
-                csv.WriteField(caseItem.ModifiedBy?.Name ?? "");
-                csv.NextRecord();
-            }
+                var directory = Path.GetDirectoryName(filePath);
+                if (!string.IsNullOrEmpty(directory))
+                {
+                    Directory.CreateDirectory(directory);
+                }
+
+                using var writer = new StreamWriter(filePath, append: false, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true))
+                {
+                    NewLine = "\r\n"
+                };
+
+                writer.WriteLine(string.Join(",", ExportHeaders.Select(FormatCsvField)));
+
+                foreach (var row in rows)
+                {
+                    writer.WriteLine(string.Join(",", row.Select(FormatCsvField)));
+                }
+            });
+
+            return filePath;
+        }
+
+        public async Task<string> ExportCasesToExcelAsync(IEnumerable<Case> cases, string filePath)
+        {
+            ArgumentNullException.ThrowIfNull(cases);
+            ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+
+            var rows = cases.Select(MapCaseToExportRow).ToList();
+
+            await Task.Run(() =>
+            {
+                var directory = Path.GetDirectoryName(filePath);
+                if (!string.IsNullOrEmpty(directory))
+                {
+                    Directory.CreateDirectory(directory);
+                }
+
+                using var workbook = new XLWorkbook();
+                var worksheet = workbook.Worksheets.Add("الحالات");
+                worksheet.RightToLeft = true;
+                worksheet.Style.Font.FontName = "Segoe UI";
+                worksheet.Style.Font.FontSize = 11;
+
+                // Header row
+                for (int col = 0; col < ExportHeaders.Length; col++)
+                {
+                    var headerCell = worksheet.Cell(1, col + 1);
+                    headerCell.Value = ExportHeaders[col];
+                    headerCell.Style.NumberFormat.Format = "@";
+                }
+
+                var headerRange = worksheet.Range(1, 1, 1, ExportHeaders.Length);
+                headerRange.Style.Font.Bold = true;
+                headerRange.Style.Font.FontName = "Segoe UI";
+                headerRange.Style.Font.FontSize = 11;
+                headerRange.Style.Font.FontColor = XLColor.White;
+                headerRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#2B579A");
+                headerRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                headerRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+                headerRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+                headerRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+                headerRange.Style.Border.OutsideBorderColor = XLColor.FromHtml("#1F4E79");
+                headerRange.Style.Border.InsideBorderColor = XLColor.FromHtml("#1F4E79");
+                worksheet.Row(1).Height = 26;
+                worksheet.SheetView.FreezeRows(1);
+
+                // Data rows
+                for (int rowIndex = 0; rowIndex < rows.Count; rowIndex++)
+                {
+                    int excelRow = rowIndex + 2;
+                    var rowValues = rows[rowIndex];
+                    bool isAlternateRow = rowIndex % 2 == 1;
+
+                    for (int col = 0; col < ExportHeaders.Length; col++)
+                    {
+                        var cell = worksheet.Cell(excelRow, col + 1);
+                        var text = rowValues[col];
+
+                        // Store exact literal string as text; never evaluate formulas
+                        cell.Value = text;
+                        cell.Style.NumberFormat.Format = "@";
+                        if (StartsWithFormulaTrigger(text))
+                        {
+                            cell.Style.IncludeQuotePrefix = true;
+                        }
+
+                        cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+                        cell.Style.Alignment.Horizontal = col is 1 or 3 or 4 or 5 or 8 or 9 or 10
+                            ? XLAlignmentHorizontalValues.Center
+                            : XLAlignmentHorizontalValues.Right;
+
+                        cell.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+                        cell.Style.Border.OutsideBorderColor = XLColor.FromHtml("#D9D9D9");
+
+                        if (isAlternateRow)
+                        {
+                            cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#F7F9FC");
+                        }
+                    }
+
+                    worksheet.Row(excelRow).Height = 22;
+                }
+
+                // AutoFilter over header + data
+                worksheet.Range(1, 1, Math.Max(1, rows.Count + 1), ExportHeaders.Length).SetAutoFilter();
+
+                // Auto-adjust column widths with safe min/max clamps and fallback
+                const double minColumnWidth = 12;
+                const double maxColumnWidth = 45;
+                try
+                {
+                    worksheet.Columns(1, ExportHeaders.Length).AdjustToContents(minColumnWidth, maxColumnWidth);
+                    for (int col = 1; col <= ExportHeaders.Length; col++)
+                    {
+                        var column = worksheet.Column(col);
+                        column.Width = Math.Clamp(column.Width + 3, minColumnWidth, maxColumnWidth);
+                    }
+                }
+                catch
+                {
+                    ApplyFallbackColumnWidths(worksheet, rows, minColumnWidth, maxColumnWidth);
+                }
+
+                workbook.SaveAs(filePath);
+            });
 
             return filePath;
         }

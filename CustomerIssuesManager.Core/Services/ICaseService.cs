@@ -38,6 +38,7 @@ namespace CustomerIssuesManager.Core.Services
         // New methods for print and export functionality
         Task<string> GenerateCaseReportAsync(int caseId);
         Task<string> ExportCasesToCsvAsync(IEnumerable<Case> cases, string filePath);
+        Task<string> ExportCasesToExcelAsync(IEnumerable<Case> cases, string filePath);
         Task<IEnumerable<Case>> GetCasesForExportAsync();
         Task<CaseStatistics> GetCaseStatisticsAsync();
         
