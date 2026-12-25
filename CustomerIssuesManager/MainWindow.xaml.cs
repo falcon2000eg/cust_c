@@ -741,6 +741,7 @@ namespace CustomerIssuesManager
                 {
                     "الكل",
                     "اسم العميل",
+                    "عنوان القضية",
                     "رقم المشترك",
                     "التصنيف",
                     "حالة المشكلة",
@@ -1162,6 +1163,7 @@ namespace CustomerIssuesManager
             
             // Load case details into the display area
             CustomerNameTextBox.Text = caseItem.CustomerName;
+            TitleTextBox.Text = caseItem.Title ?? "";
             SubscriberNumberInputHelper.SetTextWithoutMasking(SubscriberNumberTextBox, caseItem.SubscriberNumber);
             ValidationHelper.ClearValidationError(SubscriberNumberTextBox);
             PhoneTextBox.Text = caseItem.Phone ?? "";
@@ -1300,6 +1302,7 @@ namespace CustomerIssuesManager
         private void ClearAllValidationErrors()
         {
             ValidationHelper.ClearValidationError(CustomerNameTextBox);
+            ValidationHelper.ClearValidationError(TitleTextBox);
             ValidationHelper.ClearValidationError(SubscriberNumberTextBox);
             ValidationHelper.ClearValidationError(PhoneTextBox);
             ValidationHelper.ClearValidationError(AddressTextBox);
@@ -1454,6 +1457,7 @@ namespace CustomerIssuesManager
             try
             {
             CustomerNameTextBox.Text = "";
+            TitleTextBox.Text = "";
             SubscriberNumberInputHelper.SetTextWithoutMasking(SubscriberNumberTextBox, string.Empty);
             ValidationHelper.ClearValidationError(SubscriberNumberTextBox);
             PhoneTextBox.Text = "";
@@ -1593,6 +1597,8 @@ namespace CustomerIssuesManager
                     {
                         // Update case properties from UI
                         _selectedCase.CustomerName = CustomerNameTextBox.Text.Trim();
+                        var trimmedTitle = TitleTextBox.Text?.Trim();
+                        _selectedCase.Title = string.IsNullOrEmpty(trimmedTitle) ? null : trimmedTitle;
                         _selectedCase.SubscriberNumber = subscriberNumberToSave;
                         _selectedCase.Phone = PhoneTextBox.Text;
                         _selectedCase.Address = AddressTextBox.Text;
@@ -1801,6 +1807,13 @@ namespace CustomerIssuesManager
             });
             
             // Optional fields
+            TitleTextBox.TextChanged += (s, e) =>
+            {
+                if (_isLoadingCase) return;
+                ValidationHelper.ClearValidationError(TitleTextBox);
+                MarkUnsavedChanges();
+            };
+
             PhoneTextBox.TextChanged += (s, e) =>
             {
                 if (_isLoadingCase) return;
@@ -2893,6 +2906,7 @@ namespace CustomerIssuesManager
                             var correspondence = new Correspondence
                             {
                                 CaseId = _selectedCase.Id,
+                                ManualReferenceNumber = correspondenceDialog.ManualReferenceNumber,
                                 Sender = correspondenceDialog.Sender,
                                 Receiver = correspondenceDialog.Receiver,
                                 Subject = correspondenceDialog.Subject,
@@ -2901,11 +2915,15 @@ namespace CustomerIssuesManager
                                 DateReceived = correspondenceDialog.DateReceived,
                                 ResponseContent = correspondenceDialog.ResponseContent,
                                 ResponseDate = correspondenceDialog.ResponseDate,
-                                CreatedById = App.CurrentUser?.Id ?? 1,
+                                CreatedById = correspondenceDialog.SelectedAuthorEmployeeId,
                                 CreatedDate = DateTime.Now
                             };
 
-                            await _caseService.AddCorrespondenceAsync(correspondence);
+                            int modifierId = App.CurrentUser?.Id ?? correspondenceDialog.SelectedAuthorEmployeeId;
+                            await _caseService.AddCorrespondenceAsync(
+                                correspondence,
+                                modifierId,
+                                correspondenceDialog.SelectedAuthorEmployeeId);
                             
                             // تحديث البيانات تلقائياً
                             await RefreshCaseDataAsync();
@@ -2979,6 +2997,7 @@ namespace CustomerIssuesManager
                     {
                         Id = selectedCorrespondence.Id,
                         CaseId = selectedCorrespondence.CaseId,
+                        ManualReferenceNumber = correspondenceDialog.ManualReferenceNumber,
                         Sender = correspondenceDialog.Sender,
                         Receiver = correspondenceDialog.Receiver,
                         Subject = correspondenceDialog.Subject,
@@ -2995,7 +3014,10 @@ namespace CustomerIssuesManager
                         SetStatus(StatusSaving);
                         try
                         {
-                            await _caseService.UpdateCorrespondenceAsync(updatedPayload, App.CurrentUser?.Id ?? 1);
+                            await _caseService.UpdateCorrespondenceAsync(
+                                updatedPayload,
+                                App.CurrentUser?.Id ?? 1,
+                                correspondenceDialog.SelectedAuthorEmployeeId);
 
                             // تحديث بيانات المراسلات وسجل التدقيق تلقائياً
                             await RefreshCaseDataAsync();

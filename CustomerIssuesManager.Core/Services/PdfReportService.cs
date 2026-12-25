@@ -406,6 +406,9 @@ namespace CustomerIssuesManager.Core.Services
                                 "اسم العميل", FormatText(caseData.CustomerName), false,
                                 "رقم المشترك", formattedSubscriber, hasSubscriber);
 
+                            AddFullWidthKeyValueRow(table,
+                                "عنوان القضية", FormatText(caseData.Title, "—"), false);
+
                             AddKeyValueRow(table,
                                 "رقم الهاتف", FormatText(caseData.Phone), !string.IsNullOrWhiteSpace(caseData.Phone),
                                 "تصنيف المشكلة", FormatText(caseData.Category?.CategoryName), false);
@@ -474,7 +477,7 @@ namespace CustomerIssuesManager.Core.Services
                                     AddTableHeaderCell(header, "المرسل");
                                     AddTableHeaderCell(header, "تاريخ الإرسال");
                                     AddTableHeaderCell(header, "محتوى المراسلة");
-                                    AddTableHeaderCell(header, "أنشئ بواسطة");
+                                    AddTableHeaderCell(header, "كاتب المراسلة");
                                 });
 
                                 for (int i = 0; i < correspondences.Count; i++)
@@ -608,18 +611,19 @@ namespace CustomerIssuesManager.Core.Services
                             {
                                 table.ColumnsDefinition(columns =>
                                 {
-                                    columns.RelativeColumn(0.45f); // #
-                                    columns.RelativeColumn(0.75f); // رقم الحالة
-                                    columns.RelativeColumn(1.75f); // اسم العميل
-                                    columns.RelativeColumn(1.95f); // رقم المشترك
-                                    columns.RelativeColumn(1.20f); // التصنيف
-                                    columns.RelativeColumn(0.95f); // الحالة
-                                    columns.RelativeColumn(0.85f); // الأولوية
-                                    columns.RelativeColumn(1.05f); // تاريخ الاستلام
-                                    columns.RelativeColumn(1.05f); // المديونية
-                                    columns.RelativeColumn(1.05f); // تاريخ الإنشاء
-                                    columns.RelativeColumn(1.20f); // أنشئ بواسطة
-                                    columns.RelativeColumn(1.25f); // الموظف المسؤول
+                                    columns.RelativeColumn(0.40f); // #
+                                    columns.RelativeColumn(0.65f); // رقم الحالة
+                                    columns.RelativeColumn(1.45f); // اسم العميل
+                                    columns.RelativeColumn(1.65f); // عنوان القضية
+                                    columns.RelativeColumn(1.80f); // رقم المشترك
+                                    columns.RelativeColumn(1.10f); // التصنيف
+                                    columns.RelativeColumn(0.85f); // الحالة
+                                    columns.RelativeColumn(0.75f); // الأولوية
+                                    columns.RelativeColumn(0.95f); // تاريخ الاستلام
+                                    columns.RelativeColumn(0.95f); // المديونية
+                                    columns.RelativeColumn(0.95f); // تاريخ الإنشاء
+                                    columns.RelativeColumn(1.05f); // أنشئ بواسطة
+                                    columns.RelativeColumn(1.10f); // الموظف المسؤول
                                 });
 
                                 table.Header(header =>
@@ -627,6 +631,7 @@ namespace CustomerIssuesManager.Core.Services
                                     AddTableHeaderCell(header, "#");
                                     AddTableHeaderCell(header, "رقم الحالة");
                                     AddTableHeaderCell(header, "اسم العميل");
+                                    AddTableHeaderCell(header, "عنوان القضية");
                                     AddTableHeaderCell(header, "رقم المشترك");
                                     AddTableHeaderCell(header, "التصنيف");
                                     AddTableHeaderCell(header, "الحالة");
@@ -648,6 +653,7 @@ namespace CustomerIssuesManager.Core.Services
                                     AddTableBodyCell(table, (i + 1).ToString(CultureInfo.InvariantCulture), bg, isLtr: true, fontSize: 8.5f);
                                     AddTableBodyCell(table, item.Id > 0 ? item.Id.ToString(CultureInfo.InvariantCulture) : "—", bg, isLtr: item.Id > 0, fontSize: 8.5f);
                                     AddTableBodyCell(table, FormatText(item.CustomerName, "—"), bg, fontSize: 8.5f);
+                                    AddTableBodyCell(table, FormatText(item.Title, "—"), bg, fontSize: 8.5f);
                                     AddTableBodyCell(table, subDisplay, bg, isLtr: !string.IsNullOrWhiteSpace(rawFormattedSub), fontSize: 8.5f);
                                     AddTableBodyCell(table, FormatText(item.Category?.CategoryName, "—"), bg, fontSize: 8.5f);
                                     AddTableBodyCell(table, FormatText(item.Status, "—"), bg, fontSize: 8.5f);
@@ -775,7 +781,7 @@ namespace CustomerIssuesManager.Core.Services
                                     AddTableHeaderCell(header, "المرسل");
                                     AddTableHeaderCell(header, "تاريخ الإرسال");
                                     AddTableHeaderCell(header, "محتوى المراسلة");
-                                    AddTableHeaderCell(header, "أنشئ بواسطة");
+                                    AddTableHeaderCell(header, "كاتب المراسلة");
                                 });
 
                                 for (int i = 0; i < ordered.Count; i++)
@@ -1254,7 +1260,10 @@ namespace CustomerIssuesManager.Core.Services
 
         internal static IReadOnlyList<(string Label, string Value, bool IsLtr)> GetPopulatedCorrespondenceDetailLines(Correspondence item)
         {
-            var lines = new List<(string Label, string Value, bool IsLtr)>(5);
+            var lines = new List<(string Label, string Value, bool IsLtr)>(6);
+
+            if (!string.IsNullOrWhiteSpace(item.ManualReferenceNumber))
+                lines.Add(("الرقم المرجعي: ", item.ManualReferenceNumber.Trim(), true));
 
             if (!string.IsNullOrWhiteSpace(item.Subject))
                 lines.Add(("الموضوع: ", item.Subject.Trim(), false));

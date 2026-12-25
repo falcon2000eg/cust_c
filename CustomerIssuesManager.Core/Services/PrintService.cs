@@ -331,6 +331,9 @@ namespace CustomerIssuesManager.Core.Services
                 "اسم العميل", FormatText(caseData.CustomerName), false,
                 "رقم المشترك", subscriberDisplay, !string.IsNullOrWhiteSpace(formattedSubscriber)));
 
+            basicGroup.Rows.Add(CreateFullWidthKeyValueRow(
+                "عنوان القضية", FormatText(caseData.Title, "—"), false));
+
             basicGroup.Rows.Add(CreateKeyValuePairRow(
                 "رقم الهاتف", FormatText(caseData.Phone), !string.IsNullOrWhiteSpace(caseData.Phone),
                 "تصنيف المشكلة", FormatText(caseData.Category?.CategoryName), false));
@@ -388,8 +391,8 @@ namespace CustomerIssuesManager.Core.Services
             }
             else
             {
-                var corrTable = CreateStyledTable(new[] { 1.3, 1.7, 1.5, 3.5 });
-                corrTable.RowGroups.Add(CreateHeaderRowGroup("الرقم السنوي", "المرسل", "تاريخ الإرسال", "محتوى المراسلة"));
+                var corrTable = CreateStyledTable(new[] { 1.15, 1.35, 1.35, 3.15, 1.30 });
+                corrTable.RowGroups.Add(CreateHeaderRowGroup("الرقم السنوي", "المرسل", "تاريخ الإرسال", "محتوى المراسلة", "كاتب المراسلة"));
 
                 var corrRows = new TableRowGroup();
                 for (int i = 0; i < correspondences.Count; i++)
@@ -407,6 +410,7 @@ namespace CustomerIssuesManager.Core.Services
                         FormatDate(item.SentDate, includeTime: true),
                         isLtr: IsValidDate(item.SentDate)));
                     row.Cells.Add(CreateCorrespondenceContentCell(item));
+                    row.Cells.Add(CreateDataCell(FormatText(item.CreatedBy?.Name, "—")));
                     corrRows.Rows.Add(row);
                 }
 
@@ -547,11 +551,12 @@ namespace CustomerIssuesManager.Core.Services
 
             doc.Blocks.Add(CreateSectionHeading("تفاصيل قائمة المشاكل"));
 
-            // Proportional star widths so all 9 columns fit cleanly inside A4 margins without clipping
-            var table = CreateStyledTable(new[] { 0.45, 1.7, 2.0, 1.2, 0.95, 0.85, 1.1, 1.2, 1.2 });
+            // Proportional star widths so all 10 columns fit cleanly inside A4 margins without clipping
+            var table = CreateStyledTable(new[] { 0.40, 1.45, 1.60, 1.80, 1.10, 0.85, 0.75, 1.00, 1.05, 1.05 });
             table.RowGroups.Add(CreateHeaderRowGroup(
                 "#",
                 "اسم العميل",
+                "عنوان القضية",
                 "رقم المشترك",
                 "التصنيف",
                 "الحالة",
@@ -572,18 +577,19 @@ namespace CustomerIssuesManager.Core.Services
                 var formattedSubscriber = SubscriberNumberFormatter.FormatForDisplay(caseItem.SubscriberNumber);
                 string subscriberDisplay = string.IsNullOrWhiteSpace(formattedSubscriber) ? "—" : formattedSubscriber;
 
-                row.Cells.Add(CreateDataCell((i + 1).ToString(CultureInfo.InvariantCulture), isLtr: true, fontSize: 10.0));
-                row.Cells.Add(CreateDataCell(FormatText(caseItem.CustomerName, "—"), fontSize: 10.0));
-                row.Cells.Add(CreateDataCell(subscriberDisplay, isLtr: !string.IsNullOrWhiteSpace(formattedSubscriber), fontSize: 9.5));
-                row.Cells.Add(CreateDataCell(FormatText(caseItem.Category?.CategoryName, "—"), fontSize: 10.0));
-                row.Cells.Add(CreateDataCell(FormatText(caseItem.Status, "—"), fontSize: 10.0));
-                row.Cells.Add(CreateDataCell(CasePriorities.Normalize(caseItem.Priority), fontSize: 10.0));
+                row.Cells.Add(CreateDataCell((i + 1).ToString(CultureInfo.InvariantCulture), isLtr: true, fontSize: 9.5));
+                row.Cells.Add(CreateDataCell(FormatText(caseItem.CustomerName, "—"), fontSize: 9.5));
+                row.Cells.Add(CreateDataCell(FormatText(caseItem.Title, "—"), fontSize: 9.5));
+                row.Cells.Add(CreateDataCell(subscriberDisplay, isLtr: !string.IsNullOrWhiteSpace(formattedSubscriber), fontSize: 9.0));
+                row.Cells.Add(CreateDataCell(FormatText(caseItem.Category?.CategoryName, "—"), fontSize: 9.5));
+                row.Cells.Add(CreateDataCell(FormatText(caseItem.Status, "—"), fontSize: 9.5));
+                row.Cells.Add(CreateDataCell(CasePriorities.Normalize(caseItem.Priority), fontSize: 9.5));
                 row.Cells.Add(CreateDataCell(
                     FormatDate(caseItem.CreatedDate, includeTime: false),
                     isLtr: IsValidDate(caseItem.CreatedDate),
-                    fontSize: 9.5));
-                row.Cells.Add(CreateDataCell(FormatText(caseItem.CreatedBy?.Name, "—"), fontSize: 10.0));
-                row.Cells.Add(CreateDataCell(FormatText(caseItem.ResponsibleEmployee?.Name, "—"), fontSize: 10.0));
+                    fontSize: 9.0));
+                row.Cells.Add(CreateDataCell(FormatText(caseItem.CreatedBy?.Name, "—"), fontSize: 9.5));
+                row.Cells.Add(CreateDataCell(FormatText(caseItem.ResponsibleEmployee?.Name, "—"), fontSize: 9.5));
 
                 dataRows.Rows.Add(row);
             }
@@ -1063,6 +1069,7 @@ namespace CustomerIssuesManager.Core.Services
             contentParagraph.Inlines.Add(new Run(FormatText(item.MessageContent, "—")));
             cell.Blocks.Add(contentParagraph);
 
+            AddOptionalCorrespondenceFieldParagraph(cell, "الرقم المرجعي: ", item.ManualReferenceNumber, isLtr: true);
             AddOptionalCorrespondenceFieldParagraph(cell, "الموضوع: ", item.Subject, isLtr: false);
             AddOptionalCorrespondenceFieldParagraph(cell, "المستلم: ", item.Receiver, isLtr: false);
             if (IsValidDate(item.DateReceived))
@@ -1147,6 +1154,7 @@ namespace CustomerIssuesManager.Core.Services
             foreach (var caseItem in caseList)
             {
                 report.AppendLine($"اسم العميل: {caseItem.CustomerName}");
+                report.AppendLine($"عنوان القضية: {FormatText(caseItem.Title, "—")}");
                 report.AppendLine($"رقم المشترك: {SubscriberNumberFormatter.FormatForDisplay(caseItem.SubscriberNumber)}");
                 report.AppendLine($"تصنيف المشكلة: {caseItem.Category?.CategoryName ?? ""}");
                 report.AppendLine($"حالة المشكلة: {caseItem.Status}");

@@ -185,6 +185,26 @@
                                                            FontSize="14"
                                                            Foreground="{StaticResource TextPrimaryBrush}"
                                                            TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding Title}"
+                                                           FontWeight="SemiBold"
+                                                           FontSize="12.5"
+                                                           Foreground="{StaticResource PrimaryBrush}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           Margin="0,2,0,0">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Title}" Value="{x:Null}">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Title}" Value="">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
                                                 <TextBlock Text="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}"
                                                            FlowDirection="LeftToRight"
                                                            TextAlignment="Right"
@@ -296,7 +316,7 @@
                                 <TextBox Grid.Column="0"
                                          x:Name="QuickSearchBox"
                                          Style="{StaticResource AppSearchBoxStyle}"
-                                         ToolTip="بحث سريع باسم العميل أو رقم المشترك أو الوصف (Ctrl+F)"
+                                         ToolTip="بحث سريع باسم العميل أو عنوان القضية أو رقم المشترك أو التصنيف (Ctrl+F)"
                                          TextChanged="QuickSearchBox_TextChanged"/>
 
                                 <Button Grid.Column="1"
@@ -600,9 +620,19 @@
                                                 <RowDefinition Height="Auto"/>
                                                 <RowDefinition Height="Auto"/>
                                                 <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
                                             </Grid.RowDefinitions>
 
                                             <StackPanel Grid.Row="0" Margin="0,0,0,10">
+                                                <Label Content="عنوان القضية (اختياري):" Style="{StaticResource MutedFieldLabelStyle}"/>
+                                                <TextBox x:Name="TitleTextBox"
+                                                         FontWeight="Normal"
+                                                         MaxLength="200"
+                                                         Padding="6,4"
+                                                         ToolTip="عنوان مختصر للقضية (اختياري - حتى 200 حرف)"/>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="1" Margin="0,0,0,10">
                                                 <Label Content="وصف المشكلة:" Style="{StaticResource MutedFieldLabelStyle}"/>
                                                 <TextBox x:Name="ProblemDescriptionTextBox"
                                                          FontWeight="Normal"
@@ -613,7 +643,7 @@
                                                          VerticalScrollBarVisibility="Auto"/>
                                             </StackPanel>
 
-                                            <StackPanel Grid.Row="1" Margin="0,0,0,10">
+                                            <StackPanel Grid.Row="2" Margin="0,0,0,10">
                                                 <Label Content="الإجراءات المتخذة:" Style="{StaticResource MutedFieldLabelStyle}"/>
                                                 <TextBox x:Name="ActionsTakenTextBox"
                                                          FontWeight="Normal"
@@ -624,7 +654,7 @@
                                                          VerticalScrollBarVisibility="Auto"/>
                                             </StackPanel>
 
-                                            <Grid Grid.Row="2">
+                                            <Grid Grid.Row="3">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*"/>
                                                     <ColumnDefinition Width="*"/>
@@ -857,6 +887,7 @@
                                               MouseDoubleClick="CorrespondencesDataGrid_MouseDoubleClick">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="الرقم السنوي" Binding="{Binding YearlySequenceNumber}" Width="115"/>
+                                            <DataGridTextColumn Header="الرقم المرجعي" Binding="{Binding ManualReferenceNumber, TargetNullValue='—'}" Width="125"/>
                                             <DataGridTextColumn Header="الموضوع" Binding="{Binding Subject, TargetNullValue=''}" Width="150"/>
                                             <DataGridTextColumn Header="المرسل" Binding="{Binding Sender, TargetNullValue=''}" Width="120"/>
                                             <DataGridTextColumn Header="المستلم" Binding="{Binding Receiver, TargetNullValue=''}" Width="120"/>
@@ -865,7 +896,7 @@
                                             <DataGridTextColumn Header="تاريخ الاستلام" Binding="{Binding DateReceived, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="110"/>
                                             <DataGridTextColumn Header="محتوى الرد" Binding="{Binding ResponseContent, TargetNullValue=''}" Width="180"/>
                                             <DataGridTextColumn Header="تاريخ الرد" Binding="{Binding ResponseDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="110"/>
-                                            <DataGridTextColumn Header="أنشأ بواسطة" Binding="{Binding CreatedBy.Name}" Width="115"/>
+                                            <DataGridTextColumn Header="كاتب المراسلة" Binding="{Binding CreatedBy.Name, TargetNullValue='—'}" Width="120"/>
                                         </DataGrid.Columns>
                                     </DataGrid>
 

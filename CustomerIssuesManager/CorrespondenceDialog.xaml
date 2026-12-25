@@ -2,9 +2,9 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="إضافة مراسلة جديدة"
-        Width="580"
+        Width="600"
         MinWidth="480"
-        Height="610"
+        Height="640"
         MinHeight="460"
         MaxHeight="720"
         WindowStartupLocation="CenterOwner"
@@ -52,6 +52,37 @@
                                    VerticalAlignment="Center"/>
                     </StackPanel>
                 </Border>
+
+                <!-- Manual Reference Number & Correspondence Author -->
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <Label Content="رقم المراسلة الورقي / المرجعي (اختياري):" Style="{StaticResource MutedFieldLabelStyle}"/>
+                        <TextBox x:Name="ManualReferenceNumberTextBox"
+                                 Text=""
+                                 MaxLength="100"
+                                 Height="34"
+                                 Padding="8,0"
+                                 FlowDirection="LeftToRight"
+                                 TextAlignment="Right"
+                                 VerticalContentAlignment="Center"
+                                 ToolTip="الرقم الورقي أو المرجعي الخارجي للخطاب (اختياري - حتى 100 حرف)"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2">
+                        <Label Content="كاتب المراسلة: *" Style="{StaticResource FieldLabelStyle}"/>
+                        <ComboBox x:Name="AuthorEmployeeComboBox"
+                                  Height="34"
+                                  VerticalContentAlignment="Center"
+                                  DisplayMemberPath="DisplayName"
+                                  ToolTip="الموظف كاتب المراسلة"/>
+                    </StackPanel>
+                </Grid>
 
                 <!-- Sender & Receiver -->
                 <Grid Margin="0,0,0,12">

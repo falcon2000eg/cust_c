@@ -75,6 +75,53 @@ public sealed class EmployeePickerOption
         return options;
     }
 
+    public static List<EmployeePickerOption> BuildAuthorOptions(
+        IEnumerable<Employee>? activeEmployees,
+        int? existingAuthorId = null,
+        Employee? existingAuthor = null,
+        IEnumerable<Employee>? allEmployees = null)
+    {
+        var options = new List<EmployeePickerOption>();
+
+        var activeList = (activeEmployees ?? Enumerable.Empty<Employee>())
+            .Where(e => e != null && e.IsActive)
+            .OrderBy(e => e.Name, StringComparer.CurrentCulture)
+            .ToList();
+
+        foreach (var employee in activeList)
+        {
+            options.Add(new EmployeePickerOption
+            {
+                Id = employee.Id,
+                DisplayName = employee.Name,
+                ActualName = employee.Name,
+                IsActive = true
+            });
+        }
+
+        if (existingAuthorId.HasValue &&
+            existingAuthorId.Value > 0 &&
+            options.All(o => o.Id != existingAuthorId.Value))
+        {
+            var inactiveEmployee = existingAuthor
+                ?? allEmployees?.FirstOrDefault(e => e.Id == existingAuthorId.Value);
+
+            var actualName = !string.IsNullOrWhiteSpace(inactiveEmployee?.Name)
+                ? inactiveEmployee.Name.Trim()
+                : $"موظف #{existingAuthorId.Value}";
+
+            options.Add(new EmployeePickerOption
+            {
+                Id = existingAuthorId.Value,
+                DisplayName = $"{actualName} (غير نشط)",
+                ActualName = actualName,
+                IsActive = false
+            });
+        }
+
+        return options;
+    }
+
     public static List<string> BuildFilterOptions(
         IEnumerable<Employee>? activeEmployees,
         IEnumerable<Case>? loadedCases = null)

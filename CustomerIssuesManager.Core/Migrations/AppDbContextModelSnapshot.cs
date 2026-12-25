@@ -171,6 +171,10 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Property<string>("SubscriberNumber")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Title")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
@@ -215,6 +219,10 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Property<DateTime?>("DateReceived")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ManualReferenceNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("MessageContent")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -246,6 +254,8 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.HasIndex("CaseId");
 
                     b.HasIndex("CreatedById");
+
+                    b.HasIndex("ManualReferenceNumber");
 
                     b.HasIndex("YearlySequenceNumber");
 

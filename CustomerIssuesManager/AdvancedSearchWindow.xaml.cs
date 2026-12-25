@@ -150,6 +150,7 @@ namespace CustomerIssuesManager
                 var criteria = new SearchCriteria
                 {
                     CustomerName = CustomerNameTextBox.Text.Trim(),
+                    Title = TitleTextBox.Text.Trim(),
                     SubscriberNumber = SubscriberNumberFormatter.StripSlashes(SubscriberNumberTextBox.Text),
                     Address = AddressTextBox.Text.Trim(),
                     ProblemDescription = ProblemDescriptionTextBox.Text.Trim(),
@@ -239,6 +240,7 @@ namespace CustomerIssuesManager
         private void ClearButton_Click(object sender, RoutedEventArgs e)
         {
             CustomerNameTextBox.Clear();
+            TitleTextBox.Clear();
             SubscriberNumberTextBox.Clear();
             AddressTextBox.Clear();
             ProblemDescriptionTextBox.Clear();

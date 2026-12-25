@@ -14,7 +14,9 @@ namespace CustomerIssuesManager.Core.Services
         Task<Attachment> AddAttachmentAsync(Attachment attachment);
         Task<Attachment> MoveAttachmentToCaseAsync(int attachmentId, int targetCaseId, int modifierId);
         Task<Correspondence> AddCorrespondenceAsync(Correspondence correspondence);
+        Task<Correspondence> AddCorrespondenceAsync(Correspondence correspondence, int modifierId, int? authorEmployeeId = null);
         Task<Correspondence> UpdateCorrespondenceAsync(Correspondence correspondenceToUpdate, int modifierId);
+        Task<Correspondence> UpdateCorrespondenceAsync(Correspondence correspondenceToUpdate, int modifierId, int authorEmployeeId);
         Task<IEnumerable<IssueCategory>> GetAllCategoriesAsync();
         Task<IEnumerable<Case>> SearchCasesAsync(string searchTerm);
         Task<IEnumerable<Case>> AdvancedSearchCasesAsync(
@@ -26,7 +28,8 @@ namespace CustomerIssuesManager.Core.Services
             string? dateField,
             string? category,
             string? correspondenceText,
-            string? attachmentText);
+            string? attachmentText,
+            string? title = null);
         Task DeleteAttachmentAsync(int attachmentId);
         Task DeleteCorrespondenceAsync(int correspondenceId);
         Task<IEnumerable<Case>> SearchCasesComprehensiveAsync(SearchCriteria criteria);

@@ -28,7 +28,8 @@ public class CaseExportTests : IDisposable
         "الموظف المسؤول",
         "رقم الهاتف",
         "تاريخ الاستلام",
-        "تاريخ الحل"
+        "تاريخ الحل",
+        "عنوان القضية"
     };
 
     private readonly string _tempRoot;
@@ -82,7 +83,8 @@ public class CaseExportTests : IDisposable
         string? responsibleEmployeeName = null,
         string? phone = "01001234567",
         DateTime? receivedDate = null,
-        DateTime? solvedDate = null)
+        DateTime? solvedDate = null,
+        string? title = null)
     {
         var category = new IssueCategory { Id = 1, CategoryName = categoryName };
         var creator = new Employee { Id = 1, Name = createdByName, PerformanceNumber = "EMP-001", IsActive = true };
@@ -97,6 +99,7 @@ public class CaseExportTests : IDisposable
         {
             Id = 1,
             CustomerName = customerName,
+            Title = title,
             SubscriberNumber = subscriberNumber,
             CategoryId = category.Id,
             Category = category,
@@ -158,7 +161,8 @@ public class CaseExportTests : IDisposable
             responsibleEmployeeName: "سلمى طارق",
             phone: "01098765432",
             receivedDate: new DateTime(2025, 3, 14),
-            solvedDate: new DateTime(2025, 3, 16, 15, 0, 0));
+            solvedDate: new DateTime(2025, 3, 16, 15, 0, 0),
+            title: "شكوى انقطاع غاز متكرر");
 
         var filePath = Path.Combine(_tempRoot, "cases.csv");
         await service.ExportCasesToCsvAsync(new[] { caseItem }, filePath);
@@ -187,7 +191,8 @@ public class CaseExportTests : IDisposable
             "سلمى طارق",
             "01098765432",
             "2025-03-14",
-            "2025-03-16 15:00"
+            "2025-03-16 15:00",
+            "شكوى انقطاع غاز متكرر"
         }, rows[1]);
     }
 
@@ -211,7 +216,8 @@ public class CaseExportTests : IDisposable
             responsibleEmployeeName: "سلمى طارق",
             phone: "01098765432",
             receivedDate: new DateTime(2025, 3, 14),
-            solvedDate: new DateTime(2025, 3, 16, 15, 0, 0));
+            solvedDate: new DateTime(2025, 3, 16, 15, 0, 0),
+            title: "شكوى انقطاع غاز متكرر");
 
         var filePath = Path.Combine(_tempRoot, "cases.xlsx");
         await service.ExportCasesToExcelAsync(new[] { caseItem }, filePath);
@@ -248,7 +254,8 @@ public class CaseExportTests : IDisposable
             "سلمى طارق",
             "01098765432",
             "2025-03-14",
-            "2025-03-16 15:00"
+            "2025-03-16 15:00",
+            "شكوى انقطاع غاز متكرر"
         };
 
         for (int col = 1; col <= expectedValues.Length; col++)

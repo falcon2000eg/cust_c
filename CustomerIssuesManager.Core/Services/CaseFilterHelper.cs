@@ -56,18 +56,21 @@ public static class CaseFilterHelper
         if (!matchesSearch)
         {
             var customerName = caseItem.CustomerName ?? string.Empty;
+            var caseTitle = caseItem.Title ?? string.Empty;
             var categoryName = caseItem.Category?.CategoryName ?? string.Empty;
             var status = caseItem.Status ?? string.Empty;
 
             matchesSearch = searchType switch
             {
                 "اسم العميل" => customerName.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase),
+                "عنوان القضية" => caseTitle.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase),
                 "رقم المشترك" => SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, trimmedSearch),
                 "التصنيف" => categoryName.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase),
                 "حالة المشكلة" => status.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase),
                 "الأولوية" => normalizedPriority.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase),
                 "الموظف المسؤول" => responsibleName.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase),
                 _ => customerName.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase) ||
+                     caseTitle.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase) ||
                      SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, trimmedSearch) ||
                      categoryName.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase) ||
                      status.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase) ||

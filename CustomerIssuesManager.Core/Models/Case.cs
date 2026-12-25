@@ -54,6 +54,10 @@ public class Case
 
     [Required]
     public required string CustomerName { get; set; }
+
+    [MaxLength(200)]
+    public string? Title { get; set; }
+
     public string? SubscriberNumber { get; set; }
     public string? Phone { get; set; }
     public string? Address { get; set; }

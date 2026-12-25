@@ -20,6 +20,9 @@ namespace CustomerIssuesManager.Core.Services
 {
     public class CaseService : ICaseService
     {
+        public const int MaxCaseTitleLength = 200;
+        public const int MaxManualReferenceNumberLength = 100;
+
         private static readonly JsonSerializerOptions ReadableAuditJsonOptions = new()
         {
             Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
@@ -31,6 +34,7 @@ namespace CustomerIssuesManager.Core.Services
             {
                 caseEntity.Id,
                 caseEntity.CustomerName,
+                caseEntity.Title,
                 caseEntity.SubscriberNumber,
                 caseEntity.Phone,
                 caseEntity.Address,
@@ -242,6 +246,7 @@ namespace CustomerIssuesManager.Core.Services
                     throw new ArgumentException($"Employee with ID {newCase.ResponsibleEmployeeId.Value} not found", nameof(newCase));
             }
 
+            newCase.Title = NormalizeOptionalTextWithMaxLength(newCase.Title, MaxCaseTitleLength, "عنوان القضية");
             newCase.Priority = CasePriorities.Normalize(newCase.Priority);
             newCase.CreatedById = creatorId;
             newCase.CreatedBy = creator;
@@ -305,12 +310,14 @@ namespace CustomerIssuesManager.Core.Services
 
             var existing = await context.Cases.FirstAsync(c => c.Id == caseToUpdate.Id);
 
+            var normalizedTitle = NormalizeOptionalTextWithMaxLength(caseToUpdate.Title, MaxCaseTitleLength, "عنوان القضية");
             var originalPriority = CasePriorities.Normalize(originalCase.Priority);
             var normalizedNewPriority = CasePriorities.Normalize(caseToUpdate.Priority);
             var now = System.DateTime.Now;
 
             // Explicitly copy only editable fields onto the loaded entity
             existing.CustomerName = caseToUpdate.CustomerName;
+            existing.Title = normalizedTitle;
             existing.SubscriberNumber = caseToUpdate.SubscriberNumber;
             existing.Phone = caseToUpdate.Phone;
             existing.Address = caseToUpdate.Address;
@@ -341,6 +348,7 @@ namespace CustomerIssuesManager.Core.Services
             existing.ModifiedDate = now;
 
             // Sync caller reference with saved immutable/service-managed metadata
+            caseToUpdate.Title = normalizedTitle;
             caseToUpdate.CreatedDate = originalCase.CreatedDate;
             caseToUpdate.CreatedById = originalCase.CreatedById;
             caseToUpdate.Priority = normalizedNewPriority;
@@ -657,6 +665,17 @@ namespace CustomerIssuesManager.Core.Services
             return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
         }
 
+        private static string? NormalizeOptionalTextWithMaxLength(string? value, int maxLength, string fieldLabel)
+        {
+            var normalized = NormalizeOptionalText(value);
+            if (normalized != null && normalized.Length > maxLength)
+            {
+                throw new ArgumentException($"{fieldLabel} لا يمكن أن يزيد عن {maxLength} حرف.");
+            }
+
+            return normalized;
+        }
+
         private static DateTime? NormalizeOptionalDate(DateTime? value)
         {
             return value.HasValue && value.Value != DateTime.MinValue && value.Value.Year > 1
@@ -664,11 +683,33 @@ namespace CustomerIssuesManager.Core.Services
                 : null;
         }
 
-        public async Task<Correspondence> AddCorrespondenceAsync(Correspondence correspondence)
+        public Task<Correspondence> AddCorrespondenceAsync(Correspondence correspondence)
         {
             if (correspondence == null)
                 throw new ArgumentNullException(nameof(correspondence));
 
+            return AddCorrespondenceAsync(correspondence, correspondence.CreatedById, correspondence.CreatedById);
+        }
+
+        public async Task<Correspondence> AddCorrespondenceAsync(
+            Correspondence correspondence,
+            int modifierId,
+            int? authorEmployeeId = null)
+        {
+            if (correspondence == null)
+                throw new ArgumentNullException(nameof(correspondence));
+
+            int resolvedAuthorId = authorEmployeeId ?? correspondence.CreatedById;
+            if (resolvedAuthorId <= 0)
+                throw new ArgumentException("يرجى اختيار كاتب مراسلة صحيح.", nameof(authorEmployeeId));
+
+            if (modifierId <= 0)
+                throw new ArgumentException("تعذر تحديد الموظف المنفذ للعملية.", nameof(modifierId));
+
+            correspondence.ManualReferenceNumber = NormalizeOptionalTextWithMaxLength(
+                correspondence.ManualReferenceNumber,
+                MaxManualReferenceNumberLength,
+                "رقم المراسلة الورقي / المرجعي");
             correspondence.Sender = NormalizeOptionalText(correspondence.Sender);
             correspondence.Receiver = NormalizeOptionalText(correspondence.Receiver);
             correspondence.Subject = NormalizeOptionalText(correspondence.Subject);
@@ -692,11 +733,24 @@ namespace CustomerIssuesManager.Core.Services
                     await using var lease = await AcquireContextAsync();
                     var context = lease.Context;
 
+                    var author = await context.Employees
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(e => e.Id == resolvedAuthorId);
+                    if (author == null)
+                        throw new ArgumentException($"كاتب المراسلة رقم {resolvedAuthorId} غير موجود في قاعدة البيانات.", nameof(authorEmployeeId));
+                    if (!author.IsActive)
+                        throw new ArgumentException($"لا يمكن تعيين الموظف غير النشط '{author.Name}' ككاتب لمراسلة جديدة.", nameof(authorEmployeeId));
+
+                    var modifier = await context.Employees.FindAsync(modifierId);
+                    if (modifier == null)
+                        throw new ArgumentException($"الموظف رقم {modifierId} غير موجود في قاعدة البيانات.", nameof(modifierId));
+
                     var startedTransaction = context.Database.CurrentTransaction == null;
                     await using var transaction = startedTransaction
                         ? await context.Database.BeginTransactionAsync()
                         : null;
 
+                    AuditLog? auditLog = null;
                     try
                     {
                         // ترقيم تسلسلي للحالة بدون تكرار حتى بعد الحذف
@@ -710,12 +764,46 @@ namespace CustomerIssuesManager.Core.Services
                         // ترقيم سنوي تلقائي آمن ضد التكرار بنفس الصيغة المعتمدة (YYYY-NNNN)
                         var year = correspondence.SentDate.Year;
                         correspondence.YearlySequenceNumber = await ComputeNextYearlySequenceNumberAsync(context, year);
+                        correspondence.CreatedById = resolvedAuthorId;
 
                         // تجنب إعادة تتبع مراجع منفصلة عند استخدام سياق قصير العمر
                         correspondence.Case = null;
                         correspondence.CreatedBy = null;
 
                         context.Correspondences.Add(correspondence);
+                        await context.SaveChangesAsync();
+
+                        var newSnapshot = new
+                        {
+                            correspondence.Id,
+                            correspondence.CaseId,
+                            correspondence.CaseSequenceNumber,
+                            correspondence.YearlySequenceNumber,
+                            correspondence.ManualReferenceNumber,
+                            correspondence.Sender,
+                            correspondence.Receiver,
+                            correspondence.Subject,
+                            correspondence.MessageContent,
+                            correspondence.SentDate,
+                            correspondence.DateReceived,
+                            correspondence.ResponseContent,
+                            correspondence.ResponseDate,
+                            CreatedById = resolvedAuthorId,
+                            AuthorName = author.Name
+                        };
+
+                        auditLog = new AuditLog
+                        {
+                            CaseId = correspondence.CaseId,
+                            ActionType = "إضافة مراسلة",
+                            ActionDescription = $"تمت إضافة المراسلة رقم {correspondence.YearlySequenceNumber} بواسطة {modifier.Name}",
+                            PerformedById = modifier.Id,
+                            PerformedBy = modifier,
+                            PerformedByName = modifier.Name,
+                            Timestamp = DateTime.Now,
+                            NewValues = JsonSerializer.Serialize(newSnapshot, ReadableAuditJsonOptions)
+                        };
+                        context.AuditLogs.Add(auditLog);
                         await context.SaveChangesAsync();
 
                         if (transaction != null)
@@ -736,6 +824,10 @@ namespace CustomerIssuesManager.Core.Services
                         if (_contextFactory == null)
                         {
                             context.Entry(correspondence).State = EntityState.Detached;
+                            if (auditLog != null)
+                            {
+                                context.Entry(auditLog).State = EntityState.Detached;
+                            }
                         }
 
                         correspondence.Id = 0;
@@ -760,7 +852,20 @@ namespace CustomerIssuesManager.Core.Services
             }
         }
 
-        public async Task<Correspondence> UpdateCorrespondenceAsync(Correspondence correspondenceToUpdate, int modifierId)
+        public Task<Correspondence> UpdateCorrespondenceAsync(Correspondence correspondenceToUpdate, int modifierId)
+        {
+            return UpdateCorrespondenceCoreAsync(correspondenceToUpdate, modifierId, explicitAuthorEmployeeId: null);
+        }
+
+        public Task<Correspondence> UpdateCorrespondenceAsync(Correspondence correspondenceToUpdate, int modifierId, int authorEmployeeId)
+        {
+            return UpdateCorrespondenceCoreAsync(correspondenceToUpdate, modifierId, explicitAuthorEmployeeId: authorEmployeeId);
+        }
+
+        private async Task<Correspondence> UpdateCorrespondenceCoreAsync(
+            Correspondence correspondenceToUpdate,
+            int modifierId,
+            int? explicitAuthorEmployeeId)
         {
             if (correspondenceToUpdate == null)
                 throw new ArgumentNullException(nameof(correspondenceToUpdate));
@@ -768,11 +873,17 @@ namespace CustomerIssuesManager.Core.Services
             if (string.IsNullOrWhiteSpace(correspondenceToUpdate.MessageContent))
                 throw new ArgumentException("محتوى المراسلة مطلوب ولا يمكن أن يكون فارغاً.", nameof(correspondenceToUpdate));
 
+            var newManualReferenceNumber = NormalizeOptionalTextWithMaxLength(
+                correspondenceToUpdate.ManualReferenceNumber,
+                MaxManualReferenceNumberLength,
+                "رقم المراسلة الورقي / المرجعي");
+
             await using var lease = await AcquireContextAsync();
             var context = lease.Context;
 
             var original = await context.Correspondences
                 .AsNoTracking()
+                .Include(c => c.CreatedBy)
                 .FirstOrDefaultAsync(c => c.Id == correspondenceToUpdate.Id);
             if (original == null)
                 throw new ArgumentException($"Correspondence with ID {correspondenceToUpdate.Id} not found", nameof(correspondenceToUpdate));
@@ -780,6 +891,26 @@ namespace CustomerIssuesManager.Core.Services
             var modifier = await context.Employees.FindAsync(modifierId);
             if (modifier == null)
                 throw new ArgumentException($"Employee with ID {modifierId} not found", nameof(modifierId));
+
+            int targetAuthorId = original.CreatedById;
+            string? targetAuthorName = original.CreatedBy?.Name;
+            if (explicitAuthorEmployeeId.HasValue)
+            {
+                if (explicitAuthorEmployeeId.Value <= 0)
+                    throw new ArgumentException("يرجى اختيار كاتب مراسلة صحيح.", nameof(explicitAuthorEmployeeId));
+
+                var requestedAuthor = await context.Employees
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(e => e.Id == explicitAuthorEmployeeId.Value);
+                if (requestedAuthor == null)
+                    throw new ArgumentException($"كاتب المراسلة رقم {explicitAuthorEmployeeId.Value} غير موجود في قاعدة البيانات.", nameof(explicitAuthorEmployeeId));
+
+                if (requestedAuthor.Id != original.CreatedById && !requestedAuthor.IsActive)
+                    throw new ArgumentException($"لا يمكن تغيير كاتب المراسلة إلى الموظف غير النشط '{requestedAuthor.Name}'.", nameof(explicitAuthorEmployeeId));
+
+                targetAuthorId = requestedAuthor.Id;
+                targetAuthorName = requestedAuthor.Name;
+            }
 
             var newSender = NormalizeOptionalText(correspondenceToUpdate.Sender);
             var newReceiver = NormalizeOptionalText(correspondenceToUpdate.Receiver);
@@ -800,6 +931,7 @@ namespace CustomerIssuesManager.Core.Services
             existing.CreatedById = original.CreatedById;
             existing.CreatedDate = original.CreatedDate;
 
+            var oldManualRefNormalized = NormalizeOptionalText(original.ManualReferenceNumber);
             var oldSenderNormalized = NormalizeOptionalText(original.Sender);
             var oldReceiverNormalized = NormalizeOptionalText(original.Receiver);
             var oldSubjectNormalized = NormalizeOptionalText(original.Subject);
@@ -808,14 +940,17 @@ namespace CustomerIssuesManager.Core.Services
             var oldResponseContentNormalized = NormalizeOptionalText(original.ResponseContent);
             var oldResponseDateNormalized = NormalizeOptionalDate(original.ResponseDate);
 
-            if (string.Equals(oldSenderNormalized, newSender, StringComparison.Ordinal) &&
+            if (string.Equals(oldManualRefNormalized, newManualReferenceNumber, StringComparison.Ordinal) &&
+                string.Equals(oldSenderNormalized, newSender, StringComparison.Ordinal) &&
                 string.Equals(oldReceiverNormalized, newReceiver, StringComparison.Ordinal) &&
                 string.Equals(oldSubjectNormalized, newSubject, StringComparison.Ordinal) &&
                 string.Equals(oldMessageContentNormalized, newMessageContent, StringComparison.Ordinal) &&
                 Nullable.Equals(oldDateReceivedNormalized, newDateReceived) &&
                 string.Equals(oldResponseContentNormalized, newResponseContent, StringComparison.Ordinal) &&
-                Nullable.Equals(oldResponseDateNormalized, newResponseDate))
+                Nullable.Equals(oldResponseDateNormalized, newResponseDate) &&
+                original.CreatedById == targetAuthorId)
             {
+                existing.ManualReferenceNumber = original.ManualReferenceNumber;
                 existing.Sender = original.Sender;
                 existing.Receiver = original.Receiver;
                 existing.Subject = original.Subject;
@@ -833,6 +968,7 @@ namespace CustomerIssuesManager.Core.Services
                 original.CaseId,
                 original.CaseSequenceNumber,
                 original.YearlySequenceNumber,
+                ManualReferenceNumber = oldManualRefNormalized,
                 original.Sender,
                 original.Receiver,
                 original.Subject,
@@ -840,7 +976,9 @@ namespace CustomerIssuesManager.Core.Services
                 original.SentDate,
                 DateReceived = oldDateReceivedNormalized,
                 original.ResponseContent,
-                ResponseDate = oldResponseDateNormalized
+                ResponseDate = oldResponseDateNormalized,
+                original.CreatedById,
+                AuthorName = original.CreatedBy?.Name
             };
 
             var newSnapshot = new
@@ -849,6 +987,7 @@ namespace CustomerIssuesManager.Core.Services
                 original.CaseId,
                 original.CaseSequenceNumber,
                 original.YearlySequenceNumber,
+                ManualReferenceNumber = newManualReferenceNumber,
                 Sender = newSender,
                 Receiver = newReceiver,
                 Subject = newSubject,
@@ -856,7 +995,9 @@ namespace CustomerIssuesManager.Core.Services
                 original.SentDate,
                 DateReceived = newDateReceived,
                 ResponseContent = newResponseContent,
-                ResponseDate = newResponseDate
+                ResponseDate = newResponseDate,
+                CreatedById = targetAuthorId,
+                AuthorName = targetAuthorName
             };
 
             var startedTransaction = context.Database.CurrentTransaction == null;
@@ -866,6 +1007,7 @@ namespace CustomerIssuesManager.Core.Services
 
             try
             {
+                existing.ManualReferenceNumber = newManualReferenceNumber;
                 existing.Sender = newSender;
                 existing.Receiver = newReceiver;
                 existing.Subject = newSubject;
@@ -873,13 +1015,14 @@ namespace CustomerIssuesManager.Core.Services
                 existing.DateReceived = newDateReceived;
                 existing.ResponseContent = newResponseContent;
                 existing.ResponseDate = newResponseDate;
+                existing.CreatedById = targetAuthorId;
 
                 var auditLog = new AuditLog
                 {
                     CaseId = original.CaseId,
                     ActionType = "تعديل مراسلة",
                     ActionDescription = $"تم تعديل المراسلة رقم {original.YearlySequenceNumber} بواسطة {modifier.Name}",
-                    PerformedById = modifierId,
+                    PerformedById = modifier.Id,
                     PerformedBy = modifier,
                     PerformedByName = modifier.Name,
                     Timestamp = DateTime.Now,
@@ -1002,6 +1145,7 @@ namespace CustomerIssuesManager.Core.Services
                 .Include(c => c.ResponsibleEmployee)
                 .Where(c =>
                     c.CustomerName.ToLower().Contains(lowerCaseSearchTerm) ||
+                    (c.Title != null && c.Title.ToLower().Contains(lowerCaseSearchTerm)) ||
                     (c.SubscriberNumber != null && (
                         c.SubscriberNumber.ToLower().Contains(lowerCaseSearchTerm) ||
                         (hasNormalizedSubscriberSearch &&
@@ -1024,7 +1168,8 @@ namespace CustomerIssuesManager.Core.Services
             string? dateField,
             string? category,
             string? correspondenceText,
-            string? attachmentText)
+            string? attachmentText,
+            string? title = null)
         {
             await using var lease = await AcquireContextAsync();
             var query = lease.Context.Cases
@@ -1041,6 +1186,8 @@ namespace CustomerIssuesManager.Core.Services
 
             if (!string.IsNullOrWhiteSpace(customerName))
                 query = query.Where(c => c.CustomerName.Contains(customerName));
+            if (!string.IsNullOrWhiteSpace(title))
+                query = query.Where(c => c.Title != null && c.Title.Contains(title));
             if (!string.IsNullOrWhiteSpace(subscriberNumber))
             {
                 var trimmedSub = subscriberNumber.Trim();
@@ -1071,6 +1218,7 @@ namespace CustomerIssuesManager.Core.Services
             if (!string.IsNullOrWhiteSpace(correspondenceText))
                 query = query.Where(c => c.Correspondences.Any(co =>
                     co.MessageContent.Contains(correspondenceText) ||
+                    (co.ManualReferenceNumber != null && co.ManualReferenceNumber.Contains(correspondenceText)) ||
                     (co.Subject != null && co.Subject.Contains(correspondenceText)) ||
                     (co.Receiver != null && co.Receiver.Contains(correspondenceText)) ||
                     (co.ResponseContent != null && co.ResponseContent.Contains(correspondenceText))));
@@ -1132,6 +1280,7 @@ namespace CustomerIssuesManager.Core.Services
                 var hasNormalizedSubSearch = !string.IsNullOrEmpty(normalizedSubSearch);
                 query = query.Where(c =>
                     c.CustomerName.ToLower().Contains(searchValue) ||
+                    (c.Title != null && c.Title.ToLower().Contains(searchValue)) ||
                     (c.SubscriberNumber != null && (
                         c.SubscriberNumber.ToLower().Contains(searchValue) ||
                         (hasNormalizedSubSearch && c.SubscriberNumber.Replace("/", "").Replace(" ", "").ToLower().Contains(normalizedSubSearch)))) ||
@@ -1141,6 +1290,7 @@ namespace CustomerIssuesManager.Core.Services
                     (c.ResponsibleEmployee != null && c.ResponsibleEmployee.Name.ToLower().Contains(searchValue)) ||
                     c.Correspondences.Any(co =>
                         co.MessageContent.ToLower().Contains(searchValue) ||
+                        (co.ManualReferenceNumber != null && co.ManualReferenceNumber.ToLower().Contains(searchValue)) ||
                         (co.Subject != null && co.Subject.ToLower().Contains(searchValue)) ||
                         (co.Receiver != null && co.Receiver.ToLower().Contains(searchValue)) ||
                         (co.ResponseContent != null && co.ResponseContent.ToLower().Contains(searchValue))) ||
@@ -1153,6 +1303,9 @@ namespace CustomerIssuesManager.Core.Services
                 // Specific field searches
                 if (!string.IsNullOrWhiteSpace(criteria.CustomerName))
                     query = query.Where(c => c.CustomerName.Contains(criteria.CustomerName));
+
+                if (!string.IsNullOrWhiteSpace(criteria.Title))
+                    query = query.Where(c => c.Title != null && c.Title.Contains(criteria.Title));
 
                 if (!string.IsNullOrWhiteSpace(criteria.SubscriberNumber))
                 {
@@ -1188,6 +1341,7 @@ namespace CustomerIssuesManager.Core.Services
                 if (!string.IsNullOrWhiteSpace(criteria.CorrespondenceText))
                     query = query.Where(c => c.Correspondences.Any(co =>
                         co.MessageContent.Contains(criteria.CorrespondenceText) ||
+                        (co.ManualReferenceNumber != null && co.ManualReferenceNumber.Contains(criteria.CorrespondenceText)) ||
                         (co.Subject != null && co.Subject.Contains(criteria.CorrespondenceText)) ||
                         (co.Receiver != null && co.Receiver.Contains(criteria.CorrespondenceText)) ||
                         (co.ResponseContent != null && co.ResponseContent.Contains(criteria.CorrespondenceText))));
@@ -1296,6 +1450,7 @@ namespace CustomerIssuesManager.Core.Services
             report.AppendLine();
             report.AppendLine("--- بيانات المشكلة ---");
             report.AppendLine($"اسم العميل: {caseData.CustomerName}");
+            report.AppendLine($"عنوان القضية: {(string.IsNullOrWhiteSpace(caseData.Title) ? "—" : caseData.Title.Trim())}");
             report.AppendLine($"رقم المشترك: {SubscriberNumberFormatter.FormatForDisplay(caseData.SubscriberNumber)}");
             report.AppendLine($"الهاتف: {caseData.Phone ?? ""}");
             report.AppendLine($"العنوان: {caseData.Address ?? ""}");
@@ -1337,6 +1492,10 @@ namespace CustomerIssuesManager.Core.Services
                 foreach (var correspondence in caseData.Correspondences)
                 {
                     report.AppendLine($"مرسل: {correspondence.Sender} | التاريخ: {correspondence.SentDate}");
+                    if (!string.IsNullOrWhiteSpace(correspondence.ManualReferenceNumber))
+                        report.AppendLine($"رقم المراسلة الورقي / المرجعي: {correspondence.ManualReferenceNumber.Trim()}");
+                    if (!string.IsNullOrWhiteSpace(correspondence.CreatedBy?.Name))
+                        report.AppendLine($"كاتب المراسلة: {correspondence.CreatedBy.Name.Trim()}");
                     if (!string.IsNullOrWhiteSpace(correspondence.Subject))
                         report.AppendLine($"الموضوع: {correspondence.Subject.Trim()}");
                     if (!string.IsNullOrWhiteSpace(correspondence.Receiver))
@@ -1387,7 +1546,8 @@ namespace CustomerIssuesManager.Core.Services
             "الموظف المسؤول",
             "رقم الهاتف",
             "تاريخ الاستلام",
-            "تاريخ الحل"
+            "تاريخ الحل",
+            "عنوان القضية"
         };
 
         private static string[] MapCaseToExportRow(Case caseItem)
@@ -1406,7 +1566,8 @@ namespace CustomerIssuesManager.Core.Services
                 caseItem.ResponsibleEmployee?.Name ?? string.Empty,
                 caseItem.Phone ?? string.Empty,
                 FormatExportDate(caseItem.ReceivedDate),
-                FormatExportDate(caseItem.SolvedDate)
+                FormatExportDate(caseItem.SolvedDate),
+                caseItem.Title?.Trim() ?? string.Empty
             };
         }
 
