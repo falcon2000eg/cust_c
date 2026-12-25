@@ -91,9 +91,7 @@ public partial class AttachmentDetailsWindow : Window
             displaySize = "غير متوفر (الملف غير موجود على الجهاز)";
         }
 
-        string displayUploadDate = _attachment.UploadDate != DateTime.MinValue && _attachment.UploadDate.Year > 1
-            ? _attachment.UploadDate.ToString("yyyy/MM/dd HH:mm", CultureInfo.InvariantCulture)
-            : "غير محدد";
+        string displayUploadDate = DateDisplayFormatter.FormatDateTime(_attachment.UploadDate, "غير محدد");
 
         string displayUploader = !string.IsNullOrWhiteSpace(_attachment.UploadedBy?.Name)
             ? _attachment.UploadedBy.Name.Trim()

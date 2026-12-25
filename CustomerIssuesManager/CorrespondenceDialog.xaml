@@ -3,15 +3,18 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="إضافة مراسلة جديدة"
         Width="580"
-        MinWidth="500"
-        Height="620"
-        MinHeight="480"
+        MinWidth="480"
+        Height="610"
+        MinHeight="460"
         MaxHeight="720"
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="13"
+        Background="{StaticResource SurfaceMainBrush}"
         ResizeMode="CanResizeWithGrip">
 
-    <Grid Margin="20">
+    <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -19,34 +22,36 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <TextBlock x:Name="HeaderTextBlock"
-                   Grid.Row="0"
-                   Text="إضافة مراسلة جديدة"
-                   FontSize="18"
-                   FontWeight="Bold"
-                   Margin="0,0,0,14"
-                   HorizontalAlignment="Center"/>
+        <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="16,12">
+            <TextBlock x:Name="HeaderTextBlock"
+                       Text="إضافة مراسلة جديدة"
+                       Style="{StaticResource PageHeaderTextStyle}"
+                       HorizontalAlignment="Center"/>
+        </Border>
 
         <!-- Scrollable Form Body -->
         <ScrollViewer Grid.Row="1"
                       VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled"
-                      Margin="0,0,0,14">
-            <StackPanel Margin="0,0,6,0">
+                      Padding="18,14">
+            <StackPanel>
                 <!-- Yearly Number -->
-                <StackPanel Margin="0,0,0,12">
-                    <Label x:Name="YearlyNumberLabel"
-                           Content="الرقم السنوي التالي:"
-                           FontWeight="Bold"
-                           Foreground="#2980b9"
-                           Padding="0,0,0,4"/>
-                    <TextBlock x:Name="NextYearlyNumberTextBlock"
-                               Text="جاري التحميل..."
-                               FontSize="14"
-                               FontWeight="Bold"
-                               Foreground="#27ae60"
-                               Margin="0,2,0,0"/>
-                </StackPanel>
+                <Border Style="{StaticResource AppSubtleCardStyle}" Margin="0,0,0,12" Padding="12,8">
+                    <StackPanel Orientation="Horizontal">
+                        <Label x:Name="YearlyNumberLabel"
+                               Content="الرقم السنوي التالي:"
+                               Style="{StaticResource FieldLabelStyle}"
+                               Foreground="{StaticResource PrimaryBrush}"
+                               VerticalAlignment="Center"
+                               Padding="0,0,8,0"/>
+                        <TextBlock x:Name="NextYearlyNumberTextBlock"
+                                   Text="جاري التحميل..."
+                                   FontSize="14"
+                                   FontWeight="Bold"
+                                   Foreground="{StaticResource SuccessBrush}"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
 
                 <!-- Sender & Receiver -->
                 <Grid Margin="0,0,0,12">
@@ -57,53 +62,41 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0">
-                        <Label Content="المرسل:"
-                               FontWeight="Bold"
-                               Padding="0,0,0,4"/>
+                        <Label Content="المرسل: *" Style="{StaticResource FieldLabelStyle}"/>
                         <TextBox x:Name="SenderTextBox"
                                  Text=""
-                                 Height="32"
-                                 Padding="6,0"
-                                 VerticalContentAlignment="Center"
-                                 FontSize="14"/>
+                                 Height="34"
+                                 Padding="8,0"
+                                 VerticalContentAlignment="Center"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="2">
-                        <Label Content="المستلم (اختياري):"
-                               FontWeight="Bold"
-                               Padding="0,0,0,4"/>
+                        <Label Content="المستلم (اختياري):" Style="{StaticResource MutedFieldLabelStyle}"/>
                         <TextBox x:Name="ReceiverTextBox"
                                  Text=""
-                                 Height="32"
-                                 Padding="6,0"
-                                 VerticalContentAlignment="Center"
-                                 FontSize="14"/>
+                                 Height="34"
+                                 Padding="8,0"
+                                 VerticalContentAlignment="Center"/>
                     </StackPanel>
                 </Grid>
 
                 <!-- Subject -->
                 <StackPanel Margin="0,0,0,12">
-                    <Label Content="الموضوع (اختياري):"
-                           FontWeight="Bold"
-                           Padding="0,0,0,4"/>
+                    <Label Content="الموضوع (اختياري):" Style="{StaticResource MutedFieldLabelStyle}"/>
                     <TextBox x:Name="SubjectTextBox"
                              Text=""
-                             Height="32"
-                             Padding="6,0"
-                             VerticalContentAlignment="Center"
-                             FontSize="14"/>
+                             Height="34"
+                             Padding="8,0"
+                             VerticalContentAlignment="Center"/>
                 </StackPanel>
 
                 <!-- Message Content -->
                 <StackPanel Margin="0,0,0,14">
-                    <Label Content="محتوى المراسلة:"
-                           FontWeight="Bold"
-                           Padding="0,0,0,4"/>
+                    <Label Content="محتوى المراسلة: *" Style="{StaticResource FieldLabelStyle}"/>
                     <TextBox x:Name="MessageContentTextBox"
                              Text=""
-                             MinHeight="110"
-                             Padding="6"
-                             FontSize="14"
+                             MinHeight="105"
+                             Padding="8,6"
                              TextWrapping="Wrap"
                              AcceptsReturn="True"
                              VerticalScrollBarVisibility="Auto"
@@ -114,9 +107,8 @@
                 <Separator Margin="0,2,0,10"/>
 
                 <TextBlock Text="بيانات الاستلام والرد (اختياري)"
-                           FontSize="13.5"
-                           FontWeight="Bold"
-                           Foreground="#2980b9"
+                           Style="{StaticResource SectionHeaderTextStyle}"
+                           Foreground="{StaticResource PrimaryBrush}"
                            Margin="0,0,0,10"/>
 
                 <!-- DateReceived & ResponseDate -->
@@ -128,36 +120,27 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0">
-                        <Label Content="تاريخ الاستلام:"
-                               FontWeight="Bold"
-                               Padding="0,0,0,4"/>
+                        <Label Content="تاريخ الاستلام:" Style="{StaticResource MutedFieldLabelStyle}"/>
                         <DatePicker x:Name="DateReceivedPicker"
-                                    Height="32"
-                                    VerticalContentAlignment="Center"
-                                    FontSize="13.5"/>
+                                    Height="34"
+                                    VerticalContentAlignment="Center"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="2">
-                        <Label Content="تاريخ الرد:"
-                               FontWeight="Bold"
-                               Padding="0,0,0,4"/>
+                        <Label Content="تاريخ الرد:" Style="{StaticResource MutedFieldLabelStyle}"/>
                         <DatePicker x:Name="ResponseDatePicker"
-                                    Height="32"
-                                    VerticalContentAlignment="Center"
-                                    FontSize="13.5"/>
+                                    Height="34"
+                                    VerticalContentAlignment="Center"/>
                     </StackPanel>
                 </Grid>
 
                 <!-- Response Content -->
-                <StackPanel Margin="0,0,0,6">
-                    <Label Content="محتوى الرد:"
-                           FontWeight="Bold"
-                           Padding="0,0,0,4"/>
+                <StackPanel Margin="0,0,0,4">
+                    <Label Content="محتوى الرد:" Style="{StaticResource MutedFieldLabelStyle}"/>
                     <TextBox x:Name="ResponseContentTextBox"
                              Text=""
-                             MinHeight="90"
-                             Padding="6"
-                             FontSize="14"
+                             MinHeight="85"
+                             Padding="8,6"
                              TextWrapping="Wrap"
                              AcceptsReturn="True"
                              VerticalScrollBarVisibility="Auto"
@@ -167,30 +150,27 @@
         </ScrollViewer>
 
         <!-- Fixed Bottom Action Bar (always visible outside ScrollViewer) -->
-        <StackPanel Grid.Row="2"
-                    Orientation="Horizontal"
-                    HorizontalAlignment="Center"
-                    Margin="0,4,0,0">
-            <Button x:Name="SaveButton"
-                    Content="حفظ"
-                    MinWidth="110"
-                    Height="36"
-                    Padding="14,0"
-                    Margin="0,0,10,0"
-                    Background="#27ae60"
-                    Foreground="White"
-                    FontWeight="Bold"
-                    Click="SaveButton_Click"/>
-            <Button x:Name="CancelButton"
-                    Content="إلغاء"
-                    MinWidth="110"
-                    Height="36"
-                    Padding="14,0"
-                    Background="#95a5a6"
-                    Foreground="White"
-                    FontWeight="Bold"
-                    IsCancel="True"
-                    Click="CancelButton_Click"/>
-        </StackPanel>
+        <Border Grid.Row="2"
+                Background="{StaticResource SurfaceWhiteBrush}"
+                BorderBrush="{StaticResource BorderGridBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="16,10">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <Button x:Name="SaveButton"
+                        Content="💾 حفظ"
+                        MinWidth="115"
+                        Margin="0,0,10,0"
+                        Style="{StaticResource SuccessButtonStyle}"
+                        ToolTip="حفظ بيانات المراسلة"
+                        Click="SaveButton_Click"/>
+                <Button x:Name="CancelButton"
+                        Content="إلغاء"
+                        MinWidth="115"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        IsCancel="True"
+                        ToolTip="إلغاء وإغلاق النافذة (Esc)"
+                        Click="CancelButton_Click"/>
+            </StackPanel>
+        </Border>
     </Grid>
 </Window>

@@ -98,11 +98,12 @@ namespace CustomerIssuesManager.Services
             _loadingText = new TextBlock
             {
                 Text = message,
-                FontSize = 16,
-                FontWeight = WpfFontWeights.Medium,
+                FontFamily = new System.Windows.Media.FontFamily("Segoe UI"),
+                FontSize = 15,
+                FontWeight = WpfFontWeights.SemiBold,
                 HorizontalAlignment = WpfHorizontalAlignment.Center,
                 TextAlignment = WpfTextAlignment.Center,
-                Foreground = new SolidColorBrush(WpfColor.FromRgb(51, 51, 51)),
+                Foreground = new SolidColorBrush(WpfColor.FromRgb(15, 23, 42)),
                 Margin = new Thickness(0, 0, 0, 16)
             };
             stackPanel.Children.Add(_loadingText);
@@ -235,6 +236,7 @@ namespace CustomerIssuesManager.Services
 
         public async Task<T> ExecuteWithLoadingAsync<T>(Func<Task<T>> operation, string loadingMessage = "جاري التحميل...")
         {
+            using var _ = BusyScope.Enter();
             ShowLoadingOverlay(loadingMessage);
             
             try
@@ -250,6 +252,7 @@ namespace CustomerIssuesManager.Services
 
         public async Task ExecuteWithLoadingAsync(Func<Task> operation, string loadingMessage = "جاري التحميل...")
         {
+            using var _ = BusyScope.Enter();
             ShowLoadingOverlay(loadingMessage);
             
             try

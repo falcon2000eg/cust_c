@@ -65,22 +65,20 @@ namespace CustomerIssuesManager
             {
                 WindowBoundsHelper.ClampToWorkArea(this);
                 System.Diagnostics.Debug.WriteLine("DashboardWindow_Loaded started");
-                
-                // Load statistics asynchronously
-                await LoadStatistics();
-                
-                // Load active cases asynchronously
-                await LoadActiveCases();
-                
+
+                using (BusyScope.Enter(RefreshButton))
+                {
+                    await LoadStatistics();
+                    await LoadActiveCases();
+                }
+
                 System.Diagnostics.Debug.WriteLine("DashboardWindow_Loaded completed successfully");
             }
             catch (Exception ex)
             {
-                // Log the error and show a user-friendly message
                 System.Diagnostics.Debug.WriteLine($"DashboardWindow_Loaded error: {ex.Message}");
                 System.Diagnostics.Debug.WriteLine($"Stack trace: {ex.StackTrace}");
-                
-                // Show error message box
+
                 System.Windows.MessageBox.Show($"خطأ في تحميل البيانات:\n{ex.Message}", "خطأ", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
             }
         }
@@ -156,9 +154,7 @@ namespace CustomerIssuesManager
 
                         if (LastCaseDateLabel != null)
                         {
-                            LastCaseDateLabel.Text = statistics.LastCaseDate != DateTime.MinValue 
-                                ? statistics.LastCaseDate.ToString("yyyy/MM/dd") 
-                                : "غير متوفر";
+                            LastCaseDateLabel.Text = DateDisplayFormatter.FormatDate(statistics.LastCaseDate, "غير متوفر");
                         }
 
                         // Update progress bars
@@ -199,6 +195,13 @@ namespace CustomerIssuesManager
                         {
                             ActiveCasesDataGrid.ItemsSource = null;
                             ActiveCasesDataGrid.ItemsSource = activeCases;
+                        }
+
+                        if (ActiveCasesEmptyStatePanel != null)
+                        {
+                            ActiveCasesEmptyStatePanel.Visibility = activeCases.Count == 0
+                                ? Visibility.Visible
+                                : Visibility.Collapsed;
                         }
                     }
                     catch (Exception ex)
@@ -295,8 +298,11 @@ namespace CustomerIssuesManager
 
         private async void RefreshStatistics_Click(object sender, RoutedEventArgs e)
         {
-            await LoadStatistics();
-            await LoadActiveCases();
+            using (BusyScope.Enter(RefreshButton))
+            {
+                await LoadStatistics();
+                await LoadActiveCases();
+            }
             _notificationService?.ShowNotification("تم تحديث البيانات بنجاح", NotificationType.Success);
         }
 
@@ -343,12 +349,13 @@ namespace CustomerIssuesManager
             }
 
             _isOpeningCase = true;
-            var previousCursor = Mouse.OverrideCursor;
             try
             {
-                Mouse.OverrideCursor = WpfCursors.Wait;
-                var fullCase = await _caseService.GetCaseByIdAsync(selectedCase.Id);
-                Mouse.OverrideCursor = previousCursor;
+                Case? fullCase;
+                using (BusyScope.Enter())
+                {
+                    fullCase = await _caseService.GetCaseByIdAsync(selectedCase.Id);
+                }
 
                 if (fullCase == null)
                 {
@@ -357,8 +364,11 @@ namespace CustomerIssuesManager
                         "المشكلة غير موجودة",
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning);
-                    await LoadStatistics();
-                    await LoadActiveCases();
+                    using (BusyScope.Enter(RefreshButton))
+                    {
+                        await LoadStatistics();
+                        await LoadActiveCases();
+                    }
                     return;
                 }
 
@@ -371,14 +381,16 @@ namespace CustomerIssuesManager
 
                 if (detailWindow.ShowDialog() == true)
                 {
-                    await LoadStatistics();
-                    await LoadActiveCases();
+                    using (BusyScope.Enter(RefreshButton))
+                    {
+                        await LoadStatistics();
+                        await LoadActiveCases();
+                    }
                     _notificationService?.ShowNotification("تم تحديث بيانات لوحة التحكم بعد تعديل المشكلة", NotificationType.Success);
                 }
             }
             catch (Exception ex)
             {
-                Mouse.OverrideCursor = previousCursor;
                 WpfMessageBox.Show(
                     $"حصل خطأ أثناء فتح تفاصيل المشكلة:\n{ex.Message}",
                     "خطأ في فتح المشكلة",
@@ -387,7 +399,6 @@ namespace CustomerIssuesManager
             }
             finally
             {
-                Mouse.OverrideCursor = previousCursor;
                 _isOpeningCase = false;
             }
         }
@@ -399,10 +410,8 @@ namespace CustomerIssuesManager
                 return _latestStatistics;
             }
 
-            var previousCursor = Mouse.OverrideCursor;
-            try
+            using (BusyScope.Enter())
             {
-                Mouse.OverrideCursor = WpfCursors.Wait;
                 var stats = await _caseService.GetCaseStatisticsAsync();
                 if (stats != null)
                 {
@@ -411,17 +420,17 @@ namespace CustomerIssuesManager
 
                 return _latestStatistics;
             }
-            finally
-            {
-                Mouse.OverrideCursor = previousCursor;
-            }
         }
 
         private async void PrintStatistics_Click(object sender, RoutedEventArgs e)
         {
             try
             {
-                var stats = await EnsureStatisticsLoadedAsync();
+                CaseStatistics? stats;
+                using (BusyScope.Enter(PrintStatisticsButton))
+                {
+                    stats = await EnsureStatisticsLoadedAsync();
+                }
                 if (stats == null)
                 {
                     WpfMessageBox.Show(
@@ -450,10 +459,13 @@ namespace CustomerIssuesManager
 
         private async void ExportStatisticsPdf_Click(object sender, RoutedEventArgs e)
         {
-            var previousCursor = Mouse.OverrideCursor;
             try
             {
-                var stats = await EnsureStatisticsLoadedAsync();
+                CaseStatistics? stats;
+                using (BusyScope.Enter(ExportStatisticsPdfButton))
+                {
+                    stats = await EnsureStatisticsLoadedAsync();
+                }
                 if (stats == null)
                 {
                     WpfMessageBox.Show(
@@ -480,11 +492,13 @@ namespace CustomerIssuesManager
 
                 var filePath = EnsurePdfExtension(saveFileDialog.FileName);
 
-                Mouse.OverrideCursor = WpfCursors.Wait;
-                await _pdfReportService.GenerateStatisticsReportAsync(
-                    stats,
-                    filePath,
-                    reportTitle: "تقرير إحصائيات لوحة التحكم");
+                using (BusyScope.Enter(ExportStatisticsPdfButton))
+                {
+                    await _pdfReportService.GenerateStatisticsReportAsync(
+                        stats,
+                        filePath,
+                        reportTitle: "تقرير إحصائيات لوحة التحكم");
+                }
                 _notificationService?.ShowSuccess(
                     "تم تصدير تقرير الإحصائيات PDF بنجاح",
                     $"تم حفظ التقرير في:\n{filePath}");
@@ -500,10 +514,6 @@ namespace CustomerIssuesManager
             {
                 _notificationService?.ShowFileError("تصدير تقرير الإحصائيات بصيغة PDF", ex);
             }
-            finally
-            {
-                Mouse.OverrideCursor = previousCursor;
-            }
         }
 
         private async void ExportSelectedCasePdf_Click(object sender, RoutedEventArgs e)
@@ -514,12 +524,13 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            var previousCursor = Mouse.OverrideCursor;
             try
             {
-                Mouse.OverrideCursor = WpfCursors.Wait;
-                var fullCase = await _caseService.GetCaseByIdAsync(selectedCase.Id) ?? selectedCase;
-                Mouse.OverrideCursor = previousCursor;
+                Case fullCase;
+                using (BusyScope.Enter(ExportSelectedCasePdfButton))
+                {
+                    fullCase = await _caseService.GetCaseByIdAsync(selectedCase.Id) ?? selectedCase;
+                }
 
                 var saveFileDialog = new Microsoft.Win32.SaveFileDialog
                 {
@@ -537,8 +548,10 @@ namespace CustomerIssuesManager
 
                 var filePath = EnsurePdfExtension(saveFileDialog.FileName);
 
-                Mouse.OverrideCursor = WpfCursors.Wait;
-                await _pdfReportService.GenerateSingleCaseReportAsync(fullCase, filePath);
+                using (BusyScope.Enter(ExportSelectedCasePdfButton))
+                {
+                    await _pdfReportService.GenerateSingleCaseReportAsync(fullCase, filePath);
+                }
                 _notificationService?.ShowSuccess(
                     "تم تصدير تقرير PDF بنجاح",
                     $"تم حفظ تقرير الحالة رقم {fullCase.Id} في:\n{filePath}");
@@ -553,10 +566,6 @@ namespace CustomerIssuesManager
             catch (Exception ex)
             {
                 _notificationService?.ShowFileError("تصدير تقرير الحالة بصيغة PDF", ex);
-            }
-            finally
-            {
-                Mouse.OverrideCursor = previousCursor;
             }
         }
 
@@ -585,15 +594,16 @@ namespace CustomerIssuesManager
             }
 
             var filePath = EnsurePdfExtension(saveFileDialog.FileName);
-            var previousCursor = Mouse.OverrideCursor;
             try
             {
-                Mouse.OverrideCursor = WpfCursors.Wait;
-                await _pdfReportService.GenerateFilteredCasesSummaryReportAsync(
-                    displayedCases,
-                    filePath,
-                    reportTitle: "تقرير ملخص المشاكل النشطة",
-                    filterSummary: "المشاكل النشطة (غير محلولة وغير مغلقة)");
+                using (BusyScope.Enter(ExportActiveCasesPdfButton))
+                {
+                    await _pdfReportService.GenerateFilteredCasesSummaryReportAsync(
+                        displayedCases,
+                        filePath,
+                        reportTitle: "تقرير ملخص المشاكل النشطة",
+                        filterSummary: "المشاكل النشطة (غير محلولة وغير مغلقة)");
+                }
                 _notificationService?.ShowSuccess(
                     "تم تصدير تقرير PDF بنجاح",
                     $"تم تصدير {displayedCases.Count} مشكلة إلى:\n{filePath}");
@@ -609,20 +619,17 @@ namespace CustomerIssuesManager
             {
                 _notificationService?.ShowFileError("تصدير تقرير المشاكل النشطة بصيغة PDF", ex);
             }
-            finally
-            {
-                Mouse.OverrideCursor = previousCursor;
-            }
         }
 
         private async void ExportCorrespondencesPdf_Click(object sender, RoutedEventArgs e)
         {
-            var previousCursor = Mouse.OverrideCursor;
             try
             {
-                Mouse.OverrideCursor = WpfCursors.Wait;
-                var correspondences = (await _caseService.GetAllCorrespondencesAsync()).ToList();
-                Mouse.OverrideCursor = previousCursor;
+                List<Correspondence> correspondences;
+                using (BusyScope.Enter(ExportCorrespondencesPdfButton))
+                {
+                    correspondences = (await _caseService.GetAllCorrespondencesAsync()).ToList();
+                }
 
                 if (correspondences.Count == 0)
                 {
@@ -646,11 +653,13 @@ namespace CustomerIssuesManager
 
                 var filePath = EnsurePdfExtension(saveFileDialog.FileName);
 
-                Mouse.OverrideCursor = WpfCursors.Wait;
-                await _pdfReportService.GenerateCorrespondenceReportAsync(
-                    correspondences,
-                    filePath,
-                    reportTitle: "تقرير جميع المراسلات");
+                using (BusyScope.Enter(ExportCorrespondencesPdfButton))
+                {
+                    await _pdfReportService.GenerateCorrespondenceReportAsync(
+                        correspondences,
+                        filePath,
+                        reportTitle: "تقرير جميع المراسلات");
+                }
                 _notificationService?.ShowSuccess(
                     "تم تصدير تقرير المراسلات بنجاح",
                     $"تم تصدير {correspondences.Count} مراسلة إلى:\n{filePath}");
@@ -665,10 +674,6 @@ namespace CustomerIssuesManager
             catch (Exception ex)
             {
                 _notificationService?.ShowFileError("تصدير تقرير المراسلات بصيغة PDF", ex);
-            }
-            finally
-            {
-                Mouse.OverrideCursor = previousCursor;
             }
         }
 

@@ -1,111 +1,117 @@
 <Window x:Class="CustomerIssuesManager.DiagnosticWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="نافذة التشخيص" Height="600" Width="800"
-        WindowStartupLocation="CenterScreen"
+        Title="نافذة التشخيص"
+        Height="580" Width="760"
+        MinHeight="420" MinWidth="560"
+        WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
-        Background="#f5f5f5">
-    
-    <Grid Margin="20">
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="13"
+        Background="{StaticResource SurfaceMainBrush}">
+
+    <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        
+
         <!-- Header -->
-        <StackPanel Grid.Row="0" Margin="0,0,0,20">
-            <TextBlock Text="🔍 نافذة التشخيص" 
-                       FontSize="24" 
-                       FontWeight="Bold" 
-                       Foreground="#2c3e50"
-                       HorizontalAlignment="Center"
-                       Margin="0,0,0,10"/>
-            <TextBlock Text="هذه النافذة تساعد في تحديد مصدر رسائل الخطأ" 
-                       FontSize="14" 
-                       Foreground="#7f8c8d"
-                       HorizontalAlignment="Center"/>
-        </StackPanel>
-        
+        <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="16,12">
+            <StackPanel>
+                <TextBlock Text="🔍 نافذة التشخيص" Style="{StaticResource PageHeaderTextStyle}"/>
+                <TextBlock Text="فحص اتصال قاعدة البيانات والخدمات الداخلية وعرض سجل الاختبارات"
+                           Style="{StaticResource HeaderSubtitleTextStyle}"
+                           Margin="0,2,0,0"/>
+            </StackPanel>
+        </Border>
+
         <!-- Log Display -->
-        <Border Grid.Row="1" 
-                Background="White" 
-                CornerRadius="8" 
-                BorderBrush="#e0e0e0" 
-                BorderThickness="1"
-                Padding="15">
+        <Border Grid.Row="1"
+                Style="{StaticResource AppCardStyle}"
+                Margin="16,14,16,12">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
-                
-                <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
-                    <TextBlock Text="📋 سجل الأحداث:" 
-                               FontWeight="Bold" 
+
+                <Grid Grid.Row="0" Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0"
+                               Text="📋 سجل التشخيص:"
+                               Style="{StaticResource SectionHeaderTextStyle}"
                                VerticalAlignment="Center"/>
-                    <Button x:Name="ClearButton" 
-                            Content="مسح السجل" 
-                            Margin="10,0,0,0"
-                            Padding="10,5"
-                            Background="#3498db"
-                            Foreground="White"
-                            BorderThickness="0"
-                            Click="ClearButton_Click"/>
-                    <Button x:Name="CopyButton" 
-                            Content="نسخ السجل" 
-                            Margin="5,0,0,0"
-                            Padding="10,5"
-                            Background="#27ae60"
-                            Foreground="White"
-                            BorderThickness="0"
-                            Click="CopyButton_Click"/>
-                </StackPanel>
-                
-                <ScrollViewer Grid.Row="1" 
-                              VerticalScrollBarVisibility="Auto"
-                              HorizontalScrollBarVisibility="Auto">
-                    <TextBox x:Name="LogTextBox" 
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button x:Name="ClearButton"
+                                Content="🧹 مسح السجل"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Padding="12,5"
+                                Margin="0,0,8,0"
+                                ToolTip="مسح جميع الأسطر من سجل التشخيص"
+                                Click="ClearButton_Click"/>
+                        <Button x:Name="CopyButton"
+                                Content="📋 نسخ السجل"
+                                Style="{StaticResource SuccessButtonStyle}"
+                                Padding="12,5"
+                                ToolTip="نسخ محتوى سجل التشخيص إلى الحافظة"
+                                Click="CopyButton_Click"/>
+                    </StackPanel>
+                </Grid>
+
+                <Border Grid.Row="1"
+                        Background="{StaticResource SurfaceMainBrush}"
+                        BorderBrush="{StaticResource BorderGridBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4">
+                    <TextBox x:Name="LogTextBox"
                              IsReadOnly="True"
-                             FontFamily="Consolas"
-                             FontSize="11"
-                             Background="#fafafa"
+                             FontFamily="{StaticResource AppMonoFontFamily}"
+                             FontSize="12"
+                             Foreground="{StaticResource TextPrimaryBrush}"
+                             Background="Transparent"
                              BorderThickness="0"
+                             Padding="10"
                              TextWrapping="Wrap"
-                             VerticalAlignment="Stretch"/>
-                </ScrollViewer>
+                             VerticalScrollBarVisibility="Auto"
+                             HorizontalScrollBarVisibility="Auto"/>
+                </Border>
             </Grid>
         </Border>
-        
-        <!-- Buttons -->
-        <StackPanel Grid.Row="2" 
-                    Orientation="Horizontal" 
-                    HorizontalAlignment="Center" 
-                    Margin="0,20,0,0">
-            <Button x:Name="TestDatabaseButton" 
-                    Content="اختبار قاعدة البيانات" 
-                    Margin="5"
-                    Padding="15,8"
-                    Background="#e74c3c"
-                    Foreground="White"
-                    BorderThickness="0"
-                    Click="TestDatabaseButton_Click"/>
-            <Button x:Name="TestServicesButton" 
-                    Content="اختبار الخدمات" 
-                    Margin="5"
-                    Padding="15,8"
-                    Background="#f39c12"
-                    Foreground="White"
-                    BorderThickness="0"
-                    Click="TestServicesButton_Click"/>
-            <Button x:Name="CloseButton" 
-                    Content="إغلاق" 
-                    Margin="5"
-                    Padding="15,8"
-                    Background="#95a5a6"
-                    Foreground="White"
-                    BorderThickness="0"
-                    Click="CloseButton_Click"/>
-        </StackPanel>
+
+        <!-- Action Buttons -->
+        <Border Grid.Row="2"
+                Background="{StaticResource SurfaceWhiteBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="16,10">
+            <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <Button x:Name="TestDatabaseButton"
+                        Content="🗄️ اختبار قاعدة البيانات"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Margin="0,2,8,2"
+                        ToolTip="اختبار الاتصال بقاعدة البيانات وعدد السجلات"
+                        Click="TestDatabaseButton_Click"/>
+                <Button x:Name="TestServicesButton"
+                        Content="⚙️ اختبار الخدمات"
+                        Style="{StaticResource WarningButtonStyle}"
+                        Margin="0,2,8,2"
+                        ToolTip="التحقق من جاهزية خدمات المشاكل والمصادقة والموظفين والنسخ الاحتياطي"
+                        Click="TestServicesButton_Click"/>
+                <Button x:Name="CloseButton"
+                        Content="إغلاق"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Margin="0,2,0,2"
+                        IsCancel="True"
+                        ToolTip="إغلاق نافذة التشخيص (Esc)"
+                        Click="CloseButton_Click"/>
+            </WrapPanel>
+        </Border>
     </Grid>
-</Window> 
+</Window>

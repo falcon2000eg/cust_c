@@ -164,6 +164,7 @@ namespace CustomerIssuesManager.Services
             var titleText = new TextBlock
             {
                 Text = config.Title,
+                FontFamily = new System.Windows.Media.FontFamily("Segoe UI"),
                 FontWeight = FontWeights.Bold,
                 FontSize = 14,
                 Foreground = WpfBrushes.White,
@@ -175,10 +176,11 @@ namespace CustomerIssuesManager.Services
             _notificationText = new TextBlock
             {
                 Text = message,
-                FontSize = 12,
+                FontFamily = new System.Windows.Media.FontFamily("Segoe UI"),
+                FontSize = 13,
                 Foreground = WpfBrushes.White,
                 TextWrapping = TextWrapping.Wrap,
-                LineHeight = 16
+                LineHeight = 18
             };
             contentPanel.Children.Add(_notificationText);
 
@@ -328,29 +330,29 @@ namespace CustomerIssuesManager.Services
             {
                 CoreNotificationType.Success => new NotificationConfig
                 {
-                    BackgroundColor = WpfColor.FromRgb(16, 185, 129), // #10b981
-                    BorderColor = WpfColor.FromRgb(5, 150, 105),
+                    BackgroundColor = WpfColor.FromRgb(0x15, 0x80, 0x3D), // #15803D (5.02:1 with White)
+                    BorderColor = WpfColor.FromRgb(0x16, 0x65, 0x34),
                     Icon = "✅",
                     Title = "نجح"
                 },
                 CoreNotificationType.Error => new NotificationConfig
                 {
-                    BackgroundColor = WpfColor.FromRgb(239, 68, 68), // #ef4444
-                    BorderColor = WpfColor.FromRgb(220, 38, 38),
+                    BackgroundColor = WpfColor.FromRgb(0xB9, 0x1C, 0x1C), // #B91C1C (6.47:1 with White)
+                    BorderColor = WpfColor.FromRgb(0x99, 0x1B, 0x1B),
                     Icon = "❌",
                     Title = "خطأ"
                 },
                 CoreNotificationType.Warning => new NotificationConfig
                 {
-                    BackgroundColor = WpfColor.FromRgb(245, 158, 11), // #f59e0b
-                    BorderColor = WpfColor.FromRgb(217, 119, 6),
+                    BackgroundColor = WpfColor.FromRgb(0xB4, 0x53, 0x09), // #B45309 (5.02:1 with White)
+                    BorderColor = WpfColor.FromRgb(0x92, 0x40, 0x0E),
                     Icon = "⚠️",
                     Title = "تحذير"
                 },
                 _ => new NotificationConfig
                 {
-                    BackgroundColor = WpfColor.FromRgb(59, 130, 246), // #3b82f6
-                    BorderColor = WpfColor.FromRgb(37, 99, 235),
+                    BackgroundColor = WpfColor.FromRgb(0x1D, 0x4E, 0xD8), // #1D4ED8 (6.70:1 with White)
+                    BorderColor = WpfColor.FromRgb(0x1E, 0x40, 0xAF),
                     Icon = "ℹ️",
                     Title = "معلومات"
                 }

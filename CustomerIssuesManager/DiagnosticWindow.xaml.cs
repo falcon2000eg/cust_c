@@ -1,14 +1,14 @@
-using CustomerIssuesManager.Core.Services;
 using CustomerIssuesManager.Core.Data;
-using Microsoft.Extensions.DependencyInjection;
+using CustomerIssuesManager.Core.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using System;
-using System.IO;
+using System.Globalization;
+using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Threading;
-using System.Windows.Forms;
+using System.Windows.Input;
+using WpfKeyEventArgs = System.Windows.Input.KeyEventArgs;
 
 namespace CustomerIssuesManager
 {
@@ -16,41 +16,39 @@ namespace CustomerIssuesManager
     {
         private readonly IServiceProvider _serviceProvider;
         private readonly StringBuilder _logBuilder;
-        private readonly DispatcherTimer _logTimer;
 
         public DiagnosticWindow(IServiceProvider serviceProvider)
         {
             InitializeComponent();
             _serviceProvider = serviceProvider;
             _logBuilder = new StringBuilder();
-            
-            // Setup timer to capture debug output
-            _logTimer = new DispatcherTimer
-            {
-                Interval = TimeSpan.FromMilliseconds(100)
-            };
-            _logTimer.Tick += LogTimer_Tick;
-            _logTimer.Start();
-            
-            LogMessage("🔍 نافذة التشخيص تم فتحها");
-            LogMessage($"⏰ الوقت: {DateTime.Now:yyyy/MM/dd HH:mm:ss}");
-            LogMessage("📋 سيتم التقاط رسائل التصحيح والخطأ هنا");
-            LogMessage("");
+
+            SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
+            Loaded += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
+            PreviewKeyDown += DiagnosticWindow_PreviewKeyDown;
+
+            LogMessage("🔍 تم فتح نافذة التشخيص");
+            LogMessage($"⏰ الوقت: {DateDisplayFormatter.FormatDateTimeWithSeconds(DateTime.Now)}");
+            LogMessage("📋 اضغط على أحد أزرار الاختبار بالأسفل لفحص قاعدة البيانات أو الخدمات.");
+            LogMessage(string.Empty);
         }
 
-        private void LogTimer_Tick(object sender, EventArgs e)
+        private void DiagnosticWindow_PreviewKeyDown(object sender, WpfKeyEventArgs e)
         {
-            // This will be called periodically to check for new debug messages
-            // In a real implementation, you might want to capture Debug.WriteLine output
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                Close();
+            }
         }
 
         private void LogMessage(string message)
         {
-            var timestamp = DateTime.Now.ToString("HH:mm:ss.fff");
-            var logEntry = $"[{timestamp}] {message}";
-            
+            var timestamp = DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+            var logEntry = string.IsNullOrEmpty(message) ? string.Empty : $"[{timestamp}] {message}";
+
             _logBuilder.AppendLine(logEntry);
-            
+
             Dispatcher.Invoke(() =>
             {
                 LogTextBox.AppendText(logEntry + Environment.NewLine);
@@ -61,13 +59,14 @@ namespace CustomerIssuesManager
         private async void TestDatabaseButton_Click(object sender, RoutedEventArgs e)
         {
             LogMessage("🔍 بدء اختبار قاعدة البيانات...");
-            
+
+            using var _ = BusyScope.Enter(TestDatabaseButton, TestServicesButton);
             try
             {
                 using var scope = _serviceProvider.CreateScope();
                 var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                
-                LogMessage("📊 محاولة الاتصال بقاعدة البيانات...");
+
+                LogMessage("📊 جاري التحقق من الاتصال بقاعدة البيانات...");
                 var canConnect = await context.Database.CanConnectAsync();
                 if (!canConnect)
                 {
@@ -75,62 +74,57 @@ namespace CustomerIssuesManager
                     return;
                 }
                 LogMessage("✅ تم الاتصال بقاعدة البيانات بنجاح");
-                
-                LogMessage("📋 محاولة قراءة البيانات...");
+
+                LogMessage("📋 جاري قراءة إحصائيات الجداول...");
                 var caseCount = await context.Cases.CountAsync();
-                LogMessage($"✅ تم العثور على {caseCount} مشكلة في قاعدة البيانات");
-                
+                LogMessage($"✅ عدد المشاكل المسجلة: {caseCount}");
+
                 var categoryCount = await context.IssueCategories.CountAsync();
-                LogMessage($"✅ تم العثور على {categoryCount} تصنيف في قاعدة البيانات");
-                
+                LogMessage($"✅ عدد التصنيفات: {categoryCount}");
+
                 var employeeCount = await context.Employees.CountAsync();
-                LogMessage($"✅ تم العثور على {employeeCount} موظف في قاعدة البيانات");
-                
-                LogMessage("🎉 اختبار قاعدة البيانات مكتمل بنجاح");
+                LogMessage($"✅ عدد الموظفين: {employeeCount}");
+
+                LogMessage("🎉 اكتمل اختبار قاعدة البيانات بنجاح");
             }
             catch (Exception ex)
             {
                 LogMessage($"❌ خطأ في اختبار قاعدة البيانات: {ex.Message}");
-                LogMessage($"📋 تفاصيل الخطأ: {ex.StackTrace}");
             }
         }
 
         private async void TestServicesButton_Click(object sender, RoutedEventArgs e)
         {
             LogMessage("🔍 بدء اختبار الخدمات...");
-            
+
+            using var busy = BusyScope.Enter(TestDatabaseButton, TestServicesButton);
             try
             {
                 using var scope = _serviceProvider.CreateScope();
-                
-                // Test Case Service
+
                 LogMessage("📋 اختبار خدمة المشاكل...");
                 var caseService = scope.ServiceProvider.GetRequiredService<ICaseService>();
                 var cases = await caseService.GetAllCasesAsync();
                 LogMessage($"✅ تم تحميل {cases.Count()} مشكلة بنجاح");
-                
-                // Test Auth Service
+
                 LogMessage("🔐 اختبار خدمة المصادقة...");
-                var authService = scope.ServiceProvider.GetRequiredService<IAuthService>();
-                LogMessage("✅ خدمة المصادقة تعمل بشكل صحيح");
-                
-                // Test Employee Service
+                _ = scope.ServiceProvider.GetRequiredService<IAuthService>();
+                LogMessage("✅ خدمة المصادقة جاهزة");
+
                 LogMessage("👥 اختبار خدمة الموظفين...");
                 var employeeService = scope.ServiceProvider.GetRequiredService<IEmployeeService>();
                 var employees = await employeeService.GetAllEmployeesAsync();
                 LogMessage($"✅ تم تحميل {employees.Count()} موظف بنجاح");
-                
-                // Test Backup Service
+
                 LogMessage("💾 اختبار خدمة النسخ الاحتياطي...");
-                var backupService = scope.ServiceProvider.GetRequiredService<IBackupService>();
-                LogMessage("✅ خدمة النسخ الاحتياطي تعمل بشكل صحيح");
-                
-                LogMessage("🎉 اختبار الخدمات مكتمل بنجاح");
+                _ = scope.ServiceProvider.GetRequiredService<IBackupService>();
+                LogMessage("✅ خدمة النسخ الاحتياطي جاهزة");
+
+                LogMessage("🎉 اكتمل اختبار جميع الخدمات بنجاح");
             }
             catch (Exception ex)
             {
                 LogMessage($"❌ خطأ في اختبار الخدمات: {ex.Message}");
-                LogMessage($"📋 تفاصيل الخطأ: {ex.StackTrace}");
             }
         }
 
@@ -150,20 +144,13 @@ namespace CustomerIssuesManager
             }
             catch (Exception ex)
             {
-                LogMessage($"❌ خطأ في نسخ السجل: {ex.Message}");
+                LogMessage($"❌ تعذر نسخ السجل: {ex.Message}");
             }
         }
 
         private void CloseButton_Click(object sender, RoutedEventArgs e)
         {
-            _logTimer?.Stop();
-            this.Close();
-        }
-
-        protected override void OnClosed(EventArgs e)
-        {
-            _logTimer?.Stop();
-            base.OnClosed(e);
+            Close();
         }
     }
-} 
+}

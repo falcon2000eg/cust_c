@@ -26,12 +26,14 @@ namespace CustomerIssuesManager
             _employeeService = employeeService;
             _serviceProvider = serviceProvider;
             _notificationService = new NotificationService(this);
-            
+
+            this.SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
             this.Loaded += ManageEmployeesWindow_Loaded;
         }
 
         private async void ManageEmployeesWindow_Loaded(object sender, RoutedEventArgs e)
         {
+            WindowBoundsHelper.ClampToWorkArea(this);
             await LoadEmployees();
         }
 
@@ -40,15 +42,28 @@ namespace CustomerIssuesManager
             await LoadEmployees();
         }
 
+        private void UpdateEmployeesEmptyState(int displayedCount)
+        {
+            if (EmployeesEmptyStatePanel != null)
+            {
+                EmployeesEmptyStatePanel.Visibility = displayedCount == 0
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+            }
+        }
+
         private async Task LoadEmployees()
         {
+            using var _ = BusyScope.Enter(RefreshEmployeesButton);
             try
             {
                 _allEmployees = (await _employeeService.GetAllEmployeesAsync()).ToList();
                 await Dispatcher.InvokeAsync(() =>
                 {
+                    var snapshot = new List<Employee>(_allEmployees);
                     EmployeesDataGrid.ItemsSource = null;
-                    EmployeesDataGrid.ItemsSource = new List<Employee>(_allEmployees);
+                    EmployeesDataGrid.ItemsSource = snapshot;
+                    UpdateEmployeesEmptyState(snapshot.Count);
                 });
             }
             catch (Exception ex)
@@ -126,44 +141,47 @@ namespace CustomerIssuesManager
                     return;
                 }
 
-                if (AddButton.Tag is int employeeId)
+                using (BusyScope.Enter(AddButton))
                 {
-                    // Update existing employee while preserving CreatedDate and explicit IsActive choice
-                    var originalEmployee = _editingEmployee ?? _allEmployees.FirstOrDefault(emp => emp.Id == employeeId);
-                    var employee = new Employee
+                    if (AddButton.Tag is int employeeId)
                     {
-                        Id = employeeId,
-                        Name = NameTextBox.Text.Trim(),
-                        Position = PositionTextBox.Text.Trim(),
-                        PerformanceNumber = PerformanceNumberTextBox.Text.Trim(),
-                        IsActive = IsActiveCheckBox.IsChecked ?? originalEmployee?.IsActive ?? false,
-                        CreatedDate = originalEmployee?.CreatedDate ?? DateTime.Now
-                    };
+                        // Update existing employee while preserving CreatedDate and explicit IsActive choice
+                        var originalEmployee = _editingEmployee ?? _allEmployees.FirstOrDefault(emp => emp.Id == employeeId);
+                        var employee = new Employee
+                        {
+                            Id = employeeId,
+                            Name = NameTextBox.Text.Trim(),
+                            Position = PositionTextBox.Text.Trim(),
+                            PerformanceNumber = PerformanceNumberTextBox.Text.Trim(),
+                            IsActive = IsActiveCheckBox.IsChecked ?? originalEmployee?.IsActive ?? false,
+                            CreatedDate = originalEmployee?.CreatedDate ?? DateTime.Now
+                        };
 
-                    await _employeeService.UpdateEmployeeAsync(employee);
-                    _editingEmployee = null;
-                    _notificationService.ShowNotification("تم تحديث الموظف بنجاح", NotificationType.Success);
-                }
-                else
-                {
-                    // Add new employee
-                    var employee = new Employee
+                        await _employeeService.UpdateEmployeeAsync(employee);
+                        _editingEmployee = null;
+                        _notificationService.ShowNotification("تم تحديث الموظف بنجاح", NotificationType.Success);
+                    }
+                    else
                     {
-                        Name = NameTextBox.Text.Trim(),
-                        Position = PositionTextBox.Text.Trim(),
-                        PerformanceNumber = PerformanceNumberTextBox.Text.Trim(),
-                        IsActive = IsActiveCheckBox.IsChecked ?? true,
-                        CreatedDate = DateTime.Now
-                    };
+                        // Add new employee
+                        var employee = new Employee
+                        {
+                            Name = NameTextBox.Text.Trim(),
+                            Position = PositionTextBox.Text.Trim(),
+                            PerformanceNumber = PerformanceNumberTextBox.Text.Trim(),
+                            IsActive = IsActiveCheckBox.IsChecked ?? true,
+                            CreatedDate = DateTime.Now
+                        };
 
-                    await _employeeService.CreateEmployeeAsync(employee);
-                    _notificationService.ShowNotification("تم إضافة الموظف بنجاح", NotificationType.Success);
+                        await _employeeService.CreateEmployeeAsync(employee);
+                        _notificationService.ShowNotification("تم إضافة الموظف بنجاح", NotificationType.Success);
+                    }
+
+                    // Hide form and reload data
+                    EmployeeFormPanel.Visibility = Visibility.Collapsed;
+                    AddButton.Tag = null;
+                    await LoadEmployees();
                 }
-
-                // Hide form and reload data
-                EmployeeFormPanel.Visibility = Visibility.Collapsed;
-                AddButton.Tag = null;
-                await LoadEmployees();
             }
             catch (Exception ex)
             {
@@ -185,9 +203,12 @@ namespace CustomerIssuesManager
 
                     if (result == MessageBoxResult.Yes)
                     {
-                        await _employeeService.DeleteEmployeeAsync(selectedEmployee.Id);
-                        _notificationService.ShowNotification("تم حذف الموظف بنجاح", NotificationType.Success);
-                        await LoadEmployees();
+                        using (BusyScope.Enter(DeleteEmployeeActionButton))
+                        {
+                            await _employeeService.DeleteEmployeeAsync(selectedEmployee.Id);
+                            _notificationService.ShowNotification("تم حذف الموظف بنجاح", NotificationType.Success);
+                            await LoadEmployees();
+                        }
                     }
                 }
                 else
@@ -220,6 +241,7 @@ namespace CustomerIssuesManager
                 ).ToList();
 
                 EmployeesDataGrid.ItemsSource = filteredEmployees;
+                UpdateEmployeesEmptyState(filteredEmployees.Count);
             }
             catch (Exception ex)
             {

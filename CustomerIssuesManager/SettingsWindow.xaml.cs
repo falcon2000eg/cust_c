@@ -39,7 +39,8 @@ namespace CustomerIssuesManager
             
             // Subscribe to settings changes for notifications
             _settingsService.SettingsChanged += SettingsService_SettingsChanged;
-            
+
+            this.SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
             this.Loaded += SettingsWindow_Loaded;
             this.Closing += SettingsWindow_Closing;
         }
@@ -54,6 +55,7 @@ namespace CustomerIssuesManager
 
         private void SettingsWindow_Loaded(object sender, RoutedEventArgs e)
         {
+            WindowBoundsHelper.ClampToWorkArea(this);
             LoadCurrentSettings();
         }
 
@@ -85,7 +87,6 @@ namespace CustomerIssuesManager
                 OrganizeByDateCheckBox.IsChecked = _settingsService.GetOrganizeByDate();
                 
                 // Load UI settings
-                DarkModeCheckBox.IsChecked = _settingsService.GetDarkMode();
                 ShowNotificationsCheckBox.IsChecked = _settingsService.GetShowNotifications();
                 
                 // Load backup settings
@@ -134,7 +135,11 @@ namespace CustomerIssuesManager
 
                 if (saveFileDialog.ShowDialog() == true)
                 {
-                    bool success = await _settingsService.ExportSettingsAsync(saveFileDialog.FileName);
+                    bool success;
+                    using (BusyScope.Enter(ExportSettingsButton, ImportSettingsButton))
+                    {
+                        success = await _settingsService.ExportSettingsAsync(saveFileDialog.FileName);
+                    }
                     if (success)
                     {
                         _notificationService.ShowNotification("تم تصدير الإعدادات بنجاح", NotificationType.Success);
@@ -163,7 +168,11 @@ namespace CustomerIssuesManager
 
                 if (openFileDialog.ShowDialog() == true)
                 {
-                    bool success = await _settingsService.ImportSettingsAsync(openFileDialog.FileName);
+                    bool success;
+                    using (BusyScope.Enter(ExportSettingsButton, ImportSettingsButton))
+                    {
+                        success = await _settingsService.ImportSettingsAsync(openFileDialog.FileName);
+                    }
                     if (success)
                     {
                         _notificationService.ShowNotification("تم استيراد الإعدادات بنجاح", NotificationType.Success);
@@ -245,14 +254,15 @@ namespace CustomerIssuesManager
                 return;
 
             Exception? backupException = null;
-            var previousCursor = Mouse.OverrideCursor;
             _isBackupOrRestoreInProgress = true;
             SetActionButtonsEnabled(false);
-            Mouse.OverrideCursor = WpfCursors.Wait;
 
             try
             {
-                await _backupService.CreateBackupAsync();
+                using (BusyScope.Enter())
+                {
+                    await _backupService.CreateBackupAsync();
+                }
             }
             catch (Exception ex)
             {
@@ -260,7 +270,6 @@ namespace CustomerIssuesManager
             }
             finally
             {
-                Mouse.OverrideCursor = previousCursor;
                 SetActionButtonsEnabled(true);
                 _isBackupOrRestoreInProgress = false;
             }
@@ -299,14 +308,15 @@ namespace CustomerIssuesManager
             // Step 1: Validate the selected file before asking for confirmation
             BackupValidationResult? validationResult = null;
             Exception? validationException = null;
-            var previousCursor = Mouse.OverrideCursor;
             _isBackupOrRestoreInProgress = true;
             SetActionButtonsEnabled(false);
-            Mouse.OverrideCursor = WpfCursors.Wait;
 
             try
             {
-                validationResult = await _backupService.ValidateBackupFileAsync(selectedFilePath);
+                using (BusyScope.Enter())
+                {
+                    validationResult = await _backupService.ValidateBackupFileAsync(selectedFilePath);
+                }
             }
             catch (Exception ex)
             {
@@ -314,7 +324,6 @@ namespace CustomerIssuesManager
             }
             finally
             {
-                Mouse.OverrideCursor = previousCursor;
                 SetActionButtonsEnabled(true);
                 _isBackupOrRestoreInProgress = false;
             }
@@ -358,20 +367,21 @@ namespace CustomerIssuesManager
             // Step 3: Execute transaction-safe restore + live EF/UI reload without restarting
             BackupRestoreResult? restoreResult = null;
             Exception? restoreException = null;
-            previousCursor = Mouse.OverrideCursor;
             _isBackupOrRestoreInProgress = true;
             SetActionButtonsEnabled(false);
-            Mouse.OverrideCursor = WpfCursors.Wait;
 
             try
             {
-                if (WpfApplication.Current is App currentApp)
+                using (BusyScope.Enter())
                 {
-                    restoreResult = await currentApp.RestoreDatabaseAndRefreshAsync(selectedFilePath);
-                }
-                else
-                {
-                    restoreResult = await _backupService.RestoreBackupAsync(selectedFilePath);
+                    if (WpfApplication.Current is App currentApp)
+                    {
+                        restoreResult = await currentApp.RestoreDatabaseAndRefreshAsync(selectedFilePath);
+                    }
+                    else
+                    {
+                        restoreResult = await _backupService.RestoreBackupAsync(selectedFilePath);
+                    }
                 }
             }
             catch (Exception ex)
@@ -380,7 +390,6 @@ namespace CustomerIssuesManager
             }
             finally
             {
-                Mouse.OverrideCursor = previousCursor;
                 SetActionButtonsEnabled(true);
                 _isBackupOrRestoreInProgress = false;
             }
@@ -423,7 +432,10 @@ namespace CustomerIssuesManager
 
                 if (result == WpfMessageBoxResult.Yes)
                 {
-                    _fileManagerService.CleanupOldBackups();
+                    using (BusyScope.Enter(CleanupFilesButton))
+                    {
+                        _fileManagerService.CleanupOldBackups();
+                    }
                     _notificationService.ShowNotification("تم تنظيف الملفات القديمة بنجاح", NotificationType.Success);
                 }
             }
@@ -484,7 +496,6 @@ namespace CustomerIssuesManager
             _settingsService.SetOrganizeByDate(OrganizeByDateCheckBox.IsChecked ?? false);
 
             // Save UI settings
-            _settingsService.SetDarkMode(DarkModeCheckBox.IsChecked ?? false);
             _settingsService.SetShowNotifications(ShowNotificationsCheckBox.IsChecked ?? true);
 
             // Save backup settings

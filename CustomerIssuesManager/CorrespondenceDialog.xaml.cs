@@ -24,6 +24,7 @@ namespace CustomerIssuesManager
         public CorrespondenceDialog()
         {
             InitializeComponent();
+            SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
             Loaded += CorrespondenceDialog_Loaded;
 
             // الحصول على خدمة الحالات من مزود الخدمات
@@ -57,6 +58,7 @@ namespace CustomerIssuesManager
 
         private async void CorrespondenceDialog_Loaded(object sender, RoutedEventArgs e)
         {
+            WindowBoundsHelper.ClampToWorkArea(this);
             if (_isEditMode)
             {
                 MessageContentTextBox.Focus();

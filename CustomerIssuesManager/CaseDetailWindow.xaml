@@ -4,20 +4,25 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="تفاصيل المشكلة" Height="620" Width="580" MinHeight="440" MinWidth="460"
+        Title="تفاصيل المشكلة"
+        Height="620" Width="600"
+        MinHeight="440" MinWidth="460"
         WindowStartupLocation="CenterOwner"
-        FlowDirection="RightToLeft">
-    <Grid Margin="15">
+        FlowDirection="RightToLeft"
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="13"
+        Background="{StaticResource SurfaceMainBrush}">
+    <Grid Margin="14">
         <Grid.RowDefinitions>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <TabControl Grid.Row="0">
+        <TabControl Grid.Row="0" Background="{StaticResource SurfaceWhiteBrush}">
             <TabItem Header="تفاصيل المشكلة">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="10">
-                        <TextBlock Text="بيانات العميل" FontSize="16" FontWeight="Bold" Margin="0,0,0,10"/>
+                    <StackPanel Margin="12">
+                        <TextBlock Text="بيانات العميل" Style="{StaticResource SectionHeaderTextStyle}" Margin="0,0,0,10"/>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
@@ -30,27 +35,28 @@
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="اسم العميل: *" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                            <TextBox Grid.Row="0" Grid.Column="1" x:Name="CustomerNameTextBox" Margin="5"/>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="اسم العميل: *" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox Grid.Row="0" Grid.Column="1" x:Name="CustomerNameTextBox" Padding="6,4" Margin="5"/>
 
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="رقم المشترك:" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="رقم المشترك:" Foreground="{StaticResource TextMutedBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <TextBox Grid.Row="1" Grid.Column="1"
                                      x:Name="SubscriberNumberTextBox"
+                                     Padding="6,4"
                                      FlowDirection="LeftToRight"
                                      TextAlignment="Right"
                                      ToolTip="الصيغة: 01/09/15/15/01/01/00"
                                      Margin="5"/>
 
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="رقم الهاتف:" VerticalAlignment="Center"/>
-                            <TextBox Grid.Row="2" Grid.Column="1" x:Name="PhoneTextBox" Margin="5"/>
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="رقم الهاتف:" Foreground="{StaticResource TextMutedBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox Grid.Row="2" Grid.Column="1" x:Name="PhoneTextBox" Padding="6,4" Margin="5"/>
 
-                            <TextBlock Grid.Row="3" Grid.Column="0" Text="العنوان:" VerticalAlignment="Center"/>
-                            <TextBox Grid.Row="3" Grid.Column="1" x:Name="AddressTextBox" Margin="5"/>
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="العنوان:" Foreground="{StaticResource TextMutedBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox Grid.Row="3" Grid.Column="1" x:Name="AddressTextBox" Padding="6,4" Margin="5"/>
                         </Grid>
 
-                        <Separator Margin="0,15"/>
+                        <Separator Margin="0,14"/>
 
-                        <TextBlock Text="تفاصيل المشكلة" FontSize="16" FontWeight="Bold" Margin="0,0,0,10"/>
+                        <TextBlock Text="تفاصيل المشكلة" Style="{StaticResource SectionHeaderTextStyle}" Margin="0,0,0,10"/>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
@@ -69,52 +75,69 @@
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="تاريخ الاستلام: *" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="تاريخ الاستلام: *" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <DatePicker Grid.Row="0" Grid.Column="1" x:Name="ReceivedDatePicker" Margin="5"/>
 
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="التصنيف: *" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="التصنيف: *" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <ComboBox Grid.Row="1" Grid.Column="1" x:Name="CategoryComboBox" Margin="5" DisplayMemberPath="CategoryName" SelectedValuePath="Id"/>
 
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="الحالة: *" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="الحالة: *" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <ComboBox Grid.Row="2" Grid.Column="1" x:Name="StatusComboBox" Margin="5" SelectionChanged="StatusComboBox_SelectionChanged"/>
 
-                            <TextBlock Grid.Row="3" Grid.Column="0" Text="الأولوية: *" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="الأولوية: *" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <ComboBox Grid.Row="3" Grid.Column="1" x:Name="PriorityComboBox" Margin="5"/>
 
-                            <TextBlock Grid.Row="4" Grid.Column="0" Text="الموظف المسؤول:" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="الموظف المسؤول:" Foreground="{StaticResource TextMutedBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <ComboBox Grid.Row="4" Grid.Column="1" x:Name="ResponsibleEmployeeComboBox" Margin="5" DisplayMemberPath="DisplayName"/>
 
-                            <TextBlock Grid.Row="5" Grid.Column="0" Text="وصف المشكلة: *" FontWeight="SemiBold" VerticalAlignment="Top" Margin="0,8,0,0"/>
-                            <TextBox Grid.Row="5" Grid.Column="1" x:Name="ProblemDescriptionTextBox" Margin="5" Height="80" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
+                            <TextBlock Grid.Row="5" Grid.Column="0" Text="وصف المشكلة: *" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Top" Margin="0,8,8,0"/>
+                            <TextBox Grid.Row="5" Grid.Column="1" x:Name="ProblemDescriptionTextBox" Padding="6,4" Margin="5" Height="80" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
 
-                            <TextBlock Grid.Row="6" Grid.Column="0" Text="الإجراءات المتخذة:" VerticalAlignment="Top" Margin="0,8,0,0"/>
-                            <TextBox Grid.Row="6" Grid.Column="1" x:Name="ActionsTakenTextBox" Margin="5" Height="80" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
-                            
-                            <TextBlock Grid.Row="7" Grid.Column="0" Text="آخر قراءة للعداد:" VerticalAlignment="Center"/>
-                            <TextBox Grid.Row="7" Grid.Column="1" x:Name="LastMeterReadingTextBox" Margin="5"/>
+                            <TextBlock Grid.Row="6" Grid.Column="0" Text="الإجراءات المتخذة:" Foreground="{StaticResource TextMutedBrush}" FontWeight="SemiBold" VerticalAlignment="Top" Margin="0,8,8,0"/>
+                            <TextBox Grid.Row="6" Grid.Column="1" x:Name="ActionsTakenTextBox" Padding="6,4" Margin="5" Height="80" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
 
-                            <TextBlock Grid.Row="8" Grid.Column="0" Text="تاريخ آخر قراءة:" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="7" Grid.Column="0" Text="آخر قراءة للعداد:" Foreground="{StaticResource TextMutedBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox Grid.Row="7" Grid.Column="1" x:Name="LastMeterReadingTextBox" Padding="6,4" Margin="5"/>
+
+                            <TextBlock Grid.Row="8" Grid.Column="0" Text="تاريخ آخر قراءة:" Foreground="{StaticResource TextMutedBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <DatePicker Grid.Row="8" Grid.Column="1" x:Name="LastReadingDatePicker" Margin="5"/>
 
-                            <TextBlock Grid.Row="9" Grid.Column="0" Text="مبلغ المديونية:" VerticalAlignment="Center"/>
-                            <TextBox Grid.Row="9" Grid.Column="1" x:Name="DebtAmountTextBox" Margin="5"/>
+                            <TextBlock Grid.Row="9" Grid.Column="0" Text="مبلغ المديونية:" Foreground="{StaticResource TextMutedBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox Grid.Row="9" Grid.Column="1" x:Name="DebtAmountTextBox" Padding="6,4" Margin="5"/>
                         </Grid>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
+
             <TabItem Header="سجل التدقيق">
-                <DataGrid x:Name="AuditLogDataGrid" AutoGenerateColumns="False" IsReadOnly="True">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="التاريخ" Binding="{Binding Timestamp, StringFormat='yyyy-MM-dd HH:mm'}" Width="120"/>
-                        <DataGridTextColumn Header="الإجراء" Binding="{Binding ActionType}" Width="80"/>
-                        <DataGridTextColumn Header="الموظف" Binding="{Binding PerformedByName}" Width="120"/>
-                        <DataGridTextColumn Header="الوصف" Binding="{Binding ActionDescription}" Width="*"/>
-                    </DataGrid.Columns>
-                </DataGrid>
+                <Grid Margin="6">
+                    <DataGrid x:Name="AuditLogDataGrid" Style="{StaticResource AppDataGridStyle}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="التاريخ" Binding="{Binding Timestamp, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=DateTime}" Width="135"/>
+                            <DataGridTextColumn Header="الإجراء" Binding="{Binding ActionType}" Width="90"/>
+                            <DataGridTextColumn Header="الموظف" Binding="{Binding PerformedByName}" Width="120"/>
+                            <DataGridTextColumn Header="الوصف" Binding="{Binding ActionDescription}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <Border x:Name="AuditLogEmptyStatePanel"
+                            Style="{StaticResource EmptyStateOverlayStyle}"
+                            Margin="1,28,1,1">
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="🕒" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                            <TextBlock x:Name="AuditLogEmptyStateTitleTextBlock"
+                                       Text="لا يوجد سجل تدقيق بعد"
+                                       Style="{StaticResource EmptyStateTitleStyle}"/>
+                            <TextBlock x:Name="AuditLogEmptyStateHintTextBlock"
+                                       Text="هيتم تسجيل حركات التدقيق تلقائياً بمجرد حفظ المشكلة."
+                                       Style="{StaticResource EmptyStateHintStyle}"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
             </TabItem>
         </TabControl>
 
-        <Grid Grid.Row="1" Margin="0,15,0,0">
+        <Grid Grid.Row="1" Margin="0,12,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
@@ -122,20 +145,28 @@
             </Grid.ColumnDefinitions>
 
             <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button x:Name="SaveButton" Content="حفظ" Padding="20,6" Margin="0,2,8,2" Style="{StaticResource SaveButton}" Click="SaveButton_Click"/>
-                <Button x:Name="CancelButton" Content="إلغاء" Padding="20,6" Margin="0,2,0,2" Style="{StaticResource DeleteButton}" IsCancel="True"/>
+                <Button x:Name="SaveButton"
+                        Content="💾 حفظ"
+                        Padding="20,7"
+                        Margin="0,2,8,2"
+                        Style="{StaticResource SaveButton}"
+                        ToolTip="حفظ بيانات المشكلة وإغلاق النافذة"
+                        Click="SaveButton_Click"/>
+                <Button x:Name="CancelButton"
+                        Content="إلغاء"
+                        Padding="20,7"
+                        Margin="0,2,0,2"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        ToolTip="إلغاء التعديلات وإغلاق النافذة (Esc)"
+                        IsCancel="True"/>
             </WrapPanel>
 
             <Button Grid.Column="2"
                     x:Name="OpenCaseFolderButton"
                     Content="📂 فتح مجلد القضية"
-                    Padding="14,6"
+                    Padding="14,7"
                     Margin="8,2,0,2"
-                    Background="#3498DB"
-                    Foreground="White"
-                    FontWeight="Bold"
-                    BorderThickness="0"
-                    Cursor="Hand"
+                    Style="{StaticResource PrimaryButtonStyle}"
                     IsEnabled="False"
                     ToolTip="فتح مجلد مرفقات هذه القضية على الجهاز"
                     Click="OpenCaseFolderButton_Click"/>
