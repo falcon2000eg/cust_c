@@ -290,7 +290,7 @@
                                   AutoGenerateColumns="False">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="200"/>
-                                <DataGridTextColumn Header="رقم المشترك" Binding="{Binding SubscriberNumber}" Width="150"/>
+                                <DataGridTextColumn Header="رقم المشترك" Binding="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}" Width="160"/>
                                 <DataGridTextColumn Header="تصنيف المشكلة" Binding="{Binding Category.CategoryName}" Width="150"/>
                                 <DataGridTextColumn Header="حالة المشكلة" Binding="{Binding Status}" Width="120"/>
                                 <DataGridTextColumn Header="تاريخ الإضافة" Binding="{Binding CreatedDate, StringFormat=yyyy/MM/dd}" Width="120"/>

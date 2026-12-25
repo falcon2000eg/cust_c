@@ -84,7 +84,7 @@ namespace CustomerIssuesManager
                 var criteria = new SearchCriteria
                 {
                     CustomerName = CustomerNameTextBox.Text.Trim(),
-                    SubscriberNumber = SubscriberNumberTextBox.Text.Trim(),
+                    SubscriberNumber = SubscriberNumberFormatter.StripSlashes(SubscriberNumberTextBox.Text),
                     Address = AddressTextBox.Text.Trim(),
                     ProblemDescription = ProblemDescriptionTextBox.Text.Trim(),
                     ActionsTaken = ActionsTakenTextBox.Text.Trim(),

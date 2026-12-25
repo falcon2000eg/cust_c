@@ -1,4 +1,4 @@
-﻿using CustomerIssuesManager.Core.Models;
+using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
 using CustomerIssuesManager.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -607,7 +607,8 @@ namespace CustomerIssuesManager
             
             // Load case details into the display area
             CustomerNameTextBox.Text = caseItem.CustomerName;
-            SubscriberNumberTextBox.Text = caseItem.SubscriberNumber;
+            SubscriberNumberInputHelper.SetTextWithoutMasking(SubscriberNumberTextBox, caseItem.SubscriberNumber);
+            ValidationHelper.ClearValidationError(SubscriberNumberTextBox);
             PhoneTextBox.Text = caseItem.Phone ?? "";
             AddressTextBox.Text = caseItem.Address ?? "";
             ProblemDescriptionTextBox.Text = caseItem.ProblemDescription ?? "";
@@ -838,7 +839,8 @@ namespace CustomerIssuesManager
         private void ClearCaseDisplay()
         {
             CustomerNameTextBox.Text = "";
-            SubscriberNumberTextBox.Text = "";
+            SubscriberNumberInputHelper.SetTextWithoutMasking(SubscriberNumberTextBox, string.Empty);
+            ValidationHelper.ClearValidationError(SubscriberNumberTextBox);
             PhoneTextBox.Text = "";
             AddressTextBox.Text = "";
             ProblemDescriptionTextBox.Text = "";
@@ -880,10 +882,50 @@ namespace CustomerIssuesManager
                 return;
             }
 
+            bool isUnchangedLegacySubscriberNumber =
+                SubscriberNumberInputHelper.IsUnchangedLegacyValue(SubscriberNumberTextBox, _selectedCase.SubscriberNumber);
+
             // Validate required fields before saving
-            if (!ValidateForm())
+            if (!ValidateForm(allowUnchangedLegacySubscriberNumber: isUnchangedLegacySubscriberNumber))
             {
                 return;
+            }
+
+            string? subscriberNumberToSave;
+            if (isUnchangedLegacySubscriberNumber)
+            {
+                // الحفاظ على رقم المشترك القديم كما هو إذا لم يقم المستخدم بتعديله
+                subscriberNumberToSave = _selectedCase.SubscriberNumber;
+            }
+            else if (SubscriberNumberFormatter.TryFormat(SubscriberNumberTextBox.Text, out var canonicalSubscriberNumber))
+            {
+                subscriberNumberToSave = canonicalSubscriberNumber;
+            }
+            else
+            {
+                ValidationHelper.ValidateSubscriberNumber(SubscriberNumberTextBox);
+                return;
+            }
+
+            if (!string.IsNullOrWhiteSpace(subscriberNumberToSave))
+            {
+                try
+                {
+                    var matchingCases = await _caseService.FindCasesBySubscriberNumberAsync(
+                        subscriberNumberToSave,
+                        excludeCaseId: _selectedCase.Id);
+
+                    if (matchingCases.Count > 0 &&
+                        !SubscriberNumberInputHelper.ConfirmDuplicateSubscriberNumber(subscriberNumberToSave, matchingCases))
+                    {
+                        return;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _notificationService.ShowDatabaseError("التحقق من تكرار رقم المشترك", ex);
+                    return;
+                }
             }
 
             await _loadingService.ExecuteWithLoadingAsync(async () =>
@@ -892,7 +934,7 @@ namespace CustomerIssuesManager
                 {
                     // Update case properties from UI
                     _selectedCase.CustomerName = CustomerNameTextBox.Text;
-                    _selectedCase.SubscriberNumber = SubscriberNumberTextBox.Text;
+                    _selectedCase.SubscriberNumber = subscriberNumberToSave;
                     _selectedCase.Phone = PhoneTextBox.Text;
                     _selectedCase.Address = AddressTextBox.Text;
                     _selectedCase.ProblemDescription = ProblemDescriptionTextBox.Text;
@@ -949,7 +991,7 @@ namespace CustomerIssuesManager
         /// Validates all form fields before saving
         /// </summary>
         /// <returns>True if all validations pass, false otherwise</returns>
-        private bool ValidateForm()
+        private bool ValidateForm(bool allowUnchangedLegacySubscriberNumber = false)
         {
             var errors = new List<string>();
             bool isValid = true;
@@ -961,9 +1003,13 @@ namespace CustomerIssuesManager
                 isValid = false;
             }
 
-            if (!ValidationHelper.ValidateSubscriberNumber(SubscriberNumberTextBox))
+            if (allowUnchangedLegacySubscriberNumber)
             {
-                errors.Add("• رقم المشترك مطلوب أو غير صحيح");
+                ValidationHelper.ClearValidationError(SubscriberNumberTextBox);
+            }
+            else if (!ValidationHelper.ValidateSubscriberNumber(SubscriberNumberTextBox))
+            {
+                errors.Add($"• رقم المشترك لازم يكون 14 رقم بالصيغة {SubscriberNumberFormatter.ExampleFormat}");
                 isValid = false;
             }
 
@@ -1042,7 +1088,7 @@ namespace CustomerIssuesManager
         {
             // Add TextChanged event handlers for real-time validation
             CustomerNameTextBox.TextChanged += (s, e) => ValidationHelper.ValidateRequiredField(CustomerNameTextBox, "اسم العميل");
-            SubscriberNumberTextBox.TextChanged += (s, e) => ValidationHelper.ValidateSubscriberNumber(SubscriberNumberTextBox);
+            SubscriberNumberInputHelper.Attach(SubscriberNumberTextBox, tb => ValidationHelper.ValidateSubscriberNumber(tb));
             
             // Optional fields - only validate format if they have content
             PhoneTextBox.TextChanged += (s, e) => ValidationHelper.ClearValidationError(PhoneTextBox);
@@ -1314,7 +1360,7 @@ namespace CustomerIssuesManager
                                     matchesSearch = caseItem.CustomerName.Contains(searchText, StringComparison.OrdinalIgnoreCase);
                                     break;
                                 case "رقم المشترك":
-                                    matchesSearch = caseItem.SubscriberNumber?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false;
+                                    matchesSearch = SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, searchText);
                                     break;
                                 case "التصنيف":
                                     matchesSearch = caseItem.Category?.CategoryName?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false;
@@ -1324,7 +1370,7 @@ namespace CustomerIssuesManager
                                     break;
                                 default: // "الكل"
                                     matchesSearch = caseItem.CustomerName.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
-                                                   (caseItem.SubscriberNumber?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                                                   SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, searchText) ||
                                                    (caseItem.Category?.CategoryName?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
                                                    caseItem.Status.Contains(searchText, StringComparison.OrdinalIgnoreCase);
                                     break;
@@ -1368,7 +1414,7 @@ namespace CustomerIssuesManager
                                 matchesSearch = caseItem.CustomerName.Contains(searchText, StringComparison.OrdinalIgnoreCase);
                                 break;
                             case "رقم المشترك":
-                                matchesSearch = caseItem.SubscriberNumber?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false;
+                                matchesSearch = SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, searchText);
                                 break;
                             case "التصنيف":
                                 matchesSearch = caseItem.Category?.CategoryName?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false;
@@ -1378,7 +1424,7 @@ namespace CustomerIssuesManager
                                 break;
                             default: // "الكل"
                                 matchesSearch = caseItem.CustomerName.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
-                                               (caseItem.SubscriberNumber?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                                               SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, searchText) ||
                                                (caseItem.Category?.CategoryName?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
                                                caseItem.Status.Contains(searchText, StringComparison.OrdinalIgnoreCase);
                                 break;

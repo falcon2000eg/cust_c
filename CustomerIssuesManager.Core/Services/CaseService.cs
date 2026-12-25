@@ -201,6 +201,31 @@ namespace CustomerIssuesManager.Core.Services
             return await _context.IssueCategories.ToListAsync();
         }
 
+        public async Task<List<Case>> FindCasesBySubscriberNumberAsync(string subscriberNumber, int? excludeCaseId = null)
+        {
+            var normalized = SubscriberNumberFormatter.StripSlashes(subscriberNumber);
+            if (string.IsNullOrWhiteSpace(normalized))
+            {
+                return new List<Case>();
+            }
+
+            var query = _context.Cases
+                .AsNoTracking()
+                .Include(c => c.Category)
+                .Where(c =>
+                    c.SubscriberNumber != null &&
+                    c.SubscriberNumber.Replace("/", "").Replace(" ", "") == normalized);
+
+            if (excludeCaseId.HasValue)
+            {
+                query = query.Where(c => c.Id != excludeCaseId.Value);
+            }
+
+            return await query
+                .OrderByDescending(c => c.CreatedDate)
+                .ToListAsync();
+        }
+
         public async Task<IEnumerable<Case>> SearchCasesAsync(string searchTerm)
         {
             if (string.IsNullOrWhiteSpace(searchTerm))
@@ -208,14 +233,19 @@ namespace CustomerIssuesManager.Core.Services
                 return await GetAllCasesAsync();
             }
 
-            var lowerCaseSearchTerm = searchTerm.ToLower();
+            var lowerCaseSearchTerm = searchTerm.Trim().ToLower();
+            var normalizedSubscriberSearch = SubscriberNumberFormatter.StripSlashes(searchTerm).ToLower();
+            var hasNormalizedSubscriberSearch = !string.IsNullOrEmpty(normalizedSubscriberSearch);
 
             return await _context.Cases
                 .Include(c => c.Category)
                 .Include(c => c.CreatedBy)
-                .Where(c => 
+                .Where(c =>
                     c.CustomerName.ToLower().Contains(lowerCaseSearchTerm) ||
-                    (c.SubscriberNumber != null && c.SubscriberNumber.ToLower().Contains(lowerCaseSearchTerm)) ||
+                    (c.SubscriberNumber != null && (
+                        c.SubscriberNumber.ToLower().Contains(lowerCaseSearchTerm) ||
+                        (hasNormalizedSubscriberSearch &&
+                         c.SubscriberNumber.Replace("/", "").Replace(" ", "").ToLower().Contains(normalizedSubscriberSearch)))) ||
                     (c.Phone != null && c.Phone.Contains(lowerCaseSearchTerm)) ||
                     c.Category.CategoryName.ToLower().Contains(lowerCaseSearchTerm) ||
                     c.Status.ToLower().Contains(lowerCaseSearchTerm)
@@ -247,7 +277,15 @@ namespace CustomerIssuesManager.Core.Services
             if (!string.IsNullOrWhiteSpace(customerName))
                 query = query.Where(c => c.CustomerName.Contains(customerName));
             if (!string.IsNullOrWhiteSpace(subscriberNumber))
-                query = query.Where(c => c.SubscriberNumber.Contains(subscriberNumber));
+            {
+                var trimmedSub = subscriberNumber.Trim();
+                var normalizedSub = SubscriberNumberFormatter.StripSlashes(subscriberNumber);
+                var hasNormalizedSub = !string.IsNullOrEmpty(normalizedSub);
+                query = query.Where(c =>
+                    c.SubscriberNumber != null && (
+                        c.SubscriberNumber.Contains(trimmedSub) ||
+                        (hasNormalizedSub && c.SubscriberNumber.Replace("/", "").Replace(" ", "").Contains(normalizedSub))));
+            }
             if (!string.IsNullOrWhiteSpace(address))
                 query = query.Where(c => c.Address.Contains(address));
             if (!string.IsNullOrWhiteSpace(status))
@@ -310,10 +348,14 @@ namespace CustomerIssuesManager.Core.Services
             // Comprehensive search (شامل)
             if (criteria.SearchField == SearchFieldTypes.Comprehensive && !string.IsNullOrWhiteSpace(criteria.SearchValue))
             {
-                var searchValue = criteria.SearchValue.ToLower();
+                var searchValue = criteria.SearchValue.Trim().ToLower();
+                var normalizedSubSearch = SubscriberNumberFormatter.StripSlashes(criteria.SearchValue).ToLower();
+                var hasNormalizedSubSearch = !string.IsNullOrEmpty(normalizedSubSearch);
                 query = query.Where(c =>
                     c.CustomerName.ToLower().Contains(searchValue) ||
-                    (c.SubscriberNumber != null && c.SubscriberNumber.ToLower().Contains(searchValue)) ||
+                    (c.SubscriberNumber != null && (
+                        c.SubscriberNumber.ToLower().Contains(searchValue) ||
+                        (hasNormalizedSubSearch && c.SubscriberNumber.Replace("/", "").Replace(" ", "").ToLower().Contains(normalizedSubSearch)))) ||
                     (c.Address != null && c.Address.ToLower().Contains(searchValue)) ||
                     (c.ProblemDescription != null && c.ProblemDescription.ToLower().Contains(searchValue)) ||
                     (c.ActionsTaken != null && c.ActionsTaken.ToLower().Contains(searchValue)) ||
@@ -329,7 +371,15 @@ namespace CustomerIssuesManager.Core.Services
                     query = query.Where(c => c.CustomerName.Contains(criteria.CustomerName));
 
                 if (!string.IsNullOrWhiteSpace(criteria.SubscriberNumber))
-                    query = query.Where(c => c.SubscriberNumber.Contains(criteria.SubscriberNumber));
+                {
+                    var trimmedSub = criteria.SubscriberNumber.Trim();
+                    var normalizedSub = SubscriberNumberFormatter.StripSlashes(criteria.SubscriberNumber);
+                    var hasNormalizedSub = !string.IsNullOrEmpty(normalizedSub);
+                    query = query.Where(c =>
+                        c.SubscriberNumber != null && (
+                            c.SubscriberNumber.Contains(trimmedSub) ||
+                            (hasNormalizedSub && c.SubscriberNumber.Replace("/", "").Replace(" ", "").Contains(normalizedSub))));
+                }
 
                 if (!string.IsNullOrWhiteSpace(criteria.Address))
                     query = query.Where(c => c.Address.Contains(criteria.Address));
@@ -445,7 +495,7 @@ namespace CustomerIssuesManager.Core.Services
             report.AppendLine();
             report.AppendLine("--- بيانات المشكلة ---");
             report.AppendLine($"اسم العميل: {caseData.CustomerName}");
-            report.AppendLine($"رقم المشترك: {caseData.SubscriberNumber}");
+            report.AppendLine($"رقم المشترك: {SubscriberNumberFormatter.FormatForDisplay(caseData.SubscriberNumber)}");
             report.AppendLine($"الهاتف: {caseData.Phone ?? ""}");
             report.AppendLine($"العنوان: {caseData.Address ?? ""}");
             report.AppendLine($"تصنيف المشكلة: {caseData.Category?.CategoryName ?? ""}");
@@ -530,7 +580,7 @@ namespace CustomerIssuesManager.Core.Services
             foreach (var caseItem in cases)
             {
                 csv.WriteField(caseItem.CustomerName);
-                csv.WriteField(caseItem.SubscriberNumber);
+                csv.WriteField(SubscriberNumberFormatter.FormatForDisplay(caseItem.SubscriberNumber));
                 csv.WriteField(caseItem.Category?.CategoryName ?? "");
                 csv.WriteField(caseItem.Status);
                 csv.WriteField(caseItem.CreatedDate);

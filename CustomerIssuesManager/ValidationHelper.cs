@@ -1,3 +1,4 @@
+using CustomerIssuesManager.Core.Services;
 using System;
 using System.Windows;
 using System.Windows.Controls;
@@ -82,27 +83,33 @@ namespace CustomerIssuesManager
         }
 
         /// <summary>
-        /// Validates subscriber number format
+        /// Validates subscriber number format (7 two-digit groups joined by slashes)
         /// </summary>
         /// <param name="textBox">The TextBox containing the subscriber number</param>
+        /// <param name="isRequired">Whether an empty value should fail validation</param>
         /// <returns>True if valid, false otherwise</returns>
-        public static bool ValidateSubscriberNumber(WpfTextBox textBox)
+        public static bool ValidateSubscriberNumber(WpfTextBox textBox, bool isRequired = true)
         {
             string subscriberNumber = textBox.Text?.Trim() ?? "";
-            
+
             if (string.IsNullOrEmpty(subscriberNumber))
             {
-                SetValidationError(textBox, "رقم المشترك مطلوب");
+                if (isRequired)
+                {
+                    SetValidationError(textBox, "رقم المشترك مطلوب");
+                    return false;
+                }
+
+                ClearValidationError(textBox);
+                return true;
+            }
+
+            if (!SubscriberNumberFormatter.TryFormat(subscriberNumber, out _))
+            {
+                SetValidationError(textBox, $"رقم المشترك لازم يكون 14 رقم بالصيغة {SubscriberNumberFormatter.ExampleFormat}");
                 return false;
             }
 
-            // Basic subscriber number validation (numeric)
-            if (!System.Text.RegularExpressions.Regex.IsMatch(subscriberNumber, @"^\d+$"))
-            {
-                SetValidationError(textBox, "رقم المشترك يجب أن يكون أرقام فقط");
-                return false;
-            }
-            
             ClearValidationError(textBox);
             return true;
         }

@@ -12,12 +12,16 @@ public partial class CaseDetailWindow : Window
 {
     private readonly ICaseService _caseService;
     private Case? _currentCase; // Null for new cases, existing for editing
+    private string? _originalSubscriberNumber;
 
     public CaseDetailWindow(ICaseService caseService, Case? caseToEdit = null)
     {
         InitializeComponent();
         _caseService = caseService;
         _currentCase = caseToEdit;
+        SubscriberNumberInputHelper.Attach(
+            SubscriberNumberTextBox,
+            tb => ValidationHelper.ValidateSubscriberNumber(tb, isRequired: false));
         this.Loaded += CaseDetailWindow_Loaded;
         AuditLogDataGrid.MouseDoubleClick += AuditLogDataGrid_MouseDoubleClick;
     }
@@ -52,8 +56,10 @@ public partial class CaseDetailWindow : Window
             _currentCase = fullCase;
 
             // Populate fields
+            _originalSubscriberNumber = _currentCase.SubscriberNumber;
             CustomerNameTextBox.Text = _currentCase.CustomerName;
-            SubscriberNumberTextBox.Text = _currentCase.SubscriberNumber;
+            SubscriberNumberInputHelper.SetTextWithoutMasking(SubscriberNumberTextBox, _currentCase.SubscriberNumber);
+            ValidationHelper.ClearValidationError(SubscriberNumberTextBox);
             PhoneTextBox.Text = _currentCase.Phone ?? "";
             AddressTextBox.Text = _currentCase.Address ?? "";
             ReceivedDatePicker.SelectedDate = _currentCase.ReceivedDate;
@@ -108,106 +114,135 @@ public partial class CaseDetailWindow : Window
             return;
         }
 
-        bool isNewCase = _currentCase == null;
-        if (isNewCase)
-        {
-            var newSelectedCategory = CategoryComboBox.SelectedItem as IssueCategory;
-            if (newSelectedCategory == null)
-            {
-                WpfMessageBox.Show("يرجى اختيار تصنيف للمشكلة.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            if (App.CurrentUser?.Id == null)
-            {
-                WpfMessageBox.Show("خطأ في تحديد المستخدم الحالي.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
-            }
-
-            _currentCase = new Case
-            {
-                CustomerName = CustomerNameTextBox.Text,
-                CategoryId = newSelectedCategory.Id,
-                Status = StatusComboBox.SelectedItem as string ?? "جديدة",
-                CreatedById = App.CurrentUser.Id,
-                CreatedBy = App.CurrentUser,
-                Category = newSelectedCategory,
-            };
-        }
-
-        // Populate the case object from the form
-        _currentCase.CustomerName = CustomerNameTextBox.Text;
-        _currentCase.SubscriberNumber = SubscriberNumberTextBox.Text;
-        _currentCase.Phone = PhoneTextBox.Text;
-        _currentCase.Address = AddressTextBox.Text;
-        _currentCase.ReceivedDate = ReceivedDatePicker.SelectedDate;
-        
         var selectedCategory = CategoryComboBox.SelectedItem as IssueCategory;
-        if (selectedCategory != null)
+        if (selectedCategory == null)
         {
-            _currentCase.CategoryId = selectedCategory.Id;
+            WpfMessageBox.Show("يرجى اختيار تصنيف للمشكلة.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
         }
-        
-        _currentCase.Status = StatusComboBox.SelectedItem as string;
-        _currentCase.ProblemDescription = ProblemDescriptionTextBox.Text;
-        _currentCase.ActionsTaken = ActionsTakenTextBox.Text;
-        
-        // Validate decimal inputs
+
+        if (App.CurrentUser?.Id == null)
+        {
+            WpfMessageBox.Show("خطأ في تحديد المستخدم الحالي.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        bool isNewCase = _currentCase == null;
+        string? subscriberNumberToSave;
+
+        bool isUnchangedLegacySubscriberNumber = !isNewCase &&
+            SubscriberNumberInputHelper.IsUnchangedLegacyValue(SubscriberNumberTextBox, _originalSubscriberNumber);
+
+        if (isUnchangedLegacySubscriberNumber)
+        {
+            // الحفاظ على رقم المشترك القديم كما هو إذا لم يقم المستخدم بتعديله
+            subscriberNumberToSave = _originalSubscriberNumber;
+            ValidationHelper.ClearValidationError(SubscriberNumberTextBox);
+        }
+        else if (string.IsNullOrWhiteSpace(SubscriberNumberTextBox.Text))
+        {
+            subscriberNumberToSave = null;
+            ValidationHelper.ClearValidationError(SubscriberNumberTextBox);
+        }
+        else if (SubscriberNumberFormatter.TryFormat(SubscriberNumberTextBox.Text, out var canonicalSubscriberNumber))
+        {
+            subscriberNumberToSave = canonicalSubscriberNumber;
+            ValidationHelper.ClearValidationError(SubscriberNumberTextBox);
+        }
+        else
+        {
+            ValidationHelper.ValidateSubscriberNumber(SubscriberNumberTextBox, isRequired: false);
+            WpfMessageBox.Show(
+                $"رقم المشترك مش كامل أو غير صحيح.\nلازم يكون 14 رقم بالصيغة: {SubscriberNumberFormatter.ExampleFormat}",
+                "خطأ في رقم المشترك",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            SubscriberNumberTextBox.Focus();
+            return;
+        }
+
+        // Validate decimal inputs before mutating state or checking duplicates
+        decimal? parsedLastMeterReading = null;
         if (!string.IsNullOrWhiteSpace(LastMeterReadingTextBox.Text))
         {
             if (decimal.TryParse(LastMeterReadingTextBox.Text, out var lastMeter))
-                _currentCase.LastMeterReading = lastMeter;
+                parsedLastMeterReading = lastMeter;
             else
             {
                 WpfMessageBox.Show("قيمة قراءة العداد غير صحيحة. يرجى إدخال رقم صحيح.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
         }
-        else
-        {
-            _currentCase.LastMeterReading = null;
-        }
-        
+
+        decimal? parsedDebtAmount = null;
         if (!string.IsNullOrWhiteSpace(DebtAmountTextBox.Text))
         {
             if (decimal.TryParse(DebtAmountTextBox.Text, out var debt))
-                _currentCase.DebtAmount = debt;
+                parsedDebtAmount = debt;
             else
             {
                 WpfMessageBox.Show("قيمة الدين غير صحيحة. يرجى إدخال رقم صحيح.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
         }
-        else
-        {
-            _currentCase.DebtAmount = null;
-        }
-        
-        _currentCase.LastReadingDate = LastReadingDatePicker.SelectedDate;
-        _currentCase.ModifiedDate = DateTime.Now;
-        
-        if (App.CurrentUser?.Id != null)
-        {
-            _currentCase.ModifiedById = App.CurrentUser.Id;
-        }
 
         try
         {
-            if (App.CurrentUser?.Id == null)
+            // Non-blocking duplicate warning before creating/saving the case
+            if (!string.IsNullOrWhiteSpace(subscriberNumberToSave))
             {
-                WpfMessageBox.Show("خطأ في تحديد المستخدم الحالي.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
+                int? excludeCaseId = isNewCase ? null : _currentCase!.Id;
+                var matchingCases = await _caseService.FindCasesBySubscriberNumberAsync(subscriberNumberToSave, excludeCaseId);
+                if (matchingCases.Count > 0 &&
+                    !SubscriberNumberInputHelper.ConfirmDuplicateSubscriberNumber(subscriberNumberToSave, matchingCases))
+                {
+                    return;
+                }
             }
 
+            Case caseToSave;
             if (isNewCase)
             {
-                await _caseService.CreateCaseAsync(_currentCase, App.CurrentUser.Id);
+                caseToSave = new Case
+                {
+                    CustomerName = CustomerNameTextBox.Text,
+                    CategoryId = selectedCategory.Id,
+                    Status = StatusComboBox.SelectedItem as string ?? "جديدة",
+                    CreatedById = App.CurrentUser.Id,
+                    CreatedBy = App.CurrentUser,
+                    Category = selectedCategory,
+                };
             }
             else
             {
-                await _caseService.UpdateCaseAsync(_currentCase, App.CurrentUser.Id);
+                caseToSave = _currentCase!;
             }
-            
+
+            // Populate the case object from the form
+            caseToSave.CustomerName = CustomerNameTextBox.Text;
+            caseToSave.SubscriberNumber = subscriberNumberToSave;
+            caseToSave.Phone = PhoneTextBox.Text;
+            caseToSave.Address = AddressTextBox.Text;
+            caseToSave.ReceivedDate = ReceivedDatePicker.SelectedDate;
+            caseToSave.CategoryId = selectedCategory.Id;
+            caseToSave.Status = StatusComboBox.SelectedItem as string ?? "جديدة";
+            caseToSave.ProblemDescription = ProblemDescriptionTextBox.Text;
+            caseToSave.ActionsTaken = ActionsTakenTextBox.Text;
+            caseToSave.LastMeterReading = parsedLastMeterReading;
+            caseToSave.DebtAmount = parsedDebtAmount;
+            caseToSave.LastReadingDate = LastReadingDatePicker.SelectedDate;
+            caseToSave.ModifiedDate = DateTime.Now;
+            caseToSave.ModifiedById = App.CurrentUser.Id;
+
+            if (isNewCase)
+            {
+                _currentCase = await _caseService.CreateCaseAsync(caseToSave, App.CurrentUser.Id);
+            }
+            else
+            {
+                await _caseService.UpdateCaseAsync(caseToSave, App.CurrentUser.Id);
+            }
+
             DialogResult = true; // This will close the dialog and indicate success
             Close();
         }

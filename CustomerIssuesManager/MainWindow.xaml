@@ -1,4 +1,4 @@
-﻿<Window x:Class="CustomerIssuesManager.MainWindow"
+<Window x:Class="CustomerIssuesManager.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="نظام إدارة مشاكل العملاء - النسخة المحسنة" 
@@ -455,7 +455,9 @@
                                                        FontWeight="Bold" 
                                                        FontSize="14"
                                                        Foreground="{StaticResource TextMain}"/>
-                                            <TextBlock Text="{Binding SubscriberNumber}" 
+                                            <TextBlock Text="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}" 
+                                                       FlowDirection="LeftToRight"
+                                                       TextAlignment="Right"
                                                        Foreground="{StaticResource TextSubtle}"
                                                        FontSize="12"
                                                        Margin="0,2,0,0"/>
@@ -621,7 +623,11 @@
                                             
                                             <StackPanel Grid.Column="1" Grid.Row="0" Margin="10,0,0,0">
                                                 <Label Content="رقم المشترك: *" FontWeight="Bold" Foreground="{StaticResource TextMain}"/>
-                                                <TextBox x:Name="SubscriberNumberTextBox" Margin="0,0,0,10"/>
+                                                <TextBox x:Name="SubscriberNumberTextBox"
+                                                         FlowDirection="LeftToRight"
+                                                         TextAlignment="Right"
+                                                         ToolTip="الصيغة: 01/09/15/15/01/01/00"
+                                                         Margin="0,0,0,10"/>
                                             </StackPanel>
                                             
                                             <StackPanel Grid.Column="0" Grid.Row="1" Margin="0,0,10,0">

@@ -144,7 +144,7 @@ namespace CustomerIssuesManager.Core.Services
             foreach (var caseItem in cases)
             {
                 report.AppendLine($"اسم العميل: {caseItem.CustomerName}");
-                report.AppendLine($"رقم المشترك: {caseItem.SubscriberNumber}");
+                report.AppendLine($"رقم المشترك: {SubscriberNumberFormatter.FormatForDisplay(caseItem.SubscriberNumber)}");
                 report.AppendLine($"تصنيف المشكلة: {caseItem.Category?.CategoryName ?? ""}");
                 report.AppendLine($"حالة المشكلة: {caseItem.Status}");
                 report.AppendLine($"تاريخ الإنشاء: {caseItem.CreatedDate}");

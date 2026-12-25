@@ -34,7 +34,12 @@
                             <TextBox Grid.Row="0" Grid.Column="1" x:Name="CustomerNameTextBox" Margin="5"/>
 
                             <TextBlock Grid.Row="1" Grid.Column="0" Text="رقم المشترك:" VerticalAlignment="Center"/>
-                            <TextBox Grid.Row="1" Grid.Column="1" x:Name="SubscriberNumberTextBox" Margin="5"/>
+                            <TextBox Grid.Row="1" Grid.Column="1"
+                                     x:Name="SubscriberNumberTextBox"
+                                     FlowDirection="LeftToRight"
+                                     TextAlignment="Right"
+                                     ToolTip="الصيغة: 01/09/15/15/01/01/00"
+                                     Margin="5"/>
 
                             <TextBlock Grid.Row="2" Grid.Column="0" Text="رقم الهاتف:" VerticalAlignment="Center"/>
                             <TextBox Grid.Row="2" Grid.Column="1" x:Name="PhoneTextBox" Margin="5"/>
