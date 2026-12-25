@@ -254,7 +254,8 @@
                     <!-- Primary Actions -->
                     <Button Content="➕ إضافة حالة جديدة" 
                             Style="{StaticResource PrimaryButtonStyle}" 
-                            Margin="0,0,8,0" 
+                            Margin="0,0,8,0"
+                            ToolTip="إضافة حالة جديدة (Ctrl+N)"
                             Click="AddButton_Click"/>
                     <Button Content="🔍 البحث المتقدم" 
                             Style="{StaticResource SecondaryButtonStyle}" 
@@ -284,10 +285,12 @@
                             <MenuItem Header="💾 نسخة احتياطية" Click="BackupButton_Click"/>
                             <Separator/>
                             <MenuItem Header="⚙️ الإعدادات" Click="SettingsButton_Click"/>
+                            <MenuItem Header="⌨️ اختصارات لوحة المفاتيح" Click="ShortcutsButton_Click"/>
                             <MenuItem Header="❓ مساعدة" Click="HelpGuide_Click"/>
                             <MenuItem Header="ℹ️ حول" Click="About_Click"/>
                             <Separator/>
-                            <MenuItem Header="🗑️ حذف الحالة (Ctrl+Delete)"
+                            <MenuItem Header="🗑️ حذف الحالة"
+                                      InputGestureText="Ctrl+Delete"
                                       Foreground="{StaticResource ButtonDelete}"
                                       FontWeight="Bold"
                                       Click="DeleteButton_Click"/>
@@ -334,6 +337,7 @@
                                 <TextBox Grid.Column="0" 
                                          x:Name="QuickSearchBox"
                                          Style="{StaticResource SearchBoxStyle}"
+                                         ToolTip="بحث سريع (Ctrl+F)"
                                          TextChanged="QuickSearchBox_TextChanged"/>
                                 
                                 <Button Grid.Column="1" 
@@ -612,6 +616,7 @@
                                     Style="{StaticResource ButtonStyle}"
                                     Background="{StaticResource ButtonSave}"
                                     Margin="0,2,8,2"
+                                    ToolTip="حفظ التغييرات (Ctrl+S)"
                                     Click="SaveButton_Click"/>
                             
                             <Button Content="🖨️ طباعة" 
@@ -630,6 +635,7 @@
                                     Style="{StaticResource ButtonStyle}"
                                     Background="{StaticResource ButtonSecondary}"
                                     Margin="0,2,8,2"
+                                    ToolTip="تحديث البيانات (F5)"
                                     Click="RefreshButton_Click"/>
                             
                             <Button Content="⚙️ الإعدادات" 
@@ -832,22 +838,39 @@
                                     <RowDefinition Height="*"/>
                                 </Grid.RowDefinitions>
                                 
-                                <StackPanel Grid.Row="0" 
-                                            Orientation="Horizontal" 
-                                            HorizontalAlignment="Right" 
-                                            Margin="0,0,0,10">
+                                <WrapPanel Grid.Row="0" 
+                                           Orientation="Horizontal" 
+                                           HorizontalAlignment="Right" 
+                                           Margin="0,0,0,10">
                                     
                                     <Button Content="📎 إضافة مرفق" 
                                             Style="{StaticResource ButtonStyle}"
                                             Background="{StaticResource ButtonAction}"
-                                            Margin="0,0,10,0"
+                                            Margin="0,2,8,2"
                                             Click="AttachButton_Click"/>
+
+                                    <Button x:Name="AttachmentDetailsButton"
+                                            Content="ℹ️ تفاصيل المرفق" 
+                                            Style="{StaticResource ButtonStyle}"
+                                            Background="{StaticResource ButtonSecondary}"
+                                            Margin="0,2,8,2"
+                                            Click="AttachmentDetailsButton_Click"/>
+
+                                    <Button x:Name="OpenCaseFolderButton"
+                                            Content="📂 فتح مجلد القضية" 
+                                            Style="{StaticResource ButtonStyle}"
+                                            Background="{StaticResource ButtonSave}"
+                                            Margin="0,2,8,2"
+                                            IsEnabled="False"
+                                            ToolTip="فتح مجلد مرفقات القضية المحددة على الجهاز"
+                                            Click="OpenCaseFolderButton_Click"/>
                                     
                                     <Button Content="🗑️ حذف مرفق" 
                                             Style="{StaticResource ButtonStyle}"
                                             Background="{StaticResource ButtonDelete}"
+                                            Margin="0,2,0,2"
                                             Click="DeleteAttachmentButton_Click"/>
-                                </StackPanel>
+                                </WrapPanel>
                                 
                                 <DataGrid Grid.Row="1" 
                                           x:Name="AttachmentsDataGrid"

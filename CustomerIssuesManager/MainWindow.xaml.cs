@@ -53,6 +53,7 @@ namespace CustomerIssuesManager
         private bool _shutdownAfterClose;
         private bool _isNavigatingToDashboard;
         private bool _yearlySearchPlaceholderInitialized;
+        private bool _isOpeningAttachmentDetails;
         private List<Case> _allCases = new();
         private List<Case>? _advancedSearchResults;
         private List<Employee> _allEmployees = new();
@@ -1168,10 +1169,19 @@ namespace CustomerIssuesManager
             }
 
             _hasUnsavedChanges = false;
+            UpdateOpenCaseFolderButtonState();
             }
             finally
             {
                 _isLoadingCase = false;
+            }
+        }
+
+        private void UpdateOpenCaseFolderButtonState()
+        {
+            if (OpenCaseFolderButton != null)
+            {
+                OpenCaseFolderButton.IsEnabled = _selectedCase != null && _selectedCase.Id > 0;
             }
         }
 
@@ -1387,6 +1397,7 @@ namespace CustomerIssuesManager
             
             ClearCaseChildGrids();
             _hasUnsavedChanges = false;
+            UpdateOpenCaseFolderButtonState();
             }
             finally
             {
@@ -1887,32 +1898,53 @@ namespace CustomerIssuesManager
             this.Close();
         }
 
+        private void ShortcutsButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var shortcutsWindow = new ShortcutsWindow
+                {
+                    Owner = this
+                };
+                shortcutsWindow.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                _notificationService.ShowError("فشل في فتح نافذة الاختصارات", ex.Message);
+            }
+        }
+
         private void HelpGuide_Click(object sender, RoutedEventArgs e)
         {
-            var helpText = @"
-📖 دليل استخدام النظام
+            var helpText = @"📖 دليل استخدام النظام
 
 🎯 الوظائف الأساسية:
-            • إضافة مشكلة جديدة: Ctrl+N
+• إضافة مشكلة جديدة: Ctrl+N
 • حفظ التغييرات: Ctrl+S
-            • حذف المشكلة: Ctrl+Delete
+• حذف المشكلة: Ctrl+Delete (خارج حقول الكتابة)
 • تحديث البيانات: F5
-• تركيز على البحث: Ctrl+F
-            • التنقل بين المشاكل: Ctrl+↑/↓
+• التركيز على البحث السريع: Ctrl+F
+• التنقل بين المشاكل: Ctrl+↑ / Ctrl+↓
 • مسح التحديد: Esc
 
 🔍 البحث والفلترة:
-• استخدم حقل البحث للبحث الشامل
-• اختر نوع البحث المحدد
-• استخدم فلتر السنة للتصفية
+• استخدم حقل البحث السريع للبحث باسم العميل أو رقم المشترك (بشرطات أو بدون)
+• افتح «فلاتر متقدمة» لتصفية القائمة حسب الحالة والتصنيف والأولوية والسنة والموظف المسؤول
+• يمكنك فتح «⚙️ المزيد ← ⌨️ اختصارات لوحة المفاتيح» في أي وقت لعرض كل الاختصارات الفعّالة.
 
-💡 نصائح:
-            • انقر على أي مشكلة لعرض تفاصيلها
-• استخدم لوحة المفاتيح للتنقل السريع
-• تحقق من الإشعارات للحصول على التحديثات
-";
-            
-            WpfMessageBox.Show(helpText, "دليل الاستخدام", MessageBoxButton.OK, MessageBoxImage.Information);
+هل تريد فتح نافذة اختصارات لوحة المفاتيح الآن؟";
+
+            var result = WpfMessageBox.Show(
+                helpText,
+                "دليل الاستخدام",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Information,
+                MessageBoxResult.No);
+
+            if (result == MessageBoxResult.Yes)
+            {
+                ShortcutsButton_Click(sender, e);
+            }
         }
 
         private void Diagnostic_Click(object sender, RoutedEventArgs e)
@@ -2502,58 +2534,96 @@ namespace CustomerIssuesManager
             }
         }
 
-        private void AttachmentsDataGrid_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        private void OpenCaseFolderButton_Click(object sender, RoutedEventArgs e)
         {
-            if (AttachmentsDataGrid.SelectedItem is Attachment attachment)
+            if (_selectedCase == null || _selectedCase.Id <= 0)
             {
-                try
-                {
-                    if (string.IsNullOrWhiteSpace(attachment.FilePath))
-                    {
-                        WpfMessageBox.Show(
-                            $"المرفق '{attachment.FileName}' ملوش مسار ملف محفوظ.",
-                            "تعذر فتح المرفق",
-                            MessageBoxButton.OK,
-                            MessageBoxImage.Warning);
-                        return;
-                    }
+                WpfMessageBox.Show(
+                    "يرجى اختيار قضية محفوظة أولاً لفتح مجلد المرفقات الخاص بها.",
+                    "تنبيه",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
 
-                    bool fileExists;
-                    try
-                    {
-                        fileExists = File.Exists(attachment.FilePath);
-                    }
-                    catch
-                    {
-                        fileExists = false;
-                    }
-
-                    if (!fileExists)
-                    {
-                        WpfMessageBox.Show(
-                            $"مش قادرين نلاقي الملف '{attachment.FileName}'.\n\n" +
-                            "ممكن يكون الملف اتمسح أو اتنقل من مكانه، أو كان محفوظ على فلاشة أو قرص خارجي مش متوصل دلوقتي.\n\n" +
-                            $"المسار المحفوظ:\n{attachment.FilePath}",
-                            "الملف غير موجود",
-                            MessageBoxButton.OK,
-                            MessageBoxImage.Warning);
-                        return;
-                    }
-
-                    Process.Start(new ProcessStartInfo
-                    {
-                        FileName = attachment.FilePath,
-                        UseShellExecute = true
-                    });
-                }
-                catch (Exception ex)
+            try
+            {
+                var fileManager = _serviceProvider.GetRequiredService<IFileManagerService>();
+                if (!fileManager.TryOpenCaseFolder(_selectedCase.Id, out var errorMessage))
                 {
                     WpfMessageBox.Show(
-                        $"تعذر فتح الملف '{attachment.FileName}'.\n\nالتفاصيل: {ex.Message}",
-                        "خطأ في فتح المرفق",
+                        errorMessage ?? "مجلد مرفقات القضية غير موجود حالياً على الجهاز.",
+                        "مجلد القضية غير موجود",
                         MessageBoxButton.OK,
-                        MessageBoxImage.Error);
+                        MessageBoxImage.Warning);
                 }
+            }
+            catch (Exception ex)
+            {
+                WpfMessageBox.Show(
+                    $"تعذر فتح مجلد القضية:\n{ex.Message}",
+                    "خطأ في فتح المجلد",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+        }
+
+        private void AttachmentDetailsButton_Click(object sender, RoutedEventArgs e)
+        {
+            OpenSelectedAttachmentDetails(showSelectionWarning: true);
+        }
+
+        private void AttachmentsDataGrid_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+            {
+                return;
+            }
+
+            OpenSelectedAttachmentDetails(showSelectionWarning: false);
+        }
+
+        private void OpenSelectedAttachmentDetails(bool showSelectionWarning)
+        {
+            if (_isOpeningAttachmentDetails)
+            {
+                return;
+            }
+
+            if (AttachmentsDataGrid.SelectedItem is not Attachment attachment)
+            {
+                if (showSelectionWarning)
+                {
+                    WpfMessageBox.Show(
+                        "يرجى اختيار مرفق من الجدول أولاً لعرض تفاصيله.",
+                        "تنبيه",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                }
+                return;
+            }
+
+            _isOpeningAttachmentDetails = true;
+            try
+            {
+                var fileManager = _serviceProvider.GetRequiredService<IFileManagerService>();
+                var detailsWindow = new AttachmentDetailsWindow(attachment, fileManager)
+                {
+                    Owner = this
+                };
+                detailsWindow.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                WpfMessageBox.Show(
+                    $"تعذر فتح تفاصيل المرفق '{attachment.FileName}'.\n\nالتفاصيل: {ex.Message}",
+                    "خطأ في عرض تفاصيل المرفق",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+            finally
+            {
+                _isOpeningAttachmentDetails = false;
             }
         }
 
@@ -2763,13 +2833,17 @@ namespace CustomerIssuesManager
             }
         }
 
-        private void ShowAllCases_Click(object sender, RoutedEventArgs e)
+        private async void ShowAllCases_Click(object sender, RoutedEventArgs e)
         {
             try
             {
-                var allCasesWindow = new AllCasesWindow(_caseService);
+                var allCasesWindow = _serviceProvider.GetRequiredService<AllCasesWindow>();
                 allCasesWindow.Owner = this;
                 allCasesWindow.ShowDialog();
+                if (allCasesWindow.HasChanges)
+                {
+                    await LoadInitialDataAsync(StatusSaved);
+                }
             }
             catch (Exception ex)
             {
@@ -3364,7 +3438,8 @@ namespace CustomerIssuesManager
                     if (selectedCase != null)
                     {
                         var employeeService = _serviceProvider.GetRequiredService<IEmployeeService>();
-                        var caseDetailWindow = new CaseDetailWindow(_caseService, employeeService, selectedCase);
+                        var fileManagerService = _serviceProvider.GetRequiredService<IFileManagerService>();
+                        var caseDetailWindow = new CaseDetailWindow(_caseService, employeeService, fileManagerService, selectedCase);
                         caseDetailWindow.Owner = this;
                         if (caseDetailWindow.ShowDialog() == true)
                         {

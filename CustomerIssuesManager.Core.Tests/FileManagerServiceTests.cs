@@ -267,6 +267,101 @@ public class FileManagerServiceTests : IDisposable
         Assert.Equal("2.0 كيلوبايت", kbAttachment.FormattedFileSize);
     }
 
+    [Fact]
+    public void GetAttachmentInfo_ExistingFile_ReturnsPopulatedMetadata()
+    {
+        string managedBase = Path.Combine(_tempRoot, "Attachments");
+        string filePath = Path.Combine(_tempRoot, "invoice_march.pdf");
+        byte[] bytes = new byte[2048];
+        File.WriteAllBytes(filePath, bytes);
+
+        var service = new FileManagerService(managedBase);
+
+        var info = service.GetAttachmentInfo(filePath, "فاتورة شهر مارس");
+
+        Assert.NotNull(info);
+        Assert.Equal("invoice_march.pdf", info!.FileName);
+        Assert.Equal(Path.GetFullPath(filePath), info.FilePath, StringComparer.OrdinalIgnoreCase);
+        Assert.Equal("PDF", info.FileType);
+        Assert.Equal("فاتورة شهر مارس", info.Description);
+        Assert.Equal(2048L, info.SizeBytes);
+        Assert.Equal("2.0 كيلوبايت", info.Size);
+        Assert.NotEqual(DateTime.MinValue, info.ModifiedDate);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void GetAttachmentInfo_MissingOrBlankPath_ReturnsNullWithoutThrowing(string blankPath)
+    {
+        string managedBase = Path.Combine(_tempRoot, "Attachments");
+        var service = new FileManagerService(managedBase);
+
+        Assert.Null(service.GetAttachmentInfo(blankPath, "وصف"));
+        Assert.Null(service.GetAttachmentInfo(Path.Combine(_tempRoot, "nonexistent_file.png"), "وصف"));
+    }
+
+    [Fact]
+    public void OpenCaseFolder_MissingFolder_DoesNotLaunchExplorerAndReportsClearArabicMessage()
+    {
+        string managedBase = Path.Combine(_tempRoot, "Attachments");
+        string? launchedPath = null;
+        string? notifiedMessage = null;
+        string? notifiedTitle = null;
+
+        var service = new FileManagerService(
+            managedBase,
+            openPathAction: path => launchedPath = path,
+            notifyAction: (msg, title, _) =>
+            {
+                notifiedMessage = msg;
+                notifiedTitle = title;
+            });
+
+        // Unsaved case ID (0) and non-existent case folder (999)
+        Assert.False(service.CaseFolderExists(0));
+        Assert.False(service.CaseFolderExists(999));
+
+        Assert.False(service.TryOpenCaseFolder(0, out var unsavedError));
+        Assert.False(string.IsNullOrWhiteSpace(unsavedError));
+        Assert.Null(launchedPath);
+
+        Assert.False(service.TryOpenCaseFolder(999, out var missingError));
+        Assert.False(string.IsNullOrWhiteSpace(missingError));
+        Assert.Contains("999", missingError);
+        Assert.Null(launchedPath);
+
+        // OpenCaseFolder must also NOT launch Explorer or open the parent Attachments folder
+        service.OpenCaseFolder(999);
+        Assert.Null(launchedPath);
+        Assert.False(string.IsNullOrWhiteSpace(notifiedMessage));
+        Assert.False(string.IsNullOrWhiteSpace(notifiedTitle));
+        Assert.False(Directory.Exists(service.GetCaseFolderPath(999)));
+    }
+
+    [Fact]
+    public void OpenCaseFolder_ExistingFolder_InvokesOpenActionWithExactCaseFolder()
+    {
+        string managedBase = Path.Combine(_tempRoot, "Attachments");
+        string? launchedPath = null;
+        bool notified = false;
+
+        var service = new FileManagerService(
+            managedBase,
+            openPathAction: path => launchedPath = path,
+            notifyAction: (_, _, _) => notified = true);
+
+        string createdFolder = service.CreateCaseFolder(caseId: 55);
+        Assert.True(service.CaseFolderExists(55));
+
+        bool opened = service.TryOpenCaseFolder(55, out var errorMessage);
+
+        Assert.True(opened);
+        Assert.Null(errorMessage);
+        Assert.Equal(Path.GetFullPath(createdFolder), launchedPath, StringComparer.OrdinalIgnoreCase);
+        Assert.False(notified);
+    }
+
     private sealed class StubSettingsService : ISettingsService
     {
         public string AttachmentManagementMode { get; set; } = "MoveToFolder";

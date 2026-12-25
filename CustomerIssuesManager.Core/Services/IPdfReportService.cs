@@ -80,5 +80,29 @@ namespace CustomerIssuesManager.Core.Services
             Stream outputStream,
             string? reportTitle = null,
             Case? singleCaseContext = null);
+
+        /// <summary>
+        /// إنشاء تقرير PDF لإحصائيات لوحة التحكم وحفظه في ملف.
+        /// </summary>
+        Task GenerateStatisticsReportAsync(
+            CaseStatistics statistics,
+            string filePath,
+            string? reportTitle = null);
+
+        /// <summary>
+        /// إنشاء تقرير PDF لإحصائيات لوحة التحكم وكتابته في Stream.
+        /// </summary>
+        Task GenerateStatisticsReportAsync(
+            CaseStatistics statistics,
+            Stream outputStream,
+            string? reportTitle = null);
+
+        /// <summary>
+        /// إنشاء تقرير PDF لإحصائيات لوحة التحكم بشكل متزامن داخل Stream.
+        /// </summary>
+        void GenerateStatisticsReport(
+            CaseStatistics statistics,
+            Stream outputStream,
+            string? reportTitle = null);
     }
 }

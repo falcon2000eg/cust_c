@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace CustomerIssuesManager.Core.Models
 {
@@ -18,5 +19,7 @@ namespace CustomerIssuesManager.Core.Models
         public DateTime LastCaseDate { get; set; }
         public int TotalAttachments { get; set; }
         public int TotalCorrespondences { get; set; }
+        public Dictionary<string, int> CasesByCategory { get; set; } = new();
+        public Dictionary<int, int> CasesByYear { get; set; } = new();
     }
 } 

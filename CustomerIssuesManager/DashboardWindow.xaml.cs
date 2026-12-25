@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using WpfCursors = System.Windows.Input.Cursors;
 using WpfMessageBox = System.Windows.MessageBox;
 
@@ -19,16 +20,24 @@ namespace CustomerIssuesManager
     {
         private readonly ICaseService _caseService;
         private readonly IPdfReportService _pdfReportService;
+        private readonly IPrintService _printService;
         private readonly IServiceProvider _serviceProvider;
         private readonly NotificationService? _notificationService;
+        private CaseStatistics? _latestStatistics;
+        private bool _isOpeningCase;
 
-        public DashboardWindow(ICaseService caseService, IPdfReportService pdfReportService, IServiceProvider serviceProvider)
+        public DashboardWindow(
+            ICaseService caseService,
+            IPdfReportService pdfReportService,
+            IPrintService printService,
+            IServiceProvider serviceProvider)
         {
             try
             {
                 InitializeComponent();
                 _caseService = caseService;
                 _pdfReportService = pdfReportService;
+                _printService = printService;
                 _serviceProvider = serviceProvider;
                 _notificationService = new NotificationService(this);
                 
@@ -94,6 +103,8 @@ namespace CustomerIssuesManager
                     _notificationService?.ShowWarning("لا يمكن تحميل الإحصائيات");
                     return;
                 }
+
+                _latestStatistics = statistics;
 
                 System.Diagnostics.Debug.WriteLine("LoadStatistics: Updating UI elements");
                 
@@ -294,6 +305,205 @@ namespace CustomerIssuesManager
             return string.Equals(Path.GetExtension(filePath), ".pdf", StringComparison.OrdinalIgnoreCase)
                 ? filePath
                 : filePath + ".pdf";
+        }
+
+        private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject
+        {
+            var current = child;
+            while (current != null)
+            {
+                if (current is T target)
+                {
+                    return target;
+                }
+
+                current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
+                    ? VisualTreeHelper.GetParent(current)
+                    : LogicalTreeHelper.GetParent(current);
+            }
+
+            return null;
+        }
+
+        private async void ActiveCasesDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            if (_isOpeningCase)
+            {
+                return;
+            }
+
+            if (FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+            {
+                return;
+            }
+
+            if (ActiveCasesDataGrid?.SelectedItem is not Case selectedCase)
+            {
+                return;
+            }
+
+            _isOpeningCase = true;
+            var previousCursor = Mouse.OverrideCursor;
+            try
+            {
+                Mouse.OverrideCursor = WpfCursors.Wait;
+                var fullCase = await _caseService.GetCaseByIdAsync(selectedCase.Id);
+                Mouse.OverrideCursor = previousCursor;
+
+                if (fullCase == null)
+                {
+                    WpfMessageBox.Show(
+                        "المشكلة دي مش موجودة حالياً في قاعدة البيانات، ممكن تكون اتحذفت.",
+                        "المشكلة غير موجودة",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    await LoadStatistics();
+                    await LoadActiveCases();
+                    return;
+                }
+
+                var employeeService = _serviceProvider.GetRequiredService<IEmployeeService>();
+                var fileManagerService = _serviceProvider.GetRequiredService<IFileManagerService>();
+                var detailWindow = new CaseDetailWindow(_caseService, employeeService, fileManagerService, fullCase)
+                {
+                    Owner = this
+                };
+
+                if (detailWindow.ShowDialog() == true)
+                {
+                    await LoadStatistics();
+                    await LoadActiveCases();
+                    _notificationService?.ShowNotification("تم تحديث بيانات لوحة التحكم بعد تعديل المشكلة", NotificationType.Success);
+                }
+            }
+            catch (Exception ex)
+            {
+                Mouse.OverrideCursor = previousCursor;
+                WpfMessageBox.Show(
+                    $"حصل خطأ أثناء فتح تفاصيل المشكلة:\n{ex.Message}",
+                    "خطأ في فتح المشكلة",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+            finally
+            {
+                Mouse.OverrideCursor = previousCursor;
+                _isOpeningCase = false;
+            }
+        }
+
+        private async Task<CaseStatistics?> EnsureStatisticsLoadedAsync()
+        {
+            if (_latestStatistics != null)
+            {
+                return _latestStatistics;
+            }
+
+            var previousCursor = Mouse.OverrideCursor;
+            try
+            {
+                Mouse.OverrideCursor = WpfCursors.Wait;
+                var stats = await _caseService.GetCaseStatisticsAsync();
+                if (stats != null)
+                {
+                    _latestStatistics = stats;
+                }
+
+                return _latestStatistics;
+            }
+            finally
+            {
+                Mouse.OverrideCursor = previousCursor;
+            }
+        }
+
+        private async void PrintStatistics_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var stats = await EnsureStatisticsLoadedAsync();
+                if (stats == null)
+                {
+                    WpfMessageBox.Show(
+                        "بيانات الإحصائيات مش جاهزة دلوقتي. برجاء الضغط على تحديث والمحاولة مرة تانية.",
+                        "تنبيه",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                    return;
+                }
+
+                var previewWindow = new PrintPreviewWindow(_printService, stats, "تقرير إحصائيات لوحة التحكم")
+                {
+                    Owner = this
+                };
+                previewWindow.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                WpfMessageBox.Show(
+                    $"تعذر فتح معاينة طباعة الإحصائيات:\n{ex.Message}",
+                    "خطأ في الطباعة",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+        }
+
+        private async void ExportStatisticsPdf_Click(object sender, RoutedEventArgs e)
+        {
+            var previousCursor = Mouse.OverrideCursor;
+            try
+            {
+                var stats = await EnsureStatisticsLoadedAsync();
+                if (stats == null)
+                {
+                    WpfMessageBox.Show(
+                        "بيانات الإحصائيات مش جاهزة دلوقتي. برجاء الضغط على تحديث والمحاولة مرة تانية.",
+                        "تنبيه",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                    return;
+                }
+
+                var saveFileDialog = new Microsoft.Win32.SaveFileDialog
+                {
+                    Title = "حفظ تقرير إحصائيات لوحة التحكم بصيغة PDF",
+                    Filter = "ملف PDF (*.pdf)|*.pdf",
+                    DefaultExt = ".pdf",
+                    AddExtension = true,
+                    FileName = $"تقرير_إحصائيات_لوحة_التحكم_{DateTime.Now:yyyyMMdd_HHmmss}"
+                };
+
+                if (saveFileDialog.ShowDialog() != true)
+                {
+                    return;
+                }
+
+                var filePath = EnsurePdfExtension(saveFileDialog.FileName);
+
+                Mouse.OverrideCursor = WpfCursors.Wait;
+                await _pdfReportService.GenerateStatisticsReportAsync(
+                    stats,
+                    filePath,
+                    reportTitle: "تقرير إحصائيات لوحة التحكم");
+                _notificationService?.ShowSuccess(
+                    "تم تصدير تقرير الإحصائيات PDF بنجاح",
+                    $"تم حفظ التقرير في:\n{filePath}");
+            }
+            catch (IOException)
+            {
+                _notificationService?.ShowError(
+                    "تعذر حفظ ملف PDF",
+                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، برجاء إغلاقه والمحاولة مرة أخرى.",
+                    "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
+            }
+            catch (Exception ex)
+            {
+                _notificationService?.ShowFileError("تصدير تقرير الإحصائيات بصيغة PDF", ex);
+            }
+            finally
+            {
+                Mouse.OverrideCursor = previousCursor;
+            }
         }
 
         private async void ExportSelectedCasePdf_Click(object sender, RoutedEventArgs e)

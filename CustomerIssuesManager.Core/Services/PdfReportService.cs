@@ -286,6 +286,71 @@ namespace CustomerIssuesManager.Core.Services
         }
 
         // =========================================================================
+        // 4. Dashboard Statistics Report
+        // =========================================================================
+
+        public Task GenerateStatisticsReportAsync(
+            CaseStatistics statistics,
+            string filePath,
+            string? reportTitle = null)
+        {
+            if (statistics == null)
+            {
+                throw new ArgumentNullException(nameof(statistics));
+            }
+
+            ValidateFilePath(filePath);
+            EnsureInitialized();
+
+            return Task.Run(() =>
+            {
+                EnsureParentDirectoryExists(filePath);
+                var document = BuildStatisticsDocument(statistics, reportTitle);
+                using var fileStream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None);
+                document.GeneratePdf(fileStream);
+            });
+        }
+
+        public Task GenerateStatisticsReportAsync(
+            CaseStatistics statistics,
+            Stream outputStream,
+            string? reportTitle = null)
+        {
+            if (statistics == null)
+            {
+                throw new ArgumentNullException(nameof(statistics));
+            }
+
+            if (outputStream == null)
+            {
+                throw new ArgumentNullException(nameof(outputStream));
+            }
+
+            EnsureInitialized();
+            return Task.Run(() => GenerateStatisticsReport(statistics, outputStream, reportTitle));
+        }
+
+        public void GenerateStatisticsReport(
+            CaseStatistics statistics,
+            Stream outputStream,
+            string? reportTitle = null)
+        {
+            if (statistics == null)
+            {
+                throw new ArgumentNullException(nameof(statistics));
+            }
+
+            if (outputStream == null)
+            {
+                throw new ArgumentNullException(nameof(outputStream));
+            }
+
+            EnsureInitialized();
+            var document = BuildStatisticsDocument(statistics, reportTitle);
+            document.GeneratePdf(outputStream);
+        }
+
+        // =========================================================================
         // Document Builders
         // =========================================================================
 
@@ -740,6 +805,214 @@ namespace CustomerIssuesManager.Core.Services
                     page.Footer().Element(ComposeFooter);
                 });
             });
+        }
+
+        private IDocument BuildStatisticsDocument(CaseStatistics statistics, string? reportTitle)
+        {
+            var generatedAt = DateTime.Now;
+            var title = string.IsNullOrWhiteSpace(reportTitle)
+                ? "تقرير إحصائيات لوحة التحكم"
+                : reportTitle.Trim();
+
+            var categoryEntries = (statistics.CasesByCategory ?? new Dictionary<string, int>())
+                .OrderByDescending(kv => kv.Value)
+                .ThenBy(kv => kv.Key, StringComparer.Ordinal)
+                .ToList();
+
+            var yearEntries = (statistics.CasesByYear ?? new Dictionary<int, int>())
+                .OrderByDescending(kv => kv.Key)
+                .ToList();
+
+            string avgResolutionText = statistics.AverageResolutionTime > 0
+                ? $"{statistics.AverageResolutionTime.ToString("F1", CultureInfo.InvariantCulture)} يوم"
+                : "لا يوجد";
+            string commonCategoryText = FormatText(statistics.MostCommonCategory, "لا يوجد");
+            string activeEmployeeText = FormatText(statistics.MostActiveEmployee, "لا يوجد");
+            string lastCaseDateText = IsValidDate(statistics.LastCaseDate)
+                ? FormatDate(statistics.LastCaseDate)
+                : "لا يوجد";
+
+            return Document.Create(container =>
+            {
+                container.Page(page =>
+                {
+                    ConfigureBasePage(page, PageSizes.A4);
+
+                    page.Header().PaddingBottom(10).Element(header =>
+                    {
+                        ComposeBannerHeader(
+                            header,
+                            title: title,
+                            subtitle: "ملخص شامل لإحصائيات مشاكل العملاء والمؤشرات",
+                            generatedAt: generatedAt);
+                    });
+
+                    page.Content().Column(col =>
+                    {
+                        col.Spacing(10);
+
+                        // Top Summary Cards Row
+                        col.Item().Row(row =>
+                        {
+                            row.Spacing(6);
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "إجمالي المشاكل", statistics.TotalCases.ToString(CultureInfo.InvariantCulture), HeaderBgHex, valueIsLtr: true));
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "جديدة", statistics.NewCases.ToString(CultureInfo.InvariantCulture), "#2980B9", valueIsLtr: true));
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "قيد التنفيذ", statistics.InProgressCases.ToString(CultureInfo.InvariantCulture), "#D68910", valueIsLtr: true));
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "تم حلها", statistics.SolvedCases.ToString(CultureInfo.InvariantCulture), "#229954", valueIsLtr: true));
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "مغلقة", statistics.ClosedCases.ToString(CultureInfo.InvariantCulture), "#5D6D7E", valueIsLtr: true));
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "نشطة", statistics.ActiveCases.ToString(CultureInfo.InvariantCulture), "#C0392B", valueIsLtr: true));
+                        });
+
+                        // Totals by Status Table
+                        col.Item().Element(e => ComposeSectionHeading(e, "إجمالي المشاكل حسب الحالة والفترة"));
+                        col.Item().Table(table =>
+                        {
+                            table.ColumnsDefinition(columns =>
+                            {
+                                columns.RelativeColumn(3.2f);
+                                columns.RelativeColumn(1.4f);
+                                columns.RelativeColumn(1.4f);
+                            });
+
+                            table.Header(header =>
+                            {
+                                AddTableHeaderCell(header, "البند");
+                                AddTableHeaderCell(header, "العدد");
+                                AddTableHeaderCell(header, "النسبة");
+                            });
+
+                            var statusItems = new (string Label, int Count)[]
+                            {
+                                ("إجمالي المشاكل", statistics.TotalCases),
+                                ("المشاكل الجديدة", statistics.NewCases),
+                                ("قيد التنفيذ", statistics.InProgressCases),
+                                ("تم حلها", statistics.SolvedCases),
+                                ("مغلقة", statistics.ClosedCases),
+                                ("المشاكل النشطة (غير محلولة وغير مغلقة)", statistics.ActiveCases),
+                                ("مشاكل هذا الشهر", statistics.CasesThisMonth),
+                                ("مشاكل هذا العام", statistics.CasesThisYear)
+                            };
+
+                            for (int i = 0; i < statusItems.Length; i++)
+                            {
+                                var (label, count) = statusItems[i];
+                                var bg = i % 2 == 1 ? AlternatingRowHex : WhiteHex;
+                                AddTableBodyCell(table, label, bg);
+                                AddTableBodyCell(table, count.ToString(CultureInfo.InvariantCulture), bg, isLtr: true);
+                                AddTableBodyCell(table, FormatPercentage(count, statistics.TotalCases), bg, isLtr: true);
+                            }
+                        });
+
+                        // KPIs & Attachments / Correspondences
+                        col.Item().Element(e => ComposeSectionHeading(e, "المؤشرات العامة والمرفقات والمراسلات"));
+                        col.Item().Table(table =>
+                        {
+                            table.ColumnsDefinition(columns =>
+                            {
+                                columns.RelativeColumn(1.7f);
+                                columns.RelativeColumn(2.3f);
+                                columns.RelativeColumn(1.7f);
+                                columns.RelativeColumn(2.3f);
+                            });
+
+                            AddKeyValueRow(table,
+                                "متوسط وقت الحل", avgResolutionText, false,
+                                "التصنيف الأكثر شيوعاً", commonCategoryText, false);
+
+                            AddKeyValueRow(table,
+                                "الموظف الأكثر نشاطاً", activeEmployeeText, false,
+                                "تاريخ آخر مشكلة", lastCaseDateText, IsValidDate(statistics.LastCaseDate));
+
+                            AddKeyValueRow(table,
+                                "إجمالي المرفقات", statistics.TotalAttachments.ToString(CultureInfo.InvariantCulture), true,
+                                "إجمالي المراسلات", statistics.TotalCorrespondences.ToString(CultureInfo.InvariantCulture), true);
+                        });
+
+                        // Breakdown by Category
+                        col.Item().Element(e => ComposeSectionHeading(e, "التوزيع حسب التصنيف"));
+                        if (categoryEntries.Count == 0)
+                        {
+                            col.Item().Text("لا يوجد").FontSize(9.5f).FontColor(MutedTextHex);
+                        }
+                        else
+                        {
+                            col.Item().Table(table =>
+                            {
+                                table.ColumnsDefinition(columns =>
+                                {
+                                    columns.RelativeColumn(3.2f);
+                                    columns.RelativeColumn(1.4f);
+                                    columns.RelativeColumn(1.4f);
+                                });
+
+                                table.Header(header =>
+                                {
+                                    AddTableHeaderCell(header, "التصنيف");
+                                    AddTableHeaderCell(header, "عدد المشاكل");
+                                    AddTableHeaderCell(header, "النسبة");
+                                });
+
+                                for (int i = 0; i < categoryEntries.Count; i++)
+                                {
+                                    var item = categoryEntries[i];
+                                    var bg = i % 2 == 1 ? AlternatingRowHex : WhiteHex;
+                                    AddTableBodyCell(table, FormatText(item.Key, "غير مصنف"), bg);
+                                    AddTableBodyCell(table, item.Value.ToString(CultureInfo.InvariantCulture), bg, isLtr: true);
+                                    AddTableBodyCell(table, FormatPercentage(item.Value, statistics.TotalCases), bg, isLtr: true);
+                                }
+                            });
+                        }
+
+                        // Breakdown by Year
+                        col.Item().Element(e => ComposeSectionHeading(e, "التوزيع حسب السنة"));
+                        if (yearEntries.Count == 0)
+                        {
+                            col.Item().Text("لا يوجد").FontSize(9.5f).FontColor(MutedTextHex);
+                        }
+                        else
+                        {
+                            col.Item().Table(table =>
+                            {
+                                table.ColumnsDefinition(columns =>
+                                {
+                                    columns.RelativeColumn(3.2f);
+                                    columns.RelativeColumn(1.4f);
+                                    columns.RelativeColumn(1.4f);
+                                });
+
+                                table.Header(header =>
+                                {
+                                    AddTableHeaderCell(header, "السنة");
+                                    AddTableHeaderCell(header, "عدد المشاكل");
+                                    AddTableHeaderCell(header, "النسبة");
+                                });
+
+                                for (int i = 0; i < yearEntries.Count; i++)
+                                {
+                                    var item = yearEntries[i];
+                                    var bg = i % 2 == 1 ? AlternatingRowHex : WhiteHex;
+                                    AddTableBodyCell(table, item.Key.ToString(CultureInfo.InvariantCulture), bg, isLtr: true);
+                                    AddTableBodyCell(table, item.Value.ToString(CultureInfo.InvariantCulture), bg, isLtr: true);
+                                    AddTableBodyCell(table, FormatPercentage(item.Value, statistics.TotalCases), bg, isLtr: true);
+                                }
+                            });
+                        }
+                    });
+
+                    page.Footer().Element(ComposeFooter);
+                });
+            });
+        }
+
+        private static string FormatPercentage(int count, int total)
+        {
+            if (total <= 0)
+            {
+                return "0%";
+            }
+
+            double pct = (double)count / total * 100.0;
+            return $"{pct.ToString("F1", CultureInfo.InvariantCulture)}%";
         }
 
         // =========================================================================

@@ -186,6 +186,7 @@
                             Click="CancelButton_Click"
                             Style="{StaticResource ButtonStyle}"
                             Background="{StaticResource ButtonSecondary}"
+                            IsCancel="True"
                             Margin="5,0"/>
                 </StackPanel>
             </Grid>

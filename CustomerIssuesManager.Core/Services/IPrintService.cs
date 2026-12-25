@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows.Documents;
@@ -47,10 +48,12 @@ namespace CustomerIssuesManager.Core.Services
         Task<PrintResult> PrintCasesListAsync();
         Task<PrintResult> PrintCasesAsync(IEnumerable<Case> cases, string? reportTitle = null);
         Task<PrintResult> PrintCases(List<Case> cases);
+        Task<PrintResult> PrintStatisticsAsync(CaseStatistics statistics, DateTime? generatedAt = null, string? reportTitle = null);
 
         FlowDocument BuildCaseReportDocument(Case caseData);
         Task<FlowDocument> BuildCaseReportDocumentAsync(int caseId);
         FlowDocument BuildCasesListDocument(IEnumerable<Case> cases, string? reportTitle = null);
+        FlowDocument BuildStatisticsReportDocument(CaseStatistics statistics, DateTime? generatedAt = null, string? reportTitle = null);
 
         Task<string> GeneratePrintPreviewAsync(int caseId);
         string GeneratePrintPreview(List<Case> cases);

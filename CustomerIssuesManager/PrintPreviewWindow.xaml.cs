@@ -13,15 +13,21 @@ namespace CustomerIssuesManager
         private readonly IPrintService _printService;
         private readonly Case? _singleCase;
         private readonly List<Case> _casesToPrint;
+        private readonly CaseStatistics? _statisticsToPrint;
+        private readonly DateTime _generatedAt;
         private readonly string? _reportTitle;
         private bool _isPrinting;
 
         public PrintPreviewWindow(IPrintService printService, Case caseToPrint)
         {
             InitializeComponent();
+            SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
+            Loaded += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
             _printService = printService ?? throw new ArgumentNullException(nameof(printService));
             _singleCase = caseToPrint ?? throw new ArgumentNullException(nameof(caseToPrint));
             _casesToPrint = new List<Case> { caseToPrint };
+            _statisticsToPrint = null;
+            _generatedAt = DateTime.Now;
             _reportTitle = string.IsNullOrWhiteSpace(caseToPrint.CustomerName)
                 ? $"تقرير مشكلة رقم {caseToPrint.Id}"
                 : $"تقرير حالة العميل: {caseToPrint.CustomerName}";
@@ -33,12 +39,32 @@ namespace CustomerIssuesManager
         public PrintPreviewWindow(IPrintService printService, List<Case> casesToPrint, string? reportTitle = null)
         {
             InitializeComponent();
+            SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
+            Loaded += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
             _printService = printService ?? throw new ArgumentNullException(nameof(printService));
             _singleCase = null;
             _casesToPrint = casesToPrint?.ToList() ?? new List<Case>();
+            _statisticsToPrint = null;
+            _generatedAt = DateTime.Now;
             _reportTitle = string.IsNullOrWhiteSpace(reportTitle) ? "تقرير قائمة المشاكل" : reportTitle.Trim();
 
             PreviewSubtitleTextBlock.Text = $"{_reportTitle} — عدد المشاكل: {_casesToPrint.Count}";
+            LoadPrintPreview();
+        }
+
+        public PrintPreviewWindow(IPrintService printService, CaseStatistics statisticsToPrint, string? reportTitle = null)
+        {
+            InitializeComponent();
+            SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
+            Loaded += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
+            _printService = printService ?? throw new ArgumentNullException(nameof(printService));
+            _singleCase = null;
+            _casesToPrint = new List<Case>();
+            _statisticsToPrint = statisticsToPrint ?? throw new ArgumentNullException(nameof(statisticsToPrint));
+            _generatedAt = DateTime.Now;
+            _reportTitle = string.IsNullOrWhiteSpace(reportTitle) ? "تقرير إحصائيات لوحة التحكم" : reportTitle.Trim();
+
+            PreviewSubtitleTextBlock.Text = $"{_reportTitle} — إجمالي المشاكل: {_statisticsToPrint.TotalCases}";
             LoadPrintPreview();
         }
 
@@ -48,7 +74,9 @@ namespace CustomerIssuesManager
             {
                 var document = _singleCase != null
                     ? _printService.BuildCaseReportDocument(_singleCase)
-                    : _printService.BuildCasesListDocument(_casesToPrint, _reportTitle);
+                    : (_statisticsToPrint != null
+                        ? _printService.BuildStatisticsReportDocument(_statisticsToPrint, _generatedAt, _reportTitle)
+                        : _printService.BuildCasesListDocument(_casesToPrint, _reportTitle));
 
                 PrintPreviewViewer.Document = document;
             }
@@ -76,7 +104,9 @@ namespace CustomerIssuesManager
             {
                 PrintResult result = _singleCase != null
                     ? await _printService.PrintCaseAsync(_singleCase)
-                    : await _printService.PrintCasesAsync(_casesToPrint, _reportTitle);
+                    : (_statisticsToPrint != null
+                        ? await _printService.PrintStatisticsAsync(_statisticsToPrint, _generatedAt, _reportTitle)
+                        : await _printService.PrintCasesAsync(_casesToPrint, _reportTitle));
 
                 switch (result.Status)
                 {

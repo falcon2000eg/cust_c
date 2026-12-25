@@ -136,7 +136,29 @@
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="20">
                 <!-- Statistics Cards -->
-                <TextBlock Text="📊 الإحصائيات العامة" FontSize="20" FontWeight="Bold" Margin="0,0,0,20"/>
+                <Grid Margin="0,0,0,20">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0"
+                               Text="📊 الإحصائيات العامة"
+                               FontSize="20"
+                               FontWeight="Bold"
+                               VerticalAlignment="Center"/>
+
+                    <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Content="🖨️ طباعة الإحصائيات"
+                                Click="PrintStatistics_Click"
+                                Style="{StaticResource ButtonStyle}"
+                                Margin="0,2,8,2"/>
+                        <Button Content="📄 تصدير إحصائيات PDF"
+                                Click="ExportStatisticsPdf_Click"
+                                Style="{StaticResource ButtonStyle}"
+                                Margin="0,2,0,2"/>
+                    </WrapPanel>
+                </Grid>
                 
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -314,7 +336,8 @@
                                   Height="300"
                                   IsReadOnly="True"
                                   SelectionMode="Single"
-                                  AutoGenerateColumns="False">
+                                  AutoGenerateColumns="False"
+                                  MouseDoubleClick="ActiveCasesDataGrid_MouseDoubleClick">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="200"/>
                                 <DataGridTextColumn Header="رقم المشترك" Binding="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}" Width="160"/>

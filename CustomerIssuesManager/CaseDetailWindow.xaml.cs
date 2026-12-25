@@ -17,6 +17,7 @@ public partial class CaseDetailWindow : Window
 
     private readonly ICaseService _caseService;
     private readonly IEmployeeService _employeeService;
+    private readonly IFileManagerService _fileManagerService;
     private Case? _currentCase; // Null for new cases, existing for editing
     private string? _originalSubscriberNumber;
     private string? _originalPhone;
@@ -24,11 +25,16 @@ public partial class CaseDetailWindow : Window
     private bool _isLoading;
     private bool _isSaving;
 
-    public CaseDetailWindow(ICaseService caseService, IEmployeeService employeeService, Case? caseToEdit = null)
+    public CaseDetailWindow(
+        ICaseService caseService,
+        IEmployeeService employeeService,
+        IFileManagerService fileManagerService,
+        Case? caseToEdit = null)
     {
         InitializeComponent();
         _caseService = caseService;
         _employeeService = employeeService;
+        _fileManagerService = fileManagerService;
         _currentCase = caseToEdit;
 
         SubscriberNumberInputHelper.Attach(
@@ -288,10 +294,41 @@ public partial class CaseDetailWindow : Window
             }
 
             ClearAllValidationErrors();
+            UpdateOpenCaseFolderButtonState();
         }
         finally
         {
             _isLoading = false;
+        }
+    }
+
+    private void UpdateOpenCaseFolderButtonState()
+    {
+        if (OpenCaseFolderButton != null)
+        {
+            OpenCaseFolderButton.IsEnabled = _currentCase != null && _currentCase.Id > 0;
+        }
+    }
+
+    private void OpenCaseFolderButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentCase == null || _currentCase.Id <= 0)
+        {
+            WpfMessageBox.Show(
+                "لا يمكن فتح مجلد لقضية جديدة قبل حفظها أولاً.",
+                "تنبيه",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        if (!_fileManagerService.TryOpenCaseFolder(_currentCase.Id, out var errorMessage))
+        {
+            WpfMessageBox.Show(
+                errorMessage ?? "مجلد مرفقات القضية غير موجود حالياً على الجهاز.",
+                "مجلد القضية غير موجود",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
         }
     }
 

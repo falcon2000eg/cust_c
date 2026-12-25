@@ -114,9 +114,31 @@
             </TabItem>
         </TabControl>
 
-        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,15,0,0">
-            <Button x:Name="SaveButton" Content="حفظ" Padding="20,5" Style="{StaticResource SaveButton}" Click="SaveButton_Click"/>
-            <Button x:Name="CancelButton" Content="إلغاء" Padding="20,5" Margin="10,0,0,0" Style="{StaticResource DeleteButton}" IsCancel="True"/>
-        </StackPanel>
+        <Grid Grid.Row="1" Margin="0,15,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="SaveButton" Content="حفظ" Padding="20,6" Margin="0,2,8,2" Style="{StaticResource SaveButton}" Click="SaveButton_Click"/>
+                <Button x:Name="CancelButton" Content="إلغاء" Padding="20,6" Margin="0,2,0,2" Style="{StaticResource DeleteButton}" IsCancel="True"/>
+            </WrapPanel>
+
+            <Button Grid.Column="2"
+                    x:Name="OpenCaseFolderButton"
+                    Content="📂 فتح مجلد القضية"
+                    Padding="14,6"
+                    Margin="8,2,0,2"
+                    Background="#3498DB"
+                    Foreground="White"
+                    FontWeight="Bold"
+                    BorderThickness="0"
+                    Cursor="Hand"
+                    IsEnabled="False"
+                    ToolTip="فتح مجلد مرفقات هذه القضية على الجهاز"
+                    Click="OpenCaseFolderButton_Click"/>
+        </Grid>
     </Grid>
 </Window>
