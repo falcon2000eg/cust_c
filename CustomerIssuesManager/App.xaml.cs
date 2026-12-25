@@ -53,7 +53,8 @@ public App()
     services.AddSingleton<ISettingsService, SettingsService>();
 
     // Register File Manager as Singleton for better performance
-    services.AddSingleton<IFileManagerService, FileManagerService>();
+    services.AddSingleton<IFileManagerService>(provider =>
+        new FileManagerService(provider.GetRequiredService<ISettingsService>()));
 
 
 

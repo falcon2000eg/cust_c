@@ -1618,34 +1618,164 @@ namespace CustomerIssuesManager
                     Multiselect = false
                 };
 
-                if (openFileDialog.ShowDialog() == true)
-                {
-                    await _loadingService.ExecuteWithLoadingAsync(async () =>
-                    {
-                        var fileManager = _serviceProvider.GetRequiredService<IFileManagerService>();
-                        var attachment = new Attachment
-                        {
-                            CaseId = _selectedCase.Id,
-                            FileName = System.IO.Path.GetFileName(openFileDialog.FileName),
-                            FilePath = openFileDialog.FileName,
-                            FileType = System.IO.Path.GetExtension(openFileDialog.FileName),
-                            Description = $"مرفق تم إضافته في {DateTime.Now:dd/MM/yyyy HH:mm}",
-                            UploadDate = DateTime.Now,
-                            UploadedById = App.CurrentUser?.Id ?? 1
-                        };
+                if (openFileDialog.ShowDialog() != true)
+                    return;
 
-                        await _caseService.AddAttachmentAsync(attachment);
-                        
-                        // تحديث البيانات تلقائياً
-                        RefreshCaseData();
-                        
-                        _notificationService.ShowSuccess("تم إضافة المرفق بنجاح");
-                    }, "جاري إضافة المرفق...");
+                string selectedFilePath = openFileDialog.FileName;
+                if (string.IsNullOrWhiteSpace(selectedFilePath) || !File.Exists(selectedFilePath))
+                {
+                    WpfMessageBox.Show(
+                        "الملف اللي اخترته مش موجود أو مش ممكن الوصول ليه حالياً.",
+                        "الملف غير موجود",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
                 }
+
+                var fileManager = _serviceProvider.GetRequiredService<IFileManagerService>();
+                var settingsService = _serviceProvider.GetRequiredService<ISettingsService>();
+
+                var sourceFileInfo = fileManager.GetFileInfo(selectedFilePath);
+                string formattedSize = sourceFileInfo != null
+                    ? fileManager.FormatFileSize(sourceFileInfo.Length)
+                    : "غير معروف";
+
+                bool defaultIsCopy = fileManager.IsCopyMode(settingsService.GetAttachmentManagementMode());
+                var modeDialog = new AttachmentModeDialog(
+                    Path.GetFileName(selectedFilePath),
+                    formattedSize,
+                    defaultIsCopy)
+                {
+                    Owner = this
+                };
+
+                if (modeDialog.ShowDialog() != true)
+                    return;
+
+                bool useCopyMode = modeDialog.CopyToCaseFolder;
+                string description = string.IsNullOrWhiteSpace(modeDialog.AttachmentDescription)
+                    ? $"مرفق تم إضافته في {DateTime.Now:dd/MM/yyyy HH:mm}"
+                    : modeDialog.AttachmentDescription;
+
+                int selectedCaseId = _selectedCase.Id;
+
+                await _loadingService.ExecuteWithLoadingAsync(async () =>
+                {
+                    string storedPath;
+                    string? copiedPathForRollback = null;
+
+                    if (useCopyMode)
+                    {
+                        var previousCursor = Mouse.OverrideCursor;
+                        Mouse.OverrideCursor = WpfCursors.Wait;
+                        Exception? copyException = null;
+                        storedPath = string.Empty;
+
+                        try
+                        {
+                            storedPath = await Task.Run(() =>
+                                fileManager.CopyFileToCaseFolder(selectedFilePath, selectedCaseId, description));
+                        }
+                        catch (Exception copyEx)
+                        {
+                            copyException = copyEx;
+                        }
+                        finally
+                        {
+                            Mouse.OverrideCursor = previousCursor;
+                        }
+
+                        if (copyException != null)
+                        {
+                            WpfMessageBox.Show(
+                                $"فشل نسخ الملف لمجلد المشكلة، ولم يتم حفظ المرفق.\n\nالتفاصيل: {copyException.Message}",
+                                "خطأ في نسخ المرفق",
+                                MessageBoxButton.OK,
+                                MessageBoxImage.Error);
+                            return;
+                        }
+
+                        if (string.IsNullOrWhiteSpace(storedPath) || !File.Exists(storedPath))
+                        {
+                            WpfMessageBox.Show(
+                                "فشل نسخ الملف لمجلد المشكلة (الملف المنسوخ غير متاح)، ولم يتم حفظ المرفق.",
+                                "خطأ في نسخ المرفق",
+                                MessageBoxButton.OK,
+                                MessageBoxImage.Error);
+                            return;
+                        }
+
+                        copiedPathForRollback = storedPath;
+                    }
+                    else
+                    {
+                        storedPath = Path.GetFullPath(selectedFilePath);
+                        if (!File.Exists(storedPath))
+                        {
+                            WpfMessageBox.Show(
+                                "الملف الأصلي مش موجود حالياً، ولم يتم حفظ المرفق.",
+                                "الملف غير موجود",
+                                MessageBoxButton.OK,
+                                MessageBoxImage.Warning);
+                            return;
+                        }
+                    }
+
+                    var storedFileInfo = fileManager.GetFileInfo(storedPath);
+                    long? fileSize = storedFileInfo?.Length;
+
+                    var attachment = new Attachment
+                    {
+                        CaseId = selectedCaseId,
+                        FileName = Path.GetFileName(storedPath),
+                        FilePath = storedPath,
+                        FileType = Path.GetExtension(storedPath),
+                        FileSize = fileSize,
+                        Description = description,
+                        UploadDate = DateTime.Now,
+                        UploadedById = App.CurrentUser?.Id ?? 1
+                    };
+
+                    try
+                    {
+                        await _caseService.AddAttachmentAsync(attachment);
+                    }
+                    catch (Exception dbEx)
+                    {
+                        if (!string.IsNullOrWhiteSpace(copiedPathForRollback))
+                        {
+                            try
+                            {
+                                fileManager.DeleteManagedFile(copiedPathForRollback);
+                            }
+                            catch
+                            {
+                                // Best-effort cleanup of copied file if DB save failed
+                            }
+                        }
+
+                        WpfMessageBox.Show(
+                            $"حصل خطأ أثناء حفظ بيانات المرفق في قاعدة البيانات.\n\nالتفاصيل: {dbEx.Message}",
+                            "خطأ في حفظ المرفق",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Error);
+                        return;
+                    }
+
+                    // تحديث البيانات تلقائياً
+                    RefreshCaseData();
+
+                    _notificationService.ShowSuccess(
+                        useCopyMode ? "تم نسخ وإضافة المرفق بنجاح" : "تم ربط وإضافة المرفق بنجاح");
+                }, useCopyMode ? "جاري نسخ وإضافة المرفق..." : "جاري ربط وإضافة المرفق...");
             }
             catch (Exception ex)
             {
-                _notificationService.ShowFileError("إضافة المرفق", ex);
+                WpfMessageBox.Show(
+                    $"حصل خطأ أثناء إضافة المرفق:\n{ex.Message}",
+                    "خطأ في إضافة المرفق",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
             }
         }
 
@@ -1655,8 +1785,15 @@ namespace CustomerIssuesManager
             {
                 try
                 {
+                    var fileManager = _serviceProvider.GetRequiredService<IFileManagerService>();
+                    bool isManagedCopy = fileManager.IsManagedAttachmentPath(attachment.FilePath);
+
+                    string confirmMessage = isManagedCopy
+                        ? $"هل أنت متأكد من حذف المرفق '{attachment.FileName}'؟\nسيتم حذف السجل وحذف النسخة المحفوظة داخل مجلد مرفقات البرنامج."
+                        : $"هل أنت متأكد من حذف المرفق '{attachment.FileName}'؟\nسيتم حذف السجل من البرنامج فقط، والملف الأصلي هيفضل موجود في مكانه بدون حذف.";
+
                     var result = WpfMessageBox.Show(
-                        $"هل أنت متأكد من حذف المرفق '{attachment.FileName}'؟",
+                        confirmMessage,
                         "تأكيد الحذف",
                         MessageBoxButton.YesNo,
                         MessageBoxImage.Question);
@@ -1666,17 +1803,38 @@ namespace CustomerIssuesManager
                         await _loadingService.ExecuteWithLoadingAsync(async () =>
                         {
                             await _caseService.DeleteAttachmentAsync(attachment.Id);
-                            
+
+                            // Delete physical file ONLY if it is inside the app's managed attachments folder
+                            if (isManagedCopy)
+                            {
+                                try
+                                {
+                                    fileManager.DeleteManagedFile(attachment.FilePath);
+                                }
+                                catch (Exception fileEx)
+                                {
+                                    WpfMessageBox.Show(
+                                        $"تم حذف المرفق من سجل المشكلة، لكن تعذر مسح نسخة الملف من المجلد (ممكن يكون مفتوح في برنامج تاني).\n\nالتفاصيل: {fileEx.Message}",
+                                        "تنبيه",
+                                        MessageBoxButton.OK,
+                                        MessageBoxImage.Warning);
+                                }
+                            }
+
                             // تحديث البيانات تلقائياً
                             RefreshCaseData();
-                            
+
                             _notificationService.ShowSuccess("تم حذف المرفق بنجاح");
                         }, "جاري حذف المرفق...");
                     }
                 }
                 catch (Exception ex)
                 {
-                    _notificationService.ShowFileError("حذف المرفق", ex);
+                    WpfMessageBox.Show(
+                        $"حصل خطأ أثناء حذف المرفق:\n{ex.Message}",
+                        "خطأ في حذف المرفق",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Error);
                 }
             }
             else
@@ -1691,22 +1849,51 @@ namespace CustomerIssuesManager
             {
                 try
                 {
-                    if (System.IO.File.Exists(attachment.FilePath))
+                    if (string.IsNullOrWhiteSpace(attachment.FilePath))
                     {
-                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                        {
-                            FileName = attachment.FilePath,
-                            UseShellExecute = true
-                        });
+                        WpfMessageBox.Show(
+                            $"المرفق '{attachment.FileName}' ملوش مسار ملف محفوظ.",
+                            "تعذر فتح المرفق",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Warning);
+                        return;
                     }
-                    else
+
+                    bool fileExists;
+                    try
                     {
-                        _notificationService.ShowError("الملف غير موجود");
+                        fileExists = File.Exists(attachment.FilePath);
                     }
+                    catch
+                    {
+                        fileExists = false;
+                    }
+
+                    if (!fileExists)
+                    {
+                        WpfMessageBox.Show(
+                            $"مش قادرين نلاقي الملف '{attachment.FileName}'.\n\n" +
+                            "ممكن يكون الملف اتمسح أو اتنقل من مكانه، أو كان محفوظ على فلاشة أو قرص خارجي مش متوصل دلوقتي.\n\n" +
+                            $"المسار المحفوظ:\n{attachment.FilePath}",
+                            "الملف غير موجود",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Warning);
+                        return;
+                    }
+
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = attachment.FilePath,
+                        UseShellExecute = true
+                    });
                 }
                 catch (Exception ex)
                 {
-                    _notificationService.ShowFileError("فتح الملف", ex);
+                    WpfMessageBox.Show(
+                        $"تعذر فتح الملف '{attachment.FileName}'.\n\nالتفاصيل: {ex.Message}",
+                        "خطأ في فتح المرفق",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Error);
                 }
             }
         }

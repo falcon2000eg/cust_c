@@ -29,6 +29,11 @@ public class Attachment
     public long? FileSize { get; set; } // الحجم بالبايت
 
     [NotMapped]
+    public string FormattedFileSize => FileSize.HasValue
+        ? Services.FileManagerService.FormatFileSizeBytes(FileSize.Value)
+        : "—";
+
+    [NotMapped]
     public string? UploadedByName => UploadedBy?.Name;
 
     [Required]

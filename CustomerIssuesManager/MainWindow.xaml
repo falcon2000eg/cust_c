@@ -784,7 +784,8 @@
                                           MouseDoubleClick="AttachmentsDataGrid_MouseDoubleClick">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="اسم الملف" Binding="{Binding FileName}" Width="*"/>
-                                        <DataGridTextColumn Header="النوع" Binding="{Binding FileType}" Width="100"/>
+                                        <DataGridTextColumn Header="النوع" Binding="{Binding FileType}" Width="90"/>
+                                        <DataGridTextColumn Header="الحجم" Binding="{Binding FormattedFileSize}" Width="100"/>
                                         <DataGridTextColumn Header="الوصف" Binding="{Binding Description}" Width="200"/>
                                         <DataGridTextColumn Header="تاريخ الرفع" Binding="{Binding UploadDate, StringFormat=yyyy/MM/dd}" Width="120"/>
                                         <DataGridTextColumn Header="رفع بواسطة" Binding="{Binding UploadedBy.Name}" Width="120"/>

@@ -9,26 +9,96 @@ namespace CustomerIssuesManager.Core.Services
 {
     public class FileManagerService : IFileManagerService
     {
-        private readonly string _attachmentsBasePath;
+        private readonly string _defaultAttachmentsBasePath;
+        private readonly ISettingsService? _settingsService;
         private string _attachmentManagementMode = "KeepOriginal";
         private string _customAttachmentsFolder = "";
         private bool _organizeByDate = true;
 
         public FileManagerService(string attachmentsBasePath = "Attachments")
         {
-            _attachmentsBasePath = Path.Combine(AppContext.BaseDirectory, attachmentsBasePath);
+            _defaultAttachmentsBasePath = ResolveBasePath(attachmentsBasePath);
+            _settingsService = null;
             EnsureBaseDirectory();
+        }
+
+        public FileManagerService(ISettingsService settingsService, string defaultAttachmentsBasePath = "Attachments")
+        {
+            _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
+            _defaultAttachmentsBasePath = ResolveBasePath(defaultAttachmentsBasePath);
+            try
+            {
+                EnsureBaseDirectory();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Warning ensuring attachments base directory: {ex.Message}");
+            }
+        }
+
+        public static string ResolveBasePath(string? path, string defaultRelativeFolder = "Attachments")
+        {
+            var candidate = string.IsNullOrWhiteSpace(path) ? defaultRelativeFolder : path.Trim();
+            if (Path.IsPathFullyQualified(candidate))
+            {
+                return Path.GetFullPath(candidate);
+            }
+
+            var relativeCandidate = candidate.TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (string.IsNullOrWhiteSpace(relativeCandidate))
+            {
+                relativeCandidate = defaultRelativeFolder;
+            }
+
+            return Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, relativeCandidate));
+        }
+
+        public static bool IsCopyModeDefault(string? attachmentManagementMode)
+        {
+            if (string.IsNullOrWhiteSpace(attachmentManagementMode))
+                return true;
+
+            var normalized = attachmentManagementMode.Trim();
+            if (normalized.Equals("KeepOriginal", StringComparison.OrdinalIgnoreCase) ||
+                normalized.Equals("Link", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        public bool IsCopyMode(string? attachmentManagementMode) => IsCopyModeDefault(attachmentManagementMode);
+
+        public string GetManagedAttachmentsBasePath()
+        {
+            if (_settingsService != null)
+            {
+                var configuredFolder = _settingsService.GetCustomAttachmentsFolder();
+                if (!string.IsNullOrWhiteSpace(configuredFolder))
+                {
+                    return ResolveBasePath(configuredFolder);
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(_customAttachmentsFolder))
+            {
+                return ResolveBasePath(_customAttachmentsFolder);
+            }
+
+            return _defaultAttachmentsBasePath;
         }
 
         public void EnsureBaseDirectory()
         {
-            if (!Directory.Exists(_attachmentsBasePath))
-                Directory.CreateDirectory(_attachmentsBasePath);
+            string basePath = GetManagedAttachmentsBasePath();
+            if (!Directory.Exists(basePath))
+                Directory.CreateDirectory(basePath);
         }
 
         public string CreateCaseFolder(int caseId)
         {
-            string caseFolder = Path.Combine(_attachmentsBasePath, $"Case_{caseId}");
+            string caseFolder = Path.Combine(GetManagedAttachmentsBasePath(), $"Case_{caseId}");
             if (!Directory.Exists(caseFolder))
                 Directory.CreateDirectory(caseFolder);
             return caseFolder;
@@ -36,28 +106,33 @@ namespace CustomerIssuesManager.Core.Services
 
         public string CopyFileToCaseFolder(string sourcePath, int caseId, string description = "")
         {
-            if (!File.Exists(sourcePath))
+            if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
                 return string.Empty;
 
             string caseFolder = CreateCaseFolder(caseId);
             string fileName = Path.GetFileName(sourcePath);
             string destPath = Path.Combine(caseFolder, fileName);
 
-            // Check if file already exists
+            // Avoid overwriting existing files (including same-second collisions)
             if (File.Exists(destPath))
             {
-                // Add timestamp to avoid conflicts
                 string nameWithoutExt = Path.GetFileNameWithoutExtension(fileName);
                 string extension = Path.GetExtension(fileName);
                 string timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
-                fileName = $"{nameWithoutExt}_{timestamp}{extension}";
-                destPath = Path.Combine(caseFolder, fileName);
+                destPath = Path.Combine(caseFolder, $"{nameWithoutExt}_{timestamp}{extension}");
+
+                int counter = 1;
+                while (File.Exists(destPath))
+                {
+                    destPath = Path.Combine(caseFolder, $"{nameWithoutExt}_{timestamp}_{counter}{extension}");
+                    counter++;
+                }
             }
 
             try
             {
-                File.Copy(sourcePath, destPath, overwrite: true);
-                return destPath;
+                File.Copy(sourcePath, destPath, overwrite: false);
+                return Path.GetFullPath(destPath);
             }
             catch (Exception ex)
             {
@@ -66,15 +141,77 @@ namespace CustomerIssuesManager.Core.Services
             }
         }
 
+        public bool IsManagedAttachmentPath(string? filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath))
+                return false;
+
+            string trimmedPath = filePath.Trim();
+            if (!Path.IsPathFullyQualified(trimmedPath))
+                return false;
+
+            string normalizedFilePath;
+            try
+            {
+                normalizedFilePath = Path.GetFullPath(trimmedPath);
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                return false;
+            }
+
+            if (IsPathInsideDirectory(normalizedFilePath, GetManagedAttachmentsBasePath()))
+                return true;
+
+            if (IsPathInsideDirectory(normalizedFilePath, _defaultAttachmentsBasePath))
+                return true;
+
+            return false;
+        }
+
+        public bool DeleteManagedFile(string? filePath)
+        {
+            if (!IsManagedAttachmentPath(filePath))
+                return false;
+
+            string normalizedPath = Path.GetFullPath(filePath!.Trim());
+            if (!File.Exists(normalizedPath))
+                return false;
+
+            File.Delete(normalizedPath);
+            return true;
+        }
+
+        private static bool IsPathInsideDirectory(string normalizedFilePath, string directoryPath)
+        {
+            if (string.IsNullOrWhiteSpace(directoryPath))
+                return false;
+
+            string normalizedRoot;
+            try
+            {
+                normalizedRoot = Path.GetFullPath(directoryPath)
+                    .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                    + Path.DirectorySeparatorChar;
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                return false;
+            }
+
+            return normalizedFilePath.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase) &&
+                   normalizedFilePath.Length > normalizedRoot.Length;
+        }
+
         public void DeleteFile(string filePath)
         {
-            if (File.Exists(filePath))
+            if (!string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath))
                 File.Delete(filePath);
         }
 
         public void OpenFile(string filePath)
         {
-            if (File.Exists(filePath))
+            if (!string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath))
             {
                 try
                 {
@@ -84,7 +221,7 @@ namespace CustomerIssuesManager.Core.Services
                 {
                     // Provide user feedback instead of just debug output
                     System.Windows.MessageBox.Show(
-                        $"فشل في فتح الملف:\n{ex.Message}",
+                        $"تعذر فتح الملف:\n{ex.Message}",
                         "خطأ في فتح الملف",
                         System.Windows.MessageBoxButton.OK,
                         System.Windows.MessageBoxImage.Error);
@@ -93,8 +230,8 @@ namespace CustomerIssuesManager.Core.Services
             else
             {
                 System.Windows.MessageBox.Show(
+                    "الملف مش موجود في المسار المحفوظ. ممكن يكون اتمسح أو اتنقل أو كان على فلاشة/قرص خارجي مش متوصل دلوقتي.",
                     "الملف غير موجود",
-                    "خطأ",
                     System.Windows.MessageBoxButton.OK,
                     System.Windows.MessageBoxImage.Warning);
             }
@@ -102,7 +239,7 @@ namespace CustomerIssuesManager.Core.Services
 
         public void OpenCaseFolder(int caseId)
         {
-            string caseFolder = Path.Combine(_attachmentsBasePath, $"Case_{caseId}");
+            string caseFolder = Path.Combine(GetManagedAttachmentsBasePath(), $"Case_{caseId}");
             if (Directory.Exists(caseFolder))
             {
                 try
@@ -151,7 +288,9 @@ namespace CustomerIssuesManager.Core.Services
             };
         }
 
-        public string FormatFileSize(long bytes)
+        public string FormatFileSize(long bytes) => FormatFileSizeBytes(bytes);
+
+        public static string FormatFileSizeBytes(long bytes)
         {
             return bytes switch
             {
@@ -228,7 +367,7 @@ namespace CustomerIssuesManager.Core.Services
         public IEnumerable<FileAttachmentInfo> GetCaseFilesInfo(int caseId)
         {
             var filesInfo = new List<FileAttachmentInfo>();
-            string caseFolder = Path.Combine(_attachmentsBasePath, $"Case_{caseId}");
+            string caseFolder = Path.Combine(GetManagedAttachmentsBasePath(), $"Case_{caseId}");
 
             if (Directory.Exists(caseFolder))
             {
@@ -252,14 +391,15 @@ namespace CustomerIssuesManager.Core.Services
 
         public string? CreateBackup(int caseId, string? backupPath = null)
         {
-            string caseFolder = Path.Combine(_attachmentsBasePath, $"Case_{caseId}");
+            string basePath = GetManagedAttachmentsBasePath();
+            string caseFolder = Path.Combine(basePath, $"Case_{caseId}");
 
             if (!Directory.Exists(caseFolder))
                 return null;
 
             if (string.IsNullOrEmpty(backupPath))
             {
-                backupPath = Path.Combine(_attachmentsBasePath, "Backups");
+                backupPath = Path.Combine(basePath, "Backups");
                 if (!Directory.Exists(backupPath))
                     Directory.CreateDirectory(backupPath);
             }
@@ -282,7 +422,7 @@ namespace CustomerIssuesManager.Core.Services
 
         public void CleanupOldBackups(int daysToKeep = 30)
         {
-            string backupPath = Path.Combine(_attachmentsBasePath, "Backups");
+            string backupPath = Path.Combine(GetManagedAttachmentsBasePath(), "Backups");
             if (!Directory.Exists(backupPath))
                 return;
 
@@ -310,10 +450,11 @@ namespace CustomerIssuesManager.Core.Services
         {
             long totalSize = 0;
             int totalFiles = 0;
+            string basePath = GetManagedAttachmentsBasePath();
 
-            if (Directory.Exists(_attachmentsBasePath))
+            if (Directory.Exists(basePath))
             {
-                foreach (var file in Directory.GetFiles(_attachmentsBasePath, "*", SearchOption.AllDirectories))
+                foreach (var file in Directory.GetFiles(basePath, "*", SearchOption.AllDirectories))
                 {
                     try
                     {
@@ -333,7 +474,7 @@ namespace CustomerIssuesManager.Core.Services
                 TotalFiles = totalFiles,
                 TotalSize = FormatFileSize(totalSize),
                 TotalSizeBytes = totalSize,
-                BasePath = _attachmentsBasePath
+                BasePath = basePath
             };
         }
 
@@ -363,10 +504,17 @@ namespace CustomerIssuesManager.Core.Services
 
         public void SetCustomAttachmentsFolder(string folderPath)
         {
-            _customAttachmentsFolder = folderPath;
-            if (!string.IsNullOrEmpty(folderPath) && !Directory.Exists(folderPath))
+            if (string.IsNullOrWhiteSpace(folderPath))
             {
-                Directory.CreateDirectory(folderPath);
+                _customAttachmentsFolder = string.Empty;
+                return;
+            }
+
+            string resolved = ResolveBasePath(folderPath);
+            _customAttachmentsFolder = resolved;
+            if (!Directory.Exists(resolved))
+            {
+                Directory.CreateDirectory(resolved);
             }
         }
 
@@ -377,11 +525,23 @@ namespace CustomerIssuesManager.Core.Services
 
         public string GetAttachmentManagementMode()
         {
+            if (_settingsService != null)
+            {
+                var mode = _settingsService.GetAttachmentManagementMode();
+                if (!string.IsNullOrWhiteSpace(mode))
+                    return mode;
+            }
+
             return _attachmentManagementMode;
         }
 
         public string GetCustomAttachmentsFolder()
         {
+            if (_settingsService != null)
+            {
+                return _settingsService.GetCustomAttachmentsFolder();
+            }
+
             return _customAttachmentsFolder;
         }
 
@@ -392,9 +552,7 @@ namespace CustomerIssuesManager.Core.Services
 
         public string GetOrganizedFolderPath(int caseId, DateTime? date = null)
         {
-            string baseFolder = _attachmentManagementMode == "MoveToFolder" && !string.IsNullOrEmpty(_customAttachmentsFolder)
-                ? _customAttachmentsFolder
-                : _attachmentsBasePath;
+            string baseFolder = GetManagedAttachmentsBasePath();
 
             string caseFolder = Path.Combine(baseFolder, $"Case_{caseId}");
 

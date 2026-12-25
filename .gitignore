@@ -18,3 +18,9 @@ publish/
 *.deps.json
 *.runtimeconfig.json
 *.pdb
+*.db
+*.db-wal
+*.db-shm
+Backups/
+Attachments/
+settings.json
