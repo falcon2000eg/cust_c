@@ -10,20 +10,18 @@
 - **PDF Reports:** `QuestPDF` (Community License — personal use) + bundled OFL Arabic TTF font (Cairo or Amiri).
 - **Printing:** Native WPF `FlowDocument` + `PrintDialog` (RTL Arabic, zero extra NuGet packages).
 - **Database:** Unified path via `DatabasePathResolver` (`AppContext.BaseDirectory`), guarded `DatabaseMigrationService` with mandatory pre-migration SQLite online backup, `DeleteBehavior.SetNull` on `AuditLogs.CaseId`.
-- **Testing:** `CustomerIssuesManager.Core.Tests` (xUnit on `net8.0-windows`) — currently **74/74 tests passing**.
+- **Testing:** `CustomerIssuesManager.Core.Tests` (xUnit on `net8.0-windows`) — currently **98/98 tests passing**.
 
 ## Completed Sprints
-1. **Phase 0 — `chore/db-migrate-and-tests`** (Merged to `main`, commit `a073db4`)
-   - Unified DB path, safe SQLite backup & migration bootstrapper, fixed `AuditLogs` cascade delete, created xUnit test project.
-   - Migrations added: `20261225094941_SyncExistingSchema`, `20261225095138_PreserveAuditLogsOnCaseDelete`.
-2. **Phase 1 / Sprint 1 — `feature/subscriber-number`** (Implemented & verified — 74/74 tests passing, 0 errors)
-   - Canonical 7x2 `SubscriberNumberFormatter`, live WPF masking (`٠-٩` support, caret preservation), non-blocking duplicate confirmation, unchanged-legacy edit protection, slash-insensitive search across all screens.
-   - Schema change: None.
-  Sprint 2 (`feature/attachment-copy`)
+1. **Phase 0 — `chore/db-migrate-and-tests`** (Merged to `main`) — Safe EF Core migrations (`SyncExistingSchema`, `PreserveAuditLogsOnCaseDelete`), unified DB path, AuditLogs `SetNull`, xUnit test project.
+2. **Phase 1 / Sprint 1 — `feature/subscriber-number`** (Merged to `main`) — Canonical 7x2 `SubscriberNumberFormatter`, live WPF masking (`٠-٩`), non-blocking duplicate warning, slash-insensitive search.
+3. **Phase 1 / Sprint 2 — `feature/attachment-copy`** (Merged to `main`) — Managed per-case attachment copying, `AttachmentModeDialog`, `FileSize` recording, safe link/delete handling.
+4. **Phase 1 / Sprint 3 — `feature/correspondence-edit`** (Implemented & verified — 98/98 tests passing, 0 errors) — Transactional `UpdateCorrespondenceAsync` with readable Arabic AuditLogs, preserved yearly numbering, fixed `CorrespondenceDialog` clipping (UI P0 #1).
 
 ## Next Sprint
-- **Phase 1 / Sprint 3 — Sprint 3 (`feature/correspondence-edit`)
+- **Phase 1 / Sprint 4 — `feature/backup-restore`**: Transaction-safe SQLite Restore with integrity check, automatic pre-restore safety backup, Windows pool release, and live UI reload without restarting.
+
 ## Remaining Roadmap
-- **Phase 1:**  Sprint 3 (`feature/correspondence-edit`), Sprint 4 (`feature/backup-restore`)
+- **Phase 1 (last sprint):** Sprint 4 (`feature/backup-restore`)
 - **Phase 2:** Sprint 5 (`feature/excel-export`), Sprint 6 (`feature/printing`), Sprint 7 (`feature/status-bar`), Sprint 8 (`feature/pdf-reports`)
 - **Phase 3:** Sprint 9 (`feature/correspondence-reply-fields`), Sprint 10 (`feature/case-priority`), Sprint 11 (`feature/responsible-employee`)

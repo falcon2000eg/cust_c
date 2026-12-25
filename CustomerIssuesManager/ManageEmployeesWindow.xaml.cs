@@ -34,12 +34,21 @@ namespace CustomerIssuesManager
             await LoadEmployees();
         }
 
+        public async Task ReloadAfterDatabaseRestoreAsync()
+        {
+            await LoadEmployees();
+        }
+
         private async Task LoadEmployees()
         {
             try
             {
                 _allEmployees = (await _employeeService.GetAllEmployeesAsync()).ToList();
-                EmployeesDataGrid.ItemsSource = _allEmployees;
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    EmployeesDataGrid.ItemsSource = null;
+                    EmployeesDataGrid.ItemsSource = new List<Employee>(_allEmployees);
+                });
             }
             catch (Exception ex)
             {

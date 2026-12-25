@@ -1,9 +1,12 @@
 using CustomerIssuesManager.Core.Data;
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -77,7 +80,8 @@ public App()
         new SettingsWindow(
             provider.GetRequiredService<IBackupService>(),
             provider.GetRequiredService<IFileManagerService>(),
-            provider.GetRequiredService<ISettingsService>()
+            provider.GetRequiredService<ISettingsService>(),
+            provider
         ));
     services.AddTransient<AdvancedSearchWindow>();
     services.AddTransient<PrintPreviewWindow>();
@@ -284,5 +288,148 @@ private void App_DispatcherUnhandledException(object sender, DispatcherUnhandled
     public static void SetCurrentUser(Employee employee)
     {
         CurrentUser = employee;
+    }
+
+    public async Task<BackupRestoreResult> RestoreDatabaseAndRefreshAsync(string backupFilePath)
+    {
+        var backupService = _serviceProvider.GetRequiredService<IBackupService>();
+        var rootDbContext = _serviceProvider.GetRequiredService<AppDbContext>();
+        var preparedMainWindows = new List<MainWindow>();
+        var preparedForRestore = false;
+
+        try
+        {
+            var result = await backupService.RestoreBackupAsync(
+                backupFilePath,
+                releaseConnectionsAsync: async () =>
+                {
+                    preparedForRestore = true;
+
+                    var openMainWindows = await Dispatcher.InvokeAsync(() =>
+                        WpfApplication.Current?.Windows.OfType<MainWindow>().ToList() ?? new List<MainWindow>());
+
+                    foreach (var mainWindow in openMainWindows)
+                    {
+                        await mainWindow.PrepareForDatabaseRestoreAsync();
+                        preparedMainWindows.Add(mainWindow);
+                    }
+
+                    rootDbContext.ChangeTracker.Clear();
+                    await rootDbContext.Database.CloseConnectionAsync();
+                    SqliteConnection.ClearAllPools();
+                },
+                runPostRestoreMigrationsAsync: async () =>
+                {
+                    using var migrationScope = _serviceProvider.CreateScope();
+                    var migrationContext = migrationScope.ServiceProvider.GetRequiredService<AppDbContext>();
+                    var migrationService = migrationScope.ServiceProvider.GetRequiredService<IDatabaseMigrationService>();
+                    var migrationResult = await migrationService.InitializeDatabaseAsync(migrationContext);
+                    await migrationContext.Database.CloseConnectionAsync();
+                    SqliteConnection.ClearAllPools();
+                    return migrationResult;
+                });
+
+            rootDbContext.ChangeTracker.Clear();
+            await rootDbContext.Database.CloseConnectionAsync();
+            rootDbContext.Database.SetConnectionString(DatabasePathResolver.BuildConnectionString(result.TargetDatabasePath));
+            SqliteConnection.ClearAllPools();
+
+            await RefreshCurrentUserFromRestoredDatabaseAsync();
+            await ReloadOpenWindowsAfterRestoreAsync();
+
+            return result;
+        }
+        catch
+        {
+            if (preparedForRestore)
+            {
+                try
+                {
+                    rootDbContext.ChangeTracker.Clear();
+                    await rootDbContext.Database.CloseConnectionAsync();
+                    SqliteConnection.ClearAllPools();
+                    await ReloadOpenWindowsAfterRestoreAsync();
+                }
+                catch
+                {
+                    foreach (var mainWindow in preparedMainWindows)
+                    {
+                        mainWindow.CancelDatabaseRestore();
+                    }
+                }
+            }
+
+            throw;
+        }
+    }
+
+    private async Task RefreshCurrentUserFromRestoredDatabaseAsync()
+    {
+        using var scope = _serviceProvider.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        Employee? refreshedUser = null;
+        if (CurrentUser != null)
+        {
+            if (!string.IsNullOrWhiteSpace(CurrentUser.PerformanceNumber))
+            {
+                refreshedUser = await context.Employees
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(e => e.IsActive && e.PerformanceNumber == CurrentUser.PerformanceNumber);
+            }
+
+            if (refreshedUser == null)
+            {
+                refreshedUser = await context.Employees
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(e => e.IsActive && e.Id == CurrentUser.Id);
+            }
+        }
+
+        refreshedUser ??= await context.Employees
+            .AsNoTracking()
+            .FirstOrDefaultAsync(e => e.IsActive && e.PerformanceNumber == "1")
+            ?? await context.Employees
+                .AsNoTracking()
+                .OrderBy(e => e.Id)
+                .FirstOrDefaultAsync(e => e.IsActive);
+
+        if (refreshedUser != null)
+        {
+            SetCurrentUser(refreshedUser);
+        }
+
+        await context.Database.CloseConnectionAsync();
+    }
+
+    private async Task ReloadOpenWindowsAfterRestoreAsync()
+    {
+        var openWindows = await Dispatcher.InvokeAsync(() =>
+            WpfApplication.Current?.Windows.OfType<Window>().ToList() ?? new List<Window>());
+
+        foreach (var window in openWindows)
+        {
+            switch (window)
+            {
+                case MainWindow mainWindow:
+                    await mainWindow.ReloadAfterDatabaseRestoreAsync();
+                    break;
+                case DashboardWindow dashboardWindow:
+                    await dashboardWindow.ReloadAfterDatabaseRestoreAsync();
+                    break;
+                case ManageEmployeesWindow employeesWindow:
+                    await employeesWindow.ReloadAfterDatabaseRestoreAsync();
+                    break;
+                case AllCasesWindow allCasesWindow:
+                    await allCasesWindow.ReloadAfterDatabaseRestoreAsync();
+                    break;
+                case AdvancedSearchWindow searchWindow:
+                    await searchWindow.ReloadAfterDatabaseRestoreAsync();
+                    break;
+                case CaseDetailWindow detailWindow:
+                    await Dispatcher.InvokeAsync(() => detailWindow.Close());
+                    break;
+            }
+        }
     }
 }

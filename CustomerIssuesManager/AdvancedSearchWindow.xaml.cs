@@ -30,6 +30,12 @@ namespace CustomerIssuesManager
             await LoadComboBoxData();
         }
 
+        public async Task ReloadAfterDatabaseRestoreAsync()
+        {
+            SearchResults = new List<Case>();
+            await LoadComboBoxData();
+        }
+
         private async Task LoadComboBoxData()
         {
             try

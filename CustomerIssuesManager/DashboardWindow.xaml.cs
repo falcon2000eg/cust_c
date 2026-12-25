@@ -178,6 +178,7 @@ namespace CustomerIssuesManager
                     {
                         if (ActiveCasesDataGrid != null)
                         {
+                            ActiveCasesDataGrid.ItemsSource = null;
                             ActiveCasesDataGrid.ItemsSource = activeCases;
                         }
                     }
@@ -204,6 +205,19 @@ namespace CustomerIssuesManager
                 SolvedProgressBar.Value = (double)statistics.SolvedCases / statistics.TotalCases * 100;
                 ClosedProgressBar.Value = (double)statistics.ClosedCases / statistics.TotalCases * 100;
             }
+            else
+            {
+                NewCasesProgressBar.Value = 0;
+                InProgressProgressBar.Value = 0;
+                SolvedProgressBar.Value = 0;
+                ClosedProgressBar.Value = 0;
+            }
+        }
+
+        public async Task ReloadAfterDatabaseRestoreAsync()
+        {
+            await LoadStatistics();
+            await LoadActiveCases();
         }
 
         private void OpenCasesManagement_Click(object sender, RoutedEventArgs e)

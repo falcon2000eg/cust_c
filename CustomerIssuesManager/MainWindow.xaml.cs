@@ -35,6 +35,8 @@ namespace CustomerIssuesManager
         private readonly LoadingService _loadingService;
         private readonly DispatcherTimer _timer;
         private readonly SemaphoreSlim _caseDataLoadLock = new(1, 1);
+        private volatile bool _isRestoringDatabase;
+        private bool _yearlySearchPlaceholderInitialized;
         private List<Case> _allCases = new();
         private Case? _selectedCase;
         private int _selectedCaseIndex = -1;
@@ -194,27 +196,31 @@ namespace CustomerIssuesManager
                     await LoadEmployeesAsync();
                     await LoadAllCasesAsync();
                     
-                    // إعداد placeholder text للبحث بالرقم السنوي
-                    YearlyNumberSearchBox.Text = "مثال: 2024-0001";
-                    YearlyNumberSearchBox.Foreground = System.Windows.Media.Brushes.Gray;
-                    
-                    YearlyNumberSearchBox.GotFocus += (s, e) =>
+                    // إعداد placeholder text للبحث بالرقم السنوي (مرة واحدة فقط)
+                    if (!_yearlySearchPlaceholderInitialized)
                     {
-                        if (YearlyNumberSearchBox.Text == "مثال: 2024-0001")
+                        _yearlySearchPlaceholderInitialized = true;
+                        YearlyNumberSearchBox.Text = "مثال: 2024-0001";
+                        YearlyNumberSearchBox.Foreground = System.Windows.Media.Brushes.Gray;
+
+                        YearlyNumberSearchBox.GotFocus += (s, e) =>
                         {
-                            YearlyNumberSearchBox.Text = "";
-                            YearlyNumberSearchBox.Foreground = System.Windows.Media.Brushes.Black;
-                        }
-                    };
-                    
-                    YearlyNumberSearchBox.LostFocus += (s, e) =>
-                    {
-                        if (string.IsNullOrWhiteSpace(YearlyNumberSearchBox.Text))
+                            if (YearlyNumberSearchBox.Text == "مثال: 2024-0001")
+                            {
+                                YearlyNumberSearchBox.Text = "";
+                                YearlyNumberSearchBox.Foreground = System.Windows.Media.Brushes.Black;
+                            }
+                        };
+
+                        YearlyNumberSearchBox.LostFocus += (s, e) =>
                         {
-                            YearlyNumberSearchBox.Text = "مثال: 2024-0001";
-                            YearlyNumberSearchBox.Foreground = System.Windows.Media.Brushes.Gray;
-                        }
-                    };
+                            if (string.IsNullOrWhiteSpace(YearlyNumberSearchBox.Text))
+                            {
+                                YearlyNumberSearchBox.Text = "مثال: 2024-0001";
+                                YearlyNumberSearchBox.Foreground = System.Windows.Media.Brushes.Gray;
+                            }
+                        };
+                    }
                 }, "جاري تحميل البيانات...");
             }
             catch (Exception ex)
@@ -223,6 +229,68 @@ namespace CustomerIssuesManager
                 {
                     _notificationService.ShowError("خطأ في تحميل البيانات الأولية", ex.Message);
                 });
+            }
+        }
+
+        public async Task PrepareForDatabaseRestoreAsync()
+        {
+            _isRestoringDatabase = true;
+
+            // Wait for any in-flight child-grid load to finish, then immediately release (SemaphoreSlim is not re-entrant)
+            await _caseDataLoadLock.WaitAsync();
+            _caseDataLoadLock.Release();
+
+            await Dispatcher.InvokeAsync(() =>
+            {
+                _selectedCase = null;
+                _selectedCaseIndex = -1;
+                _allCases = new List<Case>();
+
+                CasesListBox.SelectionChanged -= CasesListBox_SelectionChanged;
+                CasesListBox.SelectedItem = null;
+                CasesListBox.ItemsSource = null;
+                CasesListBox.SelectionChanged += CasesListBox_SelectionChanged;
+
+                ClearCaseDisplay();
+                ClearCaseChildGrids();
+            });
+        }
+
+        public void CancelDatabaseRestore()
+        {
+            _isRestoringDatabase = false;
+        }
+
+        public async Task ReloadAfterDatabaseRestoreAsync()
+        {
+            try
+            {
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    _selectedCase = null;
+                    _selectedCaseIndex = -1;
+                    _allCases = new List<Case>();
+
+                    QuickSearchBox.Text = string.Empty;
+                    ClearCaseDisplay();
+                    ClearCaseChildGrids();
+                    UpdateSearchResultsSummary(0);
+                });
+
+                await _loadingService.ExecuteWithLoadingAsync(async () =>
+                {
+                    await LoadCategoriesAsync();
+                    await LoadStatusOptionsAsync();
+                    await LoadYearsAsync();
+                    await LoadSortOptionsAsync();
+                    await LoadSearchTypeOptionsAsync();
+                    await LoadEmployeesAsync();
+                    await LoadAllCasesAsync();
+                }, "جاري تحديث البيانات بعد الاستعادة...");
+            }
+            finally
+            {
+                _isRestoringDatabase = false;
             }
         }
 
@@ -504,12 +572,12 @@ namespace CustomerIssuesManager
             try
             {
                 var employeeService = _serviceProvider.GetRequiredService<IEmployeeService>();
-                var employees = await employeeService.GetAllEmployeesAsync();
+                var employees = (await employeeService.GetAllEmployeesAsync()).ToList();
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    CreatedByComboBox.ItemsSource = employees;
-                    ModifiedByComboBox.ItemsSource = employees;
-                    SolvedByComboBox.ItemsSource = employees;
+                    CreatedByComboBox.ItemsSource = new List<Employee>(employees);
+                    ModifiedByComboBox.ItemsSource = new List<Employee>(employees);
+                    SolvedByComboBox.ItemsSource = new List<Employee>(employees);
                 });
             }
             catch (Exception ex)
@@ -525,7 +593,7 @@ namespace CustomerIssuesManager
         {
             var currentSelection = CasesListBox.SelectedItem;
             CasesListBox.ItemsSource = null;
-            CasesListBox.ItemsSource = _allCases;
+            CasesListBox.ItemsSource = _allCases.ToList();
             
             // Restore selection if it was a Case object
             if (currentSelection is Case selectedCase)
@@ -554,6 +622,9 @@ namespace CustomerIssuesManager
 
         private async void SelectCase(int caseId)
         {
+            if (_isRestoringDatabase)
+                return;
+
             _selectedCase = _allCases.FirstOrDefault(c => c.Id == caseId);
             if (_selectedCase != null)
             {
@@ -757,13 +828,19 @@ namespace CustomerIssuesManager
 
         private async Task LoadCaseRelatedCollectionsAsync(int caseId)
         {
+            if (_isRestoringDatabase)
+                return;
+
             await _caseDataLoadLock.WaitAsync();
             try
             {
+                if (_isRestoringDatabase)
+                    return;
+
                 var caseData = await _caseService.GetCaseByIdAsync(caseId);
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    if (_selectedCase?.Id != caseId)
+                    if (_isRestoringDatabase || _selectedCase?.Id != caseId)
                         return;
 
                     BindCaseChildGrids(caseData);
@@ -787,6 +864,9 @@ namespace CustomerIssuesManager
         /// </summary>
         private async Task RefreshCaseDataAsync()
         {
+            if (_isRestoringDatabase)
+                return;
+
             var selectedCaseId = _selectedCase?.Id;
             if (!selectedCaseId.HasValue)
                 return;
@@ -794,10 +874,13 @@ namespace CustomerIssuesManager
             await _caseDataLoadLock.WaitAsync();
             try
             {
+                if (_isRestoringDatabase)
+                    return;
+
                 var updatedCase = await _caseService.GetCaseByIdAsync(selectedCaseId.Value);
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    if (_selectedCase?.Id != selectedCaseId.Value)
+                    if (_isRestoringDatabase || _selectedCase?.Id != selectedCaseId.Value)
                         return;
 
                     if (updatedCase != null)
@@ -1345,7 +1428,12 @@ namespace CustomerIssuesManager
 
         private void PerformSearchWithFilters(string searchText, string yearFilter, string searchType)
         {
+            if (_isRestoringDatabase || CasesListBox.ItemsSource == null)
+                return;
+
             ICollectionView view = CollectionViewSource.GetDefaultView(CasesListBox.ItemsSource);
+            if (view == null)
+                return;
             if (string.IsNullOrEmpty(searchText) && (yearFilter == null || yearFilter == "الكل"))
             {
                 view.Filter = null;
@@ -1404,7 +1492,12 @@ namespace CustomerIssuesManager
 
         private void PerformSearchWithAdvancedFilters(string searchText, string yearFilter, string searchType, string statusFilter, string categoryFilter)
         {
+            if (_isRestoringDatabase || CasesListBox.ItemsSource == null)
+                return;
+
             ICollectionView view = CollectionViewSource.GetDefaultView(CasesListBox.ItemsSource);
+            if (view == null)
+                return;
             
             view.Filter = item =>
             {

@@ -5,6 +5,9 @@ using System;
 using System.IO;
 using System.Windows;
 using System.Windows.Forms;
+using System.Windows.Input;
+using WpfApplication = System.Windows.Application;
+using WpfCursors = System.Windows.Input.Cursors;
 using WpfMessageBox = System.Windows.MessageBox;
 using WpfMessageBoxButton = System.Windows.MessageBoxButton;
 using WpfMessageBoxImage = System.Windows.MessageBoxImage;
@@ -17,20 +20,36 @@ namespace CustomerIssuesManager
         private readonly IBackupService _backupService;
         private readonly IFileManagerService _fileManagerService;
         private readonly ISettingsService _settingsService;
+        private readonly IServiceProvider? _serviceProvider;
         private readonly NotificationService _notificationService;
+        private bool _isBackupOrRestoreInProgress;
 
-        public SettingsWindow(IBackupService backupService, IFileManagerService fileManagerService, ISettingsService settingsService)
+        public SettingsWindow(
+            IBackupService backupService,
+            IFileManagerService fileManagerService,
+            ISettingsService settingsService,
+            IServiceProvider? serviceProvider = null)
         {
             InitializeComponent();
             _backupService = backupService;
             _fileManagerService = fileManagerService;
             _settingsService = settingsService;
+            _serviceProvider = serviceProvider;
             _notificationService = new NotificationService(this);
             
             // Subscribe to settings changes for notifications
             _settingsService.SettingsChanged += SettingsService_SettingsChanged;
             
             this.Loaded += SettingsWindow_Loaded;
+            this.Closing += SettingsWindow_Closing;
+        }
+
+        private void SettingsWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+        {
+            if (_isBackupOrRestoreInProgress)
+            {
+                e.Cancel = true;
+            }
         }
 
         private void SettingsWindow_Loaded(object sender, RoutedEventArgs e)
@@ -207,40 +226,189 @@ namespace CustomerIssuesManager
             }
         }
 
+        private void SetActionButtonsEnabled(bool enabled)
+        {
+            CreateBackupButton.IsEnabled = enabled;
+            RestoreBackupButton.IsEnabled = enabled;
+            SaveSettingsButton.IsEnabled = enabled;
+            ResetSettingsButton.IsEnabled = enabled;
+            CancelButton.IsEnabled = enabled;
+            ChangeDatabasePathButton.IsEnabled = enabled;
+            CleanupFilesButton.IsEnabled = enabled;
+            ExportSettingsButton.IsEnabled = enabled;
+            ImportSettingsButton.IsEnabled = enabled;
+        }
+
         private async void CreateBackup_Click(object sender, RoutedEventArgs e)
         {
+            if (_isBackupOrRestoreInProgress)
+                return;
+
+            Exception? backupException = null;
+            var previousCursor = Mouse.OverrideCursor;
+            _isBackupOrRestoreInProgress = true;
+            SetActionButtonsEnabled(false);
+            Mouse.OverrideCursor = WpfCursors.Wait;
+
             try
             {
                 await _backupService.CreateBackupAsync();
-                _notificationService.ShowNotification("تم إنشاء النسخة الاحتياطية بنجاح", NotificationType.Success);
             }
             catch (Exception ex)
             {
-                _notificationService.ShowNotification($"فشل في إنشاء النسخة الاحتياطية: {ex.Message}", NotificationType.Error);
+                backupException = ex;
             }
+            finally
+            {
+                Mouse.OverrideCursor = previousCursor;
+                SetActionButtonsEnabled(true);
+                _isBackupOrRestoreInProgress = false;
+            }
+
+            if (backupException != null)
+            {
+                WpfMessageBox.Show(
+                    $"فشل إنشاء النسخة الاحتياطية:\n{backupException.Message}",
+                    "خطأ في النسخ الاحتياطي",
+                    WpfMessageBoxButton.OK,
+                    WpfMessageBoxImage.Error);
+                return;
+            }
+
+            _notificationService.ShowNotification("تم إنشاء النسخة الاحتياطية بنجاح", NotificationType.Success);
         }
 
         private async void RestoreBackup_Click(object sender, RoutedEventArgs e)
         {
+            if (_isBackupOrRestoreInProgress)
+                return;
+
+            var backupsDir = Path.Combine(AppContext.BaseDirectory, "Backups");
+            var openFileDialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "اختر ملف النسخة الاحتياطية للاستعادة",
+                Filter = "ملفات قاعدة البيانات|*.db|جميع الملفات|*.*",
+                InitialDirectory = Directory.Exists(backupsDir) ? backupsDir : AppContext.BaseDirectory
+            };
+
+            if (openFileDialog.ShowDialog(this) != true)
+                return;
+
+            var selectedFilePath = openFileDialog.FileName;
+
+            // Step 1: Validate the selected file before asking for confirmation
+            BackupValidationResult? validationResult = null;
+            Exception? validationException = null;
+            var previousCursor = Mouse.OverrideCursor;
+            _isBackupOrRestoreInProgress = true;
+            SetActionButtonsEnabled(false);
+            Mouse.OverrideCursor = WpfCursors.Wait;
+
             try
             {
-                var openFileDialog = new Microsoft.Win32.OpenFileDialog
-                {
-                    Title = "اختر ملف النسخة الاحتياطية",
-                    Filter = "ملفات قاعدة البيانات|*.db|جميع الملفات|*.*"
-                };
+                validationResult = await _backupService.ValidateBackupFileAsync(selectedFilePath);
+            }
+            catch (Exception ex)
+            {
+                validationException = ex;
+            }
+            finally
+            {
+                Mouse.OverrideCursor = previousCursor;
+                SetActionButtonsEnabled(true);
+                _isBackupOrRestoreInProgress = false;
+            }
 
-                if (openFileDialog.ShowDialog() == true)
+            if (validationException != null)
+            {
+                WpfMessageBox.Show(
+                    $"حصل خطأ أثناء فحص ملف النسخة الاحتياطية:\n{validationException.Message}",
+                    "خطأ في فحص النسخة الاحتياطية",
+                    WpfMessageBoxButton.OK,
+                    WpfMessageBoxImage.Error);
+                return;
+            }
+
+            if (validationResult == null || !validationResult.IsValid)
+            {
+                WpfMessageBox.Show(
+                    validationResult?.ErrorMessage ?? "الملف المختار مش ملف قاعدة بيانات SQLite سليم ولا يمكن استعادته.",
+                    "ملف نسخة احتياطية غير صالح",
+                    WpfMessageBoxButton.OK,
+                    WpfMessageBoxImage.Error);
+                return;
+            }
+
+            // Step 2: Explicit Egyptian Arabic confirmation warning that post-backup work will be lost
+            var fileName = Path.GetFileName(selectedFilePath);
+            var confirmResult = WpfMessageBox.Show(
+                $"تحذير هام!\n\n" +
+                $"استعادة النسخة الاحتياطية ({fileName}) هتمسح قاعدة البيانات الحالية وتستبدلها بالنسخة المختارة.\n" +
+                $"أي شغل أو تعديلات اتعملت بعد تاريخ النسخة دي هتضيع تماماً.\n\n" +
+                $"ملحوظة: البرنامج هياخد نسخة احتياطية أمان لقاعدة البيانات الحالية تلقائياً في مجلد Backups قبل الاستعادة.\n\n" +
+                $"هل أنت متأكد إنك عايز تكمل عملية الاستعادة؟",
+                "تأكيد استعادة النسخة الاحتياطية",
+                WpfMessageBoxButton.YesNo,
+                WpfMessageBoxImage.Warning,
+                WpfMessageBoxResult.No);
+
+            if (confirmResult != WpfMessageBoxResult.Yes)
+                return;
+
+            // Step 3: Execute transaction-safe restore + live EF/UI reload without restarting
+            BackupRestoreResult? restoreResult = null;
+            Exception? restoreException = null;
+            previousCursor = Mouse.OverrideCursor;
+            _isBackupOrRestoreInProgress = true;
+            SetActionButtonsEnabled(false);
+            Mouse.OverrideCursor = WpfCursors.Wait;
+
+            try
+            {
+                if (WpfApplication.Current is App currentApp)
                 {
-                    // Note: RestoreBackupAsync method doesn't exist in IBackupService
-                    // This would need to be implemented in the BackupService
-                    _notificationService.ShowNotification("وظيفة استعادة النسخة الاحتياطية غير متوفرة حالياً", NotificationType.Warning);
+                    restoreResult = await currentApp.RestoreDatabaseAndRefreshAsync(selectedFilePath);
+                }
+                else
+                {
+                    restoreResult = await _backupService.RestoreBackupAsync(selectedFilePath);
                 }
             }
             catch (Exception ex)
             {
-                _notificationService.ShowNotification($"خطأ في استعادة النسخة الاحتياطية: {ex.Message}", NotificationType.Error);
+                restoreException = ex;
             }
+            finally
+            {
+                Mouse.OverrideCursor = previousCursor;
+                SetActionButtonsEnabled(true);
+                _isBackupOrRestoreInProgress = false;
+            }
+
+            if (restoreException != null)
+            {
+                WpfMessageBox.Show(
+                    $"فشلت عملية استعادة النسخة الاحتياطية:\n\n{restoreException.Message}",
+                    "خطأ في الاستعادة",
+                    WpfMessageBoxButton.OK,
+                    WpfMessageBoxImage.Error);
+                return;
+            }
+
+            if (restoreResult != null)
+            {
+                DatabasePathTextBox.Text = restoreResult.TargetDatabasePath;
+            }
+
+            var safetyBackupNote = !string.IsNullOrWhiteSpace(restoreResult?.SafetyBackupPath)
+                ? $"\n\nتم حفظ نسخة أمان من قاعدة البيانات السابقة في مجلد Backups باسم:\n{Path.GetFileName(restoreResult.SafetyBackupPath)}"
+                : string.Empty;
+
+            WpfMessageBox.Show(
+                $"تمت استعادة النسخة الاحتياطية ({fileName}) وتحديث البيانات بنجاح بدون الحاجة لإعادة تشغيل البرنامج.{safetyBackupNote}",
+                "تمت الاستعادة بنجاح",
+                WpfMessageBoxButton.OK,
+                WpfMessageBoxImage.Information);
         }
 
         private void CleanupFiles_Click(object sender, RoutedEventArgs e)
