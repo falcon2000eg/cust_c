@@ -15,15 +15,26 @@ namespace CustomerIssuesManager
     public partial class ManageEmployeesWindow : Window
     {
         private readonly IEmployeeService _employeeService;
+        private readonly IAuthService _authService;
+        private readonly IPasswordHasher _passwordHasher;
+        private readonly ICurrentUserSession _currentUserSession;
         private readonly IServiceProvider _serviceProvider;
         private readonly NotificationService _notificationService;
         private List<Employee> _allEmployees = new();
         private Employee? _editingEmployee;
 
-        public ManageEmployeesWindow(IEmployeeService employeeService, IServiceProvider serviceProvider)
+        public ManageEmployeesWindow(
+            IEmployeeService employeeService,
+            IAuthService authService,
+            IPasswordHasher passwordHasher,
+            ICurrentUserSession currentUserSession,
+            IServiceProvider serviceProvider)
         {
             InitializeComponent();
             _employeeService = employeeService;
+            _authService = authService;
+            _passwordHasher = passwordHasher;
+            _currentUserSession = currentUserSession;
             _serviceProvider = serviceProvider;
             _notificationService = new NotificationService(this);
 
@@ -33,6 +44,17 @@ namespace CustomerIssuesManager
 
         private async void ManageEmployeesWindow_Loaded(object sender, RoutedEventArgs e)
         {
+            if (!_currentUserSession.IsAdmin)
+            {
+                WpfMessageBox.Show(
+                    CurrentUserSession.AdminOnlyErrorMessage,
+                    "صلاحيات غير كافية",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                Close();
+                return;
+            }
+
             WindowBoundsHelper.ClampToWorkArea(this);
             await LoadEmployees();
         }
@@ -72,8 +94,30 @@ namespace CustomerIssuesManager
             }
         }
 
+        private void SelectRoleInComboBox(string? role)
+        {
+            var normalized = EmployeeRoles.Normalize(role);
+            RoleComboBox.SelectedIndex = EmployeeRoles.IsAdmin(normalized) ? 1 : 0;
+        }
+
+        private string GetSelectedRoleFromComboBox()
+        {
+            if (RoleComboBox.SelectedItem is ComboBoxItem item && item.Tag is string tag && EmployeeRoles.IsValid(tag))
+            {
+                return EmployeeRoles.Normalize(tag);
+            }
+
+            return EmployeeRoles.Employee;
+        }
+
         private void AddEmployee_Click(object sender, RoutedEventArgs e)
         {
+            if (!_currentUserSession.IsAdmin)
+            {
+                WpfMessageBox.Show(CurrentUserSession.AdminOnlyErrorMessage, "صلاحيات غير كافية", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
             try
             {
                 // Clear form
@@ -82,6 +126,7 @@ namespace CustomerIssuesManager
                 PositionTextBox.Text = string.Empty;
                 PerformanceNumberTextBox.Text = string.Empty;
                 IsActiveCheckBox.IsChecked = true;
+                SelectRoleInComboBox(EmployeeRoles.Employee);
                 
                 // Show form
                 EmployeeFormPanel.Visibility = Visibility.Visible;
@@ -96,6 +141,12 @@ namespace CustomerIssuesManager
 
         private void EditEmployee_Click(object sender, RoutedEventArgs e)
         {
+            if (!_currentUserSession.IsAdmin)
+            {
+                WpfMessageBox.Show(CurrentUserSession.AdminOnlyErrorMessage, "صلاحيات غير كافية", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
             try
             {
                 if (EmployeesDataGrid.SelectedItem is Employee selectedEmployee)
@@ -107,6 +158,7 @@ namespace CustomerIssuesManager
                     PositionTextBox.Text = selectedEmployee.Position ?? string.Empty;
                     PerformanceNumberTextBox.Text = selectedEmployee.PerformanceNumber;
                     IsActiveCheckBox.IsChecked = selectedEmployee.IsActive;
+                    SelectRoleInComboBox(selectedEmployee.Role);
                     
                     // Show form
                     EmployeeFormPanel.Visibility = Visibility.Visible;
@@ -124,8 +176,49 @@ namespace CustomerIssuesManager
             }
         }
 
+        private async void ResetPassword_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_currentUserSession.IsAdmin)
+            {
+                WpfMessageBox.Show(CurrentUserSession.AdminOnlyErrorMessage, "صلاحيات غير كافية", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            if (EmployeesDataGrid.SelectedItem is not Employee selectedEmployee)
+            {
+                WpfMessageBox.Show("يرجى اختيار موظف لإعادة تعيين كلمة المرور الخاصة به.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            try
+            {
+                var resetDialog = new AdminResetPasswordDialog(_authService, _passwordHasher, selectedEmployee)
+                {
+                    Owner = this
+                };
+
+                if (resetDialog.ShowDialog() == true)
+                {
+                    _notificationService.ShowNotification(
+                        $"تم تعيين كلمة مرور مؤقتة للموظف '{selectedEmployee.Name}'. سيُطلب منه تغييرها عند الدخول القادم.",
+                        NotificationType.Success);
+                    await LoadEmployees();
+                }
+            }
+            catch (Exception ex)
+            {
+                WpfMessageBox.Show(ex.Message, "تعذر إعادة تعيين كلمة المرور", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
         private async void AddButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!_currentUserSession.IsAdmin)
+            {
+                WpfMessageBox.Show(CurrentUserSession.AdminOnlyErrorMessage, "صلاحيات غير كافية", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
             try
             {
                 // Validate inputs
@@ -141,11 +234,13 @@ namespace CustomerIssuesManager
                     return;
                 }
 
+                var selectedRole = GetSelectedRoleFromComboBox();
+
                 using (BusyScope.Enter(AddButton))
                 {
                     if (AddButton.Tag is int employeeId)
                     {
-                        // Update existing employee while preserving CreatedDate and explicit IsActive choice
+                        // Update existing employee while preserving CreatedDate, PasswordHash, MustChangePassword
                         var originalEmployee = _editingEmployee ?? _allEmployees.FirstOrDefault(emp => emp.Id == employeeId);
                         var employee = new Employee
                         {
@@ -154,6 +249,7 @@ namespace CustomerIssuesManager
                             Position = PositionTextBox.Text.Trim(),
                             PerformanceNumber = PerformanceNumberTextBox.Text.Trim(),
                             IsActive = IsActiveCheckBox.IsChecked ?? originalEmployee?.IsActive ?? false,
+                            Role = selectedRole,
                             CreatedDate = originalEmployee?.CreatedDate ?? DateTime.Now
                         };
 
@@ -163,18 +259,19 @@ namespace CustomerIssuesManager
                     }
                     else
                     {
-                        // Add new employee
+                        // Add new employee (PasswordHash stays null so they set password on first login)
                         var employee = new Employee
                         {
                             Name = NameTextBox.Text.Trim(),
                             Position = PositionTextBox.Text.Trim(),
                             PerformanceNumber = PerformanceNumberTextBox.Text.Trim(),
                             IsActive = IsActiveCheckBox.IsChecked ?? true,
+                            Role = selectedRole,
                             CreatedDate = DateTime.Now
                         };
 
                         await _employeeService.CreateEmployeeAsync(employee);
-                        _notificationService.ShowNotification("تم إضافة الموظف بنجاح", NotificationType.Success);
+                        _notificationService.ShowNotification("تم إضافة الموظف بنجاح (سيقوم بتعيين كلمة المرور عند أول دخول)", NotificationType.Success);
                     }
 
                     // Hide form and reload data
@@ -182,6 +279,10 @@ namespace CustomerIssuesManager
                     AddButton.Tag = null;
                     await LoadEmployees();
                 }
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+            {
+                WpfMessageBox.Show(ex.Message, "تعذر الحفظ", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             catch (Exception ex)
             {
@@ -191,13 +292,19 @@ namespace CustomerIssuesManager
 
         private async void DeleteEmployee_Click(object sender, RoutedEventArgs e)
         {
+            if (!_currentUserSession.IsAdmin)
+            {
+                WpfMessageBox.Show(CurrentUserSession.AdminOnlyErrorMessage, "صلاحيات غير كافية", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
             try
             {
                 if (EmployeesDataGrid.SelectedItem is Employee selectedEmployee)
                 {
                     var result = WpfMessageBox.Show(
-                        $"هل أنت متأكد من حذف الموظف '{selectedEmployee.Name}'؟",
-                        "تأكيد الحذف",
+                        $"هل أنت متأكد من إيقاف حساب الموظف '{selectedEmployee.Name}'؟",
+                        "تأكيد الإيقاف",
                         MessageBoxButton.YesNo,
                         MessageBoxImage.Warning);
 
@@ -206,7 +313,7 @@ namespace CustomerIssuesManager
                         using (BusyScope.Enter(DeleteEmployeeActionButton))
                         {
                             await _employeeService.DeleteEmployeeAsync(selectedEmployee.Id);
-                            _notificationService.ShowNotification("تم حذف الموظف بنجاح", NotificationType.Success);
+                            _notificationService.ShowNotification("تم إيقاف حساب الموظف بنجاح", NotificationType.Success);
                             await LoadEmployees();
                         }
                     }
@@ -215,6 +322,10 @@ namespace CustomerIssuesManager
                 {
                     WpfMessageBox.Show("يرجى اختيار موظف للحذف", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException)
+            {
+                WpfMessageBox.Show(ex.Message, "تعذر إيقاف الحساب", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             catch (Exception ex)
             {

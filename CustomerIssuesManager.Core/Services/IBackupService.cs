@@ -30,6 +30,7 @@ public interface IBackupService
 {
     string GetBackupDirectory();
     Task CreateBackupAsync();
+    Task CreateAutomaticBackupAsync();
     Task<string> CreatePreMigrationBackupAsync(string databasePath, string? backupDirectory = null);
     Task<BackupValidationResult> ValidateBackupFileAsync(string backupFilePath, CancellationToken cancellationToken = default);
     Task<BackupRestoreResult> RestoreBackupAsync(
@@ -38,4 +39,5 @@ public interface IBackupService
         Func<Task<DatabaseMigrationResult>>? runPostRestoreMigrationsAsync = null,
         CancellationToken cancellationToken = default);
     void CleanupOldBackups();
+    void CleanupOldBackupsOnStartup();
 }

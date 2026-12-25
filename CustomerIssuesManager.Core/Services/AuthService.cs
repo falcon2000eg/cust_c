@@ -3,31 +3,482 @@ using CustomerIssuesManager.Core.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace CustomerIssuesManager.Core.Services;
 
 public class AuthService : IAuthService
 {
+    public const string LastAdminGuardMessage = "لا يمكن تخفيض صلاحية أو إيقاف أو حذف آخر مدير نظام نشط في النظام.";
+
     private readonly IDbContextFactory<AppDbContext>? _contextFactory;
     private readonly AppDbContext? _sharedContext;
+    private readonly IPasswordHasher _passwordHasher;
+    private readonly ICurrentUserSession? _currentUserSession;
 
     [ActivatorUtilitiesConstructor]
+    public AuthService(
+        IDbContextFactory<AppDbContext> contextFactory,
+        IPasswordHasher passwordHasher,
+        ICurrentUserSession currentUserSession)
+    {
+        _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
+        _passwordHasher = passwordHasher ?? throw new ArgumentNullException(nameof(passwordHasher));
+        _currentUserSession = currentUserSession ?? throw new ArgumentNullException(nameof(currentUserSession));
+    }
+
     public AuthService(IDbContextFactory<AppDbContext> contextFactory)
     {
         _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
+        _passwordHasher = new Pbkdf2PasswordHasher();
     }
 
-    public AuthService(AppDbContext context)
+    public AuthService(
+        AppDbContext context,
+        IPasswordHasher? passwordHasher = null,
+        ICurrentUserSession? currentUserSession = null)
     {
         _sharedContext = context ?? throw new ArgumentNullException(nameof(context));
+        _passwordHasher = passwordHasher ?? new Pbkdf2PasswordHasher();
+        _currentUserSession = currentUserSession;
     }
 
     public async Task<Employee?> LoginByPerformanceNumberAsync(string performanceNumber)
     {
         await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
-        return await lease.Context.Employees
+        var employee = await lease.Context.Employees
             .AsNoTracking()
             .FirstOrDefaultAsync(e => e.IsActive && e.PerformanceNumber == performanceNumber);
+
+        return employee == null ? null : CurrentUserSession.CloneSanitized(employee);
+    }
+
+    public async Task<IReadOnlyList<LoginEmployeeOption>> GetActiveEmployeesForLoginAsync()
+    {
+        await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
+        return await lease.Context.Employees
+            .AsNoTracking()
+            .Where(e => e.IsActive)
+            .OrderBy(e => e.Name)
+            .Select(e => new LoginEmployeeOption
+            {
+                Id = e.Id,
+                Name = e.Name,
+                Position = e.Position,
+                PerformanceNumber = e.PerformanceNumber,
+                Role = e.Role,
+                RequiresInitialPasswordSetup = string.IsNullOrEmpty(e.PasswordHash),
+                MustChangePassword = e.MustChangePassword
+            })
+            .ToListAsync();
+    }
+
+    public async Task<bool> HasActiveAdminAsync()
+    {
+        await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
+        return await lease.Context.Employees
+            .AsNoTracking()
+            .AnyAsync(e => e.IsActive && e.Role == EmployeeRoles.Admin);
+    }
+
+    public async Task<Employee> CompleteInitialAdminSetupAsync(
+        int? existingEmployeeId,
+        string? newAdminName,
+        string? newAdminPerformanceNumber,
+        string? newAdminPosition,
+        string password)
+    {
+        var policy = _passwordHasher.ValidatePasswordPolicy(password);
+        if (!policy.IsValid)
+        {
+            throw new ArgumentException(policy.ErrorMessage ?? "كلمة المرور غير صالحة.", nameof(password));
+        }
+
+        await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
+        var context = lease.Context;
+
+        var alreadyHasAdmin = await context.Employees
+            .AsNoTracking()
+            .AnyAsync(e => e.IsActive && e.Role == EmployeeRoles.Admin);
+
+        if (alreadyHasAdmin)
+        {
+            throw new InvalidOperationException("يوجد مدير نظام نشط بالفعل. لا يمكن إعادة تشغيل الإعداد الأولي.");
+        }
+
+        var passwordHash = _passwordHasher.HashPassword(password);
+        Employee adminEntity;
+        string mode;
+        string? previousRole = null;
+
+        if (existingEmployeeId.HasValue)
+        {
+            adminEntity = await context.Employees.FirstOrDefaultAsync(e => e.Id == existingEmployeeId.Value)
+                ?? throw new KeyNotFoundException("الموظف المحدد غير موجود.");
+
+            if (!adminEntity.IsActive)
+            {
+                throw new InvalidOperationException("لا يمكن ترقية حساب غير نشط ليكون مدير النظام.");
+            }
+
+            previousRole = adminEntity.Role;
+            adminEntity.Role = EmployeeRoles.Admin;
+            adminEntity.PasswordHash = passwordHash;
+            adminEntity.MustChangePassword = false;
+            mode = "PromotedExisting";
+            await context.SaveChangesAsync();
+        }
+        else
+        {
+            var trimmedName = newAdminName?.Trim() ?? string.Empty;
+            var trimmedPerf = newAdminPerformanceNumber?.Trim() ?? string.Empty;
+            var trimmedPosition = string.IsNullOrWhiteSpace(newAdminPosition) ? "مدير النظام" : newAdminPosition.Trim();
+
+            if (string.IsNullOrWhiteSpace(trimmedName))
+            {
+                throw new ArgumentException("يرجى إدخال اسم مدير النظام.", nameof(newAdminName));
+            }
+
+            if (string.IsNullOrWhiteSpace(trimmedPerf))
+            {
+                throw new ArgumentException("يرجى إدخال رقم الأداء لمدير النظام.", nameof(newAdminPerformanceNumber));
+            }
+
+            var perfExists = await context.Employees
+                .AsNoTracking()
+                .AnyAsync(e => e.PerformanceNumber == trimmedPerf);
+
+            if (perfExists)
+            {
+                throw new InvalidOperationException("رقم الأداء مستخدم بالفعل لموظف آخر.");
+            }
+
+            adminEntity = new Employee
+            {
+                Name = trimmedName,
+                Position = trimmedPosition,
+                PerformanceNumber = trimmedPerf,
+                CreatedDate = DateTime.Now,
+                IsActive = true,
+                Role = EmployeeRoles.Admin,
+                PasswordHash = passwordHash,
+                MustChangePassword = false
+            };
+
+            context.Employees.Add(adminEntity);
+            mode = "CreatedNew";
+            await context.SaveChangesAsync();
+        }
+
+        context.AuditLogs.Add(new AuditLog
+        {
+            CaseId = null,
+            ActionType = "InitialAdminSetup",
+            ActionDescription = $"تم إتمام الإعداد الأولي لمدير النظام: {adminEntity.Name}",
+            PerformedById = adminEntity.Id,
+            PerformedBy = null!,
+            PerformedByName = adminEntity.Name,
+            Timestamp = DateTime.Now,
+            OldValues = previousRole != null
+                ? JsonSerializer.Serialize(new { targetEmployeeId = adminEntity.Id, role = previousRole })
+                : null,
+            NewValues = JsonSerializer.Serialize(new
+            {
+                targetEmployeeId = adminEntity.Id,
+                targetEmployeeName = adminEntity.Name,
+                mode,
+                role = EmployeeRoles.Admin,
+                mustChangePassword = false
+            })
+        });
+
+        await context.SaveChangesAsync();
+        return CurrentUserSession.CloneSanitized(adminEntity);
+    }
+
+    public async Task<AuthResult> AuthenticateAsync(int employeeId, string? password)
+    {
+        await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
+        var employee = await lease.Context.Employees
+            .AsNoTracking()
+            .FirstOrDefaultAsync(e => e.Id == employeeId);
+
+        if (employee == null)
+        {
+            return AuthResult.Failed(AuthStatus.InvalidCredentials, "بيانات تسجيل الدخول غير صحيحة.");
+        }
+
+        if (!employee.IsActive)
+        {
+            return AuthResult.Failed(AuthStatus.InactiveEmployee, "هذا الحساب غير نشط ولا يمكن تسجيل الدخول به.");
+        }
+
+        if (string.IsNullOrWhiteSpace(employee.PasswordHash))
+        {
+            return AuthResult.RequireInitialPasswordSetup(CurrentUserSession.CloneSanitized(employee));
+        }
+
+        if (!_passwordHasher.VerifyPassword(password, employee.PasswordHash))
+        {
+            return AuthResult.Failed(AuthStatus.InvalidCredentials, "كلمة المرور غير صحيحة.");
+        }
+
+        var sanitized = CurrentUserSession.CloneSanitized(employee);
+        if (employee.MustChangePassword)
+        {
+            return AuthResult.RequirePasswordChange(sanitized);
+        }
+
+        return AuthResult.Succeeded(sanitized);
+    }
+
+    public async Task<Employee> SetInitialPasswordAsync(int employeeId, string newPassword)
+    {
+        var policy = _passwordHasher.ValidatePasswordPolicy(newPassword);
+        if (!policy.IsValid)
+        {
+            throw new ArgumentException(policy.ErrorMessage ?? "كلمة المرور غير صالحة.", nameof(newPassword));
+        }
+
+        await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
+        var context = lease.Context;
+
+        var employee = await context.Employees.FirstOrDefaultAsync(e => e.Id == employeeId)
+            ?? throw new KeyNotFoundException("الموظف المحدد غير موجود.");
+
+        if (!employee.IsActive)
+        {
+            throw new InvalidOperationException("هذا الحساب غير نشط ولا يمكن تعيين كلمة مرور له.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(employee.PasswordHash))
+        {
+            throw new InvalidOperationException("تم تعيين كلمة مرور لهذا الحساب مسبقاً.");
+        }
+
+        employee.PasswordHash = _passwordHasher.HashPassword(newPassword);
+        employee.MustChangePassword = false;
+
+        context.AuditLogs.Add(new AuditLog
+        {
+            CaseId = null,
+            ActionType = "PasswordChanged",
+            ActionDescription = $"تم تعيين كلمة المرور لأول مرة للموظف: {employee.Name}",
+            PerformedById = employee.Id,
+            PerformedBy = null!,
+            PerformedByName = employee.Name,
+            Timestamp = DateTime.Now,
+            OldValues = null,
+            NewValues = JsonSerializer.Serialize(new
+            {
+                targetEmployeeId = employee.Id,
+                targetEmployeeName = employee.Name,
+                flow = "InitialSetup",
+                mustChangePassword = false
+            })
+        });
+
+        await context.SaveChangesAsync();
+        return CurrentUserSession.CloneSanitized(employee);
+    }
+
+    public async Task<Employee> ChangeOwnPasswordAsync(int employeeId, string currentPassword, string newPassword)
+    {
+        if (_currentUserSession?.CurrentUserId is int loggedInUserId && loggedInUserId != employeeId)
+        {
+            throw new UnauthorizedAccessException("يمكنك تغيير كلمة المرور الخاصة بحسابك فقط.");
+        }
+
+        var policy = _passwordHasher.ValidatePasswordPolicy(newPassword);
+        if (!policy.IsValid)
+        {
+            throw new ArgumentException(policy.ErrorMessage ?? "كلمة المرور الجديدة غير صالحة.", nameof(newPassword));
+        }
+
+        await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
+        var context = lease.Context;
+
+        var employee = await context.Employees.FirstOrDefaultAsync(e => e.Id == employeeId)
+            ?? throw new KeyNotFoundException("الموظف المحدد غير موجود.");
+
+        if (!employee.IsActive)
+        {
+            throw new InvalidOperationException("هذا الحساب غير نشط ولا يمكن تغيير كلمة المرور الخاصة به.");
+        }
+
+        if (string.IsNullOrWhiteSpace(employee.PasswordHash))
+        {
+            throw new InvalidOperationException("لم يتم تعيين كلمة مرور لهذا الحساب بعد. يرجى إعداد كلمة المرور أولاً.");
+        }
+
+        if (!_passwordHasher.VerifyPassword(currentPassword, employee.PasswordHash))
+        {
+            throw new InvalidOperationException("كلمة المرور الحالية غير صحيحة.");
+        }
+
+        var wasForced = employee.MustChangePassword;
+        employee.PasswordHash = _passwordHasher.HashPassword(newPassword);
+        employee.MustChangePassword = false;
+
+        context.AuditLogs.Add(new AuditLog
+        {
+            CaseId = null,
+            ActionType = "PasswordChanged",
+            ActionDescription = wasForced
+                ? $"تم تغيير كلمة المرور الإجباري للموظف: {employee.Name}"
+                : $"تم تغيير كلمة المرور بواسطة الموظف: {employee.Name}",
+            PerformedById = employee.Id,
+            PerformedBy = null!,
+            PerformedByName = employee.Name,
+            Timestamp = DateTime.Now,
+            OldValues = JsonSerializer.Serialize(new
+            {
+                targetEmployeeId = employee.Id,
+                mustChangePassword = wasForced
+            }),
+            NewValues = JsonSerializer.Serialize(new
+            {
+                targetEmployeeId = employee.Id,
+                targetEmployeeName = employee.Name,
+                flow = wasForced ? "ForcedChange" : "SelfChange",
+                mustChangePassword = false
+            })
+        });
+
+        await context.SaveChangesAsync();
+
+        var sanitized = CurrentUserSession.CloneSanitized(employee);
+        if (_currentUserSession?.CurrentUserId == employee.Id)
+        {
+            _currentUserSession.SetCurrentUser(sanitized);
+        }
+
+        return sanitized;
+    }
+
+    public async Task AdminResetPasswordAsync(int targetEmployeeId, string temporaryPassword)
+    {
+        _currentUserSession?.EnsureAdmin();
+
+        var policy = _passwordHasher.ValidatePasswordPolicy(temporaryPassword);
+        if (!policy.IsValid)
+        {
+            throw new ArgumentException(policy.ErrorMessage ?? "كلمة المرور المؤقتة غير صالحة.", nameof(temporaryPassword));
+        }
+
+        await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
+        var context = lease.Context;
+
+        var target = await context.Employees.FirstOrDefaultAsync(e => e.Id == targetEmployeeId)
+            ?? throw new KeyNotFoundException("الموظف المحدد غير موجود.");
+
+        target.PasswordHash = _passwordHasher.HashPassword(temporaryPassword);
+        target.MustChangePassword = true;
+
+        var actorId = _currentUserSession?.CurrentUserId ?? target.Id;
+        var actorName = _currentUserSession?.CurrentUser?.Name ?? target.Name;
+
+        context.AuditLogs.Add(new AuditLog
+        {
+            CaseId = null,
+            ActionType = "PasswordResetByAdmin",
+            ActionDescription = $"تم إعادة تعيين كلمة المرور للموظف: {target.Name}",
+            PerformedById = actorId,
+            PerformedBy = null!,
+            PerformedByName = actorName,
+            Timestamp = DateTime.Now,
+            OldValues = null,
+            NewValues = JsonSerializer.Serialize(new
+            {
+                targetEmployeeId = target.Id,
+                targetEmployeeName = target.Name,
+                mustChangePassword = true
+            })
+        });
+
+        await context.SaveChangesAsync();
+
+        if (_currentUserSession?.CurrentUserId == target.Id)
+        {
+            _currentUserSession.SetCurrentUser(CurrentUserSession.CloneSanitized(target));
+        }
+    }
+
+    public async Task<Employee> UpdateEmployeeRoleAsync(int targetEmployeeId, string newRole)
+    {
+        _currentUserSession?.EnsureAdmin();
+
+        if (!EmployeeRoles.IsValid(newRole))
+        {
+            throw new ArgumentException("الصلاحية المحددة غير صالحة.", nameof(newRole));
+        }
+
+        var normalizedRole = EmployeeRoles.Normalize(newRole);
+
+        await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
+        var context = lease.Context;
+
+        var target = await context.Employees.FirstOrDefaultAsync(e => e.Id == targetEmployeeId)
+            ?? throw new KeyNotFoundException("الموظف المحدد غير موجود.");
+
+        var oldRole = EmployeeRoles.Normalize(target.Role);
+
+        if (target.IsActive &&
+            EmployeeRoles.IsAdmin(oldRole) &&
+            !EmployeeRoles.IsAdmin(normalizedRole))
+        {
+            var activeAdminCount = await context.Employees
+                .AsNoTracking()
+                .CountAsync(e => e.IsActive && e.Role == EmployeeRoles.Admin);
+
+            if (activeAdminCount <= 1)
+            {
+                throw new InvalidOperationException(LastAdminGuardMessage);
+            }
+        }
+
+        if (!string.Equals(oldRole, normalizedRole, StringComparison.Ordinal))
+        {
+            target.Role = normalizedRole;
+
+            var actorId = _currentUserSession?.CurrentUserId ?? target.Id;
+            var actorName = _currentUserSession?.CurrentUser?.Name ?? target.Name;
+
+            context.AuditLogs.Add(new AuditLog
+            {
+                CaseId = null,
+                ActionType = "EmployeeRoleChanged",
+                ActionDescription = $"تم تغيير صلاحية الموظف '{target.Name}' من '{EmployeeRoles.GetArabicDisplayName(oldRole)}' إلى '{EmployeeRoles.GetArabicDisplayName(normalizedRole)}'",
+                PerformedById = actorId,
+                PerformedBy = null!,
+                PerformedByName = actorName,
+                Timestamp = DateTime.Now,
+                OldValues = JsonSerializer.Serialize(new
+                {
+                    targetEmployeeId = target.Id,
+                    targetEmployeeName = target.Name,
+                    role = oldRole
+                }),
+                NewValues = JsonSerializer.Serialize(new
+                {
+                    targetEmployeeId = target.Id,
+                    targetEmployeeName = target.Name,
+                    role = normalizedRole
+                })
+            });
+
+            await context.SaveChangesAsync();
+        }
+
+        var sanitized = CurrentUserSession.CloneSanitized(target);
+        if (_currentUserSession?.CurrentUserId == target.Id)
+        {
+            _currentUserSession.SetCurrentUser(sanitized);
+        }
+
+        return sanitized;
     }
 }

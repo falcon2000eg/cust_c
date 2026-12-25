@@ -27,6 +27,22 @@ public class AppDbContext : DbContext
             .Property(c => c.Priority)
             .HasDefaultValue(CasePriorities.Default);
 
+        // إعدادات المصادقة والصلاحيات للموظفين
+        modelBuilder.Entity<Employee>()
+            .Property(e => e.PasswordHash)
+            .HasMaxLength(256);
+
+        modelBuilder.Entity<Employee>()
+            .Property(e => e.Role)
+            .IsRequired()
+            .HasMaxLength(32)
+            .HasDefaultValue(EmployeeRoles.Default);
+
+        modelBuilder.Entity<Employee>()
+            .Property(e => e.MustChangePassword)
+            .IsRequired()
+            .HasDefaultValue(false);
+
         // علاقة Case مع Employee (CreatedBy)
         modelBuilder.Entity<Case>()
             .HasOne(c => c.CreatedBy)

@@ -274,8 +274,17 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("MustChangePassword")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Name")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PasswordHash")
+                        .HasMaxLength(256)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("PerformanceNumber")
@@ -284,6 +293,13 @@ namespace CustomerIssuesManager.Core.Migrations
 
                     b.Property<string>("Position")
                         .HasColumnType("TEXT");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Employee");
 
                     b.HasKey("Id");
 
@@ -298,9 +314,11 @@ namespace CustomerIssuesManager.Core.Migrations
                             Id = 1,
                             CreatedDate = new DateTime(2024, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified),
                             IsActive = true,
+                            MustChangePassword = false,
                             Name = "مدير النظام",
                             PerformanceNumber = "1",
-                            Position = "Admin"
+                            Position = "Admin",
+                            Role = "Employee"
                         });
                 });
 

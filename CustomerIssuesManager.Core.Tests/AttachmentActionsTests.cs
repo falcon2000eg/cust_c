@@ -613,6 +613,7 @@ public class AttachmentActionsTests : IDisposable
         };
 
         var services = new ServiceCollection();
+        services.AddSingleton<ICurrentUserSession, CurrentUserSession>();
         services.AddSingleton<ISettingsService>(settings);
         services.AddSingleton<ILoggingService, LoggingService>();
         services.AddDbContextFactory<AppDbContext>((sp, options) =>

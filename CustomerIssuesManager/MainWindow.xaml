@@ -90,8 +90,8 @@
                                   Foreground="{StaticResource HeaderTextBrush}"
                                   Background="{StaticResource DarkControlBrush}"
                                   Padding="10,6"
-                                  ToolTip="خيارات وأدوات إضافية (طباعة، تصدير، نسخ احتياطي، إعدادات)">
-                            <MenuItem Header="👥 إدارة الموظفين" Foreground="{StaticResource TextPrimaryBrush}" Click="ManageEmployeesButton_Click"/>
+                                  ToolTip="خيارات وأدوات إضافية (طباعة، تصدير، حساب المستخدم، إعدادات)">
+                            <MenuItem x:Name="ManageEmployeesMenuItem" Header="👥 إدارة الموظفين" Foreground="{StaticResource TextPrimaryBrush}" Click="ManageEmployeesButton_Click"/>
                             <MenuItem Header="📋 عرض جميع المشاكل" Foreground="{StaticResource TextPrimaryBrush}" Click="ShowAllCases_Click"/>
                             <MenuItem Header="🏠 العودة للوحة التحكم" Foreground="{StaticResource TextPrimaryBrush}" Click="BackToDashboard_Click"/>
                             <Separator/>
@@ -101,9 +101,12 @@
                             <MenuItem Header="📄 تصدير الحالة PDF" Foreground="{StaticResource TextPrimaryBrush}" Click="ExportSingleCasePdf_Click"/>
                             <MenuItem Header="📑 تقرير المشاكل المعروضة PDF" Foreground="{StaticResource TextPrimaryBrush}" Click="ExportFilteredCasesPdf_Click"/>
                             <MenuItem Header="✉️ تقرير المراسلات PDF" Foreground="{StaticResource TextPrimaryBrush}" Click="ExportAllCorrespondencesPdf_Click"/>
-                            <MenuItem Header="💾 نسخة احتياطية" Foreground="{StaticResource TextPrimaryBrush}" Click="BackupButton_Click"/>
+                            <MenuItem x:Name="BackupMenuItem" Header="💾 نسخة احتياطية" Foreground="{StaticResource TextPrimaryBrush}" Click="BackupButton_Click"/>
                             <Separator/>
-                            <MenuItem Header="⚙️ الإعدادات" Foreground="{StaticResource TextPrimaryBrush}" Click="SettingsButton_Click"/>
+                            <MenuItem x:Name="SettingsMenuItem" Header="⚙️ الإعدادات" Foreground="{StaticResource TextPrimaryBrush}" Click="SettingsButton_Click"/>
+                            <MenuItem x:Name="ChangePasswordMenuItem" Header="🔑 تغيير كلمة المرور" Foreground="{StaticResource TextPrimaryBrush}" Click="ChangePassword_Click"/>
+                            <MenuItem x:Name="SwitchUserMenuItem" Header="🔄 تبديل المستخدم" Foreground="{StaticResource TextPrimaryBrush}" Click="SwitchUser_Click"/>
+                            <Separator/>
                             <MenuItem Header="⌨️ اختصارات لوحة المفاتيح" Foreground="{StaticResource TextPrimaryBrush}" Click="ShortcutsButton_Click"/>
                             <MenuItem Header="❓ مساعدة" Foreground="{StaticResource TextPrimaryBrush}" Click="HelpGuide_Click"/>
                             <MenuItem Header="ℹ️ حول" Foreground="{StaticResource TextPrimaryBrush}" Click="About_Click"/>
@@ -119,15 +122,41 @@
                     </Menu>
                 </StackPanel>
 
-                <TextBlock Grid.Column="2"
-                           x:Name="TimeLabel"
-                           Text=""
-                           FlowDirection="LeftToRight"
-                           FontSize="12.5"
-                           FontWeight="SemiBold"
-                           Foreground="{StaticResource HeaderSubtleTextBrush}"
-                           VerticalAlignment="Center"
-                           Margin="0,0,8,0"/>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="{StaticResource DarkControlBrush}"
+                            CornerRadius="6"
+                            Padding="10,4"
+                            Margin="0,0,10,0"
+                            VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="CurrentUserNameLabel"
+                                       Text=""
+                                       Foreground="{StaticResource HeaderTextBrush}"
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"/>
+                            <Border x:Name="CurrentUserRoleBadgeBorder"
+                                    Background="{StaticResource SecondaryBrush}"
+                                    CornerRadius="10"
+                                    Padding="8,2"
+                                    Margin="8,0,0,0"
+                                    VerticalAlignment="Center">
+                                <TextBlock x:Name="CurrentUserRoleBadgeTextBlock"
+                                           Text="موظف"
+                                           Style="{StaticResource BadgeTextStyle}"/>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock x:Name="TimeLabel"
+                               Text=""
+                               FlowDirection="LeftToRight"
+                               FontSize="12.5"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource HeaderSubtleTextBrush}"
+                               VerticalAlignment="Center"
+                               Margin="0,0,8,0"/>
+                </StackPanel>
             </Grid>
         </Border>
 

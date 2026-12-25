@@ -460,6 +460,8 @@ public class ArchitectureAndConcurrencyTests : IDisposable
         };
 
         var services = new ServiceCollection();
+        services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
+        services.AddSingleton<ICurrentUserSession, CurrentUserSession>();
         services.AddSingleton<ISettingsService>(settings);
         services.AddSingleton<ILoggingService, LoggingService>();
         services.AddDbContextFactory<AppDbContext>((sp, options) =>
@@ -475,10 +477,19 @@ public class ArchitectureAndConcurrencyTests : IDisposable
                 sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
                 sp.GetRequiredService<IFileManagerService>()));
         services.AddSingleton<IEmployeeService>(sp =>
-            new EmployeeService(sp.GetRequiredService<IDbContextFactory<AppDbContext>>()));
+            new EmployeeService(
+                sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+                sp.GetRequiredService<ICurrentUserSession>()));
         services.AddSingleton<IAuthService>(sp =>
-            new AuthService(sp.GetRequiredService<IDbContextFactory<AppDbContext>>()));
-        services.AddSingleton<IBackupService, BackupService>();
+            new AuthService(
+                sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+                sp.GetRequiredService<IPasswordHasher>(),
+                sp.GetRequiredService<ICurrentUserSession>()));
+        services.AddSingleton<IBackupService>(sp =>
+            new BackupService(
+                sp.GetRequiredService<ICurrentUserSession>(),
+                sp.GetRequiredService<ISettingsService>(),
+                sp.GetService<ILoggingService>()));
         services.AddSingleton<IDatabaseMigrationService>(sp =>
             new DatabaseMigrationService(
                 sp.GetRequiredService<IBackupService>(),

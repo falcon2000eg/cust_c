@@ -53,13 +53,19 @@
                         Content="✏️ تعديل"
                         Style="{StaticResource PrimaryButtonStyle}"
                         Margin="0,2,8,2"
-                        ToolTip="تعديل بيانات الموظف المحدد في الجدول"
+                        ToolTip="تعديل بيانات وصلاحية الموظف المحدد في الجدول"
                         Click="EditEmployee_Click"/>
+                <Button x:Name="ResetPasswordActionButton"
+                        Content="🔑 إعادة تعيين كلمة المرور"
+                        Style="{StaticResource WarningButtonStyle}"
+                        Margin="0,2,8,2"
+                        ToolTip="تعيين كلمة مرور مؤقتة للموظف المحدد وإلزامه بتغييرها عند الدخول القادم"
+                        Click="ResetPassword_Click"/>
                 <Button x:Name="DeleteEmployeeActionButton"
                         Content="🗑️ حذف"
                         Style="{StaticResource DangerButtonStyle}"
                         Margin="0,2,8,2"
-                        ToolTip="حذف الموظف المحدد من النظام"
+                        ToolTip="إيقاف حساب الموظف المحدد في النظام"
                         Click="DeleteEmployee_Click"/>
                 <Button x:Name="RefreshEmployeesButton"
                         Content="🔄 تحديث"
@@ -86,6 +92,7 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" Margin="0,0,8,0">
@@ -98,9 +105,17 @@
                         <TextBox x:Name="PositionTextBox" Padding="6,4" Margin="0,0,0,8"/>
                     </StackPanel>
 
-                    <StackPanel Grid.Column="2" Margin="8,0,0,0">
+                    <StackPanel Grid.Column="2" Margin="8,0,8,0">
                         <Label Content="رقم الأداء: *" Style="{StaticResource FieldLabelStyle}"/>
                         <TextBox x:Name="PerformanceNumberTextBox" FlowDirection="LeftToRight" TextAlignment="Right" Padding="6,4" Margin="0,0,0,8"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="3" Margin="8,0,0,0">
+                        <Label Content="الصلاحية: *" Style="{StaticResource FieldLabelStyle}"/>
+                        <ComboBox x:Name="RoleComboBox" Padding="6,4" Margin="0,0,0,8">
+                            <ComboBoxItem Content="موظف" Tag="Employee"/>
+                            <ComboBoxItem Content="مدير النظام" Tag="Admin"/>
+                        </ComboBox>
                     </StackPanel>
                 </Grid>
 
@@ -155,9 +170,11 @@
                               Style="{StaticResource AppDataGridStyle}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="الاسم" Binding="{Binding Name}" Width="*"/>
-                            <DataGridTextColumn Header="المنصب" Binding="{Binding Position}" Width="160"/>
-                            <DataGridTextColumn Header="رقم الأداء" Binding="{Binding PerformanceNumber}" Width="120"/>
-                            <DataGridCheckBoxColumn Header="نشط" Binding="{Binding IsActive}" Width="80"/>
+                            <DataGridTextColumn Header="المنصب" Binding="{Binding Position}" Width="140"/>
+                            <DataGridTextColumn Header="رقم الأداء" Binding="{Binding PerformanceNumber}" Width="105"/>
+                            <DataGridTextColumn Header="الصلاحية" Binding="{Binding RoleDisplayName}" Width="110"/>
+                            <DataGridTextColumn Header="كلمة المرور" Binding="{Binding PasswordStatusDisplay}" Width="115"/>
+                            <DataGridCheckBoxColumn Header="نشط" Binding="{Binding IsActive}" Width="70"/>
                         </DataGrid.Columns>
                     </DataGrid>
 
