@@ -1,7 +1,9 @@
+using CustomerIssuesManager.Core.Data;
 using CustomerIssuesManager.Core.Services;
 using CustomerIssuesManager.Services;
 using Microsoft.Win32;
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Forms;
@@ -43,6 +45,7 @@ namespace CustomerIssuesManager
             this.SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
             this.Loaded += SettingsWindow_Loaded;
             this.Closing += SettingsWindow_Closing;
+            this.Closed += (_, _) => _settingsService.SettingsChanged -= SettingsService_SettingsChanged;
         }
 
         private void SettingsWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -63,8 +66,8 @@ namespace CustomerIssuesManager
         {
             try
             {
-                // Load database settings
-                DatabasePathTextBox.Text = _settingsService.GetDatabasePath();
+                // Display active resolved database path (read-only)
+                DatabasePathTextBox.Text = DatabasePathResolver.ResolveDatabasePath(_settingsService.GetDatabasePath());
                 
                 // Load attachment settings
                 string currentMode = _settingsService.GetAttachmentManagementMode();
@@ -79,9 +82,9 @@ namespace CustomerIssuesManager
                 }
                 
                 CustomAttachmentsFolderTextBox.Text = _settingsService.GetCustomAttachmentsFolder();
-                if (string.IsNullOrEmpty(CustomAttachmentsFolderTextBox.Text))
+                if (string.IsNullOrWhiteSpace(CustomAttachmentsFolderTextBox.Text))
                 {
-                    CustomAttachmentsFolderTextBox.Text = Path.Combine(AppContext.BaseDirectory, "CustomAttachments");
+                    CustomAttachmentsFolderTextBox.Text = _fileManagerService.GetManagedAttachmentsBasePath();
                 }
                 
                 OrganizeByDateCheckBox.IsChecked = _settingsService.GetOrganizeByDate();
@@ -191,26 +194,40 @@ namespace CustomerIssuesManager
         }
         #endregion
 
-        private void ChangeDatabasePath_Click(object sender, RoutedEventArgs e)
+        private void OpenDatabaseFolder_Click(object sender, RoutedEventArgs e)
         {
             try
             {
-                var openFileDialog = new Microsoft.Win32.OpenFileDialog
-                {
-                    Title = "اختر قاعدة البيانات",
-                    Filter = "ملفات قاعدة البيانات|*.db|جميع الملفات|*.*",
-                    FileName = "CustomerIssues.db"
-                };
+                var activeDbPath = DatabasePathResolver.ResolveDatabasePath(_settingsService.GetDatabasePath());
+                var dbDirectory = Path.GetDirectoryName(activeDbPath);
 
-                if (openFileDialog.ShowDialog() == true)
+                if (File.Exists(activeDbPath))
                 {
-                    DatabasePathTextBox.Text = openFileDialog.FileName;
-                    _settingsService.SetDatabasePath(openFileDialog.FileName);
+                    Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{activeDbPath}\"")
+                    {
+                        UseShellExecute = true
+                    });
+                    return;
                 }
+
+                if (!string.IsNullOrWhiteSpace(dbDirectory) && Directory.Exists(dbDirectory))
+                {
+                    Process.Start(new ProcessStartInfo(dbDirectory)
+                    {
+                        UseShellExecute = true
+                    });
+                    return;
+                }
+
+                WpfMessageBox.Show(
+                    "مجلد قاعدة البيانات غير موجود حالياً على الجهاز.",
+                    "المجلد غير موجود",
+                    WpfMessageBoxButton.OK,
+                    WpfMessageBoxImage.Warning);
             }
             catch (Exception ex)
             {
-                _notificationService.ShowNotification($"خطأ في تغيير مسار قاعدة البيانات: {ex.Message}", NotificationType.Error);
+                _notificationService.ShowNotification($"تعذر فتح مجلد قاعدة البيانات: {ex.Message}", NotificationType.Error);
             }
         }
 
@@ -242,7 +259,7 @@ namespace CustomerIssuesManager
             SaveSettingsButton.IsEnabled = enabled;
             ResetSettingsButton.IsEnabled = enabled;
             CancelButton.IsEnabled = enabled;
-            ChangeDatabasePathButton.IsEnabled = enabled;
+            OpenDatabaseFolderButton.IsEnabled = enabled;
             CleanupFilesButton.IsEnabled = enabled;
             ExportSettingsButton.IsEnabled = enabled;
             ImportSettingsButton.IsEnabled = enabled;
@@ -292,7 +309,7 @@ namespace CustomerIssuesManager
             if (_isBackupOrRestoreInProgress)
                 return;
 
-            var backupsDir = Path.Combine(AppContext.BaseDirectory, "Backups");
+            var backupsDir = _backupService.GetBackupDirectory();
             var openFileDialog = new Microsoft.Win32.OpenFileDialog
             {
                 Title = "اختر ملف النسخة الاحتياطية للاستعادة",
@@ -506,9 +523,6 @@ namespace CustomerIssuesManager
             
             if (int.TryParse(BackupRetentionTextBox.Text, out int backupRetention))
                 _settingsService.SetBackupRetention(backupRetention);
-
-            // Save database path
-            _settingsService.SetDatabasePath(DatabasePathTextBox.Text);
         }
 
         private void ResetSettings_Click(object sender, RoutedEventArgs e)

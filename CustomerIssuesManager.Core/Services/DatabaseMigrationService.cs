@@ -1,6 +1,7 @@
 using CustomerIssuesManager.Core.Data;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -18,12 +19,40 @@ public class DatabaseMigrationService : IDatabaseMigrationService
     public const string EfCoreProductVersion = "8.0.0";
 
     private readonly IBackupService _backupService;
+    private readonly IDbContextFactory<AppDbContext>? _contextFactory;
     private readonly ILoggingService? _loggingService;
+
+    [ActivatorUtilitiesConstructor]
+    public DatabaseMigrationService(
+        IBackupService backupService,
+        IDbContextFactory<AppDbContext> contextFactory,
+        ILoggingService? loggingService = null)
+    {
+        _backupService = backupService ?? throw new ArgumentNullException(nameof(backupService));
+        _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
+        _loggingService = loggingService;
+    }
 
     public DatabaseMigrationService(IBackupService backupService, ILoggingService? loggingService = null)
     {
         _backupService = backupService ?? throw new ArgumentNullException(nameof(backupService));
         _loggingService = loggingService;
+    }
+
+    public async Task<DatabaseMigrationResult> InitializeDatabaseAsync(
+        string? backupDirectory = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (_contextFactory == null)
+        {
+            throw new InvalidOperationException(
+                "IDbContextFactory<AppDbContext> must be configured when calling InitializeDatabaseAsync without an explicit AppDbContext.");
+        }
+
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
+        var result = await InitializeDatabaseAsync(context, backupDirectory, cancellationToken);
+        await context.Database.CloseConnectionAsync();
+        return result;
     }
 
     public async Task<DatabaseMigrationResult> InitializeDatabaseAsync(

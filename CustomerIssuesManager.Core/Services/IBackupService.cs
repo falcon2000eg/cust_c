@@ -28,6 +28,7 @@ public sealed class BackupRestoreResult
 
 public interface IBackupService
 {
+    string GetBackupDirectory();
     Task CreateBackupAsync();
     Task<string> CreatePreMigrationBackupAsync(string databasePath, string? backupDirectory = null);
     Task<BackupValidationResult> ValidateBackupFileAsync(string backupFilePath, CancellationToken cancellationToken = default);

@@ -1,3 +1,4 @@
+using CustomerIssuesManager.Core.Data;
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -48,21 +49,9 @@ namespace CustomerIssuesManager.Core.Services
             }
         }
 
-        public static string ResolveBasePath(string? path, string defaultRelativeFolder = "Attachments")
+        public static string ResolveBasePath(string? path, string defaultRelativeFolder = DatabasePathResolver.DefaultAttachmentsFolderName)
         {
-            var candidate = string.IsNullOrWhiteSpace(path) ? defaultRelativeFolder : path.Trim();
-            if (Path.IsPathFullyQualified(candidate))
-            {
-                return Path.GetFullPath(candidate);
-            }
-
-            var relativeCandidate = candidate.TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            if (string.IsNullOrWhiteSpace(relativeCandidate))
-            {
-                relativeCandidate = defaultRelativeFolder;
-            }
-
-            return Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, relativeCandidate));
+            return DatabasePathResolver.ResolveAttachmentsDirectory(path, baseDirectory: null, defaultRelativeFolder);
         }
 
         public static bool IsCopyModeDefault(string? attachmentManagementMode)

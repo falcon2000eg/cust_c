@@ -14,8 +14,7 @@ namespace CustomerIssuesManager.Core.Services;
 
 public class BackupService : IBackupService
 {
-    private const string BackupFolderName = "Backups";
-    private const int MaxBackupsToKeep = 10;
+    private const int DefaultMaxBackupsToKeep = 10;
     private const int MinimumSqliteFileSizeBytes = 100;
     private const int MaxFileOperationRetries = 6;
     private static readonly byte[] SqliteHeaderMagic = Encoding.ASCII.GetBytes("SQLite format 3\0");
@@ -31,15 +30,17 @@ public class BackupService : IBackupService
     {
         _settingsService = settingsService;
         _loggingService = loggingService;
-        _backupDirectory = Path.Combine(AppContext.BaseDirectory, BackupFolderName);
+        _backupDirectory = DatabasePathResolver.ResolveBackupsDirectory();
     }
 
     public BackupService(string databasePath, string backupDirectory, ILoggingService? loggingService = null)
     {
         _explicitDatabasePath = databasePath;
-        _backupDirectory = backupDirectory;
+        _backupDirectory = DatabasePathResolver.ResolveBackupsDirectory(backupDirectory);
         _loggingService = loggingService;
     }
+
+    public string GetBackupDirectory() => _backupDirectory;
 
     public Task CreateBackupAsync()
     {
@@ -229,6 +230,10 @@ public class BackupService : IBackupService
             return;
         }
 
+        var maxBackupsToKeep = _settingsService?.GetBackupCount() is int configuredCount && configuredCount >= 1
+            ? configuredCount
+            : DefaultMaxBackupsToKeep;
+
         // Strictly target regular backup_*.db files; NEVER delete pre_restore_*.db or pre_migration_*.db safety backups.
         var backupFiles = new DirectoryInfo(_backupDirectory)
             .GetFiles("backup_*.db")
@@ -237,7 +242,7 @@ public class BackupService : IBackupService
                 !f.Name.StartsWith("pre_restore_", StringComparison.OrdinalIgnoreCase) &&
                 !f.Name.StartsWith("pre_migration_", StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(f => f.CreationTimeUtc)
-            .Skip(MaxBackupsToKeep);
+            .Skip(maxBackupsToKeep);
 
         foreach (var file in backupFiles)
         {

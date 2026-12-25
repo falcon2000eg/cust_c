@@ -17,6 +17,10 @@ public sealed class DatabaseMigrationResult
 public interface IDatabaseMigrationService
 {
     Task<DatabaseMigrationResult> InitializeDatabaseAsync(
+        string? backupDirectory = null,
+        CancellationToken cancellationToken = default);
+
+    Task<DatabaseMigrationResult> InitializeDatabaseAsync(
         AppDbContext context,
         string? backupDirectory = null,
         CancellationToken cancellationToken = default);

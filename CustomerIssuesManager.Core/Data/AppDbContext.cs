@@ -85,6 +85,40 @@ public class AppDbContext : DbContext
             .HasIndex(ic => ic.CategoryName)
             .IsUnique();
 
+        // --- فهارس الأداء (غير فريدة للحفاظ على التوافق مع قواعد البيانات القديمة) ---
+        modelBuilder.Entity<Case>()
+            .HasIndex(c => c.SubscriberNumber);
+
+        modelBuilder.Entity<Case>()
+            .HasIndex(c => c.Status);
+
+        modelBuilder.Entity<Case>()
+            .HasIndex(c => c.CategoryId);
+
+        modelBuilder.Entity<Case>()
+            .HasIndex(c => c.CreatedDate);
+
+        modelBuilder.Entity<Case>()
+            .HasIndex(c => c.Priority);
+
+        modelBuilder.Entity<Case>()
+            .HasIndex(c => c.ResponsibleEmployeeId);
+
+        modelBuilder.Entity<Correspondence>()
+            .HasIndex(c => c.CaseId);
+
+        modelBuilder.Entity<Correspondence>()
+            .HasIndex(c => c.YearlySequenceNumber);
+
+        modelBuilder.Entity<Attachment>()
+            .HasIndex(a => a.CaseId);
+
+        modelBuilder.Entity<AuditLog>()
+            .HasIndex(l => l.CaseId);
+
+        modelBuilder.Entity<AuditLog>()
+            .HasIndex(l => l.Timestamp);
+
         // --- البيانات الأولية (Seed Data) ---
 
         // إضافة موظف افتراضي

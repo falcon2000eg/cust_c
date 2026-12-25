@@ -63,8 +63,8 @@ namespace CustomerIssuesManager
             using var _ = BusyScope.Enter(TestDatabaseButton, TestServicesButton);
             try
             {
-                using var scope = _serviceProvider.CreateScope();
-                var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var contextFactory = _serviceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
+                await using var context = await contextFactory.CreateDbContextAsync();
 
                 LogMessage("📊 جاري التحقق من الاتصال بقاعدة البيانات...");
                 var canConnect = await context.Database.CanConnectAsync();
@@ -76,13 +76,13 @@ namespace CustomerIssuesManager
                 LogMessage("✅ تم الاتصال بقاعدة البيانات بنجاح");
 
                 LogMessage("📋 جاري قراءة إحصائيات الجداول...");
-                var caseCount = await context.Cases.CountAsync();
+                var caseCount = await context.Cases.AsNoTracking().CountAsync();
                 LogMessage($"✅ عدد المشاكل المسجلة: {caseCount}");
 
-                var categoryCount = await context.IssueCategories.CountAsync();
+                var categoryCount = await context.IssueCategories.AsNoTracking().CountAsync();
                 LogMessage($"✅ عدد التصنيفات: {categoryCount}");
 
-                var employeeCount = await context.Employees.CountAsync();
+                var employeeCount = await context.Employees.AsNoTracking().CountAsync();
                 LogMessage($"✅ عدد الموظفين: {employeeCount}");
 
                 LogMessage("🎉 اكتمل اختبار قاعدة البيانات بنجاح");
