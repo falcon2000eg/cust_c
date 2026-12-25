@@ -1,0 +1,995 @@
+using CustomerIssuesManager.Core.Models;
+using QuestPDF.Drawing;
+using QuestPDF.Fluent;
+using QuestPDF.Helpers;
+using QuestPDF.Infrastructure;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace CustomerIssuesManager.Core.Services
+{
+    /// <summary>
+    /// خدمة إنشاء تقارير PDF باللغة العربية واتجاه من اليمين إلى اليسار باستخدام QuestPDF وخط Cairo المدمج.
+    /// </summary>
+    // Intentionally restores PDF export previously removed in ../cust_test5/reports_utils.py:4.
+    public sealed class PdfReportService : IPdfReportService
+    {
+        public const string BundledFontFamilyName = "Cairo";
+
+        internal static readonly string[] RequiredFontFileNames =
+        {
+            "Cairo-Regular.ttf",
+            "Cairo-Bold.ttf"
+        };
+
+        private const string HeaderBgHex = "#2C3E50";
+        private const string TableHeaderBgHex = "#34495E";
+        private const string AccentHex = "#2980B9";
+        private const string AlternatingRowHex = "#F8F9FA";
+        private const string LabelCellHex = "#F1F5F9";
+        private const string ContentBoxHex = "#FAFBFC";
+        private const string SummaryCardBgHex = "#F4F7FA";
+        private const string BorderHex = "#D5DBDB";
+        private const string BodyTextHex = "#222222";
+        private const string MutedTextHex = "#5F6A6A";
+        private const string WhiteHex = "#FFFFFF";
+
+        private static readonly object InitLock = new();
+        private static bool _isInitialized;
+
+        public PdfReportService()
+        {
+            EnsureInitialized();
+        }
+
+        public static string ResolveFontsDirectory()
+        {
+            return Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts");
+        }
+
+        public void EnsureInitialized()
+        {
+            if (_isInitialized)
+            {
+                return;
+            }
+
+            lock (InitLock)
+            {
+                if (_isInitialized)
+                {
+                    return;
+                }
+
+                QuestPDF.Settings.License = LicenseType.Community;
+                QuestPDF.Settings.ThrowOnMissingTextGlyphs = false;
+
+                var fontsDir = ResolveFontsDirectory();
+                foreach (var fontFileName in RequiredFontFileNames)
+                {
+                    var fontPath = Path.Combine(fontsDir, fontFileName);
+                    if (!File.Exists(fontPath))
+                    {
+                        throw new FileNotFoundException(
+                            $"تعذر العثور على ملف الخط العربي المطلوب لإنشاء تقارير PDF: {fontFileName}. تأكد من وجود مجلد Assets\\Fonts بجانب ملف التشغيل.",
+                            fontPath);
+                    }
+
+                    using var fontStream = File.OpenRead(fontPath);
+                    FontManager.RegisterFontFromStream(fontStream);
+                }
+
+                _isInitialized = true;
+            }
+        }
+
+        // =========================================================================
+        // 1. Single Case Report
+        // =========================================================================
+
+        public Task GenerateSingleCaseReportAsync(Case caseData, string filePath)
+        {
+            if (caseData == null)
+            {
+                throw new ArgumentNullException(nameof(caseData));
+            }
+
+            ValidateFilePath(filePath);
+            EnsureInitialized();
+
+            return Task.Run(() =>
+            {
+                EnsureParentDirectoryExists(filePath);
+                var document = BuildSingleCaseDocument(caseData);
+                using var fileStream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None);
+                document.GeneratePdf(fileStream);
+            });
+        }
+
+        public Task GenerateSingleCaseReportAsync(Case caseData, Stream outputStream)
+        {
+            if (caseData == null)
+            {
+                throw new ArgumentNullException(nameof(caseData));
+            }
+
+            if (outputStream == null)
+            {
+                throw new ArgumentNullException(nameof(outputStream));
+            }
+
+            EnsureInitialized();
+            return Task.Run(() => GenerateSingleCaseReport(caseData, outputStream));
+        }
+
+        public void GenerateSingleCaseReport(Case caseData, Stream outputStream)
+        {
+            if (caseData == null)
+            {
+                throw new ArgumentNullException(nameof(caseData));
+            }
+
+            if (outputStream == null)
+            {
+                throw new ArgumentNullException(nameof(outputStream));
+            }
+
+            EnsureInitialized();
+            var document = BuildSingleCaseDocument(caseData);
+            document.GeneratePdf(outputStream);
+        }
+
+        // =========================================================================
+        // 2. Filtered Issues Summary Report
+        // =========================================================================
+
+        public Task GenerateFilteredCasesSummaryReportAsync(
+            IEnumerable<Case> cases,
+            string filePath,
+            string? reportTitle = null,
+            string? filterSummary = null)
+        {
+            if (cases == null)
+            {
+                throw new ArgumentNullException(nameof(cases));
+            }
+
+            ValidateFilePath(filePath);
+            EnsureInitialized();
+
+            var snapshot = cases.ToList();
+            return Task.Run(() =>
+            {
+                EnsureParentDirectoryExists(filePath);
+                var document = BuildFilteredCasesSummaryDocument(snapshot, reportTitle, filterSummary);
+                using var fileStream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None);
+                document.GeneratePdf(fileStream);
+            });
+        }
+
+        public Task GenerateFilteredCasesSummaryReportAsync(
+            IEnumerable<Case> cases,
+            Stream outputStream,
+            string? reportTitle = null,
+            string? filterSummary = null)
+        {
+            if (cases == null)
+            {
+                throw new ArgumentNullException(nameof(cases));
+            }
+
+            if (outputStream == null)
+            {
+                throw new ArgumentNullException(nameof(outputStream));
+            }
+
+            EnsureInitialized();
+            var snapshot = cases.ToList();
+            return Task.Run(() => GenerateFilteredCasesSummaryReport(snapshot, outputStream, reportTitle, filterSummary));
+        }
+
+        public void GenerateFilteredCasesSummaryReport(
+            IEnumerable<Case> cases,
+            Stream outputStream,
+            string? reportTitle = null,
+            string? filterSummary = null)
+        {
+            if (cases == null)
+            {
+                throw new ArgumentNullException(nameof(cases));
+            }
+
+            if (outputStream == null)
+            {
+                throw new ArgumentNullException(nameof(outputStream));
+            }
+
+            EnsureInitialized();
+            var snapshot = cases.ToList();
+            var document = BuildFilteredCasesSummaryDocument(snapshot, reportTitle, filterSummary);
+            document.GeneratePdf(outputStream);
+        }
+
+        // =========================================================================
+        // 3. Correspondence Report
+        // =========================================================================
+
+        public Task GenerateCorrespondenceReportAsync(
+            IEnumerable<Correspondence> correspondences,
+            string filePath,
+            string? reportTitle = null,
+            Case? singleCaseContext = null)
+        {
+            if (correspondences == null)
+            {
+                throw new ArgumentNullException(nameof(correspondences));
+            }
+
+            ValidateFilePath(filePath);
+            EnsureInitialized();
+
+            var snapshot = correspondences.ToList();
+            return Task.Run(() =>
+            {
+                EnsureParentDirectoryExists(filePath);
+                var document = BuildCorrespondenceDocument(snapshot, reportTitle, singleCaseContext);
+                using var fileStream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None);
+                document.GeneratePdf(fileStream);
+            });
+        }
+
+        public Task GenerateCorrespondenceReportAsync(
+            IEnumerable<Correspondence> correspondences,
+            Stream outputStream,
+            string? reportTitle = null,
+            Case? singleCaseContext = null)
+        {
+            if (correspondences == null)
+            {
+                throw new ArgumentNullException(nameof(correspondences));
+            }
+
+            if (outputStream == null)
+            {
+                throw new ArgumentNullException(nameof(outputStream));
+            }
+
+            EnsureInitialized();
+            var snapshot = correspondences.ToList();
+            return Task.Run(() => GenerateCorrespondenceReport(snapshot, outputStream, reportTitle, singleCaseContext));
+        }
+
+        public void GenerateCorrespondenceReport(
+            IEnumerable<Correspondence> correspondences,
+            Stream outputStream,
+            string? reportTitle = null,
+            Case? singleCaseContext = null)
+        {
+            if (correspondences == null)
+            {
+                throw new ArgumentNullException(nameof(correspondences));
+            }
+
+            if (outputStream == null)
+            {
+                throw new ArgumentNullException(nameof(outputStream));
+            }
+
+            EnsureInitialized();
+            var snapshot = correspondences.ToList();
+            var document = BuildCorrespondenceDocument(snapshot, reportTitle, singleCaseContext);
+            document.GeneratePdf(outputStream);
+        }
+
+        // =========================================================================
+        // Document Builders
+        // =========================================================================
+
+        private IDocument BuildSingleCaseDocument(Case caseData)
+        {
+            var generatedAt = DateTime.Now;
+            var formattedSubscriber = FormatSubscriberNumber(caseData.SubscriberNumber);
+            var hasSubscriber = !string.IsNullOrWhiteSpace(SubscriberNumberFormatter.FormatForDisplay(caseData.SubscriberNumber));
+
+            var correspondences = (caseData.Correspondences ?? Enumerable.Empty<Correspondence>())
+                .OrderBy(c => c.YearlySequenceNumber, StringComparer.Ordinal)
+                .ThenBy(c => c.SentDate)
+                .ToList();
+
+            var attachments = (caseData.Attachments ?? Enumerable.Empty<Attachment>())
+                .OrderByDescending(a => a.UploadDate)
+                .ToList();
+
+            return Document.Create(container =>
+            {
+                container.Page(page =>
+                {
+                    ConfigureBasePage(page, PageSizes.A4);
+
+                    page.Header().PaddingBottom(10).Element(header =>
+                    {
+                        ComposeBannerHeader(
+                            header,
+                            title: caseData.Id > 0
+                                ? $"تقرير تفصيلي لحالة عميل — رقم المشكلة: {caseData.Id.ToString(CultureInfo.InvariantCulture)}"
+                                : "تقرير تفصيلي لحالة عميل",
+                            subtitle: $"اسم العميل: {FormatText(caseData.CustomerName)}",
+                            generatedAt: generatedAt);
+                    });
+
+                    page.Content().Column(col =>
+                    {
+                        col.Spacing(10);
+
+                        // Basic Info
+                        col.Item().Element(e => ComposeSectionHeading(e, "البيانات الأساسية"));
+                        col.Item().Table(table =>
+                        {
+                            table.ColumnsDefinition(columns =>
+                            {
+                                columns.RelativeColumn(1.4f);
+                                columns.RelativeColumn(2.6f);
+                                columns.RelativeColumn(1.4f);
+                                columns.RelativeColumn(2.6f);
+                            });
+
+                            AddKeyValueRow(table,
+                                "اسم العميل", FormatText(caseData.CustomerName), false,
+                                "رقم المشترك", formattedSubscriber, hasSubscriber);
+
+                            AddKeyValueRow(table,
+                                "رقم الهاتف", FormatText(caseData.Phone), !string.IsNullOrWhiteSpace(caseData.Phone),
+                                "تصنيف المشكلة", FormatText(caseData.Category?.CategoryName), false);
+
+                            AddKeyValueRow(table,
+                                "حالة المشكلة", FormatText(caseData.Status), false,
+                                "تاريخ الاستلام", FormatDate(caseData.ReceivedDate), IsValidDate(caseData.ReceivedDate));
+
+                            AddKeyValueRow(table,
+                                "آخر قراءة عداد", FormatMeterReading(caseData.LastMeterReading), caseData.LastMeterReading.HasValue,
+                                "تاريخ آخر قراءة", FormatDate(caseData.LastReadingDate), IsValidDate(caseData.LastReadingDate));
+
+                            AddKeyValueRow(table,
+                                "مبلغ المديونية", FormatCurrency(caseData.DebtAmount), false,
+                                "تاريخ الإنشاء", FormatDate(caseData.CreatedDate, includeTime: true), IsValidDate(caseData.CreatedDate));
+
+                            AddKeyValueRow(table,
+                                "أنشئ بواسطة", FormatText(caseData.CreatedBy?.Name), false,
+                                "تاريخ آخر تعديل", FormatDate(caseData.ModifiedDate, includeTime: true), IsValidDate(caseData.ModifiedDate));
+
+                            AddKeyValueRow(table,
+                                "عُدّل بواسطة", FormatText(caseData.ModifiedBy?.Name), false,
+                                "تم الحل بواسطة", FormatText(caseData.SolvedBy?.Name), false);
+
+                            AddKeyValueRow(table,
+                                "تاريخ الحل", FormatDate(caseData.SolvedDate, includeTime: true), IsValidDate(caseData.SolvedDate),
+                                "العنوان", FormatText(caseData.Address), false);
+                        });
+
+                        // Problem Description (never wrapped in ShowEntire so multi-page text paginates cleanly)
+                        col.Item().Element(e => ComposeSectionHeading(e, "وصف المشكلة"));
+                        col.Item().Element(e => ComposeContentBox(e, FormatText(caseData.ProblemDescription, "لا يوجد وصف مسجل للمشكلة.")));
+
+                        // Actions Taken (never wrapped in ShowEntire so multi-page text paginates cleanly)
+                        col.Item().Element(e => ComposeSectionHeading(e, "الإجراءات المتخذة"));
+                        col.Item().Element(e => ComposeContentBox(e, FormatText(caseData.ActionsTaken, "لا توجد إجراءات مسجلة حتى الآن.")));
+
+                        // Correspondences
+                        col.Item().Element(e => ComposeSectionHeading(e, $"المراسلات ({correspondences.Count.ToString(CultureInfo.InvariantCulture)})"));
+                        if (correspondences.Count == 0)
+                        {
+                            col.Item().Text("لا توجد مراسلات مسجلة لهذه المشكلة.").FontSize(9.5f).FontColor(MutedTextHex);
+                        }
+                        else
+                        {
+                            col.Item().Table(table =>
+                            {
+                                table.ColumnsDefinition(columns =>
+                                {
+                                    columns.RelativeColumn(1.2f); // الرقم السنوي
+                                    columns.RelativeColumn(1.4f); // المرسل
+                                    columns.RelativeColumn(1.4f); // التاريخ
+                                    columns.RelativeColumn(3.3f); // المحتوى
+                                    columns.RelativeColumn(1.3f); // أنشئ بواسطة
+                                });
+
+                                table.Header(header =>
+                                {
+                                    AddTableHeaderCell(header, "الرقم السنوي");
+                                    AddTableHeaderCell(header, "المرسل");
+                                    AddTableHeaderCell(header, "تاريخ الإرسال");
+                                    AddTableHeaderCell(header, "محتوى المراسلة");
+                                    AddTableHeaderCell(header, "أنشئ بواسطة");
+                                });
+
+                                for (int i = 0; i < correspondences.Count; i++)
+                                {
+                                    var item = correspondences[i];
+                                    var bg = i % 2 == 1 ? AlternatingRowHex : WhiteHex;
+
+                                    AddTableBodyCell(table, FormatText(item.YearlySequenceNumber, "—"), bg, isLtr: !string.IsNullOrWhiteSpace(item.YearlySequenceNumber));
+                                    AddTableBodyCell(table, FormatText(item.Sender, "—"), bg);
+                                    AddTableBodyCell(table, FormatDate(item.SentDate, includeTime: true), bg, isLtr: IsValidDate(item.SentDate));
+                                    AddTableBodyCell(table, FormatText(item.MessageContent, "—"), bg);
+                                    AddTableBodyCell(table, FormatText(item.CreatedBy?.Name, "—"), bg);
+                                }
+                            });
+                        }
+
+                        // Attachments
+                        col.Item().Element(e => ComposeSectionHeading(e, $"المرفقات ({attachments.Count.ToString(CultureInfo.InvariantCulture)})"));
+                        if (attachments.Count == 0)
+                        {
+                            col.Item().Text("لا توجد مرفقات مسجلة لهذه المشكلة.").FontSize(9.5f).FontColor(MutedTextHex);
+                        }
+                        else
+                        {
+                            col.Item().Table(table =>
+                            {
+                                table.ColumnsDefinition(columns =>
+                                {
+                                    columns.RelativeColumn(2.2f); // اسم الملف
+                                    columns.RelativeColumn(0.9f); // النوع
+                                    columns.RelativeColumn(1.0f); // الحجم
+                                    columns.RelativeColumn(2.4f); // الوصف
+                                    columns.RelativeColumn(1.3f); // تاريخ الرفع
+                                    columns.RelativeColumn(1.3f); // رفع بواسطة
+                                });
+
+                                table.Header(header =>
+                                {
+                                    AddTableHeaderCell(header, "اسم الملف");
+                                    AddTableHeaderCell(header, "النوع");
+                                    AddTableHeaderCell(header, "الحجم");
+                                    AddTableHeaderCell(header, "الوصف");
+                                    AddTableHeaderCell(header, "تاريخ الرفع");
+                                    AddTableHeaderCell(header, "رفع بواسطة");
+                                });
+
+                                for (int i = 0; i < attachments.Count; i++)
+                                {
+                                    var item = attachments[i];
+                                    var bg = i % 2 == 1 ? AlternatingRowHex : WhiteHex;
+
+                                    AddTableBodyCell(table, FormatText(item.FileName, "—"), bg);
+                                    AddTableBodyCell(table, FormatText(item.FileType, "—"), bg, isLtr: !string.IsNullOrWhiteSpace(item.FileType));
+                                    AddTableBodyCell(table, FormatText(item.FormattedFileSize, "—"), bg, isLtr: item.FileSize.HasValue);
+                                    AddTableBodyCell(table, FormatText(item.Description, "—"), bg);
+                                    AddTableBodyCell(table, FormatDate(item.UploadDate, includeTime: true), bg, isLtr: IsValidDate(item.UploadDate));
+                                    AddTableBodyCell(table, FormatText(item.UploadedBy?.Name, "—"), bg);
+                                }
+                            });
+                        }
+                    });
+
+                    page.Footer().Element(ComposeFooter);
+                });
+            });
+        }
+
+        private IDocument BuildFilteredCasesSummaryDocument(
+            IReadOnlyList<Case> cases,
+            string? reportTitle,
+            string? filterSummary)
+        {
+            var generatedAt = DateTime.Now;
+            var title = string.IsNullOrWhiteSpace(reportTitle) ? "تقرير ملخص المشاكل المفلترة" : reportTitle.Trim();
+
+            int totalCount = cases.Count;
+            int newCount = cases.Count(c => string.Equals(c.Status, "جديدة", StringComparison.Ordinal));
+            int inProgressCount = cases.Count(c => string.Equals(c.Status, "قيد التنفيذ", StringComparison.Ordinal));
+            int solvedCount = cases.Count(c => string.Equals(c.Status, "تم حلها", StringComparison.Ordinal));
+            int closedCount = cases.Count(c => string.Equals(c.Status, "مغلقة", StringComparison.Ordinal));
+            int otherCount = totalCount - (newCount + inProgressCount + solvedCount + closedCount);
+            decimal totalDebt = cases.Where(c => c.DebtAmount.HasValue).Sum(c => c.DebtAmount!.Value);
+
+            return Document.Create(container =>
+            {
+                container.Page(page =>
+                {
+                    ConfigureBasePage(page, PageSizes.A4.Landscape());
+
+                    page.Header().PaddingBottom(10).Element(header =>
+                    {
+                        ComposeBannerHeader(
+                            header,
+                            title: title,
+                            subtitle: string.IsNullOrWhiteSpace(filterSummary) ? null : $"نطاق التصفية: {filterSummary.Trim()}",
+                            generatedAt: generatedAt);
+                    });
+
+                    page.Content().Column(col =>
+                    {
+                        col.Spacing(10);
+
+                        // Totals strip
+                        col.Item().Row(row =>
+                        {
+                            row.Spacing(8);
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "إجمالي المشاكل", totalCount.ToString(CultureInfo.InvariantCulture), HeaderBgHex));
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "جديدة", newCount.ToString(CultureInfo.InvariantCulture), "#2980B9"));
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "قيد التنفيذ", inProgressCount.ToString(CultureInfo.InvariantCulture), "#D68910"));
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "تم حلها", solvedCount.ToString(CultureInfo.InvariantCulture), "#229954"));
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "مغلقة", closedCount.ToString(CultureInfo.InvariantCulture), "#5D6D7E"));
+                            if (otherCount > 0)
+                            {
+                                row.RelativeItem().Element(e => ComposeSummaryCard(e, "حالات أخرى", otherCount.ToString(CultureInfo.InvariantCulture), "#7D3C98"));
+                            }
+                            row.RelativeItem(1.4f).Element(e => ComposeSummaryCard(e, "إجمالي المديونيات", $"{totalDebt.ToString("N2", CultureInfo.InvariantCulture)} ج.م", "#A93226"));
+                        });
+
+                        col.Item().Element(e => ComposeSectionHeading(e, "تفاصيل المشاكل المعروضة"));
+
+                        if (cases.Count == 0)
+                        {
+                            col.Item().PaddingVertical(20).AlignCenter()
+                                .Text("لا توجد مشاكل مطابقة للتصفية الحالية.")
+                                .FontSize(11)
+                                .FontColor(MutedTextHex);
+                        }
+                        else
+                        {
+                            col.Item().Table(table =>
+                            {
+                                table.ColumnsDefinition(columns =>
+                                {
+                                    columns.RelativeColumn(0.5f);  // #
+                                    columns.RelativeColumn(0.8f);  // رقم الحالة
+                                    columns.RelativeColumn(2.0f);  // اسم العميل
+                                    columns.RelativeColumn(2.1f);  // رقم المشترك
+                                    columns.RelativeColumn(1.4f);  // التصنيف
+                                    columns.RelativeColumn(1.1f);  // الحالة
+                                    columns.RelativeColumn(1.2f);  // تاريخ الاستلام
+                                    columns.RelativeColumn(1.2f);  // المديونية
+                                    columns.RelativeColumn(1.2f);  // تاريخ الإنشاء
+                                    columns.RelativeColumn(1.4f);  // أنشئ بواسطة
+                                });
+
+                                table.Header(header =>
+                                {
+                                    AddTableHeaderCell(header, "#");
+                                    AddTableHeaderCell(header, "رقم الحالة");
+                                    AddTableHeaderCell(header, "اسم العميل");
+                                    AddTableHeaderCell(header, "رقم المشترك");
+                                    AddTableHeaderCell(header, "التصنيف");
+                                    AddTableHeaderCell(header, "الحالة");
+                                    AddTableHeaderCell(header, "تاريخ الاستلام");
+                                    AddTableHeaderCell(header, "المديونية");
+                                    AddTableHeaderCell(header, "تاريخ الإنشاء");
+                                    AddTableHeaderCell(header, "أنشئ بواسطة");
+                                });
+
+                                for (int i = 0; i < cases.Count; i++)
+                                {
+                                    var item = cases[i];
+                                    var bg = i % 2 == 1 ? AlternatingRowHex : WhiteHex;
+                                    var rawFormattedSub = SubscriberNumberFormatter.FormatForDisplay(item.SubscriberNumber);
+                                    var subDisplay = string.IsNullOrWhiteSpace(rawFormattedSub) ? "—" : rawFormattedSub;
+
+                                    AddTableBodyCell(table, (i + 1).ToString(CultureInfo.InvariantCulture), bg, isLtr: true, fontSize: 8.5f);
+                                    AddTableBodyCell(table, item.Id > 0 ? item.Id.ToString(CultureInfo.InvariantCulture) : "—", bg, isLtr: item.Id > 0, fontSize: 8.5f);
+                                    AddTableBodyCell(table, FormatText(item.CustomerName, "—"), bg, fontSize: 8.5f);
+                                    AddTableBodyCell(table, subDisplay, bg, isLtr: !string.IsNullOrWhiteSpace(rawFormattedSub), fontSize: 8.5f);
+                                    AddTableBodyCell(table, FormatText(item.Category?.CategoryName, "—"), bg, fontSize: 8.5f);
+                                    AddTableBodyCell(table, FormatText(item.Status, "—"), bg, fontSize: 8.5f);
+                                    AddTableBodyCell(table, FormatDate(item.ReceivedDate, includeTime: false, fallback: "—"), bg, isLtr: IsValidDate(item.ReceivedDate), fontSize: 8.5f);
+                                    AddTableBodyCell(table, FormatCurrency(item.DebtAmount, "—"), bg, fontSize: 8.5f);
+                                    AddTableBodyCell(table, FormatDate(item.CreatedDate, includeTime: false, fallback: "—"), bg, isLtr: IsValidDate(item.CreatedDate), fontSize: 8.5f);
+                                    AddTableBodyCell(table, FormatText(item.CreatedBy?.Name, "—"), bg, fontSize: 8.5f);
+                                }
+                            });
+                        }
+                    });
+
+                    page.Footer().Element(ComposeFooter);
+                });
+            });
+        }
+
+        private IDocument BuildCorrespondenceDocument(
+            IReadOnlyList<Correspondence> correspondences,
+            string? reportTitle,
+            Case? singleCaseContext)
+        {
+            var generatedAt = DateTime.Now;
+            var title = string.IsNullOrWhiteSpace(reportTitle)
+                ? (singleCaseContext != null && singleCaseContext.Id > 0
+                    ? $"تقرير مراسلات الحالة رقم {singleCaseContext.Id.ToString(CultureInfo.InvariantCulture)}"
+                    : "تقرير المراسلات")
+                : reportTitle.Trim();
+
+            string? subtitle = null;
+            if (singleCaseContext != null)
+            {
+                var sub = FormatSubscriberNumber(singleCaseContext.SubscriberNumber);
+                subtitle = $"العميل: {FormatText(singleCaseContext.CustomerName)} | رقم المشترك: {sub}";
+            }
+
+            var ordered = correspondences
+                .OrderByDescending(c => c.SentDate)
+                .ThenByDescending(c => c.YearlySequenceNumber, StringComparer.Ordinal)
+                .ToList();
+
+            int distinctCasesCount = ordered
+                .Select(c => c.CaseId)
+                .Where(id => id > 0)
+                .Distinct()
+                .Count();
+            if (distinctCasesCount == 0 && singleCaseContext != null && singleCaseContext.Id > 0)
+            {
+                distinctCasesCount = 1;
+            }
+
+            var validDates = ordered
+                .Select(c => (DateTime?)c.SentDate)
+                .Where(IsValidDate)
+                .Select(d => d!.Value)
+                .ToList();
+
+            string dateRangeText = validDates.Count > 0
+                ? $"{FormatDate(validDates.Min())} — {FormatDate(validDates.Max())}"
+                : "غير محدد";
+
+            return Document.Create(container =>
+            {
+                container.Page(page =>
+                {
+                    ConfigureBasePage(page, PageSizes.A4.Landscape());
+
+                    page.Header().PaddingBottom(10).Element(header =>
+                    {
+                        ComposeBannerHeader(
+                            header,
+                            title: title,
+                            subtitle: subtitle,
+                            generatedAt: generatedAt);
+                    });
+
+                    page.Content().Column(col =>
+                    {
+                        col.Spacing(10);
+
+                        // Totals strip
+                        col.Item().Row(row =>
+                        {
+                            row.Spacing(8);
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "إجمالي المراسلات", ordered.Count.ToString(CultureInfo.InvariantCulture), HeaderBgHex));
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "عدد الحالات المرتبطة", distinctCasesCount.ToString(CultureInfo.InvariantCulture), AccentHex));
+                            row.RelativeItem(1.6f).Element(e => ComposeSummaryCard(e, "نطاق التواريخ", dateRangeText, "#229954", valueIsLtr: validDates.Count > 0));
+                        });
+
+                        col.Item().Element(e => ComposeSectionHeading(e, "سجل المراسلات"));
+
+                        if (ordered.Count == 0)
+                        {
+                            col.Item().PaddingVertical(20).AlignCenter()
+                                .Text("لا توجد مراسلات مسجلة لعرضها في هذا التقرير.")
+                                .FontSize(11)
+                                .FontColor(MutedTextHex);
+                        }
+                        else
+                        {
+                            col.Item().Table(table =>
+                            {
+                                table.ColumnsDefinition(columns =>
+                                {
+                                    columns.RelativeColumn(0.5f);  // #
+                                    columns.RelativeColumn(1.2f);  // الرقم السنوي
+                                    columns.RelativeColumn(0.8f);  // رقم الحالة
+                                    columns.RelativeColumn(1.6f);  // اسم العميل
+                                    columns.RelativeColumn(2.0f);  // رقم المشترك
+                                    columns.RelativeColumn(1.3f);  // المرسل
+                                    columns.RelativeColumn(1.4f);  // تاريخ الإرسال
+                                    columns.RelativeColumn(3.2f);  // محتوى المراسلة
+                                    columns.RelativeColumn(1.2f);  // أنشئ بواسطة
+                                });
+
+                                table.Header(header =>
+                                {
+                                    AddTableHeaderCell(header, "#");
+                                    AddTableHeaderCell(header, "الرقم السنوي");
+                                    AddTableHeaderCell(header, "رقم الحالة");
+                                    AddTableHeaderCell(header, "اسم العميل");
+                                    AddTableHeaderCell(header, "رقم المشترك");
+                                    AddTableHeaderCell(header, "المرسل");
+                                    AddTableHeaderCell(header, "تاريخ الإرسال");
+                                    AddTableHeaderCell(header, "محتوى المراسلة");
+                                    AddTableHeaderCell(header, "أنشئ بواسطة");
+                                });
+
+                                for (int i = 0; i < ordered.Count; i++)
+                                {
+                                    var item = ordered[i];
+                                    var caseRef = item.Case ?? singleCaseContext;
+                                    var bg = i % 2 == 1 ? AlternatingRowHex : WhiteHex;
+                                    var rawFormattedSub = SubscriberNumberFormatter.FormatForDisplay(caseRef?.SubscriberNumber);
+                                    var subDisplay = string.IsNullOrWhiteSpace(rawFormattedSub) ? "—" : rawFormattedSub;
+
+                                    int displayCaseId = item.CaseId > 0 ? item.CaseId : (caseRef?.Id ?? 0);
+
+                                    AddTableBodyCell(table, (i + 1).ToString(CultureInfo.InvariantCulture), bg, isLtr: true, fontSize: 8.5f);
+                                    AddTableBodyCell(table, FormatText(item.YearlySequenceNumber, "—"), bg, isLtr: !string.IsNullOrWhiteSpace(item.YearlySequenceNumber), fontSize: 8.5f);
+                                    AddTableBodyCell(table, displayCaseId > 0 ? displayCaseId.ToString(CultureInfo.InvariantCulture) : "—", bg, isLtr: displayCaseId > 0, fontSize: 8.5f);
+                                    AddTableBodyCell(table, FormatText(caseRef?.CustomerName, "—"), bg, fontSize: 8.5f);
+                                    AddTableBodyCell(table, subDisplay, bg, isLtr: !string.IsNullOrWhiteSpace(rawFormattedSub), fontSize: 8.5f);
+                                    AddTableBodyCell(table, FormatText(item.Sender, "—"), bg, fontSize: 8.5f);
+                                    AddTableBodyCell(table, FormatDate(item.SentDate, includeTime: true, fallback: "—"), bg, isLtr: IsValidDate(item.SentDate), fontSize: 8.5f);
+                                    AddTableBodyCell(table, FormatText(item.MessageContent, "—"), bg, fontSize: 8.5f);
+                                    AddTableBodyCell(table, FormatText(item.CreatedBy?.Name, "—"), bg, fontSize: 8.5f);
+                                }
+                            });
+                        }
+                    });
+
+                    page.Footer().Element(ComposeFooter);
+                });
+            });
+        }
+
+        // =========================================================================
+        // Shared Layout & Formatting Helpers
+        // =========================================================================
+
+        private static void ConfigureBasePage(PageDescriptor page, PageSize pageSize)
+        {
+            page.Size(pageSize);
+            page.Margin(28);
+            page.PageColor(Colors.White);
+            page.ContentFromRightToLeft();
+            page.DefaultTextStyle(x => x
+                .FontFamily(BundledFontFamilyName)
+                .FontSize(9.5f)
+                .FontColor(BodyTextHex));
+        }
+
+        private static void ComposeBannerHeader(IContainer container, string title, string? subtitle, DateTime generatedAt)
+        {
+            container
+                .Background(HeaderBgHex)
+                .PaddingVertical(10)
+                .PaddingHorizontal(14)
+                .Column(col =>
+                {
+                    col.Spacing(3);
+                    col.Item().Text(title)
+                        .FontSize(14)
+                        .Bold()
+                        .FontColor(Colors.White);
+
+                    if (!string.IsNullOrWhiteSpace(subtitle))
+                    {
+                        col.Item().Text(subtitle)
+                            .FontSize(9.5f)
+                            .FontColor("#E5E8E8");
+                    }
+
+                    col.Item().Text(text =>
+                    {
+                        text.Span("نظام إدارة مشاكل العملاء  |  تاريخ إنشاء التقرير: ")
+                            .FontSize(8.5f)
+                            .FontColor("#D5DBDB");
+                        text.Span(FormatDate(generatedAt, includeTime: true))
+                            .DirectionFromLeftToRight()
+                            .FontSize(8.5f)
+                            .FontColor("#D5DBDB");
+                    });
+                });
+        }
+
+        private static void ComposeSectionHeading(IContainer container, string heading)
+        {
+            container
+                .PaddingTop(4)
+                .BorderBottom(1.5f)
+                .BorderColor(AccentHex)
+                .PaddingBottom(3)
+                .Text(heading)
+                .FontSize(11.5f)
+                .Bold()
+                .FontColor(HeaderBgHex);
+        }
+
+        private static void ComposeContentBox(IContainer container, string content)
+        {
+            container
+                .Background(ContentBoxHex)
+                .Border(0.75f)
+                .BorderColor(BorderHex)
+                .Padding(9)
+                .Text(content)
+                .FontSize(9.5f)
+                .LineHeight(1.45f);
+        }
+
+        private static void ComposeSummaryCard(
+            IContainer container,
+            string label,
+            string value,
+            string accentColorHex,
+            bool valueIsLtr = false)
+        {
+            container
+                .Border(0.75f)
+                .BorderColor(BorderHex)
+                .Background(SummaryCardBgHex)
+                .BorderRight(3)
+                .BorderColor(accentColorHex)
+                .PaddingVertical(6)
+                .PaddingHorizontal(8)
+                .Column(col =>
+                {
+                    col.Spacing(2);
+                    col.Item().Text(label)
+                        .FontSize(8.5f)
+                        .FontColor(MutedTextHex);
+
+                    col.Item().Text(text =>
+                    {
+                        var span = text.Span(value)
+                            .FontSize(11)
+                            .Bold()
+                            .FontColor(accentColorHex);
+                        if (valueIsLtr)
+                        {
+                            span.DirectionFromLeftToRight();
+                        }
+                    });
+                });
+        }
+
+        private static void ComposeFooter(IContainer container)
+        {
+            container
+                .PaddingTop(6)
+                .BorderTop(0.75f)
+                .BorderColor(BorderHex)
+                .PaddingTop(4)
+                .Row(row =>
+                {
+                    row.RelativeItem().Text("نظام إدارة مشاكل العملاء")
+                        .FontSize(8.5f)
+                        .FontColor(MutedTextHex);
+
+                    row.AutoItem().Text(text =>
+                    {
+                        text.Span("صفحة ").FontSize(8.5f).FontColor(MutedTextHex);
+                        text.CurrentPageNumber().FontSize(8.5f).Bold().FontColor(HeaderBgHex);
+                        text.Span(" من ").FontSize(8.5f).FontColor(MutedTextHex);
+                        text.TotalPages().FontSize(8.5f).Bold().FontColor(HeaderBgHex);
+                    });
+                });
+        }
+
+        private static void AddKeyValueRow(
+            TableDescriptor table,
+            string label1, string value1, bool isLtr1,
+            string label2, string value2, bool isLtr2)
+        {
+            table.Cell()
+                .Background(LabelCellHex)
+                .Border(0.5f)
+                .BorderColor(BorderHex)
+                .PaddingVertical(5)
+                .PaddingHorizontal(6)
+                .Text(label1)
+                .FontSize(9)
+                .Bold()
+                .FontColor(HeaderBgHex);
+
+            AddTableBodyCell(table, value1, WhiteHex, isLtr: isLtr1, fontSize: 9);
+
+            table.Cell()
+                .Background(LabelCellHex)
+                .Border(0.5f)
+                .BorderColor(BorderHex)
+                .PaddingVertical(5)
+                .PaddingHorizontal(6)
+                .Text(label2)
+                .FontSize(9)
+                .Bold()
+                .FontColor(HeaderBgHex);
+
+            AddTableBodyCell(table, value2, WhiteHex, isLtr: isLtr2, fontSize: 9);
+        }
+
+        private static void AddTableHeaderCell(TableCellDescriptor header, string title)
+        {
+            header.Cell()
+                .Background(TableHeaderBgHex)
+                .Border(0.5f)
+                .BorderColor(BorderHex)
+                .PaddingVertical(6)
+                .PaddingHorizontal(5)
+                .Text(title)
+                .FontSize(8.5f)
+                .Bold()
+                .FontColor(Colors.White);
+        }
+
+        private static void AddTableBodyCell(
+            TableDescriptor table,
+            string value,
+            string backgroundHex,
+            bool isLtr = false,
+            float fontSize = 9f)
+        {
+            table.Cell()
+                .Background(backgroundHex)
+                .Border(0.5f)
+                .BorderColor(BorderHex)
+                .PaddingVertical(4.5f)
+                .PaddingHorizontal(5)
+                .Text(text =>
+                {
+                    var span = text.Span(value).FontSize(fontSize);
+                    if (isLtr)
+                    {
+                        span.DirectionFromLeftToRight();
+                    }
+                });
+        }
+
+        internal static string FormatSubscriberNumber(string? subscriberNumber)
+        {
+            var formatted = SubscriberNumberFormatter.FormatForDisplay(subscriberNumber);
+            return string.IsNullOrWhiteSpace(formatted) ? "غير محدد" : formatted;
+        }
+
+        internal static string FormatDate(DateTime? date, bool includeTime = false, string fallback = "غير محدد")
+        {
+            if (!IsValidDate(date))
+            {
+                return fallback;
+            }
+
+            return includeTime
+                ? date!.Value.ToString("yyyy/MM/dd HH:mm", CultureInfo.InvariantCulture)
+                : date!.Value.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture);
+        }
+
+        private static bool IsValidDate(DateTime? date)
+        {
+            return date.HasValue && date.Value != DateTime.MinValue && date.Value.Year > 1;
+        }
+
+        private static string FormatText(string? value, string fallback = "غير محدد")
+        {
+            return string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
+        }
+
+        private static string FormatMeterReading(decimal? reading)
+        {
+            return reading.HasValue
+                ? reading.Value.ToString("0.##", CultureInfo.InvariantCulture)
+                : "غير محدد";
+        }
+
+        private static string FormatCurrency(decimal? amount, string fallback = "غير محدد")
+        {
+            return amount.HasValue
+                ? $"{amount.Value.ToString("N2", CultureInfo.InvariantCulture)} ج.م"
+                : fallback;
+        }
+
+        private static void ValidateFilePath(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath))
+            {
+                throw new ArgumentException("مسار حفظ ملف PDF غير صحيح.", nameof(filePath));
+            }
+        }
+
+        private static void EnsureParentDirectoryExists(string filePath)
+        {
+            var dir = Path.GetDirectoryName(Path.GetFullPath(filePath));
+            if (!string.IsNullOrWhiteSpace(dir) && !Directory.Exists(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+        }
+    }
+}

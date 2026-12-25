@@ -276,6 +276,9 @@
                             <MenuItem Header="💾 نسخة احتياطية" Click="BackupButton_Click"/>
                             <MenuItem Header="🖨️ طباعة" Click="PrintButton_Click"/>
                             <MenuItem Header="📊 تصدير البيانات" Click="ExportButton_Click"/>
+                            <MenuItem Header="📄 تصدير الحالة PDF" Click="ExportSingleCasePdf_Click"/>
+                            <MenuItem Header="📑 تقرير المشاكل المعروضة PDF" Click="ExportFilteredCasesPdf_Click"/>
+                            <MenuItem Header="✉️ تقرير المراسلات PDF" Click="ExportAllCorrespondencesPdf_Click"/>
                             <MenuItem Header="📋 طباعة جميع المشاكل" Click="PrintAllCasesButton_Click"/>
                             <MenuItem Header="️ معاينة الطباعة" Click="ShowPrintPreview_Click"/>
                             <MenuItem Header="العودة" Click="BackToDashboard_Click"/>
@@ -571,6 +574,12 @@
                                     Background="{StaticResource ButtonAction}"
                                     Margin="0,0,10,0"
                                     Click="PrintButton_Click"/>
+
+                            <Button Content="📄 تصدير PDF" 
+                                    Style="{StaticResource ButtonStyle}"
+                                    Background="{StaticResource ButtonAction}"
+                                    Margin="0,0,10,0"
+                                    Click="ExportSingleCasePdf_Click"/>
                             
                             <Button Content="🔄 إعادة تحميل" 
                                     Style="{StaticResource ButtonStyle}"
@@ -822,7 +831,13 @@
                                     <Button Content="🗑️ حذف مراسلة" 
                                             Style="{StaticResource ButtonStyle}"
                                             Background="{StaticResource ButtonDelete}"
+                                            Margin="0,0,10,0"
                                             Click="DeleteCorrespondenceButton_Click"/>
+
+                                    <Button Content="📄 تصدير المراسلات PDF" 
+                                            Style="{StaticResource ButtonStyle}"
+                                            Background="{StaticResource ButtonSave}"
+                                            Click="ExportCaseCorrespondencesPdf_Click"/>
                                 </StackPanel>
                                 
                                 <DataGrid Grid.Row="1" 

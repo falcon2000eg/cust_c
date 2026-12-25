@@ -281,7 +281,32 @@
                 
                 <Border Style="{StaticResource CardStyle}">
                     <StackPanel>
-                        <TextBlock Text="المشاكل التي لم يتم حلها أو إغلاقها" FontSize="14" Foreground="{StaticResource TextSubtle}" Margin="0,0,0,15"/>
+                        <Grid Margin="0,0,0,15">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Grid.Column="0"
+                                       Text="المشاكل التي لم يتم حلها أو إغلاقها"
+                                       FontSize="14"
+                                       Foreground="{StaticResource TextSubtle}"
+                                       VerticalAlignment="Center"/>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button Content="📄 تصدير الحالة المحددة PDF"
+                                        Click="ExportSelectedCasePdf_Click"
+                                        Style="{StaticResource ButtonStyle}"
+                                        Margin="0,0,8,0"/>
+                                <Button Content="📑 تقرير المشاكل النشطة PDF"
+                                        Click="ExportActiveCasesPdf_Click"
+                                        Style="{StaticResource ButtonStyle}"
+                                        Margin="0,0,8,0"/>
+                                <Button Content="✉️ تقرير المراسلات PDF"
+                                        Click="ExportCorrespondencesPdf_Click"
+                                        Style="{StaticResource ButtonStyle}"/>
+                            </StackPanel>
+                        </Grid>
                         <DataGrid x:Name="ActiveCasesDataGrid" 
                                   Style="{StaticResource DashboardDataGridStyle}"
                                   Height="300"
