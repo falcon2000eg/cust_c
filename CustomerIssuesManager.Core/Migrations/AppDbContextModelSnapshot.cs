@@ -95,6 +95,8 @@ namespace CustomerIssuesManager.Core.Migrations
 
                     b.HasIndex("PerformedById");
 
+                    b.HasIndex("Timestamp");
+
                     b.ToTable("AuditLogs");
                 });
 
@@ -175,11 +177,19 @@ namespace CustomerIssuesManager.Core.Migrations
 
                     b.HasIndex("CreatedById");
 
+                    b.HasIndex("CreatedDate");
+
                     b.HasIndex("ModifiedById");
+
+                    b.HasIndex("Priority");
 
                     b.HasIndex("ResponsibleEmployeeId");
 
                     b.HasIndex("SolvedById");
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("SubscriberNumber");
 
                     b.ToTable("Cases");
                 });
@@ -236,6 +246,8 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.HasIndex("CaseId");
 
                     b.HasIndex("CreatedById");
+
+                    b.HasIndex("YearlySequenceNumber");
 
                     b.ToTable("Correspondences");
                 });

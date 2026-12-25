@@ -47,10 +47,10 @@ public class DatabaseMigrationTests : IDisposable
         Assert.True(File.Exists(dbPath));
         Assert.False(result.WasLegacyBootstrapped);
         Assert.False(result.BackupCreated);
-        Assert.Equal(7, result.AppliedMigrations.Count);
+        Assert.Equal(8, result.AppliedMigrations.Count);
 
         var appliedHistory = await GetMigrationHistoryAsync(dbPath);
-        Assert.Equal(7, appliedHistory.Count);
+        Assert.Equal(8, appliedHistory.Count);
         Assert.Contains(DatabaseMigrationService.InitialCreateMigrationId, appliedHistory.Keys);
         Assert.Contains(DatabaseMigrationService.AddEnhancedCategoriesMigrationId, appliedHistory.Keys);
         Assert.Contains(appliedHistory.Keys, id => id.EndsWith("_SyncExistingSchema", StringComparison.Ordinal));
@@ -58,6 +58,7 @@ public class DatabaseMigrationTests : IDisposable
         Assert.Contains(appliedHistory.Keys, id => id.EndsWith("_AddCorrespondenceReplyFields", StringComparison.Ordinal));
         Assert.Contains(appliedHistory.Keys, id => id.EndsWith("_AddCasePriority", StringComparison.Ordinal));
         Assert.Contains(appliedHistory.Keys, id => id.EndsWith("_AddResponsibleEmployee", StringComparison.Ordinal));
+        Assert.Contains(appliedHistory.Keys, id => id.EndsWith("_AddPerformanceIndexes", StringComparison.Ordinal));
         Assert.All(appliedHistory.Values, v => Assert.Equal("8.0.0", v));
 
         var admin = await context.Employees.SingleAsync(e => e.Id == 1);
@@ -102,14 +103,15 @@ public class DatabaseMigrationTests : IDisposable
         Assert.True(File.Exists(result.BackupFilePath));
         Assert.True(new FileInfo(result.BackupFilePath!).Length > 0);
 
-        Assert.Equal(4, result.AppliedMigrations.Count);
+        Assert.Equal(5, result.AppliedMigrations.Count);
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_PreserveAuditLogsOnCaseDelete", StringComparison.Ordinal));
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddCorrespondenceReplyFields", StringComparison.Ordinal));
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddCasePriority", StringComparison.Ordinal));
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddResponsibleEmployee", StringComparison.Ordinal));
+        Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddPerformanceIndexes", StringComparison.Ordinal));
 
         var appliedHistory = await GetMigrationHistoryAsync(dbPath);
-        Assert.Equal(7, appliedHistory.Count);
+        Assert.Equal(8, appliedHistory.Count);
         Assert.All(appliedHistory.Values, v => Assert.Equal("8.0.0", v));
 
         Assert.True(await ColumnExistsAsync(dbPath, "Attachments", "FileSize"));
@@ -167,12 +169,13 @@ public class DatabaseMigrationTests : IDisposable
         Assert.NotNull(result.BackupFilePath);
         Assert.True(File.Exists(result.BackupFilePath));
 
-        Assert.Equal(5, result.AppliedMigrations.Count);
+        Assert.Equal(6, result.AppliedMigrations.Count);
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_SyncExistingSchema", StringComparison.Ordinal));
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_PreserveAuditLogsOnCaseDelete", StringComparison.Ordinal));
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddCorrespondenceReplyFields", StringComparison.Ordinal));
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddCasePriority", StringComparison.Ordinal));
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddResponsibleEmployee", StringComparison.Ordinal));
+        Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddPerformanceIndexes", StringComparison.Ordinal));
 
         Assert.True(await ColumnExistsAsync(dbPath, "Attachments", "FileSize"));
         Assert.True(await IsColumnNullableAsync(dbPath, "AuditLogs", "CaseId"));

@@ -33,15 +33,18 @@ public App()
     
     IServiceCollection services = new ServiceCollection();
 
-    // Register Configuration Service first
+    // Register Core Singleton Configuration, Logging, and Settings Services BEFORE DbContextFactory
+    // (avoids captive-dependency issues when resolving ISettingsService inside AddDbContextFactory)
     services.AddSingleton<IConfigurationService, ConfigurationService>();
     services.AddSingleton<ILoggingService, LoggingService>();
+    services.AddSingleton<ISettingsService, SettingsService>();
 
-    // Register DbContext and configure the provider using the unified database path
-    services.AddDbContext<AppDbContext>((serviceProvider, options) =>
+    // Register IDbContextFactory<AppDbContext> using the unified DatabasePathResolver path
+    // so every operation runs inside a short-lived DbContext instead of a shared session-wide instance
+    services.AddDbContextFactory<AppDbContext>((serviceProvider, options) =>
     {
-        var settingsService = serviceProvider.GetService<ISettingsService>();
-        var databasePath = DatabasePathResolver.ResolveDatabasePath(settingsService?.GetDatabasePath());
+        var settingsService = serviceProvider.GetRequiredService<ISettingsService>();
+        var databasePath = DatabasePathResolver.ResolveDatabasePath(settingsService.GetDatabasePath());
         DatabasePathResolver.EnsureDatabaseDirectoryExists(databasePath);
         options.UseSqlite(DatabasePathResolver.BuildConnectionString(databasePath));
     });
@@ -49,17 +52,21 @@ public App()
     // Initialize QuestPDF Community License (personal use)
     QuestPDF.Settings.License = LicenseType.Community;
 
-    // Register Services
-    services.AddScoped<ICaseService, CaseService>();
-    services.AddScoped<IAuthService, AuthService>();
-    services.AddScoped<IEmployeeService, EmployeeService>();
-    services.AddScoped<IBackupService, BackupService>();
-    services.AddScoped<IDatabaseMigrationService, DatabaseMigrationService>();
-    services.AddScoped<IPrintService, PrintService>();
+    // Register Stateless Factory-Backed Services as Singletons (explicitly binding to IDbContextFactory<AppDbContext>)
+    services.AddSingleton<ICaseService>(provider =>
+        new CaseService(provider.GetRequiredService<IDbContextFactory<AppDbContext>>()));
+    services.AddSingleton<IAuthService>(provider =>
+        new AuthService(provider.GetRequiredService<IDbContextFactory<AppDbContext>>()));
+    services.AddSingleton<IEmployeeService>(provider =>
+        new EmployeeService(provider.GetRequiredService<IDbContextFactory<AppDbContext>>()));
+    services.AddSingleton<IBackupService, BackupService>();
+    services.AddSingleton<IDatabaseMigrationService>(provider =>
+        new DatabaseMigrationService(
+            provider.GetRequiredService<IBackupService>(),
+            provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+            provider.GetService<ILoggingService>()));
+    services.AddSingleton<IPrintService, PrintService>();
     services.AddSingleton<IPdfReportService, PdfReportService>();
-
-    // Register Settings Service as Singleton for better performance
-    services.AddSingleton<ISettingsService, SettingsService>();
 
     // Register File Manager as Singleton for better performance
     services.AddSingleton<IFileManagerService>(provider =>
@@ -190,12 +197,8 @@ private void App_DispatcherUnhandledException(object sender, DispatcherUnhandled
             try
             {
                 splash.SetStatus("جاري تهيئة وتحديث قاعدة البيانات...");
-                using (var scope = _serviceProvider.CreateScope())
-                {
-                    var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                    var migrationService = scope.ServiceProvider.GetRequiredService<IDatabaseMigrationService>();
-                    await migrationService.InitializeDatabaseAsync(context);
-                }
+                var migrationService = _serviceProvider.GetRequiredService<IDatabaseMigrationService>();
+                await migrationService.InitializeDatabaseAsync();
 
                 loggingService.LogInformation("Database initialized successfully");
             }
@@ -299,7 +302,7 @@ private void App_DispatcherUnhandledException(object sender, DispatcherUnhandled
     public async Task<BackupRestoreResult> RestoreDatabaseAndRefreshAsync(string backupFilePath)
     {
         var backupService = _serviceProvider.GetRequiredService<IBackupService>();
-        var rootDbContext = _serviceProvider.GetRequiredService<AppDbContext>();
+        var migrationService = _serviceProvider.GetRequiredService<IDatabaseMigrationService>();
         var preparedMainWindows = new List<MainWindow>();
         var preparedForRestore = false;
 
@@ -320,24 +323,15 @@ private void App_DispatcherUnhandledException(object sender, DispatcherUnhandled
                         preparedMainWindows.Add(mainWindow);
                     }
 
-                    rootDbContext.ChangeTracker.Clear();
-                    await rootDbContext.Database.CloseConnectionAsync();
                     SqliteConnection.ClearAllPools();
                 },
                 runPostRestoreMigrationsAsync: async () =>
                 {
-                    using var migrationScope = _serviceProvider.CreateScope();
-                    var migrationContext = migrationScope.ServiceProvider.GetRequiredService<AppDbContext>();
-                    var migrationService = migrationScope.ServiceProvider.GetRequiredService<IDatabaseMigrationService>();
-                    var migrationResult = await migrationService.InitializeDatabaseAsync(migrationContext);
-                    await migrationContext.Database.CloseConnectionAsync();
+                    var migrationResult = await migrationService.InitializeDatabaseAsync();
                     SqliteConnection.ClearAllPools();
                     return migrationResult;
                 });
 
-            rootDbContext.ChangeTracker.Clear();
-            await rootDbContext.Database.CloseConnectionAsync();
-            rootDbContext.Database.SetConnectionString(DatabasePathResolver.BuildConnectionString(result.TargetDatabasePath));
             SqliteConnection.ClearAllPools();
 
             await RefreshCurrentUserFromRestoredDatabaseAsync();
@@ -351,8 +345,6 @@ private void App_DispatcherUnhandledException(object sender, DispatcherUnhandled
             {
                 try
                 {
-                    rootDbContext.ChangeTracker.Clear();
-                    await rootDbContext.Database.CloseConnectionAsync();
                     SqliteConnection.ClearAllPools();
                     await ReloadOpenWindowsAfterRestoreAsync();
                 }
@@ -371,8 +363,8 @@ private void App_DispatcherUnhandledException(object sender, DispatcherUnhandled
 
     private async Task RefreshCurrentUserFromRestoredDatabaseAsync()
     {
-        using var scope = _serviceProvider.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var contextFactory = _serviceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
+        await using var context = await contextFactory.CreateDbContextAsync();
 
         Employee? refreshedUser = null;
         if (CurrentUser != null)

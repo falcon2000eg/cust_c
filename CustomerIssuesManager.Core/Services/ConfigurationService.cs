@@ -1,3 +1,4 @@
+using CustomerIssuesManager.Core.Data;
 using System;
 using System.IO;
 using System.Text.Json;
@@ -16,8 +17,13 @@ namespace CustomerIssuesManager.Core.Services
             LoadConfiguration();
         }
 
-        public string GetConnectionString() => _configuration.ConnectionString;
-        public string GetBackupPath() => _configuration.BackupPath;
+        public string GetConnectionString() =>
+            DatabasePathResolver.BuildConnectionString(
+                DatabasePathResolver.ResolveDatabasePath(_configuration.ConnectionString));
+
+        public string GetBackupPath() =>
+            DatabasePathResolver.ResolveBackupsDirectory(_configuration.BackupPath);
+
         public int GetMaxBackupsToKeep() => _configuration.MaxBackupsToKeep;
         public string GetLogPath() => _configuration.LogPath;
         public bool GetEnableLogging() => _configuration.EnableLogging;
@@ -48,44 +54,40 @@ namespace CustomerIssuesManager.Core.Services
                 if (File.Exists(_configFilePath))
                 {
                     var json = File.ReadAllText(_configFilePath);
-                    _configuration = JsonSerializer.Deserialize<AppConfiguration>(json) ?? new AppConfiguration();
+                    _configuration = JsonSerializer.Deserialize<AppConfiguration>(json) ?? CreateDefaultConfiguration();
                 }
                 else
                 {
-                    // Create default configuration
-                    _configuration = new AppConfiguration
-                    {
-                        ConnectionString = "Data Source=CustomerIssues.db",
-                        BackupPath = Path.Combine(AppContext.BaseDirectory, "backups"),
-                        MaxBackupsToKeep = 10,
-                        LogPath = Path.Combine(AppContext.BaseDirectory, "logs"),
-                        EnableLogging = true
-                    };
+                    _configuration = CreateDefaultConfiguration();
                     SaveConfiguration();
                 }
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"Failed to load configuration: {ex.Message}");
-                // Use default configuration if loading fails
-                _configuration = new AppConfiguration
-                {
-                    ConnectionString = "Data Source=CustomerIssues.db",
-                    BackupPath = Path.Combine(AppContext.BaseDirectory, "backups"),
-                    MaxBackupsToKeep = 10,
-                    LogPath = Path.Combine(AppContext.BaseDirectory, "logs"),
-                    EnableLogging = true
-                };
+                _configuration = CreateDefaultConfiguration();
             }
+        }
+
+        private static AppConfiguration CreateDefaultConfiguration()
+        {
+            return new AppConfiguration
+            {
+                ConnectionString = DatabasePathResolver.BuildConnectionString(DatabasePathResolver.GetDefaultDatabasePath()),
+                BackupPath = DatabasePathResolver.GetDefaultBackupsDirectory(),
+                MaxBackupsToKeep = 10,
+                LogPath = Path.Combine(AppContext.BaseDirectory, "logs"),
+                EnableLogging = true
+            };
         }
 
         private class AppConfiguration
         {
-            public string ConnectionString { get; set; } = "Data Source=CustomerIssues.db";
-            public string BackupPath { get; set; } = "backups";
+            public string ConnectionString { get; set; } = $"Data Source={DatabasePathResolver.DefaultDatabaseFileName}";
+            public string BackupPath { get; set; } = DatabasePathResolver.DefaultBackupsFolderName;
             public int MaxBackupsToKeep { get; set; } = 10;
             public string LogPath { get; set; } = "logs";
             public bool EnableLogging { get; set; } = true;
         }
     }
-} 
+}

@@ -1,3 +1,4 @@
+using CustomerIssuesManager.Core.Data;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -233,11 +234,11 @@ namespace CustomerIssuesManager.Core.Services
                 }
                 else
                 {
-                    // Create default settings
+                    // Create default settings using unified path resolution
                     _settings = new AppSettings
                     {
                         AttachmentManagementMode = "KeepOriginal",
-                        CustomAttachmentsFolder = Path.Combine(AppContext.BaseDirectory, "CustomAttachments"),
+                        CustomAttachmentsFolder = DatabasePathResolver.GetDefaultAttachmentsDirectory(),
                         OrganizeByDate = true,
                         DarkMode = false,
                         ShowNotifications = true,
@@ -245,7 +246,7 @@ namespace CustomerIssuesManager.Core.Services
                         AutoBackup = true,
                         BackupCount = 10,
                         BackupRetention = 30,
-                        DatabasePath = Path.Combine(AppContext.BaseDirectory, "CustomerIssues.db")
+                        DatabasePath = DatabasePathResolver.GetDefaultDatabasePath()
                     };
                     SaveSettings();
                 }

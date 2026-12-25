@@ -67,10 +67,10 @@
                 <GroupBox Header="إعدادات قاعدة البيانات"
                           Margin="0,0,0,14"
                           FontWeight="SemiBold"
-                          BorderBrush="{StaticResource DangerBrush}"
+                          BorderBrush="{StaticResource PrimaryBrush}"
                           BorderThickness="1.5">
                     <StackPanel Margin="10">
-                        <TextBlock Text="مسار قاعدة البيانات:"
+                        <TextBlock Text="مسار قاعدة البيانات النشطة (للقراءة فقط):"
                                    FontWeight="SemiBold"
                                    Foreground="{StaticResource TextPrimaryBrush}"
                                    Margin="0,0,0,6"/>
@@ -82,18 +82,25 @@
                             <TextBox x:Name="DatabasePathTextBox"
                                      Grid.Column="0"
                                      IsReadOnly="True"
+                                     Background="{StaticResource SurfaceMainBrush}"
                                      FontWeight="Normal"
                                      FlowDirection="LeftToRight"
                                      Padding="8,5"
-                                     Margin="0,0,10,0"/>
-                            <Button x:Name="ChangeDatabasePathButton"
+                                     Margin="0,0,10,0"
+                                     ToolTip="المسار الفعلي لملف قاعدة البيانات النشط حالياً"/>
+                            <Button x:Name="OpenDatabaseFolderButton"
                                     Grid.Column="1"
-                                    Content="تغيير المسار"
-                                    MinWidth="110"
-                                    Style="{StaticResource DangerButtonStyle}"
-                                    ToolTip="اختيار ملف قاعدة بيانات SQLite مختلف"
-                                    Click="ChangeDatabasePath_Click"/>
+                                    Content="📂 فتح مجلد قاعدة البيانات"
+                                    MinWidth="170"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    ToolTip="فتح المجلد الذي يحتوي على ملف قاعدة البيانات النشط في مستكشف الملفات"
+                                    Click="OpenDatabaseFolder_Click"/>
                         </Grid>
+                        <TextBlock Text="ملاحظة: ده المسار الفعلي لقاعدة البيانات النشطة حالياً ولا يمكن تغييره أثناء تشغيل البرنامج. لاستعادة بيانات من ملف آخر، استخدم زر &quot;استعادة نسخة احتياطية&quot; بالأسفل."
+                                   Style="{StaticResource MutedTextStyle}"
+                                   FontWeight="Normal"
+                                   Margin="0,8,0,0"
+                                   TextWrapping="Wrap"/>
                     </StackPanel>
                 </GroupBox>
 

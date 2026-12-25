@@ -1,11 +1,15 @@
 using ClosedXML.Excel;
 using CustomerIssuesManager.Core.Data;
 using CustomerIssuesManager.Core.Models;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -51,16 +55,128 @@ namespace CustomerIssuesManager.Core.Services
             return JsonSerializer.Serialize(snapshot, ReadableAuditJsonOptions);
         }
 
-        private readonly AppDbContext _context;
+        private const int MaxCorrespondenceSequenceRetries = 5;
+        private static readonly ConcurrentDictionary<string, SemaphoreSlim> CorrespondenceSequenceLocks =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        private readonly IDbContextFactory<AppDbContext>? _contextFactory;
+        private readonly AppDbContext? _sharedContext;
+
+        [ActivatorUtilitiesConstructor]
+        public CaseService(IDbContextFactory<AppDbContext> contextFactory)
+        {
+            _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
+        }
 
         public CaseService(AppDbContext context)
         {
-            _context = context;
+            _sharedContext = context ?? throw new ArgumentNullException(nameof(context));
+        }
+
+        private ValueTask<DbContextLease> AcquireContextAsync(CancellationToken cancellationToken = default)
+        {
+            return DbContextLease.AcquireAsync(_contextFactory, _sharedContext, cancellationToken);
+        }
+
+        private static string GetCorrespondenceLockKey(AppDbContext context)
+        {
+            var connectionString = context.Database.GetConnectionString();
+            if (!string.IsNullOrWhiteSpace(connectionString))
+            {
+                try
+                {
+                    var builder = new SqliteConnectionStringBuilder(connectionString);
+                    var dataSource = builder.DataSource?.Trim();
+                    if (!string.IsNullOrWhiteSpace(dataSource))
+                    {
+                        if (string.Equals(dataSource, ":memory:", StringComparison.OrdinalIgnoreCase) ||
+                            dataSource.StartsWith("file::memory:", StringComparison.OrdinalIgnoreCase) ||
+                            builder.Mode == SqliteOpenMode.Memory)
+                        {
+                            return $"memory:{context.Database.GetDbConnection().GetHashCode()}";
+                        }
+
+                        if (!dataSource.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+                        {
+                            try
+                            {
+                                return Path.GetFullPath(dataSource);
+                            }
+                            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+                            {
+                                return dataSource;
+                            }
+                        }
+
+                        return dataSource;
+                    }
+                }
+                catch
+                {
+                    return connectionString.Trim();
+                }
+            }
+
+            return $"connection:{context.Database.GetDbConnection().GetHashCode()}";
+        }
+
+        private static async Task<string> ComputeNextYearlySequenceNumberAsync(AppDbContext context, int year)
+        {
+            var yearPrefix = $"{year:D4}-";
+            var existingNumbers = await context.Correspondences
+                .AsNoTracking()
+                .Where(c => c.SentDate.Year == year || c.YearlySequenceNumber.StartsWith(yearPrefix))
+                .Select(c => c.YearlySequenceNumber)
+                .ToListAsync();
+
+            var existingSet = new HashSet<string>(existingNumbers, StringComparer.Ordinal);
+            var maxSequence = 0;
+
+            foreach (var existingNumber in existingNumbers)
+            {
+                if (!string.IsNullOrWhiteSpace(existingNumber) &&
+                    existingNumber.StartsWith(yearPrefix, StringComparison.Ordinal))
+                {
+                    var suffix = existingNumber[yearPrefix.Length..];
+                    if (int.TryParse(suffix, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) &&
+                        parsed > maxSequence)
+                    {
+                        maxSequence = parsed;
+                    }
+                }
+            }
+
+            var nextSequence = maxSequence + 1;
+            var candidate = $"{year:D4}-{nextSequence:D4}";
+            while (existingSet.Contains(candidate))
+            {
+                nextSequence++;
+                candidate = $"{year:D4}-{nextSequence:D4}";
+            }
+
+            return candidate;
+        }
+
+        private static bool IsTransientSqliteConcurrencyException(Exception ex)
+        {
+            if (ex is SqliteException sqliteEx)
+            {
+                return sqliteEx.SqliteErrorCode is 5 or 6 or 19; // SQLITE_BUSY, SQLITE_LOCKED, SQLITE_CONSTRAINT
+            }
+
+            if (ex is DbUpdateException dbUpdateEx && dbUpdateEx.InnerException is SqliteException innerSqliteEx)
+            {
+                return innerSqliteEx.SqliteErrorCode is 5 or 6 or 19;
+            }
+
+            return false;
         }
 
         public async Task<IEnumerable<Case>> GetAllCasesAsync()
         {
-            return await _context.Cases
+            await using var lease = await AcquireContextAsync();
+            return await lease.Context.Cases
+                .AsNoTracking()
                 .Include(c => c.Category)
                 .Include(c => c.CreatedBy)
                 .Include(c => c.ModifiedBy)
@@ -72,7 +188,9 @@ namespace CustomerIssuesManager.Core.Services
 
         public async Task<Case> GetCaseByIdAsync(int caseId)
         {
-            return await _context.Cases
+            await using var lease = await AcquireContextAsync();
+            return (await lease.Context.Cases
+                .AsNoTracking()
                 .AsSplitQuery()
                 .Include(c => c.Category)
                 .Include(c => c.CreatedBy)
@@ -85,7 +203,7 @@ namespace CustomerIssuesManager.Core.Services
                     .ThenInclude(a => a.UploadedBy)
                 .Include(c => c.AuditLogs)
                     .ThenInclude(l => l.PerformedBy)
-                .FirstOrDefaultAsync(c => c.Id == caseId);
+                .FirstOrDefaultAsync(c => c.Id == caseId))!;
         }
 
         public async Task<Case> CreateCaseAsync(Case newCase, int creatorId)
@@ -93,18 +211,21 @@ namespace CustomerIssuesManager.Core.Services
             if (newCase == null)
                 throw new ArgumentNullException(nameof(newCase));
 
-            var creator = await _context.Employees.FindAsync(creatorId);
+            await using var lease = await AcquireContextAsync();
+            var context = lease.Context;
+
+            var creator = await context.Employees.FindAsync(creatorId);
             if (creator == null)
                 throw new ArgumentException($"Employee with ID {creatorId} not found", nameof(creatorId));
 
-            var category = await _context.IssueCategories.FindAsync(newCase.CategoryId);
+            var category = await context.IssueCategories.FindAsync(newCase.CategoryId);
             if (category == null)
                 throw new ArgumentException($"Category with ID {newCase.CategoryId} not found", nameof(newCase));
 
             Employee? responsibleEmployee = null;
             if (newCase.ResponsibleEmployeeId.HasValue)
             {
-                responsibleEmployee = await _context.Employees.FindAsync(newCase.ResponsibleEmployeeId.Value);
+                responsibleEmployee = await context.Employees.FindAsync(newCase.ResponsibleEmployeeId.Value);
                 if (responsibleEmployee == null)
                     throw new ArgumentException($"Employee with ID {newCase.ResponsibleEmployeeId.Value} not found", nameof(newCase));
             }
@@ -116,10 +237,10 @@ namespace CustomerIssuesManager.Core.Services
             newCase.ModifiedBy = null;
             newCase.SolvedBy = null;
             newCase.ResponsibleEmployee = responsibleEmployee;
-            _context.Cases.Add(newCase);
+            context.Cases.Add(newCase);
 
             // Save the case first to get the ID
-            await _context.SaveChangesAsync();
+            await context.SaveChangesAsync();
 
             var auditLog = new AuditLog
             {
@@ -133,9 +254,9 @@ namespace CustomerIssuesManager.Core.Services
                 Timestamp = System.DateTime.Now,
                 NewValues = SerializeCaseAuditSnapshot(newCase)
             };
-            _context.AuditLogs.Add(auditLog);
+            context.AuditLogs.Add(auditLog);
 
-            await _context.SaveChangesAsync();
+            await context.SaveChangesAsync();
             return newCase;
         }
 
@@ -144,55 +265,98 @@ namespace CustomerIssuesManager.Core.Services
             if (caseToUpdate == null)
                 throw new ArgumentNullException(nameof(caseToUpdate));
 
-            var originalCase = await _context.Cases
+            await using var lease = await AcquireContextAsync();
+            var context = lease.Context;
+
+            var originalCase = await context.Cases
                 .AsNoTracking()
                 .Include(c => c.ResponsibleEmployee)
                 .FirstOrDefaultAsync(c => c.Id == caseToUpdate.Id);
             if (originalCase == null)
                 throw new ArgumentException($"Case with ID {caseToUpdate.Id} not found", nameof(caseToUpdate));
 
-            var modifier = await _context.Employees.FindAsync(modifierId);
+            var modifier = await context.Employees.FindAsync(modifierId);
             if (modifier == null)
                 throw new ArgumentException($"Employee with ID {modifierId} not found", nameof(modifierId));
+
+            var category = await context.IssueCategories.FindAsync(caseToUpdate.CategoryId);
+            if (category == null)
+                throw new ArgumentException($"Category with ID {caseToUpdate.CategoryId} not found", nameof(caseToUpdate));
 
             Employee? newResponsibleEmployee = null;
             if (caseToUpdate.ResponsibleEmployeeId.HasValue)
             {
-                newResponsibleEmployee = await _context.Employees.FindAsync(caseToUpdate.ResponsibleEmployeeId.Value);
+                newResponsibleEmployee = await context.Employees.FindAsync(caseToUpdate.ResponsibleEmployeeId.Value);
                 if (newResponsibleEmployee == null)
                     throw new ArgumentException($"Employee with ID {caseToUpdate.ResponsibleEmployeeId.Value} not found", nameof(caseToUpdate));
             }
 
+            var existing = await context.Cases.FirstAsync(c => c.Id == caseToUpdate.Id);
+
             var originalPriority = CasePriorities.Normalize(originalCase.Priority);
             var normalizedNewPriority = CasePriorities.Normalize(caseToUpdate.Priority);
+            var now = System.DateTime.Now;
+
+            // Explicitly copy only editable fields onto the loaded entity
+            existing.CustomerName = caseToUpdate.CustomerName;
+            existing.SubscriberNumber = caseToUpdate.SubscriberNumber;
+            existing.Phone = caseToUpdate.Phone;
+            existing.Address = caseToUpdate.Address;
+            existing.CategoryId = category.Id;
+            existing.Category = category;
+            existing.Status = caseToUpdate.Status;
+            existing.Priority = normalizedNewPriority;
+            existing.ProblemDescription = caseToUpdate.ProblemDescription;
+            existing.ActionsTaken = caseToUpdate.ActionsTaken;
+            existing.LastMeterReading = caseToUpdate.LastMeterReading;
+            existing.LastReadingDate = caseToUpdate.LastReadingDate;
+            existing.DebtAmount = caseToUpdate.DebtAmount;
+            existing.ReceivedDate = caseToUpdate.ReceivedDate;
+            existing.SolvedDate = caseToUpdate.SolvedDate;
+            existing.SolvedById = caseToUpdate.SolvedById;
+            existing.ResponsibleEmployeeId = caseToUpdate.ResponsibleEmployeeId;
+            existing.ResponsibleEmployee = newResponsibleEmployee;
+
+            // Unconditionally protect immutable creation metadata
+            existing.CreatedDate = originalCase.CreatedDate;
+            existing.CreatedById = originalCase.CreatedById;
+            var entry = context.Entry(existing);
+            entry.Property(c => c.CreatedDate).IsModified = false;
+            entry.Property(c => c.CreatedById).IsModified = false;
+
+            // Update modification metadata
+            existing.ModifiedById = modifierId;
+            existing.ModifiedDate = now;
+
+            // Sync caller reference with saved immutable/service-managed metadata
+            caseToUpdate.CreatedDate = originalCase.CreatedDate;
+            caseToUpdate.CreatedById = originalCase.CreatedById;
             caseToUpdate.Priority = normalizedNewPriority;
             caseToUpdate.ResponsibleEmployee = newResponsibleEmployee;
-            
             caseToUpdate.ModifiedById = modifierId;
-            caseToUpdate.ModifiedDate = System.DateTime.Now;
+            caseToUpdate.ModifiedDate = now;
 
-            var now = System.DateTime.Now;
             var auditLog = new AuditLog
             {
-                Case = caseToUpdate,
-                CaseId = caseToUpdate.Id,
+                Case = existing,
+                CaseId = existing.Id,
                 ActionType = "تعديل",
-                ActionDescription = $"تم تعديل المشكلة الخاصة بالعميل: {caseToUpdate.CustomerName}",
+                ActionDescription = $"تم تعديل المشكلة الخاصة بالعميل: {existing.CustomerName}",
                 PerformedById = modifierId,
                 PerformedBy = modifier,
                 PerformedByName = modifier.Name,
                 Timestamp = now,
                 OldValues = SerializeCaseAuditSnapshot(originalCase),
-                NewValues = SerializeCaseAuditSnapshot(caseToUpdate)
+                NewValues = SerializeCaseAuditSnapshot(existing)
             };
-            _context.AuditLogs.Add(auditLog);
+            context.AuditLogs.Add(auditLog);
 
             if (!string.Equals(originalPriority, normalizedNewPriority, StringComparison.Ordinal))
             {
                 var priorityAuditLog = new AuditLog
                 {
-                    Case = caseToUpdate,
-                    CaseId = caseToUpdate.Id,
+                    Case = existing,
+                    CaseId = existing.Id,
                     ActionType = "تغيير الأولوية",
                     ActionDescription = $"تم تغيير أولوية المشكلة من '{originalPriority}' إلى '{normalizedNewPriority}'",
                     PerformedById = modifierId,
@@ -202,10 +366,10 @@ namespace CustomerIssuesManager.Core.Services
                     OldValues = JsonSerializer.Serialize(new { Priority = originalPriority }, ReadableAuditJsonOptions),
                     NewValues = JsonSerializer.Serialize(new { Priority = normalizedNewPriority }, ReadableAuditJsonOptions)
                 };
-                _context.AuditLogs.Add(priorityAuditLog);
+                context.AuditLogs.Add(priorityAuditLog);
             }
 
-            if (originalCase.ResponsibleEmployeeId != caseToUpdate.ResponsibleEmployeeId)
+            if (originalCase.ResponsibleEmployeeId != existing.ResponsibleEmployeeId)
             {
                 var oldResponsibleName = !string.IsNullOrWhiteSpace(originalCase.ResponsibleEmployee?.Name)
                     ? originalCase.ResponsibleEmployee.Name
@@ -216,8 +380,8 @@ namespace CustomerIssuesManager.Core.Services
 
                 var responsibleAuditLog = new AuditLog
                 {
-                    Case = caseToUpdate,
-                    CaseId = caseToUpdate.Id,
+                    Case = existing,
+                    CaseId = existing.Id,
                     ActionType = "تغيير الموظف المسؤول",
                     ActionDescription = $"تم تغيير الموظف المسؤول من '{oldResponsibleName}' إلى '{newResponsibleName}'",
                     PerformedById = modifierId,
@@ -231,24 +395,26 @@ namespace CustomerIssuesManager.Core.Services
                     }, ReadableAuditJsonOptions),
                     NewValues = JsonSerializer.Serialize(new
                     {
-                        ResponsibleEmployeeId = caseToUpdate.ResponsibleEmployeeId,
+                        ResponsibleEmployeeId = existing.ResponsibleEmployeeId,
                         ResponsibleEmployeeName = newResponsibleName
                     }, ReadableAuditJsonOptions)
                 };
-                _context.AuditLogs.Add(responsibleAuditLog);
+                context.AuditLogs.Add(responsibleAuditLog);
             }
 
-            _context.Entry(caseToUpdate).State = EntityState.Modified;
-            await _context.SaveChangesAsync();
+            await context.SaveChangesAsync();
         }
 
         public async Task DeleteCaseAsync(int caseId, int deleterId)
         {
-            var caseToDelete = await _context.Cases.FindAsync(caseId);
+            await using var lease = await AcquireContextAsync();
+            var context = lease.Context;
+
+            var caseToDelete = await context.Cases.FindAsync(caseId);
             if (caseToDelete == null)
                 throw new ArgumentException($"Case with ID {caseId} not found", nameof(caseId));
 
-            var deleter = await _context.Employees.FindAsync(deleterId);
+            var deleter = await context.Employees.FindAsync(deleterId);
             if (deleter == null)
                 throw new ArgumentException($"Employee with ID {deleterId} not found", nameof(deleterId));
 
@@ -266,16 +432,24 @@ namespace CustomerIssuesManager.Core.Services
                 Timestamp = System.DateTime.Now,
                 OldValues = oldValues
             };
-            _context.AuditLogs.Add(auditLog);
+            context.AuditLogs.Add(auditLog);
 
-            _context.Cases.Remove(caseToDelete);
-            await _context.SaveChangesAsync();
+            context.Cases.Remove(caseToDelete);
+            await context.SaveChangesAsync();
         }
 
         public async Task<Attachment> AddAttachmentAsync(Attachment attachment)
         {
-            _context.Attachments.Add(attachment);
-            await _context.SaveChangesAsync();
+            if (attachment == null)
+                throw new ArgumentNullException(nameof(attachment));
+
+            await using var lease = await AcquireContextAsync();
+            var context = lease.Context;
+
+            attachment.Case = null;
+            attachment.UploadedBy = null;
+            context.Attachments.Add(attachment);
+            await context.SaveChangesAsync();
             return attachment;
         }
 
@@ -304,24 +478,87 @@ namespace CustomerIssuesManager.Core.Services
             correspondence.ResponseContent = NormalizeOptionalText(correspondence.ResponseContent);
             correspondence.ResponseDate = NormalizeOptionalDate(correspondence.ResponseDate);
 
-            // ترقيم تسلسلي للحالة
-            var caseSequence = await _context.Correspondences
-                .Where(c => c.CaseId == correspondence.CaseId)
-                .CountAsync();
-            correspondence.CaseSequenceNumber = caseSequence + 1;
+            string lockKey;
+            await using (var probeLease = await AcquireContextAsync())
+            {
+                lockKey = GetCorrespondenceLockKey(probeLease.Context);
+            }
 
-            // ترقيم سنوي تلقائي لجميع المراسلات
-            var year = correspondence.SentDate.Year;
-            var yearlySequence = await _context.Correspondences
-                .Where(c => c.SentDate.Year == year)
-                .CountAsync();
-            
-            // تنسيق الرقم السنوي: السنة-الرقم التسلسلي
-            correspondence.YearlySequenceNumber = $"{year:D4}-{(yearlySequence + 1):D4}";
+            var dbLock = CorrespondenceSequenceLocks.GetOrAdd(lockKey, _ => new SemaphoreSlim(1, 1));
+            await dbLock.WaitAsync();
+            try
+            {
+                for (int attempt = 1; attempt <= MaxCorrespondenceSequenceRetries; attempt++)
+                {
+                    await using var lease = await AcquireContextAsync();
+                    var context = lease.Context;
 
-            _context.Correspondences.Add(correspondence);
-            await _context.SaveChangesAsync();
-            return correspondence;
+                    var startedTransaction = context.Database.CurrentTransaction == null;
+                    await using var transaction = startedTransaction
+                        ? await context.Database.BeginTransactionAsync()
+                        : null;
+
+                    try
+                    {
+                        // ترقيم تسلسلي للحالة بدون تكرار حتى بعد الحذف
+                        var maxCaseSequence = await context.Correspondences
+                            .AsNoTracking()
+                            .Where(c => c.CaseId == correspondence.CaseId)
+                            .Select(c => (int?)c.CaseSequenceNumber)
+                            .MaxAsync() ?? 0;
+                        correspondence.CaseSequenceNumber = maxCaseSequence + 1;
+
+                        // ترقيم سنوي تلقائي آمن ضد التكرار بنفس الصيغة المعتمدة (YYYY-NNNN)
+                        var year = correspondence.SentDate.Year;
+                        correspondence.YearlySequenceNumber = await ComputeNextYearlySequenceNumberAsync(context, year);
+
+                        // تجنب إعادة تتبع مراجع منفصلة عند استخدام سياق قصير العمر
+                        correspondence.Case = null;
+                        correspondence.CreatedBy = null;
+
+                        context.Correspondences.Add(correspondence);
+                        await context.SaveChangesAsync();
+
+                        if (transaction != null)
+                        {
+                            await transaction.CommitAsync();
+                        }
+
+                        return correspondence;
+                    }
+                    catch (Exception ex) when (attempt < MaxCorrespondenceSequenceRetries && IsTransientSqliteConcurrencyException(ex))
+                    {
+                        if (transaction != null)
+                        {
+                            await transaction.RollbackAsync();
+                        }
+
+                        // Reset tracking state if reusing a legacy shared context before retrying
+                        if (_contextFactory == null)
+                        {
+                            context.Entry(correspondence).State = EntityState.Detached;
+                        }
+
+                        correspondence.Id = 0;
+                        await Task.Delay(attempt * 25);
+                    }
+                    catch
+                    {
+                        if (transaction != null)
+                        {
+                            await transaction.RollbackAsync();
+                        }
+
+                        throw;
+                    }
+                }
+
+                throw new InvalidOperationException("تعذر حفظ المراسلة وتوليد رقم سنوي فريد بعد عدة محاولات.");
+            }
+            finally
+            {
+                dbLock.Release();
+            }
         }
 
         public async Task<Correspondence> UpdateCorrespondenceAsync(Correspondence correspondenceToUpdate, int modifierId)
@@ -332,13 +569,16 @@ namespace CustomerIssuesManager.Core.Services
             if (string.IsNullOrWhiteSpace(correspondenceToUpdate.MessageContent))
                 throw new ArgumentException("محتوى المراسلة مطلوب ولا يمكن أن يكون فارغاً.", nameof(correspondenceToUpdate));
 
-            var original = await _context.Correspondences
+            await using var lease = await AcquireContextAsync();
+            var context = lease.Context;
+
+            var original = await context.Correspondences
                 .AsNoTracking()
                 .FirstOrDefaultAsync(c => c.Id == correspondenceToUpdate.Id);
             if (original == null)
                 throw new ArgumentException($"Correspondence with ID {correspondenceToUpdate.Id} not found", nameof(correspondenceToUpdate));
 
-            var modifier = await _context.Employees.FindAsync(modifierId);
+            var modifier = await context.Employees.FindAsync(modifierId);
             if (modifier == null)
                 throw new ArgumentException($"Employee with ID {modifierId} not found", nameof(modifierId));
 
@@ -350,7 +590,7 @@ namespace CustomerIssuesManager.Core.Services
             var newResponseContent = NormalizeOptionalText(correspondenceToUpdate.ResponseContent);
             var newResponseDate = NormalizeOptionalDate(correspondenceToUpdate.ResponseDate);
 
-            var existing = await _context.Correspondences
+            var existing = await context.Correspondences
                 .FirstAsync(c => c.Id == correspondenceToUpdate.Id);
 
             // الحفاظ الصارم على الترقيم السنوي والتسلسلي والبيانات غير القابلة للتعديل
@@ -384,7 +624,7 @@ namespace CustomerIssuesManager.Core.Services
                 existing.DateReceived = original.DateReceived;
                 existing.ResponseContent = original.ResponseContent;
                 existing.ResponseDate = original.ResponseDate;
-                _context.Entry(existing).State = EntityState.Unchanged;
+                context.Entry(existing).State = EntityState.Unchanged;
                 return existing;
             }
 
@@ -420,9 +660,9 @@ namespace CustomerIssuesManager.Core.Services
                 ResponseDate = newResponseDate
             };
 
-            var startedTransaction = _context.Database.CurrentTransaction == null;
+            var startedTransaction = context.Database.CurrentTransaction == null;
             await using var transaction = startedTransaction
-                ? await _context.Database.BeginTransactionAsync()
+                ? await context.Database.BeginTransactionAsync()
                 : null;
 
             try
@@ -447,9 +687,9 @@ namespace CustomerIssuesManager.Core.Services
                     OldValues = JsonSerializer.Serialize(oldSnapshot, ReadableAuditJsonOptions),
                     NewValues = JsonSerializer.Serialize(newSnapshot, ReadableAuditJsonOptions)
                 };
-                _context.AuditLogs.Add(auditLog);
+                context.AuditLogs.Add(auditLog);
 
-                await _context.SaveChangesAsync();
+                await context.SaveChangesAsync();
 
                 if (transaction != null)
                 {
@@ -474,11 +714,8 @@ namespace CustomerIssuesManager.Core.Services
         /// </summary>
         public async Task<string> GetNextYearlySequenceNumberAsync(int year)
         {
-            var yearlySequence = await _context.Correspondences
-                .Where(c => c.SentDate.Year == year)
-                .CountAsync();
-            
-            return $"{year:D4}-{(yearlySequence + 1):D4}";
+            await using var lease = await AcquireContextAsync();
+            return await ComputeNextYearlySequenceNumberAsync(lease.Context, year);
         }
 
         /// <summary>
@@ -486,7 +723,9 @@ namespace CustomerIssuesManager.Core.Services
         /// </summary>
         public async Task<IEnumerable<Correspondence>> SearchCorrespondencesByYearlyNumberAsync(string yearlyNumber)
         {
-            return await _context.Correspondences
+            await using var lease = await AcquireContextAsync();
+            return await lease.Context.Correspondences
+                .AsNoTracking()
                 .Include(c => c.Case)
                 .Include(c => c.CreatedBy)
                 .Where(c => c.YearlySequenceNumber.Contains(yearlyNumber))
@@ -499,7 +738,8 @@ namespace CustomerIssuesManager.Core.Services
         /// </summary>
         public async Task<IEnumerable<Correspondence>> GetAllCorrespondencesAsync()
         {
-            return await _context.Correspondences
+            await using var lease = await AcquireContextAsync();
+            return await lease.Context.Correspondences
                 .AsNoTracking()
                 .Include(c => c.Case)
                 .Include(c => c.CreatedBy)
@@ -510,7 +750,10 @@ namespace CustomerIssuesManager.Core.Services
 
         public async Task<IEnumerable<IssueCategory>> GetAllCategoriesAsync()
         {
-            return await _context.IssueCategories.ToListAsync();
+            await using var lease = await AcquireContextAsync();
+            return await lease.Context.IssueCategories
+                .AsNoTracking()
+                .ToListAsync();
         }
 
         public async Task<List<Case>> FindCasesBySubscriberNumberAsync(string subscriberNumber, int? excludeCaseId = null)
@@ -521,7 +764,8 @@ namespace CustomerIssuesManager.Core.Services
                 return new List<Case>();
             }
 
-            var query = _context.Cases
+            await using var lease = await AcquireContextAsync();
+            var query = lease.Context.Cases
                 .AsNoTracking()
                 .Include(c => c.Category)
                 .Where(c =>
@@ -549,7 +793,9 @@ namespace CustomerIssuesManager.Core.Services
             var normalizedSubscriberSearch = SubscriberNumberFormatter.StripSlashes(searchTerm).ToLower();
             var hasNormalizedSubscriberSearch = !string.IsNullOrEmpty(normalizedSubscriberSearch);
 
-            return await _context.Cases
+            await using var lease = await AcquireContextAsync();
+            return await lease.Context.Cases
+                .AsNoTracking()
                 .Include(c => c.Category)
                 .Include(c => c.CreatedBy)
                 .Include(c => c.ModifiedBy)
@@ -581,7 +827,10 @@ namespace CustomerIssuesManager.Core.Services
             string? correspondenceText,
             string? attachmentText)
         {
-            var query = _context.Cases
+            await using var lease = await AcquireContextAsync();
+            var query = lease.Context.Cases
+                .AsNoTracking()
+                .AsSplitQuery()
                 .Include(c => c.Category)
                 .Include(c => c.CreatedBy)
                 .Include(c => c.ModifiedBy)
@@ -604,7 +853,7 @@ namespace CustomerIssuesManager.Core.Services
                         (hasNormalizedSub && c.SubscriberNumber.Replace("/", "").Replace(" ", "").Contains(normalizedSub))));
             }
             if (!string.IsNullOrWhiteSpace(address))
-                query = query.Where(c => c.Address.Contains(address));
+                query = query.Where(c => c.Address != null && c.Address.Contains(address));
             if (!string.IsNullOrWhiteSpace(status))
                 query = query.Where(c => c.Status == status);
             if (!string.IsNullOrWhiteSpace(category))
@@ -629,35 +878,44 @@ namespace CustomerIssuesManager.Core.Services
 
             // البحث في المرفقات
             if (!string.IsNullOrWhiteSpace(attachmentText))
-                query = query.Where(c => c.Attachments.Any(a => a.Description.Contains(attachmentText) || a.FileName.Contains(attachmentText)));
+                query = query.Where(c => c.Attachments.Any(a =>
+                    (a.Description != null && a.Description.Contains(attachmentText)) ||
+                    a.FileName.Contains(attachmentText)));
 
             return await query.OrderByDescending(c => c.CreatedDate).ToListAsync();
         }
 
         public async Task DeleteAttachmentAsync(int attachmentId)
         {
-            var att = await _context.Attachments.FindAsync(attachmentId);
+            await using var lease = await AcquireContextAsync();
+            var context = lease.Context;
+            var att = await context.Attachments.FindAsync(attachmentId);
             if (att != null)
             {
-                _context.Attachments.Remove(att);
-                await _context.SaveChangesAsync();
+                context.Attachments.Remove(att);
+                await context.SaveChangesAsync();
             }
         }
 
         public async Task DeleteCorrespondenceAsync(int correspondenceId)
         {
-            var corr = await _context.Correspondences.FindAsync(correspondenceId);
+            await using var lease = await AcquireContextAsync();
+            var context = lease.Context;
+            var corr = await context.Correspondences.FindAsync(correspondenceId);
             if (corr != null)
             {
-                _context.Correspondences.Remove(corr);
-                await _context.SaveChangesAsync();
+                context.Correspondences.Remove(corr);
+                await context.SaveChangesAsync();
             }
         }
 
         // New comprehensive search methods
         public async Task<IEnumerable<Case>> SearchCasesComprehensiveAsync(SearchCriteria criteria)
         {
-            var query = _context.Cases
+            await using var lease = await AcquireContextAsync();
+            var query = lease.Context.Cases
+                .AsNoTracking()
+                .AsSplitQuery()
                 .Include(c => c.Category)
                 .Include(c => c.CreatedBy)
                 .Include(c => c.ModifiedBy)
@@ -709,7 +967,7 @@ namespace CustomerIssuesManager.Core.Services
                 }
 
                 if (!string.IsNullOrWhiteSpace(criteria.Address))
-                    query = query.Where(c => c.Address.Contains(criteria.Address));
+                    query = query.Where(c => c.Address != null && c.Address.Contains(criteria.Address));
 
                 if (!string.IsNullOrWhiteSpace(criteria.Status))
                     query = query.Where(c => c.Status == criteria.Status);
@@ -723,10 +981,10 @@ namespace CustomerIssuesManager.Core.Services
                                            (c.ResponsibleEmployee != null && c.ResponsibleEmployee.Name == criteria.EmployeeName));
 
                 if (!string.IsNullOrWhiteSpace(criteria.ProblemDescription))
-                    query = query.Where(c => c.ProblemDescription.Contains(criteria.ProblemDescription));
+                    query = query.Where(c => c.ProblemDescription != null && c.ProblemDescription.Contains(criteria.ProblemDescription));
 
                 if (!string.IsNullOrWhiteSpace(criteria.ActionsTaken))
-                    query = query.Where(c => c.ActionsTaken.Contains(criteria.ActionsTaken));
+                    query = query.Where(c => c.ActionsTaken != null && c.ActionsTaken.Contains(criteria.ActionsTaken));
 
                 if (!string.IsNullOrWhiteSpace(criteria.CorrespondenceText))
                     query = query.Where(c => c.Correspondences.Any(co =>
@@ -766,7 +1024,9 @@ namespace CustomerIssuesManager.Core.Services
 
         public async Task<IEnumerable<Case>> GetCasesByYearAsync(int? year = null)
         {
-            var query = _context.Cases
+            await using var lease = await AcquireContextAsync();
+            var query = lease.Context.Cases
+                .AsNoTracking()
                 .Include(c => c.Category)
                 .Include(c => c.CreatedBy)
                 .Include(c => c.ModifiedBy)
@@ -784,7 +1044,9 @@ namespace CustomerIssuesManager.Core.Services
 
         public async Task<IEnumerable<string>> GetAvailableYearsAsync()
         {
-            return await _context.Cases
+            await using var lease = await AcquireContextAsync();
+            return await lease.Context.Cases
+                .AsNoTracking()
                 .Where(c => c.CreatedDate.HasValue)
                 .Select(c => c.CreatedDate!.Value.Year.ToString())
                 .Distinct()
@@ -794,7 +1056,9 @@ namespace CustomerIssuesManager.Core.Services
 
         public async Task<IEnumerable<string>> GetAvailableCategoriesAsync()
         {
-            return await _context.IssueCategories
+            await using var lease = await AcquireContextAsync();
+            return await lease.Context.IssueCategories
+                .AsNoTracking()
                 .Select(c => c.CategoryName)
                 .OrderBy(c => c)
                 .ToListAsync();
@@ -802,7 +1066,9 @@ namespace CustomerIssuesManager.Core.Services
 
         public async Task<IEnumerable<string>> GetAvailableStatusesAsync()
         {
-            return await _context.Cases
+            await using var lease = await AcquireContextAsync();
+            return await lease.Context.Cases
+                .AsNoTracking()
                 .Select(c => c.Status)
                 .Distinct()
                 .OrderBy(s => s)
@@ -811,7 +1077,9 @@ namespace CustomerIssuesManager.Core.Services
 
         public async Task<IEnumerable<string>> GetAvailableEmployeesAsync()
         {
-            return await _context.Employees
+            await using var lease = await AcquireContextAsync();
+            return await lease.Context.Employees
+                .AsNoTracking()
                 .Where(e => e.IsActive)
                 .Select(e => e.Name)
                 .Distinct()
@@ -1145,7 +1413,9 @@ namespace CustomerIssuesManager.Core.Services
 
         public async Task<IEnumerable<Case>> GetCasesForExportAsync()
         {
-            return await _context.Cases
+            await using var lease = await AcquireContextAsync();
+            return await lease.Context.Cases
+                .AsNoTracking()
                 .Include(c => c.Category)
                 .Include(c => c.CreatedBy)
                 .Include(c => c.ModifiedBy)
@@ -1157,7 +1427,10 @@ namespace CustomerIssuesManager.Core.Services
 
         public async Task<CaseStatistics> GetCaseStatisticsAsync()
         {
-            var allCases = await _context.Cases
+            await using var lease = await AcquireContextAsync();
+            var context = lease.Context;
+
+            var allCases = await context.Cases
                 .AsNoTracking()
                 .Include(c => c.Category)
                 .Include(c => c.CreatedBy)
@@ -1232,8 +1505,8 @@ namespace CustomerIssuesManager.Core.Services
             }
 
             // Total attachments and correspondences
-            statistics.TotalAttachments = await _context.Attachments.CountAsync();
-            statistics.TotalCorrespondences = await _context.Correspondences.CountAsync();
+            statistics.TotalAttachments = await context.Attachments.AsNoTracking().CountAsync();
+            statistics.TotalCorrespondences = await context.Correspondences.AsNoTracking().CountAsync();
 
             // Average resolution time (days) for solved cases with valid dates
             var solvedCases = allCases
