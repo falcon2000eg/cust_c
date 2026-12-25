@@ -3,44 +3,94 @@ using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
+using WpfApplication = System.Windows.Application;
+using WpfButtonBase = System.Windows.Controls.Primitives.ButtonBase;
 using WpfKeyEventArgs = System.Windows.Input.KeyEventArgs;
 using WpfMessageBox = System.Windows.MessageBox;
-using WpfApplication = System.Windows.Application;
 
 namespace CustomerIssuesManager;
+
 public partial class LoginWindow : Window
 {
     private readonly IServiceProvider _serviceProvider;
     private readonly IAuthService _authService;
+    private bool _isLoggingIn;
+    private bool _loginSucceeded;
 
     public LoginWindow(IServiceProvider serviceProvider, IAuthService authService)
     {
         InitializeComponent();
         _serviceProvider = serviceProvider;
         _authService = authService;
-        
-        // Focus on performance number textbox
-        PerformanceNumberTextBox.Focus();
-        
-        // Handle Enter key press
-        this.KeyDown += LoginWindow_KeyDown;
+
+        this.Loaded += LoginWindow_Loaded;
+        this.PreviewKeyDown += LoginWindow_PreviewKeyDown;
     }
 
-    private void LoginWindow_KeyDown(object sender, WpfKeyEventArgs e)
+    private void LoginWindow_Loaded(object sender, RoutedEventArgs e)
     {
-        if (e.Key == Key.Enter)
+        PerformanceNumberTextBox.Focus();
+        Keyboard.Focus(PerformanceNumberTextBox);
+    }
+
+    private void LoginWindow_PreviewKeyDown(object sender, WpfKeyEventArgs e)
+    {
+        // LoginWindow is opened non-modally via Show(); intercept Esc directly so it exits cleanly
+        // without triggering WPF's DialogResult setter.
+        if (e.Key == Key.Escape)
         {
-            LoginButton_Click(sender, new RoutedEventArgs());
+            e.Handled = true;
+            ExitButton_Click(sender, e);
         }
+    }
+
+    private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Left && e.ButtonState == MouseButtonState.Pressed)
+        {
+            if (e.OriginalSource is DependencyObject source && FindAncestorButton(source) != null)
+            {
+                return;
+            }
+
+            DragMove();
+        }
+    }
+
+    private static WpfButtonBase? FindAncestorButton(DependencyObject? current)
+    {
+        while (current != null)
+        {
+            if (current is WpfButtonBase button)
+            {
+                return button;
+            }
+
+            current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
+        }
+
+        return null;
     }
 
     private async void LoginButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_isLoggingIn)
+        {
+            return;
+        }
+
+        _isLoggingIn = true;
+        LoginButton.IsEnabled = false;
+
         try
         {
             string perfText = PerformanceNumberTextBox.Text.Trim();
-            
+
             // Validate input
             if (string.IsNullOrWhiteSpace(perfText))
             {
@@ -74,13 +124,13 @@ public partial class LoginWindow : Window
 
             try
             {
-                // Special handling for admin (performance number 1)
                 var employee = await _authService.LoginByPerformanceNumberAsync(perfText);
 
                 if (employee != null)
                 {
                     // Store the logged-in user's information
                     App.SetCurrentUser(employee);
+                    _loginSucceeded = true;
 
                     // Open the dashboard window after login
                     var dashboardWindow = _serviceProvider.GetRequiredService<DashboardWindow>();
@@ -105,10 +155,25 @@ public partial class LoginWindow : Window
         {
             WpfMessageBox.Show($"حدث خطأ غير متوقع:\n{ex.Message}", "خطأ في النظام", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+        finally
+        {
+            _isLoggingIn = false;
+            LoginButton.IsEnabled = true;
+        }
     }
 
     private void ExitButton_Click(object sender, RoutedEventArgs e)
     {
         WpfApplication.Current.Shutdown();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        base.OnClosed(e);
+
+        if (!_loginSucceeded)
+        {
+            WpfApplication.Current.Shutdown();
+        }
     }
 }

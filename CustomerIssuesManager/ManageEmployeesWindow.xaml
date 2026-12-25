@@ -140,7 +140,13 @@
                     <TextBox x:Name="PositionTextBox" Margin="0,0,0,10"/>
                     
                     <Label Content="رقم الأداء:" FontWeight="Bold"/>
-                    <TextBox x:Name="PerformanceNumberTextBox" Margin="0,0,0,15"/>
+                    <TextBox x:Name="PerformanceNumberTextBox" Margin="0,0,0,10"/>
+
+                    <CheckBox x:Name="IsActiveCheckBox"
+                              Content="حساب نشط"
+                              IsChecked="True"
+                              FontWeight="Bold"
+                              Margin="0,0,0,15"/>
                     
                     <StackPanel Orientation="Horizontal" 
                                 HorizontalAlignment="Right">

@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="نظام إدارة مشاكل العملاء" Height="400" Width="600"
         WindowStyle="None" ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
+        FlowDirection="RightToLeft"
         AllowsTransparency="True" Background="Transparent">
     <Border Background="{StaticResource HeaderBrush}" CornerRadius="10" Padding="20">
         <Grid>

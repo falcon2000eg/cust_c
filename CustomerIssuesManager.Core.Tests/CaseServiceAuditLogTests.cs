@@ -3,6 +3,7 @@ using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 using Xunit;
 
 namespace CustomerIssuesManager.Core.Tests;
@@ -128,6 +129,160 @@ public class CaseServiceAuditLogTests : IDisposable
             var allLogs = await verifySecondContext.AuditLogs.ToListAsync();
             Assert.Equal(5, allLogs.Count); // 3 from first case + 2 ("إنشاء" + "حذف") from second case
             Assert.All(allLogs, l => Assert.Null(l.CaseId));
+        }
+    }
+
+    [Fact]
+    public async Task CreateUpdateAndDeleteCaseAsync_WithLargeTrackedGraphAndPriorAuditLogs_WritesCompactFlatJsonWithoutExplosion()
+    {
+        var dbPath = Path.Combine(_tempRoot, "audit_graph_explosion_regression.db");
+        var backupDir = Path.Combine(_tempRoot, "backups_graph");
+
+        var backupService = new BackupService(dbPath, backupDir);
+        var migrationService = new DatabaseMigrationService(backupService);
+
+        int responsibleEmployeeId;
+        int lastCreatedCaseId = 0;
+
+        await using (var initContext = CreateContext(dbPath))
+        {
+            await migrationService.InitializeDatabaseAsync(initContext, backupDir);
+
+            var secondEmployee = new Employee
+            {
+                Name = "كريم محمود",
+                Position = "فني متابعة",
+                PerformanceNumber = "2025",
+                IsActive = true,
+                CreatedDate = new DateTime(2024, 1, 10)
+            };
+            initContext.Employees.Add(secondEmployee);
+            await initContext.SaveChangesAsync();
+            responsibleEmployeeId = secondEmployee.Id;
+
+            var adminEmployee = await initContext.Employees.SingleAsync(e => e.Id == 1);
+
+            // Seed a legacy large AuditLog payload attached to Employee #1 to mimic a long-running real DB
+            initContext.AuditLogs.Add(new AuditLog
+            {
+                CaseId = null,
+                ActionType = "إنشاء",
+                ActionDescription = "سجل قديم ضخم",
+                PerformedById = adminEmployee.Id,
+                PerformedBy = adminEmployee,
+                PerformedByName = adminEmployee.Name,
+                Timestamp = DateTime.Now.AddDays(-1),
+                NewValues = new string('A', 200_000)
+            });
+            await initContext.SaveChangesAsync();
+        }
+
+        // Simulate a single long-lived WPF AppDbContext that tracks all categories, employees, cases, and audit logs
+        await using (var sharedContext = CreateContext(dbPath))
+        {
+            var caseService = new CaseService(sharedContext);
+
+            // Load everything into the ChangeTracker (just like MainWindow + CaseDetailWindow do)
+            var categories = (await caseService.GetAllCategoriesAsync()).ToList();
+            var employees = await sharedContext.Employees.ToListAsync();
+            var priorAuditLogs = await sharedContext.AuditLogs.ToListAsync();
+            Assert.NotEmpty(categories);
+            Assert.NotEmpty(employees);
+            Assert.NotEmpty(priorAuditLogs);
+
+            var categoryId = categories[0].Id;
+
+            // Create 12 sequential cases + update them repeatedly in the SAME tracked DbContext.
+            // Previously, ReferenceHandler.Preserve serialized Employee.AuditLogs -> AuditLog.NewValues
+            // recursively and caused exponential JSON explosion (>250 MB).
+            for (int i = 1; i <= 12; i++)
+            {
+                var created = await caseService.CreateCaseAsync(new Case
+                {
+                    CustomerName = $"عميل اختبار {i}",
+                    SubscriberNumber = $"01/02/03/04/05/06/{i:D2}",
+                    Phone = "01012345678",
+                    Address = "القاهرة - مدينة نصر",
+                    CategoryId = categoryId,
+                    Category = null!,
+                    Status = "جديدة",
+                    Priority = CasePriorities.Medium,
+                    ProblemDescription = $"وصف المشكلة رقم {i}",
+                    ReceivedDate = DateTime.Today,
+                    CreatedById = 1,
+                    CreatedBy = null!,
+                    ResponsibleEmployeeId = responsibleEmployeeId
+                }, creatorId: 1);
+
+                lastCreatedCaseId = created.Id;
+
+                // Load full graph including AuditLogs into the same tracker
+                var loaded = await caseService.GetCaseByIdAsync(created.Id);
+                Assert.NotNull(loaded);
+
+                loaded.Status = "قيد التنفيذ";
+                loaded.ActionsTaken = $"تم فحص الحالة رقم {i}";
+                await caseService.UpdateCaseAsync(loaded, modifierId: 1);
+            }
+
+            // Also verify DeleteCaseAsync with the fully populated tracked graph stays compact
+            await caseService.DeleteCaseAsync(lastCreatedCaseId, deleterId: 1);
+        }
+
+        // Verify every newly generated AuditLog JSON is flat, compact (< 4 KB), valid JSON, and has zero navigation properties
+        await using (var verifyContext = CreateContext(dbPath))
+        {
+            var newAuditLogs = await verifyContext.AuditLogs
+                .Where(l => l.ActionDescription != "سجل قديم ضخم")
+                .OrderBy(l => l.Id)
+                .ToListAsync();
+
+            Assert.Equal(25, newAuditLogs.Count); // 12 creates + 12 updates + 1 delete
+
+            string[] forbiddenNavigationKeys =
+            {
+                "$id", "$ref", "$values",
+                "Category", "CreatedBy", "ModifiedBy", "SolvedBy", "ResponsibleEmployee",
+                "AuditLogs", "Correspondences", "Attachments"
+            };
+
+            foreach (var log in newAuditLogs)
+            {
+                if (!string.IsNullOrEmpty(log.NewValues))
+                {
+                    Assert.True(
+                        log.NewValues.Length < 4096,
+                        $"Expected compact NewValues JSON (<4096 chars) for log {log.Id} ({log.ActionType}), actual length: {log.NewValues.Length}");
+
+                    using var doc = JsonDocument.Parse(log.NewValues);
+                    Assert.Equal(JsonValueKind.Object, doc.RootElement.ValueKind);
+                    foreach (var forbidden in forbiddenNavigationKeys)
+                    {
+                        Assert.False(doc.RootElement.TryGetProperty(forbidden, out _),
+                            $"NewValues JSON must not serialize navigation/reference property '{forbidden}'.");
+                    }
+                    Assert.True(doc.RootElement.TryGetProperty("CustomerName", out _));
+                    Assert.True(doc.RootElement.TryGetProperty("CategoryId", out _));
+                    Assert.True(doc.RootElement.TryGetProperty("ResponsibleEmployeeId", out _));
+                }
+
+                if (!string.IsNullOrEmpty(log.OldValues))
+                {
+                    Assert.True(
+                        log.OldValues.Length < 4096,
+                        $"Expected compact OldValues JSON (<4096 chars) for log {log.Id} ({log.ActionType}), actual length: {log.OldValues.Length}");
+
+                    using var doc = JsonDocument.Parse(log.OldValues);
+                    Assert.Equal(JsonValueKind.Object, doc.RootElement.ValueKind);
+                    foreach (var forbidden in forbiddenNavigationKeys)
+                    {
+                        Assert.False(doc.RootElement.TryGetProperty(forbidden, out _),
+                            $"OldValues JSON must not serialize navigation/reference property '{forbidden}'.");
+                    }
+                    Assert.True(doc.RootElement.TryGetProperty("CustomerName", out _));
+                    Assert.True(doc.RootElement.TryGetProperty("CategoryId", out _));
+                }
+            }
         }
     }
 

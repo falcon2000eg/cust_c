@@ -1,8 +1,9 @@
 <Window x:Class="CustomerIssuesManager.DiagnosticWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Diagnostic Window" Height="600" Width="800"
+        Title="نافذة التشخيص" Height="600" Width="800"
         WindowStartupLocation="CenterScreen"
+        FlowDirection="RightToLeft"
         Background="#f5f5f5">
     
     <Grid Margin="20">

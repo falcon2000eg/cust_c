@@ -21,6 +21,36 @@ namespace CustomerIssuesManager.Core.Services
             Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
         };
 
+        private static string SerializeCaseAuditSnapshot(Case caseEntity)
+        {
+            var snapshot = new
+            {
+                caseEntity.Id,
+                caseEntity.CustomerName,
+                caseEntity.SubscriberNumber,
+                caseEntity.Phone,
+                caseEntity.Address,
+                caseEntity.CategoryId,
+                caseEntity.Status,
+                Priority = CasePriorities.Normalize(caseEntity.Priority),
+                caseEntity.ProblemDescription,
+                caseEntity.ActionsTaken,
+                caseEntity.LastMeterReading,
+                caseEntity.LastReadingDate,
+                caseEntity.DebtAmount,
+                caseEntity.ReceivedDate,
+                caseEntity.CreatedDate,
+                caseEntity.CreatedById,
+                caseEntity.ModifiedDate,
+                caseEntity.ModifiedById,
+                caseEntity.SolvedDate,
+                caseEntity.SolvedById,
+                caseEntity.ResponsibleEmployeeId
+            };
+
+            return JsonSerializer.Serialize(snapshot, ReadableAuditJsonOptions);
+        }
+
         private readonly AppDbContext _context;
 
         public CaseService(AppDbContext context)
@@ -67,6 +97,10 @@ namespace CustomerIssuesManager.Core.Services
             if (creator == null)
                 throw new ArgumentException($"Employee with ID {creatorId} not found", nameof(creatorId));
 
+            var category = await _context.IssueCategories.FindAsync(newCase.CategoryId);
+            if (category == null)
+                throw new ArgumentException($"Category with ID {newCase.CategoryId} not found", nameof(newCase));
+
             Employee? responsibleEmployee = null;
             if (newCase.ResponsibleEmployeeId.HasValue)
             {
@@ -77,6 +111,10 @@ namespace CustomerIssuesManager.Core.Services
 
             newCase.Priority = CasePriorities.Normalize(newCase.Priority);
             newCase.CreatedById = creatorId;
+            newCase.CreatedBy = creator;
+            newCase.Category = category;
+            newCase.ModifiedBy = null;
+            newCase.SolvedBy = null;
             newCase.ResponsibleEmployee = responsibleEmployee;
             _context.Cases.Add(newCase);
 
@@ -93,7 +131,7 @@ namespace CustomerIssuesManager.Core.Services
                 PerformedBy = creator,
                 PerformedByName = creator.Name,
                 Timestamp = System.DateTime.Now,
-                NewValues = JsonSerializer.Serialize(newCase, new JsonSerializerOptions { ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.Preserve })
+                NewValues = SerializeCaseAuditSnapshot(newCase)
             };
             _context.AuditLogs.Add(auditLog);
 
@@ -144,8 +182,8 @@ namespace CustomerIssuesManager.Core.Services
                 PerformedBy = modifier,
                 PerformedByName = modifier.Name,
                 Timestamp = now,
-                OldValues = JsonSerializer.Serialize(originalCase, new JsonSerializerOptions { ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.Preserve }),
-                NewValues = JsonSerializer.Serialize(caseToUpdate, new JsonSerializerOptions { ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.Preserve })
+                OldValues = SerializeCaseAuditSnapshot(originalCase),
+                NewValues = SerializeCaseAuditSnapshot(caseToUpdate)
             };
             _context.AuditLogs.Add(auditLog);
 
@@ -214,9 +252,7 @@ namespace CustomerIssuesManager.Core.Services
             if (deleter == null)
                 throw new ArgumentException($"Employee with ID {deleterId} not found", nameof(deleterId));
 
-            var oldValues = JsonSerializer.Serialize(
-                caseToDelete,
-                new JsonSerializerOptions { ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.Preserve });
+            var oldValues = SerializeCaseAuditSnapshot(caseToDelete);
 
             var auditLog = new AuditLog
             {
