@@ -414,7 +414,7 @@ namespace CustomerIssuesManager.Core.Services
                                     AddTableBodyCell(table, FormatText(item.YearlySequenceNumber, "—"), bg, isLtr: !string.IsNullOrWhiteSpace(item.YearlySequenceNumber));
                                     AddTableBodyCell(table, FormatText(item.Sender, "—"), bg);
                                     AddTableBodyCell(table, FormatDate(item.SentDate, includeTime: true), bg, isLtr: IsValidDate(item.SentDate));
-                                    AddTableBodyCell(table, FormatText(item.MessageContent, "—"), bg);
+                                    AddCorrespondenceContentCell(table, item, bg);
                                     AddTableBodyCell(table, FormatText(item.CreatedBy?.Name, "—"), bg);
                                 }
                             });
@@ -718,7 +718,7 @@ namespace CustomerIssuesManager.Core.Services
                                     AddTableBodyCell(table, subDisplay, bg, isLtr: !string.IsNullOrWhiteSpace(rawFormattedSub), fontSize: 8.5f);
                                     AddTableBodyCell(table, FormatText(item.Sender, "—"), bg, fontSize: 8.5f);
                                     AddTableBodyCell(table, FormatDate(item.SentDate, includeTime: true, fallback: "—"), bg, isLtr: IsValidDate(item.SentDate), fontSize: 8.5f);
-                                    AddTableBodyCell(table, FormatText(item.MessageContent, "—"), bg, fontSize: 8.5f);
+                                    AddCorrespondenceContentCell(table, item, bg, fontSize: 8.5f);
                                     AddTableBodyCell(table, FormatText(item.CreatedBy?.Name, "—"), bg, fontSize: 8.5f);
                                 }
                             });
@@ -929,6 +929,68 @@ namespace CustomerIssuesManager.Core.Services
                     if (isLtr)
                     {
                         span.DirectionFromLeftToRight();
+                    }
+                });
+        }
+
+        internal static IReadOnlyList<(string Label, string Value, bool IsLtr)> GetPopulatedCorrespondenceDetailLines(Correspondence item)
+        {
+            var lines = new List<(string Label, string Value, bool IsLtr)>(5);
+
+            if (!string.IsNullOrWhiteSpace(item.Subject))
+                lines.Add(("الموضوع: ", item.Subject.Trim(), false));
+
+            if (!string.IsNullOrWhiteSpace(item.Receiver))
+                lines.Add(("المستلم: ", item.Receiver.Trim(), false));
+
+            if (IsValidDate(item.DateReceived))
+                lines.Add(("تاريخ الاستلام: ", FormatDate(item.DateReceived, includeTime: false), true));
+
+            if (!string.IsNullOrWhiteSpace(item.ResponseContent))
+                lines.Add(("محتوى الرد: ", item.ResponseContent.Trim(), false));
+
+            if (IsValidDate(item.ResponseDate))
+                lines.Add(("تاريخ الرد: ", FormatDate(item.ResponseDate, includeTime: false), true));
+
+            return lines;
+        }
+
+        private static void AddCorrespondenceContentCell(
+            TableDescriptor table,
+            Correspondence item,
+            string backgroundHex,
+            float fontSize = 9f)
+        {
+            var detailLines = GetPopulatedCorrespondenceDetailLines(item);
+            if (detailLines.Count == 0)
+            {
+                AddTableBodyCell(table, FormatText(item.MessageContent, "—"), backgroundHex, fontSize: fontSize);
+                return;
+            }
+
+            float detailFontSize = Math.Max(7.5f, fontSize - 0.8f);
+            table.Cell()
+                .Background(backgroundHex)
+                .Border(0.5f)
+                .BorderColor(BorderHex)
+                .PaddingVertical(4.5f)
+                .PaddingHorizontal(5)
+                .Column(col =>
+                {
+                    col.Spacing(2);
+                    col.Item().Text(FormatText(item.MessageContent, "—")).FontSize(fontSize);
+
+                    foreach (var (label, value, isLtr) in detailLines)
+                    {
+                        col.Item().Text(text =>
+                        {
+                            text.Span(label).FontSize(detailFontSize).Bold().FontColor(HeaderBgHex);
+                            var valueSpan = text.Span(value).FontSize(detailFontSize).FontColor(BodyTextHex);
+                            if (isLtr)
+                            {
+                                valueSpan.DirectionFromLeftToRight();
+                            }
+                        });
                     }
                 });
         }

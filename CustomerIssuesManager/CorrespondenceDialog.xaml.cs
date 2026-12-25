@@ -11,7 +11,12 @@ namespace CustomerIssuesManager
     public partial class CorrespondenceDialog : Window
     {
         public string Sender { get; private set; } = string.Empty;
+        public string? Receiver { get; private set; }
+        public string? Subject { get; private set; }
         public string MessageContent { get; private set; } = string.Empty;
+        public DateTime? DateReceived { get; private set; }
+        public string? ResponseContent { get; private set; }
+        public DateTime? ResponseDate { get; private set; }
         private readonly ICaseService? _caseService;
         private bool _isEditMode;
         private string _existingYearlyNumber = string.Empty;
@@ -41,7 +46,12 @@ namespace CustomerIssuesManager
                 : _existingYearlyNumber;
 
             SenderTextBox.Text = correspondence.Sender ?? string.Empty;
+            ReceiverTextBox.Text = correspondence.Receiver ?? string.Empty;
+            SubjectTextBox.Text = correspondence.Subject ?? string.Empty;
             MessageContentTextBox.Text = correspondence.MessageContent ?? string.Empty;
+            DateReceivedPicker.SelectedDate = NormalizeOptionalDate(correspondence.DateReceived);
+            ResponseContentTextBox.Text = correspondence.ResponseContent ?? string.Empty;
+            ResponseDatePicker.SelectedDate = NormalizeOptionalDate(correspondence.ResponseDate);
             SaveButton.Content = "حفظ التعديلات";
         }
 
@@ -105,9 +115,26 @@ namespace CustomerIssuesManager
             }
 
             Sender = SenderTextBox.Text.Trim();
+            Receiver = NormalizeOptionalText(ReceiverTextBox.Text);
+            Subject = NormalizeOptionalText(SubjectTextBox.Text);
             MessageContent = MessageContentTextBox.Text.Trim();
+            DateReceived = NormalizeOptionalDate(DateReceivedPicker.SelectedDate);
+            ResponseContent = NormalizeOptionalText(ResponseContentTextBox.Text);
+            ResponseDate = NormalizeOptionalDate(ResponseDatePicker.SelectedDate);
             DialogResult = true;
             Close();
+        }
+
+        private static string? NormalizeOptionalText(string? value)
+        {
+            return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        }
+
+        private static DateTime? NormalizeOptionalDate(DateTime? value)
+        {
+            return value.HasValue && value.Value != DateTime.MinValue && value.Value.Year > 1
+                ? value.Value.Date
+                : null;
         }
 
         private void CancelButton_Click(object sender, RoutedEventArgs e)

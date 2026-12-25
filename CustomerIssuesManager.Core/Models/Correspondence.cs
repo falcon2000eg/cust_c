@@ -24,10 +24,20 @@ public class Correspondence
 
     public string? Sender { get; set; }
 
+    public string? Receiver { get; set; }
+
+    public string? Subject { get; set; }
+
     [Required]
     public string MessageContent { get; set; } = string.Empty;
 
     public DateTime SentDate { get; set; } = DateTime.Now;
+
+    public DateTime? DateReceived { get; set; }
+
+    public string? ResponseContent { get; set; }
+
+    public DateTime? ResponseDate { get; set; }
 
     [Required]
     public int CreatedById { get; set; }

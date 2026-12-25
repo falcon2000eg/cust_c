@@ -162,8 +162,31 @@ namespace CustomerIssuesManager.Core.Services
             return attachment;
         }
 
+        private static string? NormalizeOptionalText(string? value)
+        {
+            return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        }
+
+        private static DateTime? NormalizeOptionalDate(DateTime? value)
+        {
+            return value.HasValue && value.Value != DateTime.MinValue && value.Value.Year > 1
+                ? value.Value
+                : null;
+        }
+
         public async Task<Correspondence> AddCorrespondenceAsync(Correspondence correspondence)
         {
+            if (correspondence == null)
+                throw new ArgumentNullException(nameof(correspondence));
+
+            correspondence.Sender = NormalizeOptionalText(correspondence.Sender);
+            correspondence.Receiver = NormalizeOptionalText(correspondence.Receiver);
+            correspondence.Subject = NormalizeOptionalText(correspondence.Subject);
+            correspondence.MessageContent = correspondence.MessageContent?.Trim() ?? string.Empty;
+            correspondence.DateReceived = NormalizeOptionalDate(correspondence.DateReceived);
+            correspondence.ResponseContent = NormalizeOptionalText(correspondence.ResponseContent);
+            correspondence.ResponseDate = NormalizeOptionalDate(correspondence.ResponseDate);
+
             // ترقيم تسلسلي للحالة
             var caseSequence = await _context.Correspondences
                 .Where(c => c.CaseId == correspondence.CaseId)
@@ -202,10 +225,13 @@ namespace CustomerIssuesManager.Core.Services
             if (modifier == null)
                 throw new ArgumentException($"Employee with ID {modifierId} not found", nameof(modifierId));
 
-            var newSender = string.IsNullOrWhiteSpace(correspondenceToUpdate.Sender)
-                ? null
-                : correspondenceToUpdate.Sender.Trim();
+            var newSender = NormalizeOptionalText(correspondenceToUpdate.Sender);
+            var newReceiver = NormalizeOptionalText(correspondenceToUpdate.Receiver);
+            var newSubject = NormalizeOptionalText(correspondenceToUpdate.Subject);
             var newMessageContent = correspondenceToUpdate.MessageContent.Trim();
+            var newDateReceived = NormalizeOptionalDate(correspondenceToUpdate.DateReceived);
+            var newResponseContent = NormalizeOptionalText(correspondenceToUpdate.ResponseContent);
+            var newResponseDate = NormalizeOptionalDate(correspondenceToUpdate.ResponseDate);
 
             var existing = await _context.Correspondences
                 .FirstAsync(c => c.Id == correspondenceToUpdate.Id);
@@ -218,16 +244,29 @@ namespace CustomerIssuesManager.Core.Services
             existing.CreatedById = original.CreatedById;
             existing.CreatedDate = original.CreatedDate;
 
-            var oldSenderNormalized = string.IsNullOrWhiteSpace(original.Sender)
-                ? null
-                : original.Sender.Trim();
+            var oldSenderNormalized = NormalizeOptionalText(original.Sender);
+            var oldReceiverNormalized = NormalizeOptionalText(original.Receiver);
+            var oldSubjectNormalized = NormalizeOptionalText(original.Subject);
             var oldMessageContentNormalized = original.MessageContent?.Trim() ?? string.Empty;
+            var oldDateReceivedNormalized = NormalizeOptionalDate(original.DateReceived);
+            var oldResponseContentNormalized = NormalizeOptionalText(original.ResponseContent);
+            var oldResponseDateNormalized = NormalizeOptionalDate(original.ResponseDate);
 
             if (string.Equals(oldSenderNormalized, newSender, StringComparison.Ordinal) &&
-                string.Equals(oldMessageContentNormalized, newMessageContent, StringComparison.Ordinal))
+                string.Equals(oldReceiverNormalized, newReceiver, StringComparison.Ordinal) &&
+                string.Equals(oldSubjectNormalized, newSubject, StringComparison.Ordinal) &&
+                string.Equals(oldMessageContentNormalized, newMessageContent, StringComparison.Ordinal) &&
+                Nullable.Equals(oldDateReceivedNormalized, newDateReceived) &&
+                string.Equals(oldResponseContentNormalized, newResponseContent, StringComparison.Ordinal) &&
+                Nullable.Equals(oldResponseDateNormalized, newResponseDate))
             {
                 existing.Sender = original.Sender;
+                existing.Receiver = original.Receiver;
+                existing.Subject = original.Subject;
                 existing.MessageContent = original.MessageContent ?? string.Empty;
+                existing.DateReceived = original.DateReceived;
+                existing.ResponseContent = original.ResponseContent;
+                existing.ResponseDate = original.ResponseDate;
                 _context.Entry(existing).State = EntityState.Unchanged;
                 return existing;
             }
@@ -239,8 +278,13 @@ namespace CustomerIssuesManager.Core.Services
                 original.CaseSequenceNumber,
                 original.YearlySequenceNumber,
                 original.Sender,
+                original.Receiver,
+                original.Subject,
                 original.MessageContent,
-                original.SentDate
+                original.SentDate,
+                DateReceived = oldDateReceivedNormalized,
+                original.ResponseContent,
+                ResponseDate = oldResponseDateNormalized
             };
 
             var newSnapshot = new
@@ -250,8 +294,13 @@ namespace CustomerIssuesManager.Core.Services
                 original.CaseSequenceNumber,
                 original.YearlySequenceNumber,
                 Sender = newSender,
+                Receiver = newReceiver,
+                Subject = newSubject,
                 MessageContent = newMessageContent,
-                original.SentDate
+                original.SentDate,
+                DateReceived = newDateReceived,
+                ResponseContent = newResponseContent,
+                ResponseDate = newResponseDate
             };
 
             var startedTransaction = _context.Database.CurrentTransaction == null;
@@ -262,7 +311,12 @@ namespace CustomerIssuesManager.Core.Services
             try
             {
                 existing.Sender = newSender;
+                existing.Receiver = newReceiver;
+                existing.Subject = newSubject;
                 existing.MessageContent = newMessageContent;
+                existing.DateReceived = newDateReceived;
+                existing.ResponseContent = newResponseContent;
+                existing.ResponseDate = newResponseDate;
 
                 var auditLog = new AuditLog
                 {
@@ -446,7 +500,11 @@ namespace CustomerIssuesManager.Core.Services
 
             // البحث في المراسلات
             if (!string.IsNullOrWhiteSpace(correspondenceText))
-                query = query.Where(c => c.Correspondences.Any(co => co.MessageContent.Contains(correspondenceText)));
+                query = query.Where(c => c.Correspondences.Any(co =>
+                    co.MessageContent.Contains(correspondenceText) ||
+                    (co.Subject != null && co.Subject.Contains(correspondenceText)) ||
+                    (co.Receiver != null && co.Receiver.Contains(correspondenceText)) ||
+                    (co.ResponseContent != null && co.ResponseContent.Contains(correspondenceText))));
 
             // البحث في المرفقات
             if (!string.IsNullOrWhiteSpace(attachmentText))
@@ -501,7 +559,11 @@ namespace CustomerIssuesManager.Core.Services
                     (c.Address != null && c.Address.ToLower().Contains(searchValue)) ||
                     (c.ProblemDescription != null && c.ProblemDescription.ToLower().Contains(searchValue)) ||
                     (c.ActionsTaken != null && c.ActionsTaken.ToLower().Contains(searchValue)) ||
-                    c.Correspondences.Any(co => co.MessageContent.ToLower().Contains(searchValue)) ||
+                    c.Correspondences.Any(co =>
+                        co.MessageContent.ToLower().Contains(searchValue) ||
+                        (co.Subject != null && co.Subject.ToLower().Contains(searchValue)) ||
+                        (co.Receiver != null && co.Receiver.ToLower().Contains(searchValue)) ||
+                        (co.ResponseContent != null && co.ResponseContent.ToLower().Contains(searchValue))) ||
                     c.Attachments.Any(a => (a.Description != null && a.Description.ToLower().Contains(searchValue)) ||
                                           (a.FileName != null && a.FileName.ToLower().Contains(searchValue)))
                 );
@@ -543,7 +605,11 @@ namespace CustomerIssuesManager.Core.Services
                     query = query.Where(c => c.ActionsTaken.Contains(criteria.ActionsTaken));
 
                 if (!string.IsNullOrWhiteSpace(criteria.CorrespondenceText))
-                    query = query.Where(c => c.Correspondences.Any(co => co.MessageContent.Contains(criteria.CorrespondenceText)));
+                    query = query.Where(c => c.Correspondences.Any(co =>
+                        co.MessageContent.Contains(criteria.CorrespondenceText) ||
+                        (co.Subject != null && co.Subject.Contains(criteria.CorrespondenceText)) ||
+                        (co.Receiver != null && co.Receiver.Contains(criteria.CorrespondenceText)) ||
+                        (co.ResponseContent != null && co.ResponseContent.Contains(criteria.CorrespondenceText))));
 
                 if (!string.IsNullOrWhiteSpace(criteria.AttachmentText))
                     query = query.Where(c => c.Attachments.Any(a => 
@@ -676,7 +742,17 @@ namespace CustomerIssuesManager.Core.Services
                 foreach (var correspondence in caseData.Correspondences)
                 {
                     report.AppendLine($"مرسل: {correspondence.Sender} | التاريخ: {correspondence.SentDate}");
+                    if (!string.IsNullOrWhiteSpace(correspondence.Subject))
+                        report.AppendLine($"الموضوع: {correspondence.Subject.Trim()}");
+                    if (!string.IsNullOrWhiteSpace(correspondence.Receiver))
+                        report.AppendLine($"المستلم: {correspondence.Receiver.Trim()}");
+                    if (NormalizeOptionalDate(correspondence.DateReceived) is DateTime receivedDate)
+                        report.AppendLine($"تاريخ الاستلام: {receivedDate.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture)}");
                     report.AppendLine($"المحتوى: {correspondence.MessageContent}");
+                    if (!string.IsNullOrWhiteSpace(correspondence.ResponseContent))
+                        report.AppendLine($"محتوى الرد: {correspondence.ResponseContent.Trim()}");
+                    if (NormalizeOptionalDate(correspondence.ResponseDate) is DateTime responseDate)
+                        report.AppendLine($"تاريخ الرد: {responseDate.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture)}");
                     report.AppendLine("---");
                 }
             }

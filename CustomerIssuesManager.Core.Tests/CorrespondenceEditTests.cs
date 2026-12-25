@@ -346,6 +346,230 @@ public class CorrespondenceEditTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task MigrateAsync_SaveAndUpdateCorrespondences_WithAndWithoutReplyFields_PreservesYearlyNumberingAndSearch()
+    {
+        var dbPath = Path.Combine(_tempRoot, "correspondence_reply_fields.db");
+        int case1Id;
+        int case2Id;
+        int corrWithoutReplyId;
+        int corrWithReplyId;
+
+        var dateReceived = new DateTime(2026, 8, 12);
+        var responseDate = new DateTime(2026, 8, 15);
+
+        await using (var setupContext = CreateContext(dbPath))
+        {
+            await setupContext.Database.MigrateAsync();
+
+            var employee = await setupContext.Employees.SingleAsync(e => e.Id == 1);
+            var category = await setupContext.IssueCategories.SingleAsync(c => c.Id == 1);
+            var service = new CaseService(setupContext);
+
+            var case1 = await service.CreateCaseAsync(new Case
+            {
+                CustomerName = "طارق محمود",
+                SubscriberNumber = "01/09/15/15/01/01/00",
+                CategoryId = category.Id,
+                Category = category,
+                Status = "قيد التنفيذ",
+                CreatedById = employee.Id,
+                CreatedBy = employee
+            }, employee.Id);
+            case1Id = case1.Id;
+
+            var case2 = await service.CreateCaseAsync(new Case
+            {
+                CustomerName = "منى عبد الرحمن",
+                SubscriberNumber = "02/03/04/05/06/07/08",
+                CategoryId = category.Id,
+                Category = category,
+                Status = "جديدة",
+                CreatedById = employee.Id,
+                CreatedBy = employee
+            }, employee.Id);
+            case2Id = case2.Id;
+
+            // 1) Save correspondence WITHOUT reply fields (and verify DateTime.MinValue is normalized to null)
+            var withoutReply = await service.AddCorrespondenceAsync(new Correspondence
+            {
+                CaseId = case1Id,
+                Sender = "قسم الشكاوى",
+                MessageContent = "مراسلة أساسية بدون بيانات رد",
+                SentDate = new DateTime(2026, 8, 10, 9, 0, 0),
+                DateReceived = DateTime.MinValue,
+                ResponseDate = DateTime.MinValue,
+                CreatedById = employee.Id,
+                CreatedDate = new DateTime(2026, 8, 10, 9, 0, 0)
+            });
+            corrWithoutReplyId = withoutReply.Id;
+            Assert.Equal("2026-0001", withoutReply.YearlySequenceNumber);
+            Assert.Equal(1, withoutReply.CaseSequenceNumber);
+
+            // 2) Save correspondence WITH all 5 reply/tracking fields
+            var withReply = await service.AddCorrespondenceAsync(new Correspondence
+            {
+                CaseId = case2Id,
+                Sender = "خدمة العملاء",
+                Receiver = "  إدارة الفحص الفني  ",
+                Subject = "  طلب معاينة عداد ميدانية  ",
+                MessageContent = "يرجى فحص العداد وإرسال تقرير فني.",
+                SentDate = new DateTime(2026, 8, 11, 10, 0, 0),
+                DateReceived = dateReceived,
+                ResponseContent = "  تمت المعاينة والعداد سليم  ",
+                ResponseDate = responseDate,
+                CreatedById = employee.Id,
+                CreatedDate = new DateTime(2026, 8, 11, 10, 0, 0)
+            });
+            corrWithReplyId = withReply.Id;
+            Assert.Equal("2026-0002", withReply.YearlySequenceNumber);
+            Assert.Equal(1, withReply.CaseSequenceNumber);
+        }
+
+        // Verify persisted values and search from a fresh context
+        await using (var readContext = CreateContext(dbPath))
+        {
+            var service = new CaseService(readContext);
+
+            var loadedWithoutReply = await readContext.Correspondences.SingleAsync(c => c.Id == corrWithoutReplyId);
+            Assert.Equal("2026-0001", loadedWithoutReply.YearlySequenceNumber);
+            Assert.Equal("قسم الشكاوى", loadedWithoutReply.Sender);
+            Assert.Equal("مراسلة أساسية بدون بيانات رد", loadedWithoutReply.MessageContent);
+            Assert.Null(loadedWithoutReply.Receiver);
+            Assert.Null(loadedWithoutReply.Subject);
+            Assert.Null(loadedWithoutReply.DateReceived);
+            Assert.Null(loadedWithoutReply.ResponseContent);
+            Assert.Null(loadedWithoutReply.ResponseDate);
+
+            var loadedWithReply = await readContext.Correspondences.SingleAsync(c => c.Id == corrWithReplyId);
+            Assert.Equal("2026-0002", loadedWithReply.YearlySequenceNumber);
+            Assert.Equal("إدارة الفحص الفني", loadedWithReply.Receiver);
+            Assert.Equal("طلب معاينة عداد ميدانية", loadedWithReply.Subject);
+            Assert.Equal(dateReceived, loadedWithReply.DateReceived);
+            Assert.Equal("تمت المعاينة والعداد سليم", loadedWithReply.ResponseContent);
+            Assert.Equal(responseDate, loadedWithReply.ResponseDate);
+
+            // Preserve yearly number search
+            var yearlyHits = (await service.SearchCorrespondencesByYearlyNumberAsync("2026-0002")).ToList();
+            Assert.Single(yearlyHits);
+            Assert.Equal(corrWithReplyId, yearlyHits[0].Id);
+
+            // Preserve existing MessageContent search & extend safely to Subject/Receiver/ResponseContent
+            var contentHits = (await service.AdvancedSearchCasesAsync(null, null, null, null, null, null, null, "بدون بيانات رد", null)).ToList();
+            Assert.Single(contentHits);
+            Assert.Equal(case1Id, contentHits[0].Id);
+
+            var subjectHits = (await service.AdvancedSearchCasesAsync(null, null, null, null, null, null, null, "معاينة عداد", null)).ToList();
+            Assert.Single(subjectHits);
+            Assert.Equal(case2Id, subjectHits[0].Id);
+
+            var receiverHits = (await service.SearchCasesComprehensiveAsync(new SearchCriteria
+            {
+                SearchField = SearchFieldTypes.Comprehensive,
+                SearchValue = "إدارة الفحص الفني"
+            })).ToList();
+            Assert.Single(receiverHits);
+            Assert.Equal(case2Id, receiverHits[0].Id);
+
+            var responseHits = (await service.SearchCasesComprehensiveAsync(new SearchCriteria
+            {
+                CorrespondenceText = "العداد سليم"
+            })).ToList();
+            Assert.Single(responseHits);
+            Assert.Equal(case2Id, responseHits[0].Id);
+
+            // Plain-text report omits reply lines for null row and includes them for populated row
+            var reportWithoutReply = await service.GenerateCaseReportAsync(case1Id);
+            Assert.DoesNotContain("الموضوع:", reportWithoutReply);
+            Assert.DoesNotContain("المستلم:", reportWithoutReply);
+            Assert.DoesNotContain("تاريخ الاستلام:", reportWithoutReply);
+            Assert.DoesNotContain("محتوى الرد:", reportWithoutReply);
+            Assert.DoesNotContain("تاريخ الرد:", reportWithoutReply);
+
+            var reportWithReply = await service.GenerateCaseReportAsync(case2Id);
+            Assert.Contains("الموضوع: طلب معاينة عداد ميدانية", reportWithReply);
+            Assert.Contains("المستلم: إدارة الفحص الفني", reportWithReply);
+            Assert.Contains("تاريخ الاستلام: 2026/08/12", reportWithReply);
+            Assert.Contains("محتوى الرد: تمت المعاينة والعداد سليم", reportWithReply);
+            Assert.Contains("تاريخ الرد: 2026/08/15", reportWithReply);
+        }
+
+        // Update the row without reply fields to populate all 5 reply fields, and verify no-op + clearing back to null
+        await using (var updateContext = CreateContext(dbPath))
+        {
+            var service = new CaseService(updateContext);
+
+            var updated = await service.UpdateCorrespondenceAsync(new Correspondence
+            {
+                Id = corrWithoutReplyId,
+                Sender = "قسم الشكاوى",
+                Receiver = "الشئون القانونية",
+                Subject = "متابعة رد العميل",
+                MessageContent = "مراسلة أساسية بدون بيانات رد",
+                DateReceived = new DateTime(2026, 8, 20),
+                ResponseContent = "تم الرد كتابياً",
+                ResponseDate = new DateTime(2026, 8, 22)
+            }, modifierId: 1);
+
+            Assert.Equal("2026-0001", updated.YearlySequenceNumber);
+            Assert.Equal("الشئون القانونية", updated.Receiver);
+            Assert.Equal("متابعة رد العميل", updated.Subject);
+            Assert.Equal(new DateTime(2026, 8, 20), updated.DateReceived);
+            Assert.Equal("تم الرد كتابياً", updated.ResponseContent);
+            Assert.Equal(new DateTime(2026, 8, 22), updated.ResponseDate);
+
+            // No-op update with identical reply fields should not create a second audit log
+            await service.UpdateCorrespondenceAsync(new Correspondence
+            {
+                Id = corrWithoutReplyId,
+                Sender = "قسم الشكاوى",
+                Receiver = "  الشئون القانونية  ",
+                Subject = "متابعة رد العميل",
+                MessageContent = "مراسلة أساسية بدون بيانات رد",
+                DateReceived = new DateTime(2026, 8, 20),
+                ResponseContent = "تم الرد كتابياً",
+                ResponseDate = new DateTime(2026, 8, 22)
+            }, modifierId: 1);
+        }
+
+        await using (var verifyUpdateContext = CreateContext(dbPath))
+        {
+            var logs = await verifyUpdateContext.AuditLogs
+                .Where(l => l.CaseId == case1Id && l.ActionType == "تعديل مراسلة")
+                .ToListAsync();
+            var singleLog = Assert.Single(logs);
+            Assert.Contains("الشئون القانونية", singleLog.NewValues);
+            Assert.Contains("متابعة رد العميل", singleLog.NewValues);
+            Assert.Contains("تم الرد كتابياً", singleLog.NewValues);
+
+            // Now clear all 5 reply fields back to null and confirm persistence
+            var service = new CaseService(verifyUpdateContext);
+            await service.UpdateCorrespondenceAsync(new Correspondence
+            {
+                Id = corrWithoutReplyId,
+                Sender = "قسم الشكاوى",
+                Receiver = "   ",
+                Subject = null,
+                MessageContent = "مراسلة أساسية بدون بيانات رد",
+                DateReceived = null,
+                ResponseContent = "",
+                ResponseDate = DateTime.MinValue
+            }, modifierId: 1);
+        }
+
+        await using (var finalContext = CreateContext(dbPath))
+        {
+            var cleared = await finalContext.Correspondences.SingleAsync(c => c.Id == corrWithoutReplyId);
+            Assert.Equal("2026-0001", cleared.YearlySequenceNumber);
+            Assert.Equal("مراسلة أساسية بدون بيانات رد", cleared.MessageContent);
+            Assert.Null(cleared.Receiver);
+            Assert.Null(cleared.Subject);
+            Assert.Null(cleared.DateReceived);
+            Assert.Null(cleared.ResponseContent);
+            Assert.Null(cleared.ResponseDate);
+        }
+    }
+
     private static AppDbContext CreateContext(string dbPath)
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()

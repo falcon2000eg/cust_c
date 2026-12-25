@@ -844,13 +844,20 @@
                                           x:Name="CorrespondencesDataGrid"
                                           AutoGenerateColumns="False"
                                           IsReadOnly="True"
+                                          HorizontalScrollBarVisibility="Auto"
+                                          VerticalScrollBarVisibility="Auto"
                                           MouseDoubleClick="CorrespondencesDataGrid_MouseDoubleClick">
                                     <DataGrid.Columns>
-                                        <DataGridTextColumn Header="الرقم السنوي" Binding="{Binding YearlySequenceNumber}" Width="120"/>
-                                        <DataGridTextColumn Header="المرسل" Binding="{Binding Sender}" Width="120"/>
-                                        <DataGridTextColumn Header="المحتوى" Binding="{Binding MessageContent}" Width="*"/>
-                                        <DataGridTextColumn Header="التاريخ" Binding="{Binding SentDate, StringFormat=yyyy/MM/dd HH:mm}" Width="150"/>
-                                        <DataGridTextColumn Header="أنشأ بواسطة" Binding="{Binding CreatedBy.Name}" Width="120"/>
+                                        <DataGridTextColumn Header="الرقم السنوي" Binding="{Binding YearlySequenceNumber}" Width="115"/>
+                                        <DataGridTextColumn Header="الموضوع" Binding="{Binding Subject, TargetNullValue=''}" Width="150"/>
+                                        <DataGridTextColumn Header="المرسل" Binding="{Binding Sender, TargetNullValue=''}" Width="120"/>
+                                        <DataGridTextColumn Header="المستلم" Binding="{Binding Receiver, TargetNullValue=''}" Width="120"/>
+                                        <DataGridTextColumn Header="المحتوى" Binding="{Binding MessageContent}" Width="*" MinWidth="220"/>
+                                        <DataGridTextColumn Header="تاريخ الإرسال" Binding="{Binding SentDate, StringFormat=yyyy/MM/dd HH:mm}" Width="135"/>
+                                        <DataGridTextColumn Header="تاريخ الاستلام" Binding="{Binding DateReceived, StringFormat=yyyy/MM/dd, TargetNullValue=''}" Width="110"/>
+                                        <DataGridTextColumn Header="محتوى الرد" Binding="{Binding ResponseContent, TargetNullValue=''}" Width="180"/>
+                                        <DataGridTextColumn Header="تاريخ الرد" Binding="{Binding ResponseDate, StringFormat=yyyy/MM/dd, TargetNullValue=''}" Width="110"/>
+                                        <DataGridTextColumn Header="أنشأ بواسطة" Binding="{Binding CreatedBy.Name}" Width="115"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
                             </Grid>

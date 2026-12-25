@@ -1674,7 +1674,10 @@ namespace CustomerIssuesManager
                         var resultMessage = $"تم العثور على {correspondences.Count()} مراسلة بالرقم السنوي: {yearlyNumber}\n\n";
                         foreach (var correspondence in correspondences.Take(10)) // عرض أول 10 نتائج
                         {
-                            resultMessage += $"• {correspondence.YearlySequenceNumber} - {correspondence.Case?.CustomerName} - {correspondence.SentDate:dd/MM/yyyy}\n";
+                            var subjectSuffix = string.IsNullOrWhiteSpace(correspondence.Subject)
+                                ? string.Empty
+                                : $" - {correspondence.Subject.Trim()}";
+                            resultMessage += $"• {correspondence.YearlySequenceNumber} - {correspondence.Case?.CustomerName}{subjectSuffix} - {correspondence.SentDate:dd/MM/yyyy}\n";
                         }
                         
                         if (correspondences.Count() > 10)
@@ -2141,8 +2144,13 @@ namespace CustomerIssuesManager
                             {
                                 CaseId = _selectedCase.Id,
                                 Sender = correspondenceDialog.Sender,
+                                Receiver = correspondenceDialog.Receiver,
+                                Subject = correspondenceDialog.Subject,
                                 MessageContent = correspondenceDialog.MessageContent,
                                 SentDate = DateTime.Now,
+                                DateReceived = correspondenceDialog.DateReceived,
+                                ResponseContent = correspondenceDialog.ResponseContent,
+                                ResponseDate = correspondenceDialog.ResponseDate,
                                 CreatedById = App.CurrentUser?.Id ?? 1,
                                 CreatedDate = DateTime.Now
                             };
@@ -2222,7 +2230,12 @@ namespace CustomerIssuesManager
                         Id = selectedCorrespondence.Id,
                         CaseId = selectedCorrespondence.CaseId,
                         Sender = correspondenceDialog.Sender,
-                        MessageContent = correspondenceDialog.MessageContent
+                        Receiver = correspondenceDialog.Receiver,
+                        Subject = correspondenceDialog.Subject,
+                        MessageContent = correspondenceDialog.MessageContent,
+                        DateReceived = correspondenceDialog.DateReceived,
+                        ResponseContent = correspondenceDialog.ResponseContent,
+                        ResponseDate = correspondenceDialog.ResponseDate
                     };
 
                     await _loadingService.ExecuteWithLoadingAsync(async () =>

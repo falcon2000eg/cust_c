@@ -191,14 +191,29 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Property<DateTime>("CreatedDate")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("DateReceived")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("MessageContent")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Receiver")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ResponseContent")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ResponseDate")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Sender")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("SentDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Subject")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("YearlySequenceNumber")
