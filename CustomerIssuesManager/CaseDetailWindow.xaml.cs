@@ -71,8 +71,10 @@ public partial class CaseDetailWindow : Window
             LastReadingDatePicker.SelectedDate = _currentCase.LastReadingDate;
             DebtAmountTextBox.Text = _currentCase.DebtAmount?.ToString();
 
-            // Populate Audit Log
-            AuditLogDataGrid.ItemsSource = _currentCase.AuditLogs.OrderByDescending(log => log.Timestamp);
+            // Populate Audit Log (materialized snapshot list)
+            AuditLogDataGrid.ItemsSource = _currentCase.AuditLogs
+                .OrderByDescending(log => log.Timestamp)
+                .ToList();
         }
         else // Add mode
         {

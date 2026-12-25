@@ -812,6 +812,12 @@
                                             Background="{StaticResource ButtonAction}"
                                             Margin="0,0,10,0"
                                             Click="CorrespondenceButton_Click"/>
+
+                                    <Button Content="✏️ تعديل مراسلة" 
+                                            Style="{StaticResource ButtonStyle}"
+                                            Background="{StaticResource ButtonWarning}"
+                                            Margin="0,0,10,0"
+                                            Click="EditCorrespondenceButton_Click"/>
                                     
                                     <Button Content="🗑️ حذف مراسلة" 
                                             Style="{StaticResource ButtonStyle}"
@@ -822,7 +828,8 @@
                                 <DataGrid Grid.Row="1" 
                                           x:Name="CorrespondencesDataGrid"
                                           AutoGenerateColumns="False"
-                                          IsReadOnly="True">
+                                          IsReadOnly="True"
+                                          MouseDoubleClick="CorrespondencesDataGrid_MouseDoubleClick">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="الرقم السنوي" Binding="{Binding YearlySequenceNumber}" Width="120"/>
                                         <DataGridTextColumn Header="المرسل" Binding="{Binding Sender}" Width="120"/>

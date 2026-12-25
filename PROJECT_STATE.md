@@ -19,11 +19,11 @@
 2. **Phase 1 / Sprint 1 — `feature/subscriber-number`** (Implemented & verified — 74/74 tests passing, 0 errors)
    - Canonical 7x2 `SubscriberNumberFormatter`, live WPF masking (`٠-٩` support, caret preservation), non-blocking duplicate confirmation, unchanged-legacy edit protection, slash-insensitive search across all screens.
    - Schema change: None.
+  Sprint 2 (`feature/attachment-copy`)
 
 ## Next Sprint
-- **Phase 1 / Sprint 2 — `feature/attachment-copy`**: Copy attachments to per-case folder via `IFileManagerService.CopyFileToCaseFolder` + populate `Attachment.FileSize`.
-
+- **Phase 1 / Sprint 3 — Sprint 3 (`feature/correspondence-edit`)
 ## Remaining Roadmap
-- **Phase 1:** Sprint 2 (`feature/attachment-copy`), Sprint 3 (`feature/correspondence-edit`), Sprint 4 (`feature/backup-restore`)
+- **Phase 1:**  Sprint 3 (`feature/correspondence-edit`), Sprint 4 (`feature/backup-restore`)
 - **Phase 2:** Sprint 5 (`feature/excel-export`), Sprint 6 (`feature/printing`), Sprint 7 (`feature/status-bar`), Sprint 8 (`feature/pdf-reports`)
 - **Phase 3:** Sprint 9 (`feature/correspondence-reply-fields`), Sprint 10 (`feature/case-priority`), Sprint 11 (`feature/responsible-employee`)

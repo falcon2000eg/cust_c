@@ -13,6 +13,7 @@ namespace CustomerIssuesManager.Core.Services
         Task DeleteCaseAsync(int caseId, int deleterId);
         Task<Attachment> AddAttachmentAsync(Attachment attachment);
         Task<Correspondence> AddCorrespondenceAsync(Correspondence correspondence);
+        Task<Correspondence> UpdateCorrespondenceAsync(Correspondence correspondenceToUpdate, int modifierId);
         Task<IEnumerable<IssueCategory>> GetAllCategoriesAsync();
         Task<IEnumerable<Case>> SearchCasesAsync(string searchTerm);
         Task<IEnumerable<Case>> AdvancedSearchCasesAsync(

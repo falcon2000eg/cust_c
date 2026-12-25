@@ -4,6 +4,7 @@ using CustomerIssuesManager.Core.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
@@ -14,6 +15,7 @@ namespace CustomerIssuesManager;
 public partial class App : WpfApplication
 {
     private readonly IServiceProvider _serviceProvider;
+    private int _handlingUnhandledException;
     public static Employee? CurrentUser { get; private set; }
     public IServiceProvider Services => _serviceProvider;
 
@@ -22,9 +24,8 @@ public App()
     // Prevent app from closing when windows are closed unless explicitly called
     this.ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown;
     
-    // Add global exception handling
+    // Add global exception handling (single subscription)
     this.DispatcherUnhandledException += App_DispatcherUnhandledException;
-    WpfApplication.Current.DispatcherUnhandledException += App_DispatcherUnhandledException;
     
     IServiceCollection services = new ServiceCollection();
 
@@ -89,6 +90,16 @@ public App()
 
 private void App_DispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
 {
+    // Prevent cascading modal dialogs if another UI/layout exception fires while handling or shutting down
+    if (Interlocked.Exchange(ref _handlingUnhandledException, 1) == 1)
+    {
+        e.Handled = true;
+        return;
+    }
+
+    e.Handled = true;
+    bool isShuttingDown = false;
+
     try
     {
         // Log the exception
@@ -113,13 +124,11 @@ private void App_DispatcherUnhandledException(object sender, DispatcherUnhandled
             System.Windows.MessageBoxButton.OK,
             System.Windows.MessageBoxImage.Error);
         
-        // Mark as handled to prevent app crash
-        e.Handled = true;
-        
-        // Shutdown the application
+        // Shutdown the application (keep guard latched during shutdown)
+        isShuttingDown = true;
         this.Shutdown();
     }
-    catch (Exception ex)
+    catch
     {
         // If error handling itself fails, just show basic message
         System.Windows.MessageBox.Show(
@@ -127,7 +136,15 @@ private void App_DispatcherUnhandledException(object sender, DispatcherUnhandled
             "خطأ خطير",
             System.Windows.MessageBoxButton.OK,
             System.Windows.MessageBoxImage.Error);
+        isShuttingDown = true;
         this.Shutdown();
+    }
+    finally
+    {
+        if (!isShuttingDown)
+        {
+            Interlocked.Exchange(ref _handlingUnhandledException, 0);
+        }
     }
 }
 

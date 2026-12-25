@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -33,6 +34,7 @@ namespace CustomerIssuesManager
         private readonly NotificationService _notificationService;
         private readonly LoadingService _loadingService;
         private readonly DispatcherTimer _timer;
+        private readonly SemaphoreSlim _caseDataLoadLock = new(1, 1);
         private List<Case> _allCases = new();
         private Case? _selectedCase;
         private int _selectedCaseIndex = -1;
@@ -574,7 +576,8 @@ namespace CustomerIssuesManager
                 }
                 
                 // Load case details after ensuring ItemsSource is loaded
-                LoadCaseDetails(_selectedCase);
+                LoadCaseDetails(_selectedCase, reloadRelatedCollections: false);
+                await LoadCaseRelatedCollectionsAsync(_selectedCase.Id);
                 
                 // Verify that the status was set correctly
                 await Dispatcher.InvokeAsync(() =>
@@ -598,7 +601,7 @@ namespace CustomerIssuesManager
             }
         }
 
-        private void LoadCaseDetails(Case caseItem)
+        private void LoadCaseDetails(Case caseItem, bool reloadRelatedCollections = true)
         {
             System.Diagnostics.Debug.WriteLine($"Loading case details for case {caseItem.Id} with status: {caseItem.Status}");
             
@@ -693,11 +696,13 @@ namespace CustomerIssuesManager
             // Update header labels
             CustomerNameLabel.Text = caseItem.CustomerName;
             SolvedByLabel.Text = caseItem.SolvedBy?.Name ?? "";
-            
-            // Load additional details
-            LoadCaseAttachments(caseItem.Id);
-            LoadCaseCorrespondences(caseItem.Id);
-            LoadCaseAuditLog(caseItem.Id);
+
+            // Load additional details sequentially when requested
+            if (reloadRelatedCollections)
+            {
+                ClearCaseChildGrids();
+                _ = LoadCaseRelatedCollectionsAsync(caseItem.Id);
+            }
         }
 
         /// <summary>
@@ -718,95 +723,98 @@ namespace CustomerIssuesManager
             ValidationHelper.ClearValidationError(CreatedByComboBox);
         }
 
-        private async void LoadCaseAttachments(int caseId)
+        private void ClearCaseChildGrids()
         {
-            try
-            {
-                var caseData = await _caseService.GetCaseByIdAsync(caseId);
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    AttachmentsDataGrid.ItemsSource = null; // إعادة تعيين المصدر
-                    AttachmentsDataGrid.ItemsSource = caseData?.Attachments ?? new List<Attachment>();
-                });
-            }
-            catch (Exception ex)
-            {
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    _notificationService.ShowDatabaseError("تحميل المرفقات", ex);
-                });
-            }
+            AttachmentsDataGrid.ItemsSource = null;
+            CorrespondencesDataGrid.ItemsSource = null;
+            AuditLogDataGrid.ItemsSource = null;
         }
 
-        private async void LoadCaseCorrespondences(int caseId)
+        private void BindCaseChildGrids(Case? caseData)
         {
-            try
-            {
-                var caseData = await _caseService.GetCaseByIdAsync(caseId);
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    CorrespondencesDataGrid.ItemsSource = null; // إعادة تعيين المصدر
-                    
-                    if (caseData?.Correspondences != null)
-                    {
-                        // ترتيب المراسلات حسب الترقيم السنوي
-                        var orderedCorrespondences = caseData.Correspondences
-                            .OrderBy(c => c.YearlySequenceNumber)
-                            .ToList();
-                        
-                        CorrespondencesDataGrid.ItemsSource = orderedCorrespondences;
-                    }
-                    else
-                    {
-                        CorrespondencesDataGrid.ItemsSource = new List<Correspondence>();
-                    }
-                });
-            }
-            catch (Exception ex)
-            {
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    _notificationService.ShowDatabaseError("تحميل المراسلات", ex);
-                });
-            }
+            // Materialize brand-new snapshot lists so WPF DataGrids never bind directly to live EF Core navigation collections
+            var attachmentsSnapshot = caseData?.Attachments != null
+                ? caseData.Attachments.ToList()
+                : new List<Attachment>();
+
+            var correspondencesSnapshot = caseData?.Correspondences != null
+                ? caseData.Correspondences
+                    .OrderBy(c => c.YearlySequenceNumber)
+                    .ToList()
+                : new List<Correspondence>();
+
+            var auditLogsSnapshot = caseData?.AuditLogs != null
+                ? caseData.AuditLogs
+                    .OrderByDescending(l => l.Timestamp)
+                    .ToList()
+                : new List<AuditLog>();
+
+            ClearCaseChildGrids();
+            AttachmentsDataGrid.ItemsSource = attachmentsSnapshot;
+            CorrespondencesDataGrid.ItemsSource = correspondencesSnapshot;
+            AuditLogDataGrid.ItemsSource = auditLogsSnapshot;
         }
 
-        private async void LoadCaseAuditLog(int caseId)
+        private async Task LoadCaseRelatedCollectionsAsync(int caseId)
         {
+            await _caseDataLoadLock.WaitAsync();
             try
             {
                 var caseData = await _caseService.GetCaseByIdAsync(caseId);
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    AuditLogDataGrid.ItemsSource = caseData?.AuditLogs ?? new List<AuditLog>();
+                    if (_selectedCase?.Id != caseId)
+                        return;
+
+                    BindCaseChildGrids(caseData);
                 });
             }
             catch (Exception ex)
             {
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    _notificationService.ShowDatabaseError("تحميل سجل التدقيق", ex);
+                    _notificationService.ShowDatabaseError("تحميل بيانات المشكلة المرتبطة", ex);
                 });
+            }
+            finally
+            {
+                _caseDataLoadLock.Release();
             }
         }
 
         /// <summary>
         /// تحديث جميع بيانات الحالة المحددة
         /// </summary>
-        private async void RefreshCaseData()
+        private async Task RefreshCaseDataAsync()
         {
-            if (_selectedCase != null)
+            var selectedCaseId = _selectedCase?.Id;
+            if (!selectedCaseId.HasValue)
+                return;
+
+            await _caseDataLoadLock.WaitAsync();
+            try
             {
-                await Dispatcher.InvokeAsync(async () =>
+                var updatedCase = await _caseService.GetCaseByIdAsync(selectedCaseId.Value);
+                await Dispatcher.InvokeAsync(() =>
                 {
-                    // إعادة تحميل بيانات الحالة
-                    var updatedCase = await _caseService.GetCaseByIdAsync(_selectedCase.Id);
+                    if (_selectedCase?.Id != selectedCaseId.Value)
+                        return;
+
                     if (updatedCase != null)
                     {
                         _selectedCase = updatedCase;
-                        LoadCaseDetails(updatedCase);
+                        LoadCaseDetails(updatedCase, reloadRelatedCollections: false);
+                        BindCaseChildGrids(updatedCase);
+                    }
+                    else
+                    {
+                        ClearCaseChildGrids();
                     }
                 });
+            }
+            finally
+            {
+                _caseDataLoadLock.Release();
             }
         }
 
@@ -864,9 +872,7 @@ namespace CustomerIssuesManager
                             CustomerNameLabel.Text = "اختر مشكلة من القائمة";
             SolvedByLabel.Text = "";
             
-            AttachmentsDataGrid.ItemsSource = null;
-            CorrespondencesDataGrid.ItemsSource = null;
-            AuditLogDataGrid.ItemsSource = null;
+            ClearCaseChildGrids();
         }
 
         private async void RefreshData()
@@ -1763,7 +1769,7 @@ namespace CustomerIssuesManager
                     }
 
                     // تحديث البيانات تلقائياً
-                    RefreshCaseData();
+                    await RefreshCaseDataAsync();
 
                     _notificationService.ShowSuccess(
                         useCopyMode ? "تم نسخ وإضافة المرفق بنجاح" : "تم ربط وإضافة المرفق بنجاح");
@@ -1822,7 +1828,7 @@ namespace CustomerIssuesManager
                             }
 
                             // تحديث البيانات تلقائياً
-                            RefreshCaseData();
+                            await RefreshCaseDataAsync();
 
                             _notificationService.ShowSuccess("تم حذف المرفق بنجاح");
                         }, "جاري حذف المرفق...");
@@ -1927,7 +1933,7 @@ namespace CustomerIssuesManager
                         await _caseService.AddCorrespondenceAsync(correspondence);
                         
                         // تحديث البيانات تلقائياً
-                        RefreshCaseData();
+                        await RefreshCaseDataAsync();
                         
                         _notificationService.ShowSuccess("تم إضافة المراسلة بنجاح");
                     }, "جاري إضافة المراسلة...");
@@ -1937,6 +1943,95 @@ namespace CustomerIssuesManager
             {
                 _notificationService.ShowDatabaseError("إضافة المراسلة", ex);
             }
+        }
+
+        private async void EditCorrespondenceButton_Click(object sender, RoutedEventArgs e)
+        {
+            await EditSelectedCorrespondenceAsync(showSelectionWarning: true);
+        }
+
+        private async void CorrespondencesDataGrid_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+                return;
+
+            await EditSelectedCorrespondenceAsync(showSelectionWarning: false);
+        }
+
+        private async Task EditSelectedCorrespondenceAsync(bool showSelectionWarning)
+        {
+            if (_selectedCase == null)
+            {
+                if (showSelectionWarning)
+                {
+                    WpfMessageBox.Show(
+                        "يرجى اختيار مشكلة أولاً قبل تعديل المراسلة.",
+                        "تنبيه",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                }
+                return;
+            }
+
+            if (CorrespondencesDataGrid.SelectedItem is not Correspondence selectedCorrespondence)
+            {
+                if (showSelectionWarning)
+                {
+                    WpfMessageBox.Show(
+                        "يرجى اختيار مراسلة من الجدول للتعديل.",
+                        "تنبيه",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                }
+                return;
+            }
+
+            try
+            {
+                var correspondenceDialog = _serviceProvider.GetRequiredService<CorrespondenceDialog>();
+                correspondenceDialog.LoadForEdit(selectedCorrespondence);
+                correspondenceDialog.Owner = this;
+
+                if (correspondenceDialog.ShowDialog() == true)
+                {
+                    var updatedPayload = new Correspondence
+                    {
+                        Id = selectedCorrespondence.Id,
+                        CaseId = selectedCorrespondence.CaseId,
+                        Sender = correspondenceDialog.Sender,
+                        MessageContent = correspondenceDialog.MessageContent
+                    };
+
+                    await _loadingService.ExecuteWithLoadingAsync(async () =>
+                    {
+                        await _caseService.UpdateCorrespondenceAsync(updatedPayload, App.CurrentUser?.Id ?? 1);
+
+                        // تحديث بيانات المراسلات وسجل التدقيق تلقائياً
+                        await RefreshCaseDataAsync();
+
+                        _notificationService.ShowSuccess("تم تعديل المراسلة بنجاح");
+                    }, "جاري حفظ تعديلات المراسلة...");
+                }
+            }
+            catch (Exception ex)
+            {
+                _notificationService.ShowDatabaseError("تعديل المراسلة", ex);
+            }
+        }
+
+        private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject
+        {
+            var current = child;
+            while (current != null)
+            {
+                if (current is T target)
+                    return target;
+
+                current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
+                    ? VisualTreeHelper.GetParent(current)
+                    : LogicalTreeHelper.GetParent(current);
+            }
+            return null;
         }
 
         private async void DeleteCorrespondenceButton_Click(object sender, RoutedEventArgs e)
@@ -1958,7 +2053,7 @@ namespace CustomerIssuesManager
                             await _caseService.DeleteCorrespondenceAsync(correspondence.Id);
                             
                             // تحديث البيانات تلقائياً
-                            RefreshCaseData();
+                            await RefreshCaseDataAsync();
                             
                             _notificationService.ShowSuccess("تم حذف المراسلة بنجاح");
                         }, "جاري حذف المراسلة...");

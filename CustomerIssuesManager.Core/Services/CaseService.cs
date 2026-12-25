@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System;
 using CsvHelper;
@@ -13,6 +14,11 @@ namespace CustomerIssuesManager.Core.Services
 {
     public class CaseService : ICaseService
     {
+        private static readonly JsonSerializerOptions ReadableAuditJsonOptions = new()
+        {
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        };
+
         private readonly AppDbContext _context;
 
         public CaseService(AppDbContext context)
@@ -32,13 +38,17 @@ namespace CustomerIssuesManager.Core.Services
         public async Task<Case> GetCaseByIdAsync(int caseId)
         {
             return await _context.Cases
+                .AsSplitQuery()
                 .Include(c => c.Category)
                 .Include(c => c.CreatedBy)
                 .Include(c => c.ModifiedBy)
                 .Include(c => c.SolvedBy)
                 .Include(c => c.Correspondences)
+                    .ThenInclude(co => co.CreatedBy)
                 .Include(c => c.Attachments)
+                    .ThenInclude(a => a.UploadedBy)
                 .Include(c => c.AuditLogs)
+                    .ThenInclude(l => l.PerformedBy)
                 .FirstOrDefaultAsync(c => c.Id == caseId);
         }
 
@@ -169,6 +179,120 @@ namespace CustomerIssuesManager.Core.Services
             _context.Correspondences.Add(correspondence);
             await _context.SaveChangesAsync();
             return correspondence;
+        }
+
+        public async Task<Correspondence> UpdateCorrespondenceAsync(Correspondence correspondenceToUpdate, int modifierId)
+        {
+            if (correspondenceToUpdate == null)
+                throw new ArgumentNullException(nameof(correspondenceToUpdate));
+
+            if (string.IsNullOrWhiteSpace(correspondenceToUpdate.MessageContent))
+                throw new ArgumentException("محتوى المراسلة مطلوب ولا يمكن أن يكون فارغاً.", nameof(correspondenceToUpdate));
+
+            var original = await _context.Correspondences
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => c.Id == correspondenceToUpdate.Id);
+            if (original == null)
+                throw new ArgumentException($"Correspondence with ID {correspondenceToUpdate.Id} not found", nameof(correspondenceToUpdate));
+
+            var modifier = await _context.Employees.FindAsync(modifierId);
+            if (modifier == null)
+                throw new ArgumentException($"Employee with ID {modifierId} not found", nameof(modifierId));
+
+            var newSender = string.IsNullOrWhiteSpace(correspondenceToUpdate.Sender)
+                ? null
+                : correspondenceToUpdate.Sender.Trim();
+            var newMessageContent = correspondenceToUpdate.MessageContent.Trim();
+
+            var existing = await _context.Correspondences
+                .FirstAsync(c => c.Id == correspondenceToUpdate.Id);
+
+            // الحفاظ الصارم على الترقيم السنوي والتسلسلي والبيانات غير القابلة للتعديل
+            existing.CaseId = original.CaseId;
+            existing.CaseSequenceNumber = original.CaseSequenceNumber;
+            existing.YearlySequenceNumber = original.YearlySequenceNumber;
+            existing.SentDate = original.SentDate;
+            existing.CreatedById = original.CreatedById;
+            existing.CreatedDate = original.CreatedDate;
+
+            var oldSenderNormalized = string.IsNullOrWhiteSpace(original.Sender)
+                ? null
+                : original.Sender.Trim();
+            var oldMessageContentNormalized = original.MessageContent?.Trim() ?? string.Empty;
+
+            if (string.Equals(oldSenderNormalized, newSender, StringComparison.Ordinal) &&
+                string.Equals(oldMessageContentNormalized, newMessageContent, StringComparison.Ordinal))
+            {
+                existing.Sender = original.Sender;
+                existing.MessageContent = original.MessageContent ?? string.Empty;
+                _context.Entry(existing).State = EntityState.Unchanged;
+                return existing;
+            }
+
+            var oldSnapshot = new
+            {
+                original.Id,
+                original.CaseId,
+                original.CaseSequenceNumber,
+                original.YearlySequenceNumber,
+                original.Sender,
+                original.MessageContent,
+                original.SentDate
+            };
+
+            var newSnapshot = new
+            {
+                original.Id,
+                original.CaseId,
+                original.CaseSequenceNumber,
+                original.YearlySequenceNumber,
+                Sender = newSender,
+                MessageContent = newMessageContent,
+                original.SentDate
+            };
+
+            var startedTransaction = _context.Database.CurrentTransaction == null;
+            await using var transaction = startedTransaction
+                ? await _context.Database.BeginTransactionAsync()
+                : null;
+
+            try
+            {
+                existing.Sender = newSender;
+                existing.MessageContent = newMessageContent;
+
+                var auditLog = new AuditLog
+                {
+                    CaseId = original.CaseId,
+                    ActionType = "تعديل مراسلة",
+                    ActionDescription = $"تم تعديل المراسلة رقم {original.YearlySequenceNumber} بواسطة {modifier.Name}",
+                    PerformedById = modifierId,
+                    PerformedBy = modifier,
+                    PerformedByName = modifier.Name,
+                    Timestamp = DateTime.Now,
+                    OldValues = JsonSerializer.Serialize(oldSnapshot, ReadableAuditJsonOptions),
+                    NewValues = JsonSerializer.Serialize(newSnapshot, ReadableAuditJsonOptions)
+                };
+                _context.AuditLogs.Add(auditLog);
+
+                await _context.SaveChangesAsync();
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+
+                return existing;
+            }
+            catch
+            {
+                if (transaction != null)
+                {
+                    await transaction.RollbackAsync();
+                }
+
+                throw;
+            }
         }
 
         /// <summary>
