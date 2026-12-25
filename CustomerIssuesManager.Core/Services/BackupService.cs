@@ -22,27 +22,49 @@ public class BackupService : IBackupService
 
     private readonly ISettingsService? _settingsService;
     private readonly ILoggingService? _loggingService;
+    private readonly ICurrentUserSession? _currentUserSession;
     private readonly string? _explicitDatabasePath;
     private readonly string _backupDirectory;
 
     [ActivatorUtilitiesConstructor]
-    public BackupService(ISettingsService? settingsService = null, ILoggingService? loggingService = null)
+    public BackupService(
+        ICurrentUserSession currentUserSession,
+        ISettingsService? settingsService = null,
+        ILoggingService? loggingService = null)
     {
+        _currentUserSession = currentUserSession ?? throw new ArgumentNullException(nameof(currentUserSession));
         _settingsService = settingsService;
         _loggingService = loggingService;
         _backupDirectory = DatabasePathResolver.ResolveBackupsDirectory();
     }
 
-    public BackupService(string databasePath, string backupDirectory, ILoggingService? loggingService = null)
+    public BackupService(
+        string databasePath,
+        string backupDirectory,
+        ILoggingService? loggingService = null,
+        ICurrentUserSession? currentUserSession = null)
     {
         _explicitDatabasePath = databasePath;
         _backupDirectory = DatabasePathResolver.ResolveBackupsDirectory(backupDirectory);
         _loggingService = loggingService;
+        _currentUserSession = currentUserSession;
     }
 
     public string GetBackupDirectory() => _backupDirectory;
 
     public Task CreateBackupAsync()
+    {
+        _currentUserSession?.EnsureAdmin();
+        return CreateRegularBackupInternalAsync();
+    }
+
+    public Task CreateAutomaticBackupAsync()
+    {
+        // System startup/exit lifecycle backup; runs before login or on app exit and must not be blocked by RBAC.
+        return CreateRegularBackupInternalAsync();
+    }
+
+    private Task CreateRegularBackupInternalAsync()
     {
         return Task.Run(() =>
         {
@@ -112,6 +134,8 @@ public class BackupService : IBackupService
         Func<Task<DatabaseMigrationResult>>? runPostRestoreMigrationsAsync = null,
         CancellationToken cancellationToken = default)
     {
+        _currentUserSession?.EnsureAdmin();
+
         var validation = await ValidateBackupFileAsync(backupFilePath, cancellationToken);
         if (!validation.IsValid)
         {
@@ -224,6 +248,18 @@ public class BackupService : IBackupService
     }
 
     public void CleanupOldBackups()
+    {
+        _currentUserSession?.EnsureAdmin();
+        CleanupOldBackupsInternal();
+    }
+
+    public void CleanupOldBackupsOnStartup()
+    {
+        // System startup maintenance; runs before login and must not be blocked by RBAC.
+        CleanupOldBackupsInternal();
+    }
+
+    private void CleanupOldBackupsInternal()
     {
         if (!Directory.Exists(_backupDirectory))
         {

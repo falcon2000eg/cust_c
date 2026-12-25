@@ -1,9 +1,12 @@
+using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Controls.Primitives;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using WpfApplication = System.Windows.Application;
@@ -17,31 +20,124 @@ public partial class LoginWindow : Window
 {
     private readonly IServiceProvider _serviceProvider;
     private readonly IAuthService _authService;
+    private readonly IPasswordHasher _passwordHasher;
+    private List<LoginEmployeeOption> _employees = new();
     private bool _isLoggingIn;
     private bool _loginSucceeded;
 
-    public LoginWindow(IServiceProvider serviceProvider, IAuthService authService)
+    public LoginWindow(
+        IServiceProvider serviceProvider,
+        IAuthService authService,
+        IPasswordHasher passwordHasher)
     {
         InitializeComponent();
-        _serviceProvider = serviceProvider;
-        _authService = authService;
+        _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
+        _authService = authService ?? throw new ArgumentNullException(nameof(authService));
+        _passwordHasher = passwordHasher ?? throw new ArgumentNullException(nameof(passwordHasher));
 
+        this.SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
         this.Loaded += LoginWindow_Loaded;
         this.PreviewKeyDown += LoginWindow_PreviewKeyDown;
     }
 
-    private void LoginWindow_Loaded(object sender, RoutedEventArgs e)
+    private async void LoginWindow_Loaded(object sender, RoutedEventArgs e)
     {
-        PerformanceNumberTextBox.Focus();
-        Keyboard.Focus(PerformanceNumberTextBox);
+        WindowBoundsHelper.ClampToWorkArea(this);
+        await LoadActiveEmployeesAsync();
+    }
+
+    private async Task LoadActiveEmployeesAsync(int? selectEmployeeId = null)
+    {
+        try
+        {
+            using (BusyScope.Enter(LoginButton))
+            {
+                _employees = (await _authService.GetActiveEmployeesForLoginAsync()).ToList();
+            }
+
+            EmployeeComboBox.ItemsSource = _employees;
+
+            if (_employees.Count == 0)
+            {
+                ShowError("لا يوجد موظفون نشطون في النظام حالياً.");
+                LoginButton.IsEnabled = false;
+                return;
+            }
+
+            LoginButton.IsEnabled = true;
+
+            LoginEmployeeOption? preferred = null;
+            if (selectEmployeeId.HasValue)
+            {
+                preferred = _employees.FirstOrDefault(emp => emp.Id == selectEmployeeId.Value);
+            }
+
+            preferred ??= _employees.FirstOrDefault(emp => EmployeeRoles.IsAdmin(emp.Role))
+                ?? _employees[0];
+
+            EmployeeComboBox.SelectedItem = preferred;
+            UpdateSelectedEmployeeUi();
+
+            if (preferred.RequiresInitialPasswordSetup)
+            {
+                LoginButton.Focus();
+            }
+            else
+            {
+                PasswordBox.Focus();
+                Keyboard.Focus(PasswordBox);
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowError($"تعذر تحميل قائمة الموظفين: {ex.Message}");
+        }
+    }
+
+    private void EmployeeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        ClearError();
+        PasswordBox.Clear();
+        UpdateSelectedEmployeeUi();
+    }
+
+    private void UpdateSelectedEmployeeUi()
+    {
+        if (EmployeeComboBox.SelectedItem is LoginEmployeeOption selected && selected.RequiresInitialPasswordSetup)
+        {
+            FirstTimePasswordNotice.Visibility = Visibility.Visible;
+            PasswordInputPanel.Visibility = Visibility.Collapsed;
+            LoginButton.Content = "تعيين كلمة المرور والدخول";
+        }
+        else
+        {
+            FirstTimePasswordNotice.Visibility = Visibility.Collapsed;
+            PasswordInputPanel.Visibility = Visibility.Visible;
+            LoginButton.Content = "دخول";
+        }
+    }
+
+    private void ShowError(string message)
+    {
+        ErrorTextBlock.Text = message;
+        ErrorTextBlock.Visibility = Visibility.Visible;
+    }
+
+    private void ClearError()
+    {
+        ErrorTextBlock.Text = string.Empty;
+        ErrorTextBlock.Visibility = Visibility.Collapsed;
     }
 
     private void LoginWindow_PreviewKeyDown(object sender, WpfKeyEventArgs e)
     {
-        // LoginWindow is opened non-modally via Show(); intercept Esc directly so it exits cleanly
-        // without triggering WPF's DialogResult setter.
         if (e.Key == Key.Escape)
         {
+            if (EmployeeComboBox.IsDropDownOpen)
+            {
+                return;
+            }
+
             e.Handled = true;
             ExitButton_Click(sender, e);
         }
@@ -84,81 +180,131 @@ public partial class LoginWindow : Window
             return;
         }
 
+        ClearError();
+
+        if (EmployeeComboBox.SelectedItem is not LoginEmployeeOption selectedEmployee)
+        {
+            ShowError("يرجى اختيار الموظف أولاً.");
+            EmployeeComboBox.Focus();
+            return;
+        }
+
+        var password = PasswordBox.Password;
+        if (!selectedEmployee.RequiresInitialPasswordSetup && string.IsNullOrEmpty(password))
+        {
+            ShowError("يرجى إدخال كلمة المرور.");
+            PasswordBox.Focus();
+            return;
+        }
+
         _isLoggingIn = true;
         LoginButton.IsEnabled = false;
 
         try
         {
-            string perfText = PerformanceNumberTextBox.Text.Trim();
+            var result = await _authService.AuthenticateAsync(selectedEmployee.Id, password);
 
-            // Validate input
-            if (string.IsNullOrWhiteSpace(perfText))
+            switch (result.Status)
             {
-                WpfMessageBox.Show("الرجاء إدخال رقم الأداء.", "بيانات غير مكتملة", MessageBoxButton.OK, MessageBoxImage.Warning);
-                PerformanceNumberTextBox.Focus();
-                return;
-            }
+                case AuthStatus.Success when result.Employee != null:
+                    PasswordBox.Clear();
+                    CompleteLogin(result.Employee);
+                    break;
 
-            // Validate that input contains only digits
-            if (!perfText.All(char.IsDigit))
-            {
-                WpfMessageBox.Show("رقم الأداء يجب أن يحتوي على أرقام فقط.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Error);
-                PerformanceNumberTextBox.Focus();
-                return;
-            }
-
-            if (!int.TryParse(perfText, out int performanceNumber))
-            {
-                WpfMessageBox.Show("رقم الأداء يجب أن يكون عددًا صحيحًا.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-                PerformanceNumberTextBox.Focus();
-                return;
-            }
-
-            // Validate performance number range
-            if (performanceNumber <= 0)
-            {
-                WpfMessageBox.Show("رقم الأداء يجب أن يكون أكبر من صفر.", "خطأ في الإدخال", MessageBoxButton.OK, MessageBoxImage.Error);
-                PerformanceNumberTextBox.Focus();
-                return;
-            }
-
-            try
-            {
-                var employee = await _authService.LoginByPerformanceNumberAsync(perfText);
-
-                if (employee != null)
+                case AuthStatus.RequiresInitialPasswordSetup when result.Employee != null:
                 {
-                    // Store the logged-in user's information
-                    App.SetCurrentUser(employee);
-                    _loginSucceeded = true;
+                    PasswordBox.Clear();
+                    var setupDialog = new ChangePasswordDialog(
+                        _authService,
+                        _passwordHasher,
+                        result.Employee.Id,
+                        result.Employee.Name,
+                        ChangePasswordMode.FirstTimeSetup)
+                    {
+                        Owner = this
+                    };
 
-                    // Open the dashboard window after login
-                    var dashboardWindow = _serviceProvider.GetRequiredService<DashboardWindow>();
-                    dashboardWindow.Show();
-
-                    // Close the login window
-                    this.Close();
+                    if (setupDialog.ShowDialog() == true && setupDialog.UpdatedEmployee != null)
+                    {
+                        CompleteLogin(setupDialog.UpdatedEmployee);
+                    }
+                    else
+                    {
+                        await LoadActiveEmployeesAsync(selectedEmployee.Id);
+                    }
+                    break;
                 }
-                else
+
+                case AuthStatus.RequiresPasswordChange when result.Employee != null:
                 {
-                    WpfMessageBox.Show("رقم الأداء غير صحيح أو الحساب غير نشط.", "خطأ في الدخول", MessageBoxButton.OK, MessageBoxImage.Error);
-                    PerformanceNumberTextBox.Focus();
-                    PerformanceNumberTextBox.SelectAll();
+                    PasswordBox.Clear();
+                    var changeDialog = new ChangePasswordDialog(
+                        _authService,
+                        _passwordHasher,
+                        result.Employee.Id,
+                        result.Employee.Name,
+                        ChangePasswordMode.ForcedChange)
+                    {
+                        Owner = this
+                    };
+
+                    if (changeDialog.ShowDialog() == true && changeDialog.UpdatedEmployee != null)
+                    {
+                        CompleteLogin(changeDialog.UpdatedEmployee);
+                    }
+                    else
+                    {
+                        ShowError("تم إلغاء تغيير كلمة المرور الإجباري. يجب تغيير كلمة المرور للمتابعة.");
+                        PasswordBox.Focus();
+                    }
+                    break;
                 }
-            }
-            catch (Exception ex)
-            {
-                WpfMessageBox.Show($"حدث خطأ أثناء التحقق من الدخول:\n{ex.Message}", "خطأ في النظام", MessageBoxButton.OK, MessageBoxImage.Error);
+
+                case AuthStatus.InactiveEmployee:
+                    PasswordBox.Clear();
+                    ShowError(result.ErrorMessage ?? "هذا الحساب غير نشط ولا يمكن تسجيل الدخول به.");
+                    await LoadActiveEmployeesAsync();
+                    break;
+
+                default:
+                    ShowError(result.ErrorMessage ?? "كلمة المرور غير صحيحة.");
+                    PasswordBox.Focus();
+                    PasswordBox.SelectAll();
+                    break;
             }
         }
         catch (Exception ex)
         {
-            WpfMessageBox.Show($"حدث خطأ غير متوقع:\n{ex.Message}", "خطأ في النظام", MessageBoxButton.OK, MessageBoxImage.Error);
+            WpfMessageBox.Show(
+                $"حدث خطأ أثناء التحقق من الدخول:\n{ex.Message}",
+                "خطأ في النظام",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
         }
         finally
         {
             _isLoggingIn = false;
-            LoginButton.IsEnabled = true;
+            if (IsLoaded && !_loginSucceeded)
+            {
+                LoginButton.IsEnabled = _employees.Count > 0;
+            }
+        }
+    }
+
+    private void CompleteLogin(Employee employee)
+    {
+        _loginSucceeded = true;
+
+        if (WpfApplication.Current is App currentApp)
+        {
+            currentApp.CompleteLoginAndOpenDashboard(employee, this);
+        }
+        else
+        {
+            App.SetCurrentUser(employee);
+            var dashboardWindow = _serviceProvider.GetRequiredService<DashboardWindow>();
+            dashboardWindow.Show();
+            this.Close();
         }
     }
 

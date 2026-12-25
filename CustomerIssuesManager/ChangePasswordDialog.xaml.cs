@@ -1,0 +1,185 @@
+using CustomerIssuesManager.Core.Models;
+using CustomerIssuesManager.Core.Services;
+using System;
+using System.Windows;
+using System.Windows.Input;
+
+namespace CustomerIssuesManager;
+
+public enum ChangePasswordMode
+{
+    FirstTimeSetup,
+    ForcedChange,
+    SelfChange
+}
+
+public partial class ChangePasswordDialog : Window
+{
+    private readonly IAuthService _authService;
+    private readonly IPasswordHasher _passwordHasher;
+    private readonly int _employeeId;
+    private readonly string _employeeName;
+    private readonly ChangePasswordMode _mode;
+    private bool _isSubmitting;
+
+    public Employee? UpdatedEmployee { get; private set; }
+
+    public ChangePasswordDialog(
+        IAuthService authService,
+        IPasswordHasher passwordHasher,
+        int employeeId,
+        string employeeName,
+        ChangePasswordMode mode)
+    {
+        InitializeComponent();
+        _authService = authService ?? throw new ArgumentNullException(nameof(authService));
+        _passwordHasher = passwordHasher ?? throw new ArgumentNullException(nameof(passwordHasher));
+        _employeeId = employeeId;
+        _employeeName = employeeName;
+        _mode = mode;
+
+        ConfigureModeUi();
+
+        SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
+        Loaded += ChangePasswordDialog_Loaded;
+    }
+
+    private void ConfigureModeUi()
+    {
+        switch (_mode)
+        {
+            case ChangePasswordMode.FirstTimeSetup:
+                Title = "تعيين كلمة المرور لأول مرة";
+                HeaderTitleTextBlock.Text = "🔑 تعيين كلمة المرور لأول مرة";
+                HeaderSubtitleTextBlock.Text = $"الحساب: {_employeeName}";
+                CurrentPasswordPanel.Visibility = Visibility.Collapsed;
+                InfoBannerBorder.Visibility = Visibility.Visible;
+                InfoBannerTextBlock.Text =
+                    "ده أول تسجيل دخول للحساب ده. يرجى اختيار كلمة مرور جديدة وتأكيدها للمتابعة.";
+                SaveButton.Content = "✅ حفظ كلمة المرور والدخول";
+                break;
+
+            case ChangePasswordMode.ForcedChange:
+                Title = "تغيير كلمة المرور المؤقتة";
+                HeaderTitleTextBlock.Text = "🔒 تغيير كلمة المرور الإجباري";
+                HeaderSubtitleTextBlock.Text = $"الحساب: {_employeeName}";
+                CurrentPasswordPanel.Visibility = Visibility.Visible;
+                CurrentPasswordLabel.Content = "كلمة المرور المؤقتة الحالية: *";
+                InfoBannerBorder.Visibility = Visibility.Visible;
+                InfoBannerTextBlock.Text =
+                    "تم إعادة تعيين كلمة المرور لحسابك بواسطة مدير النظام. يرجى إدخال كلمة المرور المؤقتة ثم اختيار كلمة مرور جديدة للمتابعة.";
+                SaveButton.Content = "✅ تغيير كلمة المرور والدخول";
+                break;
+
+            default:
+                Title = "تغيير كلمة المرور";
+                HeaderTitleTextBlock.Text = "🔑 تغيير كلمة المرور";
+                HeaderSubtitleTextBlock.Text = $"الحساب: {_employeeName}";
+                CurrentPasswordPanel.Visibility = Visibility.Visible;
+                CurrentPasswordLabel.Content = "كلمة المرور الحالية: *";
+                InfoBannerBorder.Visibility = Visibility.Collapsed;
+                SaveButton.Content = "💾 حفظ كلمة المرور";
+                break;
+        }
+    }
+
+    private void ChangePasswordDialog_Loaded(object sender, RoutedEventArgs e)
+    {
+        WindowBoundsHelper.ClampToWorkArea(this);
+        if (_mode == ChangePasswordMode.FirstTimeSetup)
+        {
+            NewPasswordBox.Focus();
+            Keyboard.Focus(NewPasswordBox);
+        }
+        else
+        {
+            CurrentPasswordBox.Focus();
+            Keyboard.Focus(CurrentPasswordBox);
+        }
+    }
+
+    private void ShowError(string message)
+    {
+        ErrorTextBlock.Text = message;
+        ErrorTextBlock.Visibility = Visibility.Visible;
+    }
+
+    private void ClearError()
+    {
+        ErrorTextBlock.Text = string.Empty;
+        ErrorTextBlock.Visibility = Visibility.Collapsed;
+    }
+
+    private async void SaveButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isSubmitting)
+        {
+            return;
+        }
+
+        ClearError();
+
+        var currentPassword = CurrentPasswordBox.Password;
+        var newPassword = NewPasswordBox.Password;
+        var confirmPassword = ConfirmPasswordBox.Password;
+
+        if (_mode != ChangePasswordMode.FirstTimeSetup && string.IsNullOrEmpty(currentPassword))
+        {
+            ShowError("يرجى إدخال كلمة المرور الحالية.");
+            CurrentPasswordBox.Focus();
+            return;
+        }
+
+        var validation = _passwordHasher.ValidatePasswordPolicy(newPassword);
+        if (!validation.IsValid)
+        {
+            ShowError(validation.ErrorMessage ?? "كلمة المرور الجديدة غير صالحة.");
+            NewPasswordBox.Focus();
+            return;
+        }
+
+        if (!string.Equals(newPassword, confirmPassword, StringComparison.Ordinal))
+        {
+            ShowError("كلمة المرور الجديدة وتأكيدها غير متطابقتين.");
+            ConfirmPasswordBox.Focus();
+            ConfirmPasswordBox.SelectAll();
+            return;
+        }
+
+        _isSubmitting = true;
+        try
+        {
+            using (BusyScope.Enter(SaveButton, CancelButton))
+            {
+                if (_mode == ChangePasswordMode.FirstTimeSetup)
+                {
+                    UpdatedEmployee = await _authService.SetInitialPasswordAsync(_employeeId, newPassword);
+                }
+                else
+                {
+                    UpdatedEmployee = await _authService.ChangeOwnPasswordAsync(_employeeId, currentPassword, newPassword);
+                }
+            }
+
+            CurrentPasswordBox.Clear();
+            NewPasswordBox.Clear();
+            ConfirmPasswordBox.Clear();
+            DialogResult = true;
+            Close();
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex.Message);
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private void CancelButton_Click(object sender, RoutedEventArgs e)
+    {
+        DialogResult = false;
+        Close();
+    }
+}

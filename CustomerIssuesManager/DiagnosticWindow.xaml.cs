@@ -1,4 +1,5 @@
 using CustomerIssuesManager.Core.Data;
+using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,6 +10,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Input;
 using WpfKeyEventArgs = System.Windows.Input.KeyEventArgs;
+using WpfMessageBox = System.Windows.MessageBox;
 
 namespace CustomerIssuesManager
 {
@@ -24,13 +26,31 @@ namespace CustomerIssuesManager
             _logBuilder = new StringBuilder();
 
             SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
-            Loaded += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
+            Loaded += DiagnosticWindow_Loaded;
             PreviewKeyDown += DiagnosticWindow_PreviewKeyDown;
 
             LogMessage("🔍 تم فتح نافذة التشخيص");
             LogMessage($"⏰ الوقت: {DateDisplayFormatter.FormatDateTimeWithSeconds(DateTime.Now)}");
             LogMessage("📋 اضغط على أحد أزرار الاختبار بالأسفل لفحص قاعدة البيانات أو الخدمات.");
             LogMessage(string.Empty);
+        }
+
+        private void DiagnosticWindow_Loaded(object sender, RoutedEventArgs e)
+        {
+            var session = _serviceProvider.GetService<ICurrentUserSession>();
+            var isAdmin = session?.IsAdmin ?? EmployeeRoles.IsAdmin(App.CurrentUser?.Role);
+            if (!isAdmin)
+            {
+                WpfMessageBox.Show(
+                    CurrentUserSession.AdminOnlyErrorMessage,
+                    "صلاحيات غير كافية",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                Close();
+                return;
+            }
+
+            WindowBoundsHelper.ClampToWorkArea(this);
         }
 
         private void DiagnosticWindow_PreviewKeyDown(object sender, WpfKeyEventArgs e)

@@ -22,9 +22,11 @@ namespace CustomerIssuesManager
         private readonly IPdfReportService _pdfReportService;
         private readonly IPrintService _printService;
         private readonly IServiceProvider _serviceProvider;
+        private readonly ICurrentUserSession? _currentUserSession;
         private readonly NotificationService? _notificationService;
         private CaseStatistics? _latestStatistics;
         private bool _isOpeningCase;
+        private bool _forceClosing;
 
         public DashboardWindow(
             ICaseService caseService,
@@ -39,7 +41,15 @@ namespace CustomerIssuesManager
                 _pdfReportService = pdfReportService;
                 _printService = printService;
                 _serviceProvider = serviceProvider;
+                _currentUserSession = serviceProvider.GetService<ICurrentUserSession>();
                 _notificationService = new NotificationService(this);
+
+                if (_currentUserSession != null)
+                {
+                    _currentUserSession.SessionChanged += CurrentUserSession_SessionChanged;
+                }
+
+                ApplyCurrentUserAndPermissions();
                 
                 this.SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
                 this.Loaded += DashboardWindow_Loaded;
@@ -54,9 +64,91 @@ namespace CustomerIssuesManager
             }
         }
 
+        public void PrepareForForceCloseWithoutShutdown()
+        {
+            _forceClosing = true;
+        }
+
+        private void CurrentUserSession_SessionChanged(object? sender, EventArgs e)
+        {
+            if (Dispatcher.CheckAccess())
+            {
+                ApplyCurrentUserAndPermissions();
+            }
+            else
+            {
+                Dispatcher.InvokeAsync(ApplyCurrentUserAndPermissions);
+            }
+        }
+
+        private bool IsCurrentUserAdmin()
+        {
+            return _currentUserSession?.IsAdmin ?? EmployeeRoles.IsAdmin(App.CurrentUser?.Role);
+        }
+
+        private bool EnsureAdminOrShowDenied()
+        {
+            if (IsCurrentUserAdmin())
+            {
+                return true;
+            }
+
+            WpfMessageBox.Show(
+                CurrentUserSession.AdminOnlyErrorMessage,
+                "صلاحيات غير كافية",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return false;
+        }
+
+        private void ApplyCurrentUserAndPermissions()
+        {
+            var user = _currentUserSession?.CurrentUser ?? App.CurrentUser;
+            var isAdmin = IsCurrentUserAdmin();
+
+            if (CurrentUserNameLabel != null)
+            {
+                CurrentUserNameLabel.Text = user != null
+                    ? $"👤 {user.Name}"
+                    : "نظام إدارة مشاكل العملاء";
+            }
+
+            if (CurrentUserRoleBadgeTextBlock != null)
+            {
+                CurrentUserRoleBadgeTextBlock.Text = EmployeeRoles.GetArabicDisplayName(user?.Role);
+            }
+
+            if (CurrentUserRoleBadgeBorder != null)
+            {
+                var brushKey = isAdmin ? "AccentBrush" : "SecondaryBrush";
+                if (TryFindResource(brushKey) is System.Windows.Media.Brush brush)
+                {
+                    CurrentUserRoleBadgeBorder.Background = brush;
+                }
+            }
+
+            var adminVisibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
+            if (OpenEmployeesButton != null)
+            {
+                OpenEmployeesButton.Visibility = adminVisibility;
+                OpenEmployeesButton.IsEnabled = isAdmin;
+            }
+
+            if (OpenSettingsButton != null)
+            {
+                OpenSettingsButton.Visibility = adminVisibility;
+                OpenSettingsButton.IsEnabled = isAdmin;
+            }
+        }
+
         private void DashboardWindow_Closed(object? sender, EventArgs e)
         {
-            System.Diagnostics.Debug.WriteLine("DashboardWindow closed");
+            if (_currentUserSession != null)
+            {
+                _currentUserSession.SessionChanged -= CurrentUserSession_SessionChanged;
+            }
+
+            System.Diagnostics.Debug.WriteLine($"DashboardWindow closed (forceClosing={_forceClosing})");
         }
 
         private async void DashboardWindow_Loaded(object sender, RoutedEventArgs e)
@@ -246,8 +338,21 @@ namespace CustomerIssuesManager
         {
             try
             {
+                var app = System.Windows.Application.Current;
+                if (app != null)
+                {
+                    app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                }
+
                 var mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
                 mainWindow.Show();
+
+                if (app != null)
+                {
+                    app.ShutdownMode = ShutdownMode.OnLastWindowClose;
+                }
+
+                _forceClosing = true;
                 this.Close();
             }
             catch (Exception ex)
@@ -272,10 +377,16 @@ namespace CustomerIssuesManager
 
         private void OpenEmployeeManagement_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsureAdminOrShowDenied())
+            {
+                return;
+            }
+
             try
             {
                 var employeeManagementWindow = _serviceProvider.GetRequiredService<ManageEmployeesWindow>();
-                employeeManagementWindow.Show();
+                employeeManagementWindow.Owner = this;
+                employeeManagementWindow.ShowDialog();
             }
             catch (Exception ex)
             {
@@ -285,14 +396,68 @@ namespace CustomerIssuesManager
 
         private void OpenSettings_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsureAdminOrShowDenied())
+            {
+                return;
+            }
+
             try
             {
                 var settingsWindow = _serviceProvider.GetRequiredService<SettingsWindow>();
-                settingsWindow.Show();
+                settingsWindow.Owner = this;
+                settingsWindow.ShowDialog();
             }
             catch (Exception ex)
             {
                 _notificationService?.ShowNotification($"خطأ في فتح الإعدادات: {ex.Message}", NotificationType.Error);
+            }
+        }
+
+        private void ChangePassword_Click(object sender, RoutedEventArgs e)
+        {
+            var currentUser = _currentUserSession?.CurrentUser ?? App.CurrentUser;
+            if (currentUser == null)
+            {
+                return;
+            }
+
+            try
+            {
+                var authService = _serviceProvider.GetRequiredService<IAuthService>();
+                var passwordHasher = _serviceProvider.GetRequiredService<IPasswordHasher>();
+                var dialog = new ChangePasswordDialog(
+                    authService,
+                    passwordHasher,
+                    currentUser.Id,
+                    currentUser.Name,
+                    ChangePasswordMode.SelfChange)
+                {
+                    Owner = this
+                };
+
+                if (dialog.ShowDialog() == true)
+                {
+                    _notificationService?.ShowNotification("تم تغيير كلمة المرور بنجاح", NotificationType.Success);
+                }
+            }
+            catch (Exception ex)
+            {
+                WpfMessageBox.Show($"تعذر تغيير كلمة المرور:\n{ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private async void SwitchUser_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                if (System.Windows.Application.Current is App currentApp)
+                {
+                    await currentApp.SwitchUserAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                WpfMessageBox.Show($"تعذر تبديل المستخدم:\n{ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 

@@ -39,6 +39,7 @@ namespace CustomerIssuesManager
 
         private readonly ICaseService _caseService;
         private readonly IServiceProvider _serviceProvider;
+        private readonly ICurrentUserSession? _currentUserSession;
         private readonly NotificationService _notificationService;
         private readonly LoadingService _loadingService;
         private readonly DispatcherTimer _timer;
@@ -52,6 +53,7 @@ namespace CustomerIssuesManager
         private bool _allowClose;
         private bool _shutdownAfterClose;
         private bool _isNavigatingToDashboard;
+        private bool _isSwitchingUser;
         private bool _yearlySearchPlaceholderInitialized;
         private bool _isOpeningAttachmentDetails;
         private List<Case> _allCases = new();
@@ -71,9 +73,17 @@ namespace CustomerIssuesManager
                 
                 _caseService = caseService;
                 _serviceProvider = serviceProvider;
+                _currentUserSession = serviceProvider.GetService<ICurrentUserSession>();
                 _notificationService = new NotificationService(this);
                 _loadingService = new LoadingService(this);
                 System.Diagnostics.Debug.WriteLine("MainWindow: Services initialized");
+
+                if (_currentUserSession != null)
+                {
+                    _currentUserSession.SessionChanged += CurrentUserSession_SessionChanged;
+                }
+
+                ApplyCurrentUserAndPermissions();
 
                 // Clamp non-maximized size to screen work area
                 this.SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
@@ -112,18 +122,157 @@ namespace CustomerIssuesManager
             }
         }
 
+        private void CurrentUserSession_SessionChanged(object? sender, EventArgs e)
+        {
+            if (Dispatcher.CheckAccess())
+            {
+                ApplyCurrentUserAndPermissions();
+            }
+            else
+            {
+                Dispatcher.InvokeAsync(ApplyCurrentUserAndPermissions);
+            }
+        }
+
+        private bool IsCurrentUserAdmin()
+        {
+            return _currentUserSession?.IsAdmin ?? EmployeeRoles.IsAdmin(App.CurrentUser?.Role);
+        }
+
+        private bool EnsureAdminOrShowDenied()
+        {
+            if (IsCurrentUserAdmin())
+            {
+                return true;
+            }
+
+            WpfMessageBox.Show(
+                CurrentUserSession.AdminOnlyErrorMessage,
+                "صلاحيات غير كافية",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return false;
+        }
+
+        private void ApplyCurrentUserAndPermissions()
+        {
+            var user = _currentUserSession?.CurrentUser ?? App.CurrentUser;
+            var isAdmin = IsCurrentUserAdmin();
+
+            if (CurrentUserNameLabel != null)
+            {
+                CurrentUserNameLabel.Text = user != null ? $"👤 {user.Name}" : "غير مسجل";
+            }
+
+            if (CurrentUserRoleBadgeTextBlock != null)
+            {
+                CurrentUserRoleBadgeTextBlock.Text = EmployeeRoles.GetArabicDisplayName(user?.Role);
+            }
+
+            if (CurrentUserRoleBadgeBorder != null)
+            {
+                var brushKey = isAdmin ? "AccentBrush" : "SecondaryBrush";
+                if (TryFindResource(brushKey) is System.Windows.Media.Brush brush)
+                {
+                    CurrentUserRoleBadgeBorder.Background = brush;
+                }
+            }
+
+            var adminVisibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
+
+            if (ManageEmployeesMenuItem != null)
+            {
+                ManageEmployeesMenuItem.Visibility = adminVisibility;
+                ManageEmployeesMenuItem.IsEnabled = isAdmin;
+            }
+
+            if (BackupMenuItem != null)
+            {
+                BackupMenuItem.Visibility = adminVisibility;
+                BackupMenuItem.IsEnabled = isAdmin;
+            }
+
+            if (SettingsMenuItem != null)
+            {
+                SettingsMenuItem.Visibility = adminVisibility;
+                SettingsMenuItem.IsEnabled = isAdmin;
+            }
+
+            if (SettingsButton != null)
+            {
+                SettingsButton.Visibility = adminVisibility;
+                SettingsButton.IsEnabled = isAdmin;
+            }
+        }
+
+        public async Task<bool> EnsureUnsavedChangesResolvedForSwitchAsync()
+        {
+            if (_selectedCase == null || !_hasUnsavedChanges)
+            {
+                return true;
+            }
+
+            var savePromptResult = WpfMessageBox.Show(
+                "في تعديلات مش محفوظة على المشكلة الحالية.\nهل عايز تحفظ التغييرات قبل تبديل المستخدم؟",
+                "تغييرات غير محفوظة",
+                MessageBoxButton.YesNoCancel,
+                MessageBoxImage.Warning,
+                MessageBoxResult.Cancel);
+
+            if (savePromptResult == MessageBoxResult.Cancel)
+            {
+                return false;
+            }
+
+            if (savePromptResult == MessageBoxResult.No)
+            {
+                _hasUnsavedChanges = false;
+                return true;
+            }
+
+            bool saved = await SaveChangesAsync(refreshAfterSave: false);
+            if (!saved)
+            {
+                WpfMessageBox.Show(
+                    "تعذر حفظ التغييرات، لذلك تم إلغاء تبديل المستخدم.",
+                    "لم يتم حفظ التغييرات",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return false;
+            }
+
+            _hasUnsavedChanges = false;
+            return true;
+        }
+
+        public void PrepareForForceCloseWithoutShutdown()
+        {
+            _allowClose = true;
+            _isSwitchingUser = true;
+            _shutdownAfterClose = false;
+            _isNavigatingToDashboard = false;
+            _isClosingInProgress = false;
+        }
+
         private void SetupKeyboardShortcuts()
         {
             // Add keyboard shortcuts
             this.KeyDown += MainWindow_KeyDown;
 
-            // Focus search on Ctrl+F & hidden developer diagnostic shortcut Ctrl+Shift+D
+            // Focus search on Ctrl+F & hidden developer diagnostic shortcut Ctrl+Shift+D (Admin-only)
             this.PreviewKeyDown += (s, e) =>
             {
                 if (e.Key == Key.D && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
                 {
-                    Diagnostic_Click(this, new RoutedEventArgs());
                     e.Handled = true;
+                    if (IsCurrentUserAdmin())
+                    {
+                        Diagnostic_Click(this, new RoutedEventArgs());
+                    }
+                    else
+                    {
+                        EnsureAdminOrShowDenied();
+                    }
                     return;
                 }
 
@@ -1987,6 +2136,11 @@ namespace CustomerIssuesManager
 
         private async void ManageEmployeesButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsureAdminOrShowDenied())
+            {
+                return;
+            }
+
             try
             {
                 var manageEmployeesWindow = _serviceProvider.GetRequiredService<ManageEmployeesWindow>();
@@ -1997,6 +2151,54 @@ namespace CustomerIssuesManager
             catch (Exception ex)
             {
                 _notificationService.ShowError("فشل في فتح نافذة إدارة الموظفين", ex.Message, "تأكد من أن النافذة متاحة وحاول مرة أخرى");
+            }
+        }
+
+        private void ChangePassword_Click(object sender, RoutedEventArgs e)
+        {
+            var currentUser = _currentUserSession?.CurrentUser ?? App.CurrentUser;
+            if (currentUser == null)
+            {
+                return;
+            }
+
+            try
+            {
+                var authService = _serviceProvider.GetRequiredService<IAuthService>();
+                var passwordHasher = _serviceProvider.GetRequiredService<IPasswordHasher>();
+                var dialog = new ChangePasswordDialog(
+                    authService,
+                    passwordHasher,
+                    currentUser.Id,
+                    currentUser.Name,
+                    ChangePasswordMode.SelfChange)
+                {
+                    Owner = this
+                };
+
+                if (dialog.ShowDialog() == true)
+                {
+                    _notificationService.ShowSuccess("تم تغيير كلمة المرور بنجاح");
+                }
+            }
+            catch (Exception ex)
+            {
+                WpfMessageBox.Show($"تعذر تغيير كلمة المرور:\n{ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private async void SwitchUser_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                if (System.Windows.Application.Current is App currentApp)
+                {
+                    await currentApp.SwitchUserAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                WpfMessageBox.Show($"تعذر تبديل المستخدم:\n{ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -2075,6 +2277,11 @@ namespace CustomerIssuesManager
 
         private void Diagnostic_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsureAdminOrShowDenied())
+            {
+                return;
+            }
+
             try
             {
                 var diagnosticWindow = _serviceProvider.GetRequiredService<DiagnosticWindow>();
@@ -2388,6 +2595,11 @@ namespace CustomerIssuesManager
 
         private void SettingsButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsureAdminOrShowDenied())
+            {
+                return;
+            }
+
             try
             {
                 var settingsWindow = _serviceProvider.GetRequiredService<SettingsWindow>();
@@ -3140,6 +3352,11 @@ namespace CustomerIssuesManager
 
         private async void BackupButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!EnsureAdminOrShowDenied())
+            {
+                return;
+            }
+
             await _loadingService.ExecuteWithLoadingAsync(async () =>
             {
                 try
@@ -3147,6 +3364,10 @@ namespace CustomerIssuesManager
                     var backupService = _serviceProvider.GetRequiredService<IBackupService>();
                     await backupService.CreateBackupAsync();
                     _notificationService.ShowSuccess("تم إنشاء نسخة احتياطية بنجاح");
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    WpfMessageBox.Show(ex.Message, "صلاحيات غير كافية", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
                 catch (Exception ex)
                 {
@@ -3744,6 +3965,10 @@ namespace CustomerIssuesManager
         {
             if (_allowClose)
             {
+                if (_isNavigatingToDashboard && System.Windows.Application.Current != null)
+                {
+                    System.Windows.Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                }
                 return;
             }
 
@@ -3788,6 +4013,10 @@ namespace CustomerIssuesManager
 
             if (_isNavigatingToDashboard)
             {
+                if (System.Windows.Application.Current != null)
+                {
+                    System.Windows.Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                }
                 _allowClose = true;
                 return;
             }
@@ -3853,13 +4082,34 @@ namespace CustomerIssuesManager
         
         protected override void OnClosed(EventArgs e)
         {
+            if (_currentUserSession != null)
+            {
+                _currentUserSession.SessionChanged -= CurrentUserSession_SessionChanged;
+            }
+
             _timer?.Stop();
             base.OnClosed(e);
 
+            if (_isSwitchingUser)
+            {
+                return;
+            }
+
             if (_isNavigatingToDashboard)
             {
+                var app = System.Windows.Application.Current;
+                if (app != null)
+                {
+                    app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                }
+
                 var dashboardWindow = _serviceProvider.GetRequiredService<DashboardWindow>();
                 dashboardWindow.Show();
+
+                if (app != null)
+                {
+                    app.ShutdownMode = ShutdownMode.OnLastWindowClose;
+                }
             }
             else if (_shutdownAfterClose || !System.Windows.Application.Current.Windows.OfType<DashboardWindow>().Any())
             {

@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json.Serialization;
 
 namespace CustomerIssuesManager.Core.Models;
 
@@ -22,6 +23,27 @@ public class Employee
     public DateTime CreatedDate { get; set; } = DateTime.Now;
 
     public bool IsActive { get; set; } = true;
+
+    [MaxLength(256)]
+    [JsonIgnore]
+    public string? PasswordHash { get; set; }
+
+    [Required]
+    [MaxLength(32)]
+    public string Role { get; set; } = EmployeeRoles.Default;
+
+    public bool MustChangePassword { get; set; } = false;
+
+    [NotMapped]
+    public string RoleDisplayName => EmployeeRoles.GetArabicDisplayName(Role);
+
+    [NotMapped]
+    public bool HasPassword => !string.IsNullOrWhiteSpace(PasswordHash);
+
+    [NotMapped]
+    public string PasswordStatusDisplay => !HasPassword
+        ? "لم تُعيّن بعد"
+        : (MustChangePassword ? "مطلوب تغييرها" : "مُعيّنة");
 
     // Navigation Properties
     public virtual ICollection<Case> CreatedCases { get; set; } = new List<Case>();

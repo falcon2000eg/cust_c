@@ -1,4 +1,5 @@
 using CustomerIssuesManager.Core.Data;
+using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -10,13 +11,31 @@ namespace CustomerIssuesManager.Core.Services
     public class SettingsService : ISettingsService
     {
         private readonly string _settingsFilePath;
+        private readonly ICurrentUserSession? _currentUserSession;
         private AppSettings _settings;
         private readonly List<string> _validationErrors;
 
         public event EventHandler<SettingsChangedEventArgs>? SettingsChanged;
 
-        public SettingsService()
+        [ActivatorUtilitiesConstructor]
+        public SettingsService(ICurrentUserSession currentUserSession)
+            : this((ICurrentUserSession?)currentUserSession, requireSession: true)
         {
+        }
+
+        public SettingsService()
+            : this(null, requireSession: false)
+        {
+        }
+
+        private SettingsService(ICurrentUserSession? currentUserSession, bool requireSession)
+        {
+            if (requireSession && currentUserSession == null)
+            {
+                throw new ArgumentNullException(nameof(currentUserSession));
+            }
+
+            _currentUserSession = currentUserSession;
             _settingsFilePath = Path.Combine(AppContext.BaseDirectory, "settings.json");
             _validationErrors = new List<string>();
             _settings = new AppSettings();
@@ -28,6 +47,7 @@ namespace CustomerIssuesManager.Core.Services
         
         public void SetAttachmentManagementMode(string mode)
         {
+            _currentUserSession?.EnsureAdmin();
             var oldValue = _settings.AttachmentManagementMode;
             _settings.AttachmentManagementMode = mode;
             SaveSettings();
@@ -38,6 +58,7 @@ namespace CustomerIssuesManager.Core.Services
         
         public void SetCustomAttachmentsFolder(string folderPath)
         {
+            _currentUserSession?.EnsureAdmin();
             var oldValue = _settings.CustomAttachmentsFolder;
             _settings.CustomAttachmentsFolder = folderPath;
             SaveSettings();
@@ -48,6 +69,7 @@ namespace CustomerIssuesManager.Core.Services
         
         public void SetOrganizeByDate(bool organizeByDate)
         {
+            _currentUserSession?.EnsureAdmin();
             var oldValue = _settings.OrganizeByDate;
             _settings.OrganizeByDate = organizeByDate;
             SaveSettings();
@@ -60,6 +82,7 @@ namespace CustomerIssuesManager.Core.Services
         
         public void SetDarkMode(bool darkMode)
         {
+            _currentUserSession?.EnsureAdmin();
             var oldValue = _settings.DarkMode;
             _settings.DarkMode = darkMode;
             SaveSettings();
@@ -70,6 +93,7 @@ namespace CustomerIssuesManager.Core.Services
         
         public void SetShowNotifications(bool showNotifications)
         {
+            _currentUserSession?.EnsureAdmin();
             var oldValue = _settings.ShowNotifications;
             _settings.ShowNotifications = showNotifications;
             SaveSettings();
@@ -80,6 +104,7 @@ namespace CustomerIssuesManager.Core.Services
         
         public void SetLanguage(string language)
         {
+            _currentUserSession?.EnsureAdmin();
             var oldValue = _settings.Language;
             _settings.Language = language;
             SaveSettings();
@@ -92,6 +117,7 @@ namespace CustomerIssuesManager.Core.Services
         
         public void SetAutoBackup(bool autoBackup)
         {
+            _currentUserSession?.EnsureAdmin();
             var oldValue = _settings.AutoBackup;
             _settings.AutoBackup = autoBackup;
             SaveSettings();
@@ -102,6 +128,7 @@ namespace CustomerIssuesManager.Core.Services
         
         public void SetBackupCount(int count)
         {
+            _currentUserSession?.EnsureAdmin();
             var oldValue = _settings.BackupCount;
             _settings.BackupCount = count;
             SaveSettings();
@@ -112,6 +139,7 @@ namespace CustomerIssuesManager.Core.Services
         
         public void SetBackupRetention(int days)
         {
+            _currentUserSession?.EnsureAdmin();
             var oldValue = _settings.BackupRetention;
             _settings.BackupRetention = days;
             SaveSettings();
@@ -124,6 +152,7 @@ namespace CustomerIssuesManager.Core.Services
         
         public void SetDatabasePath(string path)
         {
+            _currentUserSession?.EnsureAdmin();
             var oldValue = _settings.DatabasePath;
             _settings.DatabasePath = path;
             SaveSettings();
@@ -149,6 +178,8 @@ namespace CustomerIssuesManager.Core.Services
 
         public async Task<bool> ImportSettingsAsync(string filePath)
         {
+            _currentUserSession?.EnsureAdmin();
+
             try
             {
                 if (!File.Exists(filePath))
@@ -174,6 +205,8 @@ namespace CustomerIssuesManager.Core.Services
 
         public async Task<bool> LoadSettingsFromJsonAsync(string json)
         {
+            _currentUserSession?.EnsureAdmin();
+
             try
             {
                 var importedSettings = await Task.Run(() => JsonSerializer.Deserialize<AppSettings>(json));

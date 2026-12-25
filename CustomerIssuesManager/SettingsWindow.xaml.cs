@@ -1,6 +1,8 @@
 using CustomerIssuesManager.Core.Data;
+using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
 using CustomerIssuesManager.Services;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Win32;
 using System;
 using System.Diagnostics;
@@ -25,6 +27,7 @@ namespace CustomerIssuesManager
         private readonly IServiceProvider? _serviceProvider;
         private readonly NotificationService _notificationService;
         private bool _isBackupOrRestoreInProgress;
+        private bool _forceClose;
 
         public SettingsWindow(
             IBackupService backupService,
@@ -48,9 +51,26 @@ namespace CustomerIssuesManager
             this.Closed += (_, _) => _settingsService.SettingsChanged -= SettingsService_SettingsChanged;
         }
 
+        public void PrepareForForceCloseWithoutShutdown()
+        {
+            _forceClose = true;
+            _isBackupOrRestoreInProgress = false;
+        }
+
+        private bool IsCurrentUserAdmin()
+        {
+            var session = _serviceProvider?.GetService<ICurrentUserSession>();
+            if (session != null)
+            {
+                return session.IsAdmin;
+            }
+
+            return EmployeeRoles.IsAdmin(App.CurrentUser?.Role);
+        }
+
         private void SettingsWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
         {
-            if (_isBackupOrRestoreInProgress)
+            if (!_forceClose && _isBackupOrRestoreInProgress)
             {
                 e.Cancel = true;
             }
@@ -58,6 +78,17 @@ namespace CustomerIssuesManager
 
         private void SettingsWindow_Loaded(object sender, RoutedEventArgs e)
         {
+            if (!IsCurrentUserAdmin())
+            {
+                WpfMessageBox.Show(
+                    CurrentUserSession.AdminOnlyErrorMessage,
+                    "صلاحيات غير كافية",
+                    WpfMessageBoxButton.OK,
+                    WpfMessageBoxImage.Warning);
+                Close();
+                return;
+            }
+
             WindowBoundsHelper.ClampToWorkArea(this);
             LoadCurrentSettings();
         }
@@ -407,8 +438,16 @@ namespace CustomerIssuesManager
             }
             finally
             {
-                SetActionButtonsEnabled(true);
+                if (IsLoaded)
+                {
+                    SetActionButtonsEnabled(true);
+                }
                 _isBackupOrRestoreInProgress = false;
+            }
+
+            if (!IsLoaded)
+            {
+                return;
             }
 
             if (restoreException != null)

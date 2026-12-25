@@ -26,7 +26,22 @@
 
                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                     <TextBlock Text="لوحة التحكم" Style="{StaticResource PageHeaderTextStyle}"/>
-                    <TextBlock Text="نظام إدارة مشاكل العملاء" Style="{StaticResource HeaderSubtitleTextStyle}" Margin="0,2,0,0"/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,3,0,0">
+                        <TextBlock x:Name="CurrentUserNameLabel"
+                                   Text="نظام إدارة مشاكل العملاء"
+                                   Style="{StaticResource HeaderSubtitleTextStyle}"
+                                   VerticalAlignment="Center"/>
+                        <Border x:Name="CurrentUserRoleBadgeBorder"
+                                Background="{StaticResource PrimaryBrush}"
+                                CornerRadius="10"
+                                Padding="8,2"
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Center">
+                            <TextBlock x:Name="CurrentUserRoleBadgeTextBlock"
+                                       Text="موظف"
+                                       Style="{StaticResource BadgeTextStyle}"/>
+                        </Border>
+                    </StackPanel>
                 </StackPanel>
 
                 <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -59,6 +74,18 @@
                             Click="RefreshStatistics_Click"
                             Style="{StaticResource SuccessButtonStyle}"
                             ToolTip="تحديث الإحصائيات وقائمة المشاكل النشطة"
+                            Margin="4"/>
+                    <Button x:Name="ChangePasswordButton"
+                            Content="🔑 كلمة المرور"
+                            Click="ChangePassword_Click"
+                            Style="{StaticResource CompactDarkHeaderButtonStyle}"
+                            ToolTip="تغيير كلمة المرور الخاصة بحسابك"
+                            Margin="4"/>
+                    <Button x:Name="SwitchUserButton"
+                            Content="🔄 تبديل المستخدم"
+                            Click="SwitchUser_Click"
+                            Style="{StaticResource CompactDarkHeaderButtonStyle}"
+                            ToolTip="تسجيل الخروج وتبديل المستخدم الحالي"
                             Margin="4"/>
                     <Button x:Name="HelpButton"
                             Content="❓ مساعدة"
