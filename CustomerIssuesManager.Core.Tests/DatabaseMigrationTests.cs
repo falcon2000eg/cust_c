@@ -47,14 +47,15 @@ public class DatabaseMigrationTests : IDisposable
         Assert.True(File.Exists(dbPath));
         Assert.False(result.WasLegacyBootstrapped);
         Assert.False(result.BackupCreated);
-        Assert.Equal(4, result.AppliedMigrations.Count);
+        Assert.Equal(5, result.AppliedMigrations.Count);
 
         var appliedHistory = await GetMigrationHistoryAsync(dbPath);
-        Assert.Equal(4, appliedHistory.Count);
+        Assert.Equal(5, appliedHistory.Count);
         Assert.Contains(DatabaseMigrationService.InitialCreateMigrationId, appliedHistory.Keys);
         Assert.Contains(DatabaseMigrationService.AddEnhancedCategoriesMigrationId, appliedHistory.Keys);
         Assert.Contains(appliedHistory.Keys, id => id.EndsWith("_SyncExistingSchema", StringComparison.Ordinal));
         Assert.Contains(appliedHistory.Keys, id => id.EndsWith("_PreserveAuditLogsOnCaseDelete", StringComparison.Ordinal));
+        Assert.Contains(appliedHistory.Keys, id => id.EndsWith("_AddCorrespondenceReplyFields", StringComparison.Ordinal));
 
         var admin = await context.Employees.SingleAsync(e => e.Id == 1);
         Assert.Equal("1", admin.PerformanceNumber);
@@ -62,6 +63,7 @@ public class DatabaseMigrationTests : IDisposable
 
         Assert.True(await ColumnExistsAsync(dbPath, "Attachments", "FileSize"));
         Assert.True(await IsColumnNullableAsync(dbPath, "AuditLogs", "CaseId"));
+        await AssertCorrespondenceReplyColumnsExistAndNullableAsync(dbPath);
 
         // Second run on an up-to-date DB should be a no-op with no extra pre-migration backup
         await using var secondContext = CreateContext(dbPath);
@@ -91,15 +93,17 @@ public class DatabaseMigrationTests : IDisposable
         Assert.True(File.Exists(result.BackupFilePath));
         Assert.True(new FileInfo(result.BackupFilePath!).Length > 0);
 
-        Assert.Single(result.AppliedMigrations);
-        Assert.EndsWith("_PreserveAuditLogsOnCaseDelete", result.AppliedMigrations[0], StringComparison.Ordinal);
+        Assert.Equal(2, result.AppliedMigrations.Count);
+        Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_PreserveAuditLogsOnCaseDelete", StringComparison.Ordinal));
+        Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddCorrespondenceReplyFields", StringComparison.Ordinal));
 
         var appliedHistory = await GetMigrationHistoryAsync(dbPath);
-        Assert.Equal(4, appliedHistory.Count);
+        Assert.Equal(5, appliedHistory.Count);
         Assert.All(appliedHistory.Values, v => Assert.Equal("8.0.0", v));
 
         Assert.True(await ColumnExistsAsync(dbPath, "Attachments", "FileSize"));
         Assert.True(await IsColumnNullableAsync(dbPath, "AuditLogs", "CaseId"));
+        await AssertCorrespondenceReplyColumnsExistAndNullableAsync(dbPath);
 
         await using var verifyContext = CreateContext(dbPath);
         var employee = await verifyContext.Employees.SingleAsync(e => e.Id == 1);
@@ -114,6 +118,16 @@ public class DatabaseMigrationTests : IDisposable
         var savedAudit = await verifyContext.AuditLogs.SingleAsync(l => l.Id == 30);
         Assert.Equal(10, savedAudit.CaseId);
         Assert.Equal("إنشاء", savedAudit.ActionType);
+
+        var savedCorr = await verifyContext.Correspondences.SingleAsync(c => c.Id == 40);
+        Assert.Equal("2025-0001", savedCorr.YearlySequenceNumber);
+        Assert.Equal("خدمة العملاء", savedCorr.Sender);
+        Assert.Equal("مراسلة قديمة قبل التحديث", savedCorr.MessageContent);
+        Assert.Null(savedCorr.Receiver);
+        Assert.Null(savedCorr.Subject);
+        Assert.Null(savedCorr.DateReceived);
+        Assert.Null(savedCorr.ResponseContent);
+        Assert.Null(savedCorr.ResponseDate);
     }
 
     [Fact]
@@ -135,12 +149,14 @@ public class DatabaseMigrationTests : IDisposable
         Assert.NotNull(result.BackupFilePath);
         Assert.True(File.Exists(result.BackupFilePath));
 
-        Assert.Equal(2, result.AppliedMigrations.Count);
+        Assert.Equal(3, result.AppliedMigrations.Count);
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_SyncExistingSchema", StringComparison.Ordinal));
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_PreserveAuditLogsOnCaseDelete", StringComparison.Ordinal));
+        Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddCorrespondenceReplyFields", StringComparison.Ordinal));
 
         Assert.True(await ColumnExistsAsync(dbPath, "Attachments", "FileSize"));
         Assert.True(await IsColumnNullableAsync(dbPath, "AuditLogs", "CaseId"));
+        await AssertCorrespondenceReplyColumnsExistAndNullableAsync(dbPath);
 
         await using var verifyContext = CreateContext(dbPath);
         var employee = await verifyContext.Employees.SingleAsync(e => e.Id == 1);
@@ -155,6 +171,15 @@ public class DatabaseMigrationTests : IDisposable
 
         var savedAudit = await verifyContext.AuditLogs.SingleAsync(l => l.Id == 30);
         Assert.Equal(10, savedAudit.CaseId);
+
+        var savedCorr = await verifyContext.Correspondences.SingleAsync(c => c.Id == 40);
+        Assert.Equal("2025-0001", savedCorr.YearlySequenceNumber);
+        Assert.Equal("مراسلة قديمة قبل التحديث", savedCorr.MessageContent);
+        Assert.Null(savedCorr.Receiver);
+        Assert.Null(savedCorr.Subject);
+        Assert.Null(savedCorr.DateReceived);
+        Assert.Null(savedCorr.ResponseContent);
+        Assert.Null(savedCorr.ResponseDate);
     }
 
     [Fact]
@@ -335,6 +360,9 @@ public class DatabaseMigrationTests : IDisposable
 
             INSERT INTO "AuditLogs" ("Id", "CaseId", "ActionType", "ActionDescription", "PerformedById", "PerformedByName", "Timestamp")
             VALUES (30, 10, 'إنشاء', 'تم إنشاء مشكلة', 1, 'مدير النظام', '2025-07-20 10:00:00');
+
+            INSERT INTO "Correspondences" ("Id", "CaseId", "CaseSequenceNumber", "YearlySequenceNumber", "Sender", "MessageContent", "SentDate", "CreatedById", "CreatedDate")
+            VALUES (40, 10, 1, '2025-0001', 'خدمة العملاء', 'مراسلة قديمة قبل التحديث', '2025-07-20 10:10:00', 1, '2025-07-20 10:10:00');
             """;
 
         if (includeAttachmentsFileSize)
@@ -446,5 +474,14 @@ public class DatabaseMigrationTests : IDisposable
 
         SqliteConnection.ClearAllPools();
         throw new InvalidOperationException($"Column {tableName}.{columnName} not found.");
+    }
+
+    private static async Task AssertCorrespondenceReplyColumnsExistAndNullableAsync(string dbPath)
+    {
+        foreach (var column in new[] { "Receiver", "Subject", "DateReceived", "ResponseContent", "ResponseDate" })
+        {
+            Assert.True(await ColumnExistsAsync(dbPath, "Correspondences", column), $"Expected Correspondences.{column} to exist.");
+            Assert.True(await IsColumnNullableAsync(dbPath, "Correspondences", column), $"Expected Correspondences.{column} to be nullable.");
+        }
     }
 }

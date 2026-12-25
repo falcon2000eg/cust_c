@@ -385,7 +385,7 @@ namespace CustomerIssuesManager.Core.Services
                     row.Cells.Add(CreateDataCell(
                         FormatDate(item.SentDate, includeTime: true),
                         isLtr: IsValidDate(item.SentDate)));
-                    row.Cells.Add(CreateDataCell(FormatText(item.MessageContent, "—")));
+                    row.Cells.Add(CreateCorrespondenceContentCell(item));
                     corrRows.Rows.Add(row);
                 }
 
@@ -818,6 +818,63 @@ namespace CustomerIssuesManager.Core.Services
                 BorderBrush = BorderBrush,
                 BorderThickness = new Thickness(0.5)
             };
+        }
+
+        private static TableCell CreateCorrespondenceContentCell(Correspondence item)
+        {
+            var cell = new TableCell
+            {
+                Padding = new Thickness(6, 5, 6, 5),
+                BorderBrush = BorderBrush,
+                BorderThickness = new Thickness(0.5)
+            };
+
+            var contentParagraph = new Paragraph
+            {
+                FontSize = 11.0,
+                Foreground = BodyTextBrush,
+                Margin = new Thickness(0),
+                LineHeight = 18
+            };
+            contentParagraph.Inlines.Add(new Run(FormatText(item.MessageContent, "—")));
+            cell.Blocks.Add(contentParagraph);
+
+            AddOptionalCorrespondenceFieldParagraph(cell, "الموضوع: ", item.Subject, isLtr: false);
+            AddOptionalCorrespondenceFieldParagraph(cell, "المستلم: ", item.Receiver, isLtr: false);
+            if (IsValidDate(item.DateReceived))
+            {
+                AddOptionalCorrespondenceFieldParagraph(cell, "تاريخ الاستلام: ", FormatDate(item.DateReceived, includeTime: false), isLtr: true);
+            }
+            AddOptionalCorrespondenceFieldParagraph(cell, "محتوى الرد: ", item.ResponseContent, isLtr: false);
+            if (IsValidDate(item.ResponseDate))
+            {
+                AddOptionalCorrespondenceFieldParagraph(cell, "تاريخ الرد: ", FormatDate(item.ResponseDate, includeTime: false), isLtr: true);
+            }
+
+            return cell;
+        }
+
+        private static void AddOptionalCorrespondenceFieldParagraph(TableCell cell, string label, string? value, bool isLtr)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return;
+            }
+
+            var detailParagraph = new Paragraph
+            {
+                FontSize = 10.0,
+                Foreground = BodyTextBrush,
+                Margin = new Thickness(0, 3, 0, 0),
+                LineHeight = 16
+            };
+            detailParagraph.Inlines.Add(new Run(label)
+            {
+                FontWeight = FontWeights.SemiBold,
+                Foreground = HeaderBackgroundBrush
+            });
+            detailParagraph.Inlines.Add(isLtr ? CreateLtrInline(value.Trim()) : new Run(value.Trim()));
+            cell.Blocks.Add(detailParagraph);
         }
 
         private static Inline CreateLtrInline(string text, bool isBold = false)

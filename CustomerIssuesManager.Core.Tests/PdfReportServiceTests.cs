@@ -333,6 +333,59 @@ public sealed class PdfReportServiceTests : IDisposable
         Assert.Equal("2026/05/12 14:30", PdfReportService.FormatDate(new DateTime(2026, 5, 12, 14, 30, 0), includeTime: true));
     }
 
+    [Fact]
+    public async Task CorrespondenceReplyFields_RenderCleanlyInSingleCaseAndCorrespondencePdfs_AndOmitWhenNullOrMinDate()
+    {
+        var sampleCase = CreateSampleCase(id: 205, customerName: "حسام الدين علي", subscriberNumber: "01091515010100");
+
+        var legacyCorr = sampleCase.Correspondences.First();
+        legacyCorr.Receiver = null;
+        legacyCorr.Subject = "   ";
+        legacyCorr.DateReceived = DateTime.MinValue;
+        legacyCorr.ResponseContent = null;
+        legacyCorr.ResponseDate = DateTime.MinValue;
+
+        var populatedCorr = new Correspondence
+        {
+            Id = 11,
+            CaseId = sampleCase.Id,
+            Case = sampleCase,
+            CaseSequenceNumber = 2,
+            YearlySequenceNumber = "2026-0002",
+            Sender = "مكتب الشكاوى",
+            Receiver = "الإدارة الهندسية",
+            Subject = "استفسار عن قراءة العداد",
+            MessageContent = "برجاء مراجعة القراءة الميدانية وإرسال الرد.",
+            SentDate = new DateTime(2026, 3, 7, 10, 0, 0),
+            DateReceived = new DateTime(2026, 3, 8),
+            ResponseContent = "تمت المراجعة وتعديل القراءة بنجاح.",
+            ResponseDate = new DateTime(2026, 3, 10),
+            CreatedById = sampleCase.CreatedById,
+            CreatedBy = sampleCase.CreatedBy
+        };
+        sampleCase.Correspondences.Add(populatedCorr);
+
+        // Legacy/null/MinValue row must produce zero extra detail lines
+        Assert.Empty(PdfReportService.GetPopulatedCorrespondenceDetailLines(legacyCorr));
+
+        // Populated row must produce all 5 Arabic detail lines with LTR flags on dates
+        var detailLines = PdfReportService.GetPopulatedCorrespondenceDetailLines(populatedCorr);
+        Assert.Equal(5, detailLines.Count);
+        Assert.Contains(detailLines, l => l.Label == "الموضوع: " && l.Value == "استفسار عن قراءة العداد" && !l.IsLtr);
+        Assert.Contains(detailLines, l => l.Label == "المستلم: " && l.Value == "الإدارة الهندسية" && !l.IsLtr);
+        Assert.Contains(detailLines, l => l.Label == "تاريخ الاستلام: " && l.Value == "2026/03/08" && l.IsLtr);
+        Assert.Contains(detailLines, l => l.Label == "محتوى الرد: " && l.Value == "تمت المراجعة وتعديل القراءة بنجاح." && !l.IsLtr);
+        Assert.Contains(detailLines, l => l.Label == "تاريخ الرد: " && l.Value == "2026/03/10" && l.IsLtr);
+
+        using var singleCaseStream = new MemoryStream();
+        await _pdfService.GenerateSingleCaseReportAsync(sampleCase, singleCaseStream);
+        AssertValidPdfBytes(singleCaseStream.ToArray());
+
+        using var corrReportStream = new MemoryStream();
+        await _pdfService.GenerateCorrespondenceReportAsync(sampleCase.Correspondences, corrReportStream, singleCaseContext: sampleCase);
+        AssertValidPdfBytes(corrReportStream.ToArray());
+    }
+
     private static void AssertValidPdfFile(string path)
     {
         Assert.True(File.Exists(path), $"Expected PDF file at {path}");

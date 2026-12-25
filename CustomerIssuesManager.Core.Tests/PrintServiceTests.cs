@@ -93,6 +93,69 @@ public sealed class PrintServiceTests : IDisposable
             var ltrSpans = FindLtrSpans(doc);
             Assert.Contains(ltrSpans, text => text == "01/09/15/15/01/01/00");
             Assert.Contains(ltrSpans, text => text == "2026/001");
+
+            // Legacy correspondence with null reply fields must omit reply labels cleanly
+            Assert.DoesNotContain("الموضوع:", allText);
+            Assert.DoesNotContain("المستلم:", allText);
+            Assert.DoesNotContain("تاريخ الاستلام:", allText);
+            Assert.DoesNotContain("محتوى الرد:", allText);
+            Assert.DoesNotContain("تاريخ الرد:", allText);
+        });
+    }
+
+    [Fact]
+    public void BuildCaseReportDocument_ShowsCorrespondenceReplyFieldsWhenPresent_AndOmitsNullOrMinDatesCleanly()
+    {
+        RunOnStaThread(() =>
+        {
+            using var context = CreateInitializedContext();
+            var printService = new PrintService(new CaseService(context), new StubDocumentPrinter(_ => PrintResult.Success()));
+            var sampleCase = CreateSampleCase(subscriberNumber: "01091515010100");
+
+            // First correspondence has null / DateTime.MinValue reply fields
+            sampleCase.Correspondences.First().DateReceived = DateTime.MinValue;
+            sampleCase.Correspondences.First().ResponseDate = null;
+
+            // Second correspondence has all 5 reply/tracking fields populated
+            sampleCase.Correspondences.Add(new Correspondence
+            {
+                Id = 2,
+                CaseId = sampleCase.Id,
+                CaseSequenceNumber = 2,
+                YearlySequenceNumber = "2026/002",
+                Sender = "خدمة العملاء",
+                Receiver = "الإدارة الفنية",
+                Subject = "طلب فحص عداد",
+                MessageContent = "برجاء فحص العداد وإفادتنا.",
+                SentDate = new DateTime(2026, 12, 23, 10, 0, 0),
+                DateReceived = new DateTime(2026, 12, 24),
+                ResponseContent = "تم الفحص والعداد يعمل بكفاءة.",
+                ResponseDate = new DateTime(2026, 12, 25),
+                CreatedById = sampleCase.CreatedById,
+                CreatedBy = sampleCase.CreatedBy
+            });
+
+            var doc = printService.BuildCaseReportDocument(sampleCase);
+            var allText = ExtractPlainText(doc);
+
+            Assert.Contains("الموضوع: طلب فحص عداد", allText);
+            Assert.Contains("المستلم: الإدارة الفنية", allText);
+            Assert.Contains("تاريخ الاستلام: 2026/12/24", allText);
+            Assert.Contains("محتوى الرد: تم الفحص والعداد يعمل بكفاءة.", allText);
+            Assert.Contains("تاريخ الرد: 2026/12/25", allText);
+            Assert.DoesNotContain("0001", allText);
+
+            var ltrSpans = FindLtrSpans(doc);
+            Assert.Contains(ltrSpans, text => text == "2026/12/24");
+            Assert.Contains(ltrSpans, text => text == "2026/12/25");
+
+            // Verify first (legacy) correspondence content cell has exactly 1 paragraph (no extra blank lines/labels)
+            var tables = doc.Blocks.OfType<Table>().ToList();
+            var corrTable = tables[1];
+            var dataRows = corrTable.RowGroups[1].Rows;
+            Assert.Equal(2, dataRows.Count);
+            Assert.Single(dataRows[0].Cells[3].Blocks);
+            Assert.Equal(6, dataRows[1].Cells[3].Blocks.Count);
         });
     }
 
