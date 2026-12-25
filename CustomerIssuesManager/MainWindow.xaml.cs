@@ -36,8 +36,10 @@ namespace CustomerIssuesManager
         private readonly DispatcherTimer _timer;
         private readonly SemaphoreSlim _caseDataLoadLock = new(1, 1);
         private volatile bool _isRestoringDatabase;
+        private bool _isUpdatingFilters;
         private bool _yearlySearchPlaceholderInitialized;
         private List<Case> _allCases = new();
+        private List<Case>? _advancedSearchResults;
         private Case? _selectedCase;
         private int _selectedCaseIndex = -1;
 
@@ -186,6 +188,7 @@ namespace CustomerIssuesManager
         {
             try
             {
+                _advancedSearchResults = null;
                 await _loadingService.ExecuteWithLoadingAsync(async () =>
                 {
                     await LoadCategoriesAsync();
@@ -245,6 +248,7 @@ namespace CustomerIssuesManager
                 _selectedCase = null;
                 _selectedCaseIndex = -1;
                 _allCases = new List<Case>();
+                _advancedSearchResults = null;
 
                 CasesListBox.SelectionChanged -= CasesListBox_SelectionChanged;
                 CasesListBox.SelectedItem = null;
@@ -270,8 +274,18 @@ namespace CustomerIssuesManager
                     _selectedCase = null;
                     _selectedCaseIndex = -1;
                     _allCases = new List<Case>();
+                    _advancedSearchResults = null;
 
-                    QuickSearchBox.Text = string.Empty;
+                    _isUpdatingFilters = true;
+                    try
+                    {
+                        QuickSearchBox.Text = string.Empty;
+                    }
+                    finally
+                    {
+                        _isUpdatingFilters = false;
+                    }
+
                     ClearCaseDisplay();
                     ClearCaseChildGrids();
                     UpdateSearchResultsSummary(0);
@@ -317,8 +331,16 @@ namespace CustomerIssuesManager
                         CategoryComboBox.SelectedValuePath = "Id";
                         
                         // Also populate the filter combobox with "الكل" option
-                        CategoryFilterComboBox.ItemsSource = filterCategories;
-                        CategoryFilterComboBox.SelectedIndex = 0; // Select "الكل" by default
+                        _isUpdatingFilters = true;
+                        try
+                        {
+                            CategoryFilterComboBox.ItemsSource = filterCategories;
+                            CategoryFilterComboBox.SelectedIndex = 0; // Select "الكل" by default
+                        }
+                        finally
+                        {
+                            _isUpdatingFilters = false;
+                        }
                         System.Diagnostics.Debug.WriteLine($"LoadCategoriesAsync: Categories loaded to UI successfully. CategoryComboBox count: {CategoryComboBox.Items.Count}, CategoryFilterComboBox count: {CategoryFilterComboBox.Items.Count}");
                         
                         // Categories loaded successfully
@@ -384,8 +406,16 @@ namespace CustomerIssuesManager
                         // Also populate the filter combobox with "الكل" option
                         var filterStatuses = new List<string> { "الكل" };
                         filterStatuses.AddRange(statusList);
-                        StatusFilterComboBox.ItemsSource = filterStatuses;
-                        StatusFilterComboBox.SelectedIndex = 0; // Select "الكل" by default
+                        _isUpdatingFilters = true;
+                        try
+                        {
+                            StatusFilterComboBox.ItemsSource = filterStatuses;
+                            StatusFilterComboBox.SelectedIndex = 0; // Select "الكل" by default
+                        }
+                        finally
+                        {
+                            _isUpdatingFilters = false;
+                        }
                         
                         System.Diagnostics.Debug.WriteLine($"LoadStatusOptionsAsync: Loaded {statusList.Count} status options: {string.Join(", ", statusList)}");
                         
@@ -474,13 +504,21 @@ namespace CustomerIssuesManager
                 var years = await _caseService.GetAvailableYearsAsync();
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    YearComboBox.Items.Clear();
-                    YearComboBox.Items.Add("الكل");
-                    foreach (var year in years)
+                    _isUpdatingFilters = true;
+                    try
                     {
-                        YearComboBox.Items.Add(year.ToString());
+                        YearComboBox.Items.Clear();
+                        YearComboBox.Items.Add("الكل");
+                        foreach (var year in years)
+                        {
+                            YearComboBox.Items.Add(year.ToString());
+                        }
+                        YearComboBox.SelectedIndex = 0;
                     }
-                    YearComboBox.SelectedIndex = 0;
+                    finally
+                    {
+                        _isUpdatingFilters = false;
+                    }
                 });
             }
             catch (Exception ex)
@@ -498,14 +536,22 @@ namespace CustomerIssuesManager
             {
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    SortComboBox.Items.Clear();
-                    SortComboBox.Items.Add("تاريخ الإنشاء (الأحدث)");
-                    SortComboBox.Items.Add("تاريخ الإنشاء (الأقدم)");
-                    SortComboBox.Items.Add("اسم العميل");
-                    SortComboBox.Items.Add("رقم المشترك");
-                    SortComboBox.Items.Add("حالة المشكلة");
-                    SortComboBox.Items.Add("التصنيف");
-                    SortComboBox.SelectedIndex = 0;
+                    _isUpdatingFilters = true;
+                    try
+                    {
+                        SortComboBox.Items.Clear();
+                        SortComboBox.Items.Add("تاريخ الإنشاء (الأحدث)");
+                        SortComboBox.Items.Add("تاريخ الإنشاء (الأقدم)");
+                        SortComboBox.Items.Add("اسم العميل");
+                        SortComboBox.Items.Add("رقم المشترك");
+                        SortComboBox.Items.Add("حالة المشكلة");
+                        SortComboBox.Items.Add("التصنيف");
+                        SortComboBox.SelectedIndex = 0;
+                    }
+                    finally
+                    {
+                        _isUpdatingFilters = false;
+                    }
                 });
             }
             catch (Exception ex)
@@ -532,8 +578,16 @@ namespace CustomerIssuesManager
 
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    SearchTypeComboBox.ItemsSource = searchTypes;
-                    SearchTypeComboBox.SelectedIndex = 0;
+                    _isUpdatingFilters = true;
+                    try
+                    {
+                        SearchTypeComboBox.ItemsSource = searchTypes;
+                        SearchTypeComboBox.SelectedIndex = 0;
+                    }
+                    finally
+                    {
+                        _isUpdatingFilters = false;
+                    }
                 });
             }
             catch (Exception ex)
@@ -591,14 +645,33 @@ namespace CustomerIssuesManager
 
         private void UpdateCasesList()
         {
+            if (CasesListBox == null)
+            {
+                return;
+            }
+
             var currentSelection = CasesListBox.SelectedItem;
+            var sourceList = _advancedSearchResults ?? _allCases;
+
             CasesListBox.ItemsSource = null;
-            CasesListBox.ItemsSource = _allCases.ToList();
-            
-            // Restore selection if it was a Case object
+            CasesListBox.ItemsSource = sourceList.ToList();
+
+            if (_advancedSearchResults != null)
+            {
+                if (SearchResultsSummary != null)
+                {
+                    SearchResultsSummary.Text = $"نتائج البحث المتقدم: {CasesListBox.Items.Count} مشكلة";
+                }
+            }
+            else
+            {
+                ApplyCurrentFilters();
+            }
+
+            // Restore selection if it is still visible in the list
             if (currentSelection is Case selectedCase)
             {
-                var caseToSelect = _allCases.FirstOrDefault(c => c.Id == selectedCase.Id);
+                var caseToSelect = CasesListBox.Items.OfType<Case>().FirstOrDefault(c => c.Id == selectedCase.Id);
                 if (caseToSelect != null)
                 {
                     CasesListBox.SelectedItem = caseToSelect;
@@ -625,7 +698,8 @@ namespace CustomerIssuesManager
             if (_isRestoringDatabase)
                 return;
 
-            _selectedCase = _allCases.FirstOrDefault(c => c.Id == caseId);
+            _selectedCase = (_advancedSearchResults ?? _allCases).FirstOrDefault(c => c.Id == caseId)
+                ?? _allCases.FirstOrDefault(c => c.Id == caseId);
             if (_selectedCase != null)
             {
                 _selectedCaseIndex = _allCases.IndexOf(_selectedCase);
@@ -656,8 +730,15 @@ namespace CustomerIssuesManager
                     if (StatusComboBox.SelectedItem?.ToString() != _selectedCase.Status)
                     {
                         System.Diagnostics.Debug.WriteLine($"Status verification failed. Expected: {_selectedCase.Status}, Actual: {StatusComboBox.SelectedItem}");
-                        // Try to set it again
-                        StatusComboBox.SelectedItem = _selectedCase.Status;
+                        StatusComboBox.SelectionChanged -= StatusComboBox_SelectionChanged;
+                        try
+                        {
+                            StatusComboBox.SelectedItem = _selectedCase.Status;
+                        }
+                        finally
+                        {
+                            StatusComboBox.SelectionChanged += StatusComboBox_SelectionChanged;
+                        }
                     }
                     else
                     {
@@ -1384,177 +1465,100 @@ namespace CustomerIssuesManager
             WpfMessageBox.Show(aboutText, "حول النظام", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
+        private static string? GetComboBoxSelectedText(System.Windows.Controls.ComboBox? comboBox)
+        {
+            if (comboBox?.SelectedItem == null)
+            {
+                return null;
+            }
+
+            if (comboBox.SelectedItem is string str)
+            {
+                return str;
+            }
+
+            if (comboBox.SelectedItem is ComboBoxItem item)
+            {
+                return item.Content?.ToString();
+            }
+
+            return comboBox.SelectedItem.ToString();
+        }
+
+        private void OnSidebarFilterChanged()
+        {
+            if (_isUpdatingFilters || _isRestoringDatabase)
+            {
+                return;
+            }
+
+            if (_advancedSearchResults != null)
+            {
+                _advancedSearchResults = null;
+                UpdateCasesList();
+                return;
+            }
+
+            ApplyCurrentFilters();
+        }
+
         private void QuickSearchBox_TextChanged(object sender, TextChangedEventArgs e)
         {
-            // Implement real-time quick search
-            PerformQuickSearch();
+            OnSidebarFilterChanged();
         }
 
         private void QuickSearchButton_Click(object sender, RoutedEventArgs e)
         {
-            // Trigger search manually
-            PerformQuickSearch();
+            OnSidebarFilterChanged();
         }
 
         private void StatusFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            PerformAdvancedSearch();
+            OnSidebarFilterChanged();
         }
 
         private void CategoryFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            PerformAdvancedSearch();
+            OnSidebarFilterChanged();
         }
 
-        private void PerformQuickSearch()
+        private void ApplyCurrentFilters()
         {
-            var searchText = QuickSearchBox.Text?.Trim() ?? "";
-            var yearFilter = YearComboBox.SelectedItem?.ToString();
-            var searchType = SearchTypeComboBox.SelectedItem?.ToString();
-            
-            PerformSearchWithFilters(searchText, yearFilter, searchType);
-        }
-
-        private void PerformAdvancedSearch()
-        {
-            var searchText = QuickSearchBox.Text?.Trim() ?? "";
-            var yearFilter = YearComboBox.SelectedItem?.ToString();
-            var searchType = SearchTypeComboBox.SelectedItem?.ToString();
-            var statusFilter = StatusFilterComboBox.SelectedItem?.ToString();
-            var categoryFilter = CategoryFilterComboBox.SelectedItem?.ToString();
-            
-            PerformSearchWithAdvancedFilters(searchText, yearFilter, searchType, statusFilter, categoryFilter);
-        }
-
-        private void PerformSearchWithFilters(string searchText, string yearFilter, string searchType)
-        {
-            if (_isRestoringDatabase || CasesListBox.ItemsSource == null)
+            if (_isUpdatingFilters || _isRestoringDatabase || CasesListBox?.ItemsSource == null)
+            {
                 return;
+            }
 
-            ICollectionView view = CollectionViewSource.GetDefaultView(CasesListBox.ItemsSource);
+            ICollectionView? view = CollectionViewSource.GetDefaultView(CasesListBox.ItemsSource);
             if (view == null)
+            {
                 return;
-            if (string.IsNullOrEmpty(searchText) && (yearFilter == null || yearFilter == "الكل"))
+            }
+
+            var searchText = QuickSearchBox?.Text?.Trim() ?? string.Empty;
+            var yearFilter = GetComboBoxSelectedText(YearComboBox);
+            var searchType = GetComboBoxSelectedText(SearchTypeComboBox);
+            var statusFilter = GetComboBoxSelectedText(StatusFilterComboBox);
+            var categoryFilter = GetComboBoxSelectedText(CategoryFilterComboBox);
+
+            if (!CaseFilterHelper.HasActiveFilter(searchText, yearFilter, statusFilter, categoryFilter))
             {
                 view.Filter = null;
-                UpdateSearchResultsSummary(0);
             }
             else
             {
                 view.Filter = item =>
-                {
-                    if (item is Case caseItem)
-                    {
-                        bool matchesSearch = string.IsNullOrEmpty(searchText);
-                        if (!matchesSearch)
-                        {
-                            switch (searchType)
-                            {
-                                case "اسم العميل":
-                                    matchesSearch = caseItem.CustomerName.Contains(searchText, StringComparison.OrdinalIgnoreCase);
-                                    break;
-                                case "رقم المشترك":
-                                    matchesSearch = SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, searchText);
-                                    break;
-                                case "التصنيف":
-                                    matchesSearch = caseItem.Category?.CategoryName?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false;
-                                    break;
-                                case "حالة المشكلة":
-                                    matchesSearch = caseItem.Status.Contains(searchText, StringComparison.OrdinalIgnoreCase);
-                                    break;
-                                default: // "الكل"
-                                    matchesSearch = caseItem.CustomerName.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
-                                                   SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, searchText) ||
-                                                   (caseItem.Category?.CategoryName?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                                                   caseItem.Status.Contains(searchText, StringComparison.OrdinalIgnoreCase);
-                                    break;
-                            }
-                        }
-                        
-                        bool matchesYear = yearFilter == null || yearFilter == "الكل" || 
-                            (caseItem.CreatedDate?.Year.ToString() ?? "") == yearFilter;
-                        
-                        return matchesSearch && matchesYear;
-                    }
-                    return false;
-                };
-                
-                // Count filtered results
-                int resultCount = 0;
-                foreach (var item in view)
-                {
-                    if (view.Filter(item))
-                        resultCount++;
-                }
-                UpdateSearchResultsSummary(resultCount);
+                    item is Case caseItem &&
+                    CaseFilterHelper.MatchesFilter(
+                        caseItem,
+                        searchText,
+                        searchType,
+                        yearFilter,
+                        statusFilter,
+                        categoryFilter);
             }
-        }
 
-        private void PerformSearchWithAdvancedFilters(string searchText, string yearFilter, string searchType, string statusFilter, string categoryFilter)
-        {
-            if (_isRestoringDatabase || CasesListBox.ItemsSource == null)
-                return;
-
-            ICollectionView view = CollectionViewSource.GetDefaultView(CasesListBox.ItemsSource);
-            if (view == null)
-                return;
-            
-            view.Filter = item =>
-            {
-                if (item is Case caseItem)
-                {
-                    // Basic search filter
-                    bool matchesSearch = string.IsNullOrEmpty(searchText);
-                    if (!matchesSearch)
-                    {
-                        switch (searchType)
-                        {
-                            case "اسم العميل":
-                                matchesSearch = caseItem.CustomerName.Contains(searchText, StringComparison.OrdinalIgnoreCase);
-                                break;
-                            case "رقم المشترك":
-                                matchesSearch = SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, searchText);
-                                break;
-                            case "التصنيف":
-                                matchesSearch = caseItem.Category?.CategoryName?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false;
-                                break;
-                            case "حالة المشكلة":
-                                matchesSearch = caseItem.Status.Contains(searchText, StringComparison.OrdinalIgnoreCase);
-                                break;
-                            default: // "الكل"
-                                matchesSearch = caseItem.CustomerName.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
-                                               SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, searchText) ||
-                                               (caseItem.Category?.CategoryName?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                                               caseItem.Status.Contains(searchText, StringComparison.OrdinalIgnoreCase);
-                                break;
-                        }
-                    }
-                    
-                    // Year filter
-                    bool matchesYear = yearFilter == null || yearFilter == "الكل" || 
-                        (caseItem.CreatedDate?.Year.ToString() ?? "") == yearFilter;
-                    
-                    // Status filter
-                    bool matchesStatus = string.IsNullOrEmpty(statusFilter) || statusFilter == "الكل" ||
-                        caseItem.Status == statusFilter;
-                    
-                    // Category filter
-                    bool matchesCategory = string.IsNullOrEmpty(categoryFilter) || categoryFilter == "الكل" ||
-                        caseItem.Category?.CategoryName == categoryFilter;
-                    
-                    return matchesSearch && matchesYear && matchesStatus && matchesCategory;
-                }
-                return false;
-            };
-            
-            // Count filtered results
-            int resultCount = 0;
-            foreach (var item in view)
-            {
-                if (view.Filter(item))
-                    resultCount++;
-            }
-            UpdateSearchResultsSummary(resultCount);
+            UpdateSearchResultsSummary(CasesListBox.Items.Count);
         }
 
         private void UpdateSearchResultsSummary(int resultCount)
@@ -1567,12 +1571,12 @@ namespace CustomerIssuesManager
 
         private void YearComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            PerformAdvancedSearch();
+            OnSidebarFilterChanged();
         }
 
         private void SearchTypeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            PerformAdvancedSearch();
+            OnSidebarFilterChanged();
         }
 
         private async void YearlyNumberSearch_Click(object sender, RoutedEventArgs e)
@@ -1626,9 +1630,29 @@ namespace CustomerIssuesManager
             }
         }
 
+        private static List<Case> SortCaseList(IEnumerable<Case> source, string? sortBy)
+        {
+            return sortBy switch
+            {
+                "تاريخ الإنشاء (الأحدث)" => source.OrderByDescending(c => c.CreatedDate).ToList(),
+                "تاريخ الإنشاء (الأقدم)" => source.OrderBy(c => c.CreatedDate).ToList(),
+                "اسم العميل" => source.OrderBy(c => c.CustomerName).ToList(),
+                "رقم المشترك" => source.OrderBy(c => c.SubscriberNumber ?? "").ToList(),
+                "حالة المشكلة" => source.OrderBy(c => c.Status).ToList(),
+                "التصنيف" => source.OrderBy(c => c.Category?.CategoryName).ToList(),
+                _ => source.OrderByDescending(c => c.CreatedDate).ToList()
+            };
+        }
+
         private void SortComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (SortComboBox.SelectedItem is string sortBy)
+            if (_isUpdatingFilters || _isRestoringDatabase)
+            {
+                return;
+            }
+
+            var sortBy = GetComboBoxSelectedText(SortComboBox);
+            if (!string.IsNullOrEmpty(sortBy))
             {
                 SortCases(sortBy);
             }
@@ -1636,21 +1660,16 @@ namespace CustomerIssuesManager
 
         private void SortCases(string sortBy)
         {
-            var currentSelection = CasesListBox.SelectedItem as Case;
-            _allCases = sortBy switch
+            if (_advancedSearchResults != null)
             {
-                "تاريخ الإنشاء (الأحدث)" => _allCases.OrderByDescending(c => c.CreatedDate).ToList(),
-                "تاريخ الإنشاء (الأقدم)" => _allCases.OrderBy(c => c.CreatedDate).ToList(),
-                "اسم العميل" => _allCases.OrderBy(c => c.CustomerName).ToList(),
-                "رقم المشترك" => _allCases.OrderBy(c => c.SubscriberNumber ?? "").ToList(),
-                "حالة المشكلة" => _allCases.OrderBy(c => c.Status).ToList(),
-                "التصنيف" => _allCases.OrderBy(c => c.Category?.CategoryName).ToList(),
-                _ => _allCases.OrderByDescending(c => c.CreatedDate).ToList()
-            };
+                _advancedSearchResults = SortCaseList(_advancedSearchResults, sortBy);
+            }
+            else
+            {
+                _allCases = SortCaseList(_allCases, sortBy);
+            }
+
             UpdateCasesList();
-            
-            // Re-apply current search filters after sorting
-            PerformAdvancedSearch();
         }
 
         private void SaveButton_Click(object sender, RoutedEventArgs e)
@@ -2183,7 +2202,13 @@ namespace CustomerIssuesManager
             {
                 var advancedSearchWindow = _serviceProvider.GetRequiredService<AdvancedSearchWindow>();
                 advancedSearchWindow.Owner = this;
-                advancedSearchWindow.ShowDialog();
+                if (advancedSearchWindow.ShowDialog() == true)
+                {
+                    var results = advancedSearchWindow.SearchResults ?? new List<Case>();
+                    var currentSort = GetComboBoxSelectedText(SortComboBox);
+                    _advancedSearchResults = SortCaseList(results, currentSort);
+                    UpdateCasesList();
+                }
             }
             catch (Exception ex)
             {
@@ -2208,26 +2233,79 @@ namespace CustomerIssuesManager
             }, "جاري إنشاء النسخة الاحتياطية...");
         }
 
+        private List<Case> GetCurrentlyDisplayedCases()
+        {
+            if (CasesListBox == null)
+            {
+                return new List<Case>();
+            }
+
+            return CasesListBox.Items.OfType<Case>().ToList();
+        }
+
         private async void ExportButton_Click(object sender, RoutedEventArgs e)
         {
             try
             {
+                // Snapshot only the currently filtered/displayed cases synchronously on the UI thread
+                var filteredCases = GetCurrentlyDisplayedCases();
+                if (filteredCases.Count == 0)
+                {
+                    _notificationService.ShowWarning("لا توجد مشاكل معروضة حالياً للتصدير");
+                    return;
+                }
+
                 var saveFileDialog = new Microsoft.Win32.SaveFileDialog
                 {
                     Title = "تصدير البيانات",
-                    Filter = "ملف CSV|*.csv",
-                    FileName = $"customer_issues_export_{DateTime.Now:yyyyMMdd_HHmmss}.csv"
+                    Filter = "ملف Excel (*.xlsx)|*.xlsx|ملف CSV (*.csv)|*.csv",
+                    FilterIndex = 1,
+                    DefaultExt = ".xlsx",
+                    AddExtension = true,
+                    FileName = $"customer_issues_export_{DateTime.Now:yyyyMMdd_HHmmss}"
                 };
 
                 if (saveFileDialog.ShowDialog() == true)
                 {
+                    var filePath = saveFileDialog.FileName;
+                    var extension = Path.GetExtension(filePath);
+                    bool exportAsCsv;
+
+                    if (string.Equals(extension, ".csv", StringComparison.OrdinalIgnoreCase))
+                    {
+                        exportAsCsv = true;
+                    }
+                    else if (string.Equals(extension, ".xlsx", StringComparison.OrdinalIgnoreCase))
+                    {
+                        exportAsCsv = false;
+                    }
+                    else
+                    {
+                        exportAsCsv = saveFileDialog.FilterIndex == 2;
+                        filePath += exportAsCsv ? ".csv" : ".xlsx";
+                    }
+
                     await _loadingService.ExecuteWithLoadingAsync(async () =>
                     {
-                        var cases = await _caseService.GetCasesForExportAsync();
-                        await _caseService.ExportCasesToCsvAsync(cases, saveFileDialog.FileName);
-                        _notificationService.ShowSuccess($"تم تصدير البيانات إلى {saveFileDialog.FileName}");
+                        if (exportAsCsv)
+                        {
+                            await _caseService.ExportCasesToCsvAsync(filteredCases, filePath);
+                        }
+                        else
+                        {
+                            await _caseService.ExportCasesToExcelAsync(filteredCases, filePath);
+                        }
+
+                        _notificationService.ShowSuccess($"تم تصدير {filteredCases.Count} مشكلة بنجاح إلى {filePath}");
                     }, "جاري تصدير البيانات...");
                 }
+            }
+            catch (IOException)
+            {
+                _notificationService.ShowError(
+                    "تعذر حفظ ملف التصدير",
+                    "الملف مفتوح حالياً في برنامج آخر (مثل Excel)، برجاء إغلاقه والمحاولة مرة أخرى.",
+                    "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
             }
             catch (Exception ex)
             {
