@@ -62,7 +62,7 @@ public class AppDbContext : DbContext
             .HasOne(log => log.Case)
             .WithMany(c => c.AuditLogs)
             .HasForeignKey(log => log.CaseId)
-                            .OnDelete(DeleteBehavior.Cascade); // حذف سجل التدقيق عند حذف المشكلة
+            .OnDelete(DeleteBehavior.SetNull); // الاحتفاظ بسجل التدقيق عند حذف المشكلة
             
         // --- القيود الفريدة ---
         modelBuilder.Entity<Employee>()

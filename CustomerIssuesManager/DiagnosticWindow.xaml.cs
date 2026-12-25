@@ -68,7 +68,12 @@ namespace CustomerIssuesManager
                 var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 
                 LogMessage("📊 محاولة الاتصال بقاعدة البيانات...");
-                await context.Database.EnsureCreatedAsync();
+                var canConnect = await context.Database.CanConnectAsync();
+                if (!canConnect)
+                {
+                    LogMessage("❌ تعذر الاتصال بقاعدة البيانات.");
+                    return;
+                }
                 LogMessage("✅ تم الاتصال بقاعدة البيانات بنجاح");
                 
                 LogMessage("📋 محاولة قراءة البيانات...");

@@ -120,17 +120,21 @@ namespace CustomerIssuesManager.Core.Services
             if (deleter == null)
                 throw new ArgumentException($"Employee with ID {deleterId} not found", nameof(deleterId));
 
+            var oldValues = JsonSerializer.Serialize(
+                caseToDelete,
+                new JsonSerializerOptions { ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.Preserve });
+
             var auditLog = new AuditLog
             {
-                Case = caseToDelete,
-                CaseId = caseToDelete.Id,
+                Case = null,
+                CaseId = null,
                 ActionType = "حذف",
                 ActionDescription = $"تم حذف المشكلة الخاصة بالعميل: {caseToDelete.CustomerName}",
                 PerformedById = deleterId,
                 PerformedBy = deleter,
                 PerformedByName = deleter.Name,
                 Timestamp = System.DateTime.Now,
-                OldValues = JsonSerializer.Serialize(caseToDelete, new JsonSerializerOptions { ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.Preserve })
+                OldValues = oldValues
             };
             _context.AuditLogs.Add(auditLog);
 

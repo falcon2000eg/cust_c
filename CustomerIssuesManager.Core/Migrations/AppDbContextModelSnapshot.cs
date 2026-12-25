@@ -15,7 +15,7 @@ namespace CustomerIssuesManager.Core.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "9.0.7");
+            modelBuilder.HasAnnotation("ProductVersion", "8.0.0");
 
             modelBuilder.Entity("CustomerIssuesManager.Core.Models.Attachment", b =>
                 {
@@ -36,6 +36,9 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Property<string>("FilePath")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<long?>("FileSize")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("FileType")
                         .HasColumnType("TEXT");
@@ -68,7 +71,7 @@ namespace CustomerIssuesManager.Core.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("CaseId")
+                    b.Property<int?>("CaseId")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("NewValues")
@@ -113,7 +116,7 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Property<int>("CreatedById")
                         .HasColumnType("INTEGER");
 
-                    b.Property<DateTime>("CreatedDate")
+                    b.Property<DateTime?>("CreatedDate")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("CustomerName")
@@ -123,7 +126,7 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Property<decimal?>("DebtAmount")
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("LastMeterReading")
+                    b.Property<decimal?>("LastMeterReading")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("LastReadingDate")
@@ -227,8 +230,9 @@ namespace CustomerIssuesManager.Core.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("PerformanceNumber")
-                        .HasColumnType("INTEGER");
+                    b.Property<string>("PerformanceNumber")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Position")
                         .HasColumnType("TEXT");
@@ -247,7 +251,7 @@ namespace CustomerIssuesManager.Core.Migrations
                             CreatedDate = new DateTime(2024, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified),
                             IsActive = true,
                             Name = "مدير النظام",
-                            PerformanceNumber = 1,
+                            PerformanceNumber = "1",
                             Position = "Admin"
                         });
                 });
@@ -379,8 +383,7 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.HasOne("CustomerIssuesManager.Core.Models.Case", "Case")
                         .WithMany("AuditLogs")
                         .HasForeignKey("CaseId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("CustomerIssuesManager.Core.Models.Employee", "PerformedBy")
                         .WithMany("AuditLogs")

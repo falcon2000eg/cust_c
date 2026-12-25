@@ -11,10 +11,9 @@ public class AuditLog
     [Key]
     public int Id { get; set; }
 
-    [Required]
-    public int CaseId { get; set; }
+    public int? CaseId { get; set; }
     [ForeignKey("CaseId")]
-    public required virtual Case Case { get; set; }
+    public virtual Case? Case { get; set; }
 
     [Required]
     public required string ActionType { get; set; }

@@ -1,4 +1,4 @@
-﻿using CustomerIssuesManager.Core.Data;
+using CustomerIssuesManager.Core.Data;
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
 using Microsoft.EntityFrameworkCore;
@@ -32,15 +32,21 @@ public App()
     services.AddSingleton<IConfigurationService, ConfigurationService>();
     services.AddSingleton<ILoggingService, LoggingService>();
 
-    // Register DbContext and configure the provider
-    services.AddDbContext<AppDbContext>(options => 
-        options.UseSqlite("Data Source=CustomerIssues.db"));
+    // Register DbContext and configure the provider using the unified database path
+    services.AddDbContext<AppDbContext>((serviceProvider, options) =>
+    {
+        var settingsService = serviceProvider.GetService<ISettingsService>();
+        var databasePath = DatabasePathResolver.ResolveDatabasePath(settingsService?.GetDatabasePath());
+        DatabasePathResolver.EnsureDatabaseDirectoryExists(databasePath);
+        options.UseSqlite(DatabasePathResolver.BuildConnectionString(databasePath));
+    });
 
     // Register Services
     services.AddScoped<ICaseService, CaseService>();
     services.AddScoped<IAuthService, AuthService>();
     services.AddScoped<IEmployeeService, EmployeeService>();
     services.AddScoped<IBackupService, BackupService>();
+    services.AddScoped<IDatabaseMigrationService, DatabaseMigrationService>();
     services.AddScoped<IPrintService, PrintService>();
 
     // Register Settings Service as Singleton for better performance
@@ -155,23 +161,22 @@ private void App_DispatcherUnhandledException(object sender, DispatcherUnhandled
 
             try
             {
-                splash.SetStatus("جاري تهيئة قاعدة البيانات...");
-                // Ensure database is created
+                splash.SetStatus("جاري تهيئة وتحديث قاعدة البيانات...");
                 using (var scope = _serviceProvider.CreateScope())
                 {
                     var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                    await context.Database.EnsureCreatedAsync();
+                    var migrationService = scope.ServiceProvider.GetRequiredService<IDatabaseMigrationService>();
+                    await migrationService.InitializeDatabaseAsync(context);
                 }
-                
-                // Database initialization completed
-                
+
                 loggingService.LogInformation("Database initialized successfully");
             }
             catch (Exception ex)
             {
                 loggingService.LogError("Failed to initialize database", ex);
+                splash.Close();
                 System.Windows.MessageBox.Show(
-                    "فشل في تهيئة قاعدة البيانات. يرجى التحقق من الصلاحيات وإعادة تشغيل التطبيق.",
+                    $"فشل في تهيئة أو تحديث قاعدة البيانات:\n{ex.Message}\n\nيرجى التحقق من الصلاحيات وإعادة تشغيل التطبيق.",
                     "خطأ في قاعدة البيانات",
                     System.Windows.MessageBoxButton.OK,
                     System.Windows.MessageBoxImage.Error);
