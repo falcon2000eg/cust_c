@@ -173,6 +173,7 @@ public partial class CaseDetailWindow : Window
     private void ClearAllValidationErrors()
     {
         ValidationHelper.ClearValidationError(CustomerNameTextBox);
+        ValidationHelper.ClearValidationError(TitleTextBox);
         ValidationHelper.ClearValidationError(SubscriberNumberTextBox);
         ValidationHelper.ClearValidationError(PhoneTextBox);
         ValidationHelper.ClearValidationError(CategoryComboBox);
@@ -249,6 +250,7 @@ public partial class CaseDetailWindow : Window
 
                 // Populate fields
                 CustomerNameTextBox.Text = _currentCase.CustomerName;
+                TitleTextBox.Text = _currentCase.Title ?? string.Empty;
                 SubscriberNumberInputHelper.SetTextWithoutMasking(SubscriberNumberTextBox, _currentCase.SubscriberNumber);
                 PhoneTextBox.Text = _currentCase.Phone ?? string.Empty;
                 AddressTextBox.Text = _currentCase.Address ?? string.Empty;
@@ -281,6 +283,15 @@ public partial class CaseDetailWindow : Window
                 AttachmentsDataGrid.ItemsSource = attachmentsSnapshot;
                 UpdateAttachmentsEmptyState(isNewCase: false, attachmentsSnapshot.Count);
 
+                // Populate Correspondences (loaded with CreatedBy via GetCaseByIdAsync)
+                var correspondencesSnapshot = _currentCase.Correspondences != null
+                    ? _currentCase.Correspondences
+                        .OrderBy(c => c.YearlySequenceNumber, StringComparer.Ordinal)
+                        .ToList()
+                    : new List<Correspondence>();
+                CorrespondencesDataGrid.ItemsSource = correspondencesSnapshot;
+                UpdateCorrespondencesEmptyState(isNewCase: false, correspondencesSnapshot.Count);
+
                 // Populate Audit Log (materialized snapshot list)
                 var auditLogsSnapshot = _currentCase.AuditLogs
                     .OrderByDescending(log => log.Timestamp)
@@ -304,6 +315,8 @@ public partial class CaseDetailWindow : Window
                 ResponsibleEmployeeComboBox.SelectedItem = responsibleOptions[0];
                 AttachmentsDataGrid.ItemsSource = null;
                 UpdateAttachmentsEmptyState(isNewCase: true, 0);
+                CorrespondencesDataGrid.ItemsSource = null;
+                UpdateCorrespondencesEmptyState(isNewCase: true, 0);
                 AuditLogDataGrid.ItemsSource = null;
                 UpdateAuditLogEmptyState(isNewCase: true, 0);
             }
@@ -388,6 +401,33 @@ public partial class CaseDetailWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
         }
+    }
+
+    private void UpdateCorrespondencesEmptyState(bool isNewCase, int correspondenceCount)
+    {
+        if (CorrespondencesEmptyStatePanel == null)
+        {
+            return;
+        }
+
+        if (correspondenceCount > 0)
+        {
+            CorrespondencesEmptyStatePanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        if (isNewCase)
+        {
+            CorrespondencesEmptyStateTitleTextBlock.Text = "لا توجد مراسلات بعد";
+            CorrespondencesEmptyStateHintTextBlock.Text = "احفظ المشكلة أولاً ثم أضف المراسلات من الشاشة الرئيسية.";
+        }
+        else
+        {
+            CorrespondencesEmptyStateTitleTextBlock.Text = "لا توجد مراسلات مسجلة لهذه المشكلة";
+            CorrespondencesEmptyStateHintTextBlock.Text = "يمكنك إضافة أو تعديل المراسلات من تبويب «المراسلات» في الشاشة الرئيسية.";
+        }
+
+        CorrespondencesEmptyStatePanel.Visibility = Visibility.Visible;
     }
 
     private void UpdateAuditLogEmptyState(bool isNewCase, int logCount)
@@ -661,6 +701,7 @@ public partial class CaseDetailWindow : Window
             var normalizedStatusToSave = NormalizeStatus(rawStatus);
             var normalizedPriorityToSave = CasePriorities.Normalize(rawPriority);
             var trimmedCustomerName = CustomerNameTextBox.Text.Trim();
+            var trimmedTitle = TitleTextBox.Text?.Trim();
             var trimmedProblemDescription = ProblemDescriptionTextBox.Text.Trim();
             var trimmedAddress = AddressTextBox.Text?.Trim();
             var trimmedActionsTaken = ActionsTakenTextBox.Text?.Trim();
@@ -687,6 +728,7 @@ public partial class CaseDetailWindow : Window
 
             // Populate the case object from the form
             caseToSave.CustomerName = trimmedCustomerName;
+            caseToSave.Title = string.IsNullOrEmpty(trimmedTitle) ? null : trimmedTitle;
             caseToSave.SubscriberNumber = subscriberNumberToSave;
             caseToSave.Phone = phoneToSave;
             caseToSave.Address = string.IsNullOrEmpty(trimmedAddress) ? null : trimmedAddress;

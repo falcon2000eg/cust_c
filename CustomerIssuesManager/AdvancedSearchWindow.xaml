@@ -123,34 +123,41 @@
 
                         <!-- Problem Details -->
                         <GroupBox Header="تفاصيل المشكلة" FontWeight="SemiBold" Padding="8">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-
-                                <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                                    <Label Content="وصف المشكلة:" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
-                                    <TextBox x:Name="ProblemDescriptionTextBox"
-                                             FontWeight="Normal"
-                                             Padding="6,4"
-                                             Height="48"
-                                             TextWrapping="Wrap"
-                                             AcceptsReturn="True"
-                                             VerticalScrollBarVisibility="Auto"/>
+                            <StackPanel>
+                                <StackPanel Margin="0,0,0,8">
+                                    <Label Content="عنوان القضية:" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                    <TextBox x:Name="TitleTextBox" FontWeight="Normal" MaxLength="200" Padding="6,4"/>
                                 </StackPanel>
 
-                                <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                                    <Label Content="الإجراءات المتخذة:" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
-                                    <TextBox x:Name="ActionsTakenTextBox"
-                                             FontWeight="Normal"
-                                             Padding="6,4"
-                                             Height="48"
-                                             TextWrapping="Wrap"
-                                             AcceptsReturn="True"
-                                             VerticalScrollBarVisibility="Auto"/>
-                                </StackPanel>
-                            </Grid>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                        <Label Content="وصف المشكلة:" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                        <TextBox x:Name="ProblemDescriptionTextBox"
+                                                 FontWeight="Normal"
+                                                 Padding="6,4"
+                                                 Height="48"
+                                                 TextWrapping="Wrap"
+                                                 AcceptsReturn="True"
+                                                 VerticalScrollBarVisibility="Auto"/>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                        <Label Content="الإجراءات المتخذة:" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                        <TextBox x:Name="ActionsTakenTextBox"
+                                                 FontWeight="Normal"
+                                                 Padding="6,4"
+                                                 Height="48"
+                                                 TextWrapping="Wrap"
+                                                 AcceptsReturn="True"
+                                                 VerticalScrollBarVisibility="Auto"/>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
                         </GroupBox>
                     </StackPanel>
                 </ScrollViewer>
@@ -187,7 +194,8 @@
                                   MouseDoubleClick="ResultsDataGrid_MouseDoubleClick">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="رقم" Binding="{Binding Id}" Width="65"/>
-                                <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="155"/>
+                                <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="140"/>
+                                <DataGridTextColumn Header="عنوان القضية" Binding="{Binding Title, TargetNullValue='—'}" Width="155"/>
                                 <DataGridTextColumn Header="رقم المشترك" Binding="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}" Width="150"/>
                                 <DataGridTextColumn Header="التصنيف" Binding="{Binding Category.CategoryName}" Width="125"/>
                                 <DataGridTextColumn Header="الحالة" Binding="{Binding Status}" Width="100"/>

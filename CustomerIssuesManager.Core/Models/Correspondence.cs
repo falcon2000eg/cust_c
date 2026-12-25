@@ -22,6 +22,9 @@ public class Correspondence
     [Required]
     public string YearlySequenceNumber { get; set; } = string.Empty;
 
+    [MaxLength(100)]
+    public string? ManualReferenceNumber { get; set; }
+
     public string? Sender { get; set; }
 
     public string? Receiver { get; set; }

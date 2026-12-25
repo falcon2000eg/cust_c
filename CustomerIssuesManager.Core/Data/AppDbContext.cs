@@ -110,6 +110,9 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Correspondence>()
             .HasIndex(c => c.YearlySequenceNumber);
 
+        modelBuilder.Entity<Correspondence>()
+            .HasIndex(c => c.ManualReferenceNumber);
+
         modelBuilder.Entity<Attachment>()
             .HasIndex(a => a.CaseId);
 

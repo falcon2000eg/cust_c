@@ -194,6 +194,8 @@ namespace CustomerIssuesManager
             {
                 bool matchesCustomer = (caseItem.CustomerName ?? string.Empty)
                     .Contains(searchTerm, StringComparison.OrdinalIgnoreCase);
+                bool matchesTitle = (caseItem.Title ?? string.Empty)
+                    .Contains(searchTerm, StringComparison.OrdinalIgnoreCase);
                 bool matchesSubscriber = SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, searchTerm);
                 bool matchesDescription = (caseItem.ProblemDescription ?? string.Empty)
                     .Contains(searchTerm, StringComparison.OrdinalIgnoreCase);
@@ -202,7 +204,7 @@ namespace CustomerIssuesManager
                 bool matchesResponsible = (caseItem.ResponsibleEmployee?.Name ?? string.Empty)
                     .Contains(searchTerm, StringComparison.OrdinalIgnoreCase);
 
-                if (!matchesCustomer && !matchesSubscriber && !matchesDescription && !matchesCategory && !matchesResponsible)
+                if (!matchesCustomer && !matchesTitle && !matchesSubscriber && !matchesDescription && !matchesCategory && !matchesResponsible)
                 {
                     return false;
                 }

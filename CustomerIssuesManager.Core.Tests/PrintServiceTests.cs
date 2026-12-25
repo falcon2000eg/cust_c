@@ -221,7 +221,7 @@ public sealed class PrintServiceTests : IDisposable
             Assert.DoesNotContain("0001", allText);
 
             var table = Assert.Single(doc.Blocks.OfType<Table>());
-            Assert.Equal(9, table.Columns.Count);
+            Assert.Equal(10, table.Columns.Count);
             Assert.All(table.Columns, col => Assert.Equal(GridUnitType.Star, col.Width.GridUnitType));
         });
     }

@@ -73,7 +73,7 @@
                              Height="32"
                              Padding="8,4"
                              VerticalContentAlignment="Center"
-                             ToolTip="ابحث باسم العميل أو رقم المشترك (بشرطات أو بدون) أو وصف المشكلة أو التصنيف أو الموظف المسؤول"
+                             ToolTip="ابحث باسم العميل أو عنوان القضية أو رقم المشترك (بشرطات أو بدون) أو وصف المشكلة أو التصنيف أو الموظف المسؤول"
                              TextChanged="SearchTextBox_TextChanged"/>
                 </StackPanel>
 
@@ -123,7 +123,8 @@
                       MouseDoubleClick="CasesDataGrid_MouseDoubleClick">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="رقم المشكلة" Binding="{Binding Id}" Width="80"/>
-                    <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="155"/>
+                    <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="145"/>
+                    <DataGridTextColumn Header="عنوان القضية" Binding="{Binding Title, TargetNullValue='—'}" Width="165"/>
                     <DataGridTextColumn Header="رقم المشترك" Binding="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}" Width="155"/>
                     <DataGridTextColumn Header="التصنيف" Binding="{Binding Category.CategoryName}" Width="125"/>
                     <DataGridTextColumn Header="حالة المشكلة" Binding="{Binding Status}" Width="105"/>

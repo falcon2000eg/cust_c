@@ -1,15 +1,18 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
-using Microsoft.Extensions.DependencyInjection;
 using WpfMessageBox = System.Windows.MessageBox;
 
 namespace CustomerIssuesManager
 {
     public partial class CorrespondenceDialog : Window
     {
+        public string? ManualReferenceNumber { get; private set; }
+        public int SelectedAuthorEmployeeId { get; private set; }
         public string Sender { get; private set; } = string.Empty;
         public string? Receiver { get; private set; }
         public string? Subject { get; private set; }
@@ -17,18 +20,22 @@ namespace CustomerIssuesManager
         public DateTime? DateReceived { get; private set; }
         public string? ResponseContent { get; private set; }
         public DateTime? ResponseDate { get; private set; }
-        private readonly ICaseService? _caseService;
+
+        private readonly ICaseService _caseService;
+        private readonly IEmployeeService _employeeService;
         private bool _isEditMode;
         private string _existingYearlyNumber = string.Empty;
+        private int? _existingAuthorId;
+        private Employee? _existingAuthor;
 
-        public CorrespondenceDialog()
+        public CorrespondenceDialog(ICaseService caseService, IEmployeeService employeeService)
         {
             InitializeComponent();
+            _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
+            _employeeService = employeeService ?? throw new ArgumentNullException(nameof(employeeService));
+
             SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
             Loaded += CorrespondenceDialog_Loaded;
-
-            // الحصول على خدمة الحالات من مزود الخدمات
-            _caseService = ((App)System.Windows.Application.Current).Services.GetRequiredService<ICaseService>();
         }
 
         public void LoadForEdit(Correspondence correspondence)
@@ -38,6 +45,8 @@ namespace CustomerIssuesManager
 
             _isEditMode = true;
             _existingYearlyNumber = correspondence.YearlySequenceNumber ?? string.Empty;
+            _existingAuthorId = correspondence.CreatedById;
+            _existingAuthor = correspondence.CreatedBy;
 
             Title = "تعديل مراسلة";
             HeaderTextBlock.Text = "تعديل مراسلة";
@@ -46,6 +55,7 @@ namespace CustomerIssuesManager
                 ? "غير محدد"
                 : _existingYearlyNumber;
 
+            ManualReferenceNumberTextBox.Text = correspondence.ManualReferenceNumber ?? string.Empty;
             SenderTextBox.Text = correspondence.Sender ?? string.Empty;
             ReceiverTextBox.Text = correspondence.Receiver ?? string.Empty;
             SubjectTextBox.Text = correspondence.Subject ?? string.Empty;
@@ -59,32 +69,83 @@ namespace CustomerIssuesManager
         private async void CorrespondenceDialog_Loaded(object sender, RoutedEventArgs e)
         {
             WindowBoundsHelper.ClampToWorkArea(this);
+
+            SaveButton.IsEnabled = false;
+            try
+            {
+                await LoadAuthorEmployeesAsync();
+
+                if (!_isEditMode)
+                {
+                    await LoadNextYearlyNumberAsync();
+                }
+            }
+            finally
+            {
+                SaveButton.IsEnabled = true;
+            }
+
             if (_isEditMode)
             {
                 MessageContentTextBox.Focus();
                 MessageContentTextBox.CaretIndex = MessageContentTextBox.Text.Length;
-                return;
             }
-
-            SenderTextBox.Focus();
-
-            // عرض الرقم السنوي التالي في وضع الإضافة فقط
-            await LoadNextYearlyNumber();
+            else
+            {
+                SenderTextBox.Focus();
+            }
         }
 
-        private async Task LoadNextYearlyNumber()
+        private async Task LoadAuthorEmployeesAsync()
         {
             try
             {
-                if (_caseService != null)
+                var activeEmployees = (await _employeeService.GetActiveEmployeesAsync()).ToList();
+                List<Employee>? allEmployees = null;
+
+                if (_isEditMode && _existingAuthorId.HasValue &&
+                    activeEmployees.All(emp => emp.Id != _existingAuthorId.Value))
                 {
-                    var nextNumber = await _caseService.GetNextYearlySequenceNumberAsync(DateTime.Now.Year);
-                    NextYearlyNumberTextBlock.Text = nextNumber;
+                    allEmployees = (await _employeeService.GetAllEmployeesAsync()).ToList();
+                }
+
+                var options = EmployeePickerOption.BuildAuthorOptions(
+                    activeEmployees,
+                    _isEditMode ? _existingAuthorId : null,
+                    _isEditMode ? _existingAuthor : null,
+                    allEmployees);
+
+                AuthorEmployeeComboBox.ItemsSource = options;
+
+                if (_isEditMode && _existingAuthorId.HasValue)
+                {
+                    AuthorEmployeeComboBox.SelectedItem =
+                        options.FirstOrDefault(o => o.Id == _existingAuthorId.Value) ?? options.FirstOrDefault();
                 }
                 else
                 {
-                    NextYearlyNumberTextBlock.Text = "غير متاح";
+                    int? currentUserId = App.CurrentUser?.Id;
+                    AuthorEmployeeComboBox.SelectedItem =
+                        (currentUserId.HasValue ? options.FirstOrDefault(o => o.Id == currentUserId.Value) : null)
+                        ?? options.FirstOrDefault();
                 }
+            }
+            catch (Exception ex)
+            {
+                WpfMessageBox.Show(
+                    $"تعذر تحميل قائمة الموظفين لاختيار كاتب المراسلة:\n{ex.Message}",
+                    "خطأ في التحميل",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+        }
+
+        private async Task LoadNextYearlyNumberAsync()
+        {
+            try
+            {
+                var nextNumber = await _caseService.GetNextYearlySequenceNumberAsync(DateTime.Now.Year);
+                NextYearlyNumberTextBlock.Text = nextNumber;
             }
             catch
             {
@@ -94,6 +155,30 @@ namespace CustomerIssuesManager
 
         private void SaveButton_Click(object sender, RoutedEventArgs e)
         {
+            if (AuthorEmployeeComboBox.SelectedItem is not EmployeePickerOption selectedAuthor ||
+                !selectedAuthor.Id.HasValue ||
+                selectedAuthor.Id.Value <= 0)
+            {
+                WpfMessageBox.Show(
+                    "يرجى اختيار كاتب المراسلة.",
+                    "بيانات ناقصة",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                AuthorEmployeeComboBox.Focus();
+                return;
+            }
+
+            if (!_isEditMode && !selectedAuthor.IsActive)
+            {
+                WpfMessageBox.Show(
+                    "لا يمكن اختيار موظف غير نشط ككاتب لمراسلة جديدة. يرجى اختيار موظف نشط.",
+                    "اختيار غير صالح",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                AuthorEmployeeComboBox.Focus();
+                return;
+            }
+
             if (string.IsNullOrWhiteSpace(SenderTextBox.Text))
             {
                 WpfMessageBox.Show(
@@ -116,6 +201,8 @@ namespace CustomerIssuesManager
                 return;
             }
 
+            ManualReferenceNumber = NormalizeOptionalText(ManualReferenceNumberTextBox.Text);
+            SelectedAuthorEmployeeId = selectedAuthor.Id.Value;
             Sender = SenderTextBox.Text.Trim();
             Receiver = NormalizeOptionalText(ReceiverTextBox.Text);
             Subject = NormalizeOptionalText(SubjectTextBox.Text);
