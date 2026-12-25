@@ -468,8 +468,12 @@ public class ArchitectureAndConcurrencyTests : IDisposable
             DatabasePathResolver.EnsureDatabaseDirectoryExists(resolved);
             options.UseSqlite(DatabasePathResolver.BuildConnectionString(resolved));
         });
+        services.AddSingleton<IFileManagerService>(sp =>
+            new FileManagerService(sp.GetRequiredService<ISettingsService>()));
         services.AddSingleton<ICaseService>(sp =>
-            new CaseService(sp.GetRequiredService<IDbContextFactory<AppDbContext>>()));
+            new CaseService(
+                sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+                sp.GetRequiredService<IFileManagerService>()));
         services.AddSingleton<IEmployeeService>(sp =>
             new EmployeeService(sp.GetRequiredService<IDbContextFactory<AppDbContext>>()));
         services.AddSingleton<IAuthService>(sp =>

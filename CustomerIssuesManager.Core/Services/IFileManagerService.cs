@@ -1,6 +1,8 @@
+using CustomerIssuesManager.Core.Models;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace CustomerIssuesManager.Core.Services
@@ -29,6 +31,12 @@ namespace CustomerIssuesManager.Core.Services
         string? SelectAndCopyFile(int caseId, string description = "");
         FileAttachmentInfo? GetAttachmentInfo(string filePath, string description = "");
         bool MoveFileToCase(string sourcePath, int targetCaseId, string description = "");
+        string MoveFileToCaseFolder(string sourcePath, int targetCaseId);
+        Task<CaseAttachmentsZipResult> CreateCaseAttachmentsZipAsync(
+            int caseId,
+            IEnumerable<Attachment> attachments,
+            string destinationZipPath,
+            CancellationToken cancellationToken = default);
         IEnumerable<FileAttachmentInfo> GetCaseFilesInfo(int caseId);
         string? CreateBackup(int caseId, string? backupPath = null);
         void CleanupOldBackups(int daysToKeep = 30);

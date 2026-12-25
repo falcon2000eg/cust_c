@@ -1,7 +1,11 @@
 using CustomerIssuesManager.Core.Data;
+using CustomerIssuesManager.Core.Models;
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
 using System.Collections.Generic;
@@ -395,26 +399,327 @@ namespace CustomerIssuesManager.Core.Services
             }
         }
 
+        public string MoveFileToCaseFolder(string sourcePath, int targetCaseId)
+        {
+            if (string.IsNullOrWhiteSpace(sourcePath))
+                throw new ArgumentException("مسار الملف المطلوب نقله غير صالح.", nameof(sourcePath));
+
+            if (targetCaseId <= 0)
+                throw new ArgumentOutOfRangeException(nameof(targetCaseId), "رقم القضية المستهدفة غير صالح.");
+
+            string normalizedSource = Path.GetFullPath(sourcePath.Trim());
+            if (!File.Exists(normalizedSource))
+                throw new FileNotFoundException(
+                    "تعذر نقل المرفق لأن الملف الأصلي غير موجود حالياً في المسار المحفوظ على الجهاز.",
+                    normalizedSource);
+
+            string targetFolder = CreateCaseFolder(targetCaseId);
+            string fileName = Path.GetFileName(normalizedSource);
+            string destPath = Path.Combine(targetFolder, fileName);
+
+            if (File.Exists(destPath))
+            {
+                string nameWithoutExt = Path.GetFileNameWithoutExtension(fileName);
+                string extension = Path.GetExtension(fileName);
+                string timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+                destPath = Path.Combine(targetFolder, $"{nameWithoutExt}_{timestamp}{extension}");
+
+                int counter = 1;
+                while (File.Exists(destPath))
+                {
+                    destPath = Path.Combine(targetFolder, $"{nameWithoutExt}_{timestamp}_{counter}{extension}");
+                    counter++;
+                }
+            }
+
+            string normalizedDest = Path.GetFullPath(destPath);
+            if (string.Equals(normalizedSource, normalizedDest, StringComparison.OrdinalIgnoreCase))
+            {
+                return normalizedDest;
+            }
+
+            try
+            {
+                File.Move(normalizedSource, normalizedDest, overwrite: false);
+                return normalizedDest;
+            }
+            catch (IOException ex)
+            {
+                throw new IOException(
+                    $"تعذر نقل الملف '{fileName}' لأنه مستخدم حالياً في برنامج آخر (مثل قارئ PDF أو Word). يرجى إغلاق الملف والمحاولة مرة أخرى.",
+                    ex);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                throw new IOException(
+                    $"تعذر نقل الملف '{fileName}' بسبب عدم توفر صلاحيات كافية أو لأن الملف مفتوح حالياً في برنامج آخر. يرجى إغلاق الملف والمحاولة مرة أخرى.",
+                    ex);
+            }
+        }
+
         public bool MoveFileToCase(string sourcePath, int targetCaseId, string description = "")
         {
-            if (!File.Exists(sourcePath))
+            if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath) || targetCaseId <= 0)
                 return false;
 
             try
             {
-                string targetFolder = CreateCaseFolder(targetCaseId);
-                string fileName = Path.GetFileName(sourcePath);
-                string timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
-                string newFileName = $"{timestamp}_{fileName}";
-                string newFilePath = Path.Combine(targetFolder, newFileName);
-
-                File.Move(sourcePath, newFilePath);
+                MoveFileToCaseFolder(sourcePath, targetCaseId);
                 return true;
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"Error moving file: {ex.Message}");
                 return false;
+            }
+        }
+
+        public async Task<CaseAttachmentsZipResult> CreateCaseAttachmentsZipAsync(
+            int caseId,
+            IEnumerable<Attachment> attachments,
+            string destinationZipPath,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(destinationZipPath))
+                throw new ArgumentException("مسار حفظ الملف المضغوط غير صالح.", nameof(destinationZipPath));
+
+            string fullDestPath = Path.GetFullPath(destinationZipPath.Trim());
+            var attachmentsList = attachments?.ToList() ?? new List<Attachment>();
+
+            if (attachmentsList.Count == 0)
+            {
+                return new CaseAttachmentsZipResult
+                {
+                    CaseId = caseId,
+                    TotalAttachments = 0,
+                    ArchivedCount = 0,
+                    ZipPath = fullDestPath,
+                    Success = false,
+                    ErrorMessage = "لا توجد مرفقات مسجلة لهذه القضية للنسخ الاحتياطي."
+                };
+            }
+
+            return await Task.Run(() =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                string tempZipPath = $"{fullDestPath}.{Guid.NewGuid():N}.tmp";
+                var missingFiles = new List<string>();
+                var readableCandidates = new List<(Attachment Attachment, string SourcePath)>();
+
+                foreach (var attachment in attachmentsList)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    string displayLabel = !string.IsNullOrWhiteSpace(attachment.FileName)
+                        ? attachment.FileName.Trim()
+                        : (attachment.FilePath?.Trim() ?? "ملف غير معروف");
+
+                    if (string.IsNullOrWhiteSpace(attachment.FilePath))
+                    {
+                        missingFiles.Add(displayLabel);
+                        continue;
+                    }
+
+                    string normalizedSource;
+                    try
+                    {
+                        normalizedSource = Path.GetFullPath(attachment.FilePath.Trim());
+                    }
+                    catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+                    {
+                        missingFiles.Add(displayLabel);
+                        continue;
+                    }
+
+                    // Skip any attachment pointing to the destination or temp ZIP path itself
+                    if (string.Equals(normalizedSource, fullDestPath, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(normalizedSource, tempZipPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        missingFiles.Add($"{displayLabel} (تم تخطيه لأنه نفس مسار الملف المضغوط المستهدف)");
+                        continue;
+                    }
+
+                    if (!File.Exists(normalizedSource))
+                    {
+                        missingFiles.Add(displayLabel);
+                        continue;
+                    }
+
+                    readableCandidates.Add((attachment, normalizedSource));
+                }
+
+                if (readableCandidates.Count == 0)
+                {
+                    return new CaseAttachmentsZipResult
+                    {
+                        CaseId = caseId,
+                        TotalAttachments = attachmentsList.Count,
+                        ArchivedCount = 0,
+                        MissingFiles = missingFiles,
+                        ZipPath = fullDestPath,
+                        Success = false,
+                        ErrorMessage = "لا توجد ملفات مرفقات موجودة حالياً على الجهاز لإنشاء ملف مضغوط."
+                    };
+                }
+
+                string? destDirectory = Path.GetDirectoryName(fullDestPath);
+                if (!string.IsNullOrWhiteSpace(destDirectory) && !Directory.Exists(destDirectory))
+                {
+                    Directory.CreateDirectory(destDirectory);
+                }
+
+                int archivedCount = 0;
+                var usedEntryNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                try
+                {
+                    using (var zipStream = new FileStream(tempZipPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+                    using (var archive = new ZipArchive(zipStream, ZipArchiveMode.Create, leaveOpen: false))
+                    {
+                        foreach (var (attachment, normalizedSource) in readableCandidates)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+
+                            FileStream sourceStream;
+                            try
+                            {
+                                sourceStream = new FileStream(
+                                    normalizedSource,
+                                    FileMode.Open,
+                                    FileAccess.Read,
+                                    FileShare.ReadWrite);
+                            }
+                            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or IOException or UnauthorizedAccessException)
+                            {
+                                string label = !string.IsNullOrWhiteSpace(attachment.FileName)
+                                    ? attachment.FileName.Trim()
+                                    : Path.GetFileName(normalizedSource);
+                                missingFiles.Add(label);
+                                continue;
+                            }
+
+                            using (sourceStream)
+                            {
+                                string entryName = BuildCollisionSafeZipEntryName(
+                                    attachment.FileName,
+                                    normalizedSource,
+                                    usedEntryNames);
+
+                                var entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
+                                try
+                                {
+                                    var lastWrite = File.GetLastWriteTime(normalizedSource);
+                                    if (lastWrite.Year >= 1980 && lastWrite.Year <= 2107)
+                                    {
+                                        entry.LastWriteTime = lastWrite;
+                                    }
+                                }
+                                catch
+                                {
+                                    // Keep default entry timestamp if file metadata is unavailable
+                                }
+
+                                using var entryStream = entry.Open();
+                                sourceStream.CopyTo(entryStream);
+                                archivedCount++;
+                            }
+                        }
+                    }
+
+                    if (archivedCount == 0)
+                    {
+                        return new CaseAttachmentsZipResult
+                        {
+                            CaseId = caseId,
+                            TotalAttachments = attachmentsList.Count,
+                            ArchivedCount = 0,
+                            MissingFiles = missingFiles,
+                            ZipPath = fullDestPath,
+                            Success = false,
+                            ErrorMessage = "تعذر قراءة أي من ملفات المرفقات لإنشاء الملف المضغوط."
+                        };
+                    }
+
+                    cancellationToken.ThrowIfCancellationRequested();
+                    File.Move(tempZipPath, fullDestPath, overwrite: true);
+
+                    long zipSizeBytes = new FileInfo(fullDestPath).Length;
+
+                    return new CaseAttachmentsZipResult
+                    {
+                        CaseId = caseId,
+                        TotalAttachments = attachmentsList.Count,
+                        ArchivedCount = archivedCount,
+                        MissingFiles = missingFiles,
+                        ZipPath = fullDestPath,
+                        ZipSizeBytes = zipSizeBytes,
+                        Success = true
+                    };
+                }
+                finally
+                {
+                    if (File.Exists(tempZipPath))
+                    {
+                        try
+                        {
+                            File.Delete(tempZipPath);
+                        }
+                        catch
+                        {
+                            // Best-effort temp cleanup
+                        }
+                    }
+                }
+            }, cancellationToken);
+        }
+
+        private static string BuildCollisionSafeZipEntryName(
+            string? preferredFileName,
+            string sourcePath,
+            HashSet<string> usedEntryNames)
+        {
+            string rawName = !string.IsNullOrWhiteSpace(preferredFileName)
+                ? Path.GetFileName(preferredFileName.Trim())
+                : Path.GetFileName(sourcePath);
+
+            if (string.IsNullOrWhiteSpace(rawName))
+            {
+                rawName = Path.GetFileName(sourcePath);
+            }
+
+            var invalidChars = Path.GetInvalidFileNameChars();
+            string sanitized = new string(rawName
+                .Select(ch => ch is '/' or '\\' || Array.IndexOf(invalidChars, ch) >= 0 ? '_' : ch)
+                .ToArray())
+                .Trim();
+
+            if (string.IsNullOrWhiteSpace(sanitized) || sanitized is "." or "..")
+            {
+                sanitized = "attachment";
+            }
+
+            if (usedEntryNames.Add(sanitized))
+            {
+                return sanitized;
+            }
+
+            string nameWithoutExt = Path.GetFileNameWithoutExtension(sanitized);
+            string extension = Path.GetExtension(sanitized);
+            if (string.IsNullOrWhiteSpace(nameWithoutExt))
+            {
+                nameWithoutExt = "attachment";
+            }
+
+            int counter = 2;
+            while (true)
+            {
+                string candidate = $"{nameWithoutExt}_{counter}{extension}";
+                if (usedEntryNames.Add(candidate))
+                {
+                    return candidate;
+                }
+                counter++;
             }
         }
 
@@ -642,5 +947,17 @@ namespace CustomerIssuesManager.Core.Services
         public string TotalSize { get; set; } = string.Empty;
         public long TotalSizeBytes { get; set; }
         public string BasePath { get; set; } = string.Empty;
+    }
+
+    public sealed class CaseAttachmentsZipResult
+    {
+        public int CaseId { get; set; }
+        public int TotalAttachments { get; set; }
+        public int ArchivedCount { get; set; }
+        public List<string> MissingFiles { get; set; } = new();
+        public string ZipPath { get; set; } = string.Empty;
+        public long ZipSizeBytes { get; set; }
+        public bool Success { get; set; }
+        public string? ErrorMessage { get; set; }
     }
 }

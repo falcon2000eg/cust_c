@@ -1,0 +1,307 @@
+using CustomerIssuesManager.Core.Models;
+using CustomerIssuesManager.Core.Services;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using WpfMessageBox = System.Windows.MessageBox;
+
+namespace CustomerIssuesManager;
+
+public partial class MoveAttachmentDialog : Window
+{
+    private readonly Attachment _attachment;
+    private readonly int _sourceCaseId;
+    private readonly string _sourceCaseCustomerName;
+    private readonly ICaseService _caseService;
+    private readonly IFileManagerService _fileManagerService;
+    private readonly int _modifierId;
+    private readonly bool _isManagedFile;
+
+    private List<Case> _candidateCases = new();
+    private bool _isMoving;
+
+    public Case? SelectedTargetCase { get; private set; }
+    public Attachment? MovedAttachment { get; private set; }
+
+    public MoveAttachmentDialog(
+        Attachment attachment,
+        int sourceCaseId,
+        string? sourceCaseCustomerName,
+        ICaseService caseService,
+        IFileManagerService fileManagerService,
+        int modifierId)
+    {
+        InitializeComponent();
+
+        _attachment = attachment ?? throw new ArgumentNullException(nameof(attachment));
+        _sourceCaseId = sourceCaseId;
+        _sourceCaseCustomerName = string.IsNullOrWhiteSpace(sourceCaseCustomerName)
+            ? $"قضية #{sourceCaseId}"
+            : sourceCaseCustomerName.Trim();
+        _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
+        _fileManagerService = fileManagerService ?? throw new ArgumentNullException(nameof(fileManagerService));
+        _modifierId = modifierId;
+        _isManagedFile = _fileManagerService.IsManagedAttachmentPath(_attachment.FilePath);
+
+        SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
+        Loaded += MoveAttachmentDialog_Loaded;
+    }
+
+    private async void MoveAttachmentDialog_Loaded(object sender, RoutedEventArgs e)
+    {
+        WindowBoundsHelper.ClampToWorkArea(this);
+
+        AttachmentNameTextBlock.Text = !string.IsNullOrWhiteSpace(_attachment.FileName)
+            ? _attachment.FileName.Trim()
+            : Path.GetFileName(_attachment.FilePath ?? string.Empty);
+
+        SourceCaseTextBlock.Text = $"قضية رقم {_sourceCaseId} — {_sourceCaseCustomerName}";
+        MoveModeHintTextBlock.Text = _isManagedFile
+            ? "ملف محفوظ داخل مجلد البرنامج — سيتم نقله فعلياً إلى مجلد القضية المستهدفة وتحديث سجله."
+            : "رابط لملف خارجي — سيتم نقل الربط في قاعدة البيانات فقط دون نقل أو تعديل الملف الأصلي على الجهاز.";
+
+        await LoadCandidateCasesAsync();
+        SearchTextBox.Focus();
+    }
+
+    private async Task LoadCandidateCasesAsync()
+    {
+        try
+        {
+            IEnumerable<Case> allCases;
+            using (BusyScope.Enter(SearchTextBox, ClearSearchButton, MoveButton))
+            {
+                allCases = await _caseService.GetAllCasesAsync();
+            }
+
+            _candidateCases = allCases
+                .Where(c => c.Id != _sourceCaseId)
+                .OrderByDescending(c => c.Id)
+                .ToList();
+
+            ApplyFilter();
+        }
+        catch (Exception ex)
+        {
+            WpfMessageBox.Show(
+                $"تعذر تحميل قائمة القضايا المتاحة للنقل:\n{ex.Message}",
+                "خطأ في التحميل",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            _candidateCases = new List<Case>();
+            ApplyFilter();
+        }
+    }
+
+    private void ApplyFilter()
+    {
+        string rawQuery = SearchTextBox.Text?.Trim() ?? string.Empty;
+        string normalizedSubQuery = SubscriberNumberFormatter.StripSlashes(rawQuery);
+        bool hasSubDigits = !string.IsNullOrWhiteSpace(normalizedSubQuery);
+
+        List<Case> filtered;
+        if (string.IsNullOrWhiteSpace(rawQuery))
+        {
+            filtered = _candidateCases.ToList();
+        }
+        else
+        {
+            filtered = _candidateCases.Where(c =>
+                c.Id.ToString().Contains(rawQuery, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(c.CustomerName) &&
+                 c.CustomerName.Contains(rawQuery, StringComparison.OrdinalIgnoreCase)) ||
+                (!string.IsNullOrWhiteSpace(c.SubscriberNumber) && (
+                    c.SubscriberNumber.Contains(rawQuery, StringComparison.OrdinalIgnoreCase) ||
+                    (hasSubDigits &&
+                     SubscriberNumberFormatter.StripSlashes(c.SubscriberNumber)
+                         .Contains(normalizedSubQuery, StringComparison.OrdinalIgnoreCase)))))
+                .ToList();
+        }
+
+        TargetCasesDataGrid.ItemsSource = filtered;
+        UpdateEmptyStateAndCount(filtered.Count, rawQuery);
+        UpdateMoveButtonState();
+    }
+
+    private void UpdateEmptyStateAndCount(int displayedCount, string rawQuery)
+    {
+        CountTextBlock.Text = $"عرض {displayedCount} من إجمالي {_candidateCases.Count} قضية متاحة";
+
+        if (displayedCount > 0)
+        {
+            EmptyStatePanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        if (_candidateCases.Count == 0)
+        {
+            EmptyStateTitleTextBlock.Text = "لا توجد قضايا أخرى لنقل المرفق إليها";
+            EmptyStateHintTextBlock.Text = "أضف قضية أخرى أولاً ثم أعد المحاولة.";
+        }
+        else if (!string.IsNullOrWhiteSpace(rawQuery))
+        {
+            EmptyStateTitleTextBlock.Text = "لا توجد قضايا مطابقة لنتيجة البحث";
+            EmptyStateHintTextBlock.Text = "جرّب البحث برقم القضية أو اسم العميل أو رقم المشترك، أو اضغط «مسح البحث».";
+        }
+
+        EmptyStatePanel.Visibility = Visibility.Visible;
+    }
+
+    private void UpdateMoveButtonState()
+    {
+        MoveButton.IsEnabled = !_isMoving && TargetCasesDataGrid.SelectedItem is Case;
+    }
+
+    private void SearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        ApplyFilter();
+    }
+
+    private void ClearSearchButton_Click(object sender, RoutedEventArgs e)
+    {
+        SearchTextBox.Text = string.Empty;
+        SearchTextBox.Focus();
+    }
+
+    private void TargetCasesDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        UpdateMoveButtonState();
+    }
+
+    private async void TargetCasesDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+        {
+            return;
+        }
+
+        if (TargetCasesDataGrid.SelectedItem is Case)
+        {
+            await ExecuteMoveAsync();
+        }
+    }
+
+    private async void MoveButton_Click(object sender, RoutedEventArgs e)
+    {
+        await ExecuteMoveAsync();
+    }
+
+    private async Task ExecuteMoveAsync()
+    {
+        if (_isMoving)
+        {
+            return;
+        }
+
+        if (TargetCasesDataGrid.SelectedItem is not Case targetCase)
+        {
+            WpfMessageBox.Show(
+                "يرجى اختيار القضية المستهدفة من القائمة أولاً.",
+                "تنبيه",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
+
+        string fileName = !string.IsNullOrWhiteSpace(_attachment.FileName)
+            ? _attachment.FileName.Trim()
+            : Path.GetFileName(_attachment.FilePath ?? string.Empty);
+
+        string modeNote = _isManagedFile
+            ? "سيتم نقل الملف فعلياً إلى مجلد القضية المستهدفة وتحديث سجل التدقيق للقضيتين."
+            : "هذا المرفق مرتبط بملف خارجي؛ سيتم نقل الربط فقط دون نقل أو تعديل الملف الأصلي على الجهاز.";
+
+        var confirmResult = WpfMessageBox.Show(
+            $"هل أنت متأكد من نقل المرفق '{fileName}'؟\n\n" +
+            $"من القضية رقم: {_sourceCaseId} ({_sourceCaseCustomerName})\n" +
+            $"إلى القضية رقم: {targetCase.Id} ({targetCase.CustomerName})\n\n" +
+            modeNote,
+            "تأكيد نقل المرفق",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (confirmResult != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        _isMoving = true;
+        UpdateMoveButtonState();
+
+        string? errorTitle = null;
+        string? errorMessage = null;
+        MessageBoxImage errorIcon = MessageBoxImage.Error;
+        Attachment? movedAttachment = null;
+
+        try
+        {
+            using (BusyScope.Enter(MoveButton, CancelButton, SearchTextBox, ClearSearchButton, TargetCasesDataGrid))
+            {
+                movedAttachment = await _caseService.MoveAttachmentToCaseAsync(
+                    _attachment.Id,
+                    targetCase.Id,
+                    _modifierId);
+            }
+        }
+        catch (FileNotFoundException fnfEx)
+        {
+            errorTitle = "الملف غير موجود";
+            errorMessage = fnfEx.Message;
+            errorIcon = MessageBoxImage.Warning;
+        }
+        catch (IOException ioEx)
+        {
+            errorTitle = "الملف قيد الاستخدام";
+            errorMessage = ioEx.Message;
+            errorIcon = MessageBoxImage.Warning;
+        }
+        catch (Exception ex)
+        {
+            errorTitle = "تعذر نقل المرفق";
+            errorMessage = $"حصل خطأ أثناء نقل المرفق:\n{ex.Message}";
+            errorIcon = MessageBoxImage.Error;
+        }
+        finally
+        {
+            _isMoving = false;
+            UpdateMoveButtonState();
+        }
+
+        if (!string.IsNullOrEmpty(errorMessage))
+        {
+            WpfMessageBox.Show(errorMessage, errorTitle ?? "خطأ", MessageBoxButton.OK, errorIcon);
+            return;
+        }
+
+        SelectedTargetCase = targetCase;
+        MovedAttachment = movedAttachment;
+        DialogResult = true;
+        Close();
+    }
+
+    private void CancelButton_Click(object sender, RoutedEventArgs e)
+    {
+        DialogResult = false;
+        Close();
+    }
+
+    private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject
+    {
+        while (child != null)
+        {
+            if (child is T parent)
+            {
+                return parent;
+            }
+            child = VisualTreeHelper.GetParent(child);
+        }
+
+        return null;
+    }
+}

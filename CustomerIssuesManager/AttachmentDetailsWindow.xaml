@@ -126,6 +126,13 @@
                         ToolTip="فتح المجلد الذي يحتوي على الملف في مستكشف الملفات"
                         Margin="0,2,8,2"
                         Click="OpenFolderButton_Click"/>
+                <Button x:Name="MoveAttachmentButton"
+                        Content="↪️ نقل لقضية أخرى"
+                        Style="{StaticResource WarningButtonStyle}"
+                        ToolTip="نقل هذا المرفق إلى قضية أخرى"
+                        Margin="0,2,8,2"
+                        Visibility="Collapsed"
+                        Click="MoveAttachmentButton_Click"/>
                 <Button x:Name="CloseButton"
                         Content="إغلاق"
                         Style="{StaticResource SecondaryButtonStyle}"

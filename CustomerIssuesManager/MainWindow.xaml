@@ -736,6 +736,14 @@
                                             ToolTip="عرض بيانات ومسار المرفق المحدد أو فتحه"
                                             Click="AttachmentDetailsButton_Click"/>
 
+                                    <Button x:Name="MoveAttachmentButton"
+                                            Content="↪️ نقل لقضية أخرى"
+                                            Style="{StaticResource WarningButtonStyle}"
+                                            Margin="0,2,8,2"
+                                            IsEnabled="False"
+                                            ToolTip="نقل المرفق المحدد إلى قضية أخرى مع تحديث سجل التدقيق"
+                                            Click="MoveAttachmentButton_Click"/>
+
                                     <Button x:Name="OpenCaseFolderButton"
                                             Content="📂 فتح مجلد القضية"
                                             Style="{StaticResource SuccessButtonStyle}"
@@ -743,6 +751,14 @@
                                             IsEnabled="False"
                                             ToolTip="فتح مجلد مرفقات القضية المحددة على الجهاز"
                                             Click="OpenCaseFolderButton_Click"/>
+
+                                    <Button x:Name="BackupAttachmentsZipButton"
+                                            Content="🗜️ نسخ المرفقات (ZIP)"
+                                            Style="{StaticResource AccentButtonStyle}"
+                                            Margin="0,2,8,2"
+                                            IsEnabled="False"
+                                            ToolTip="حفظ جميع مرفقات هذه القضية في ملف مضغوط ZIP"
+                                            Click="BackupAttachmentsZipButton_Click"/>
 
                                     <Button x:Name="DeleteAttachmentButton"
                                             Content="🗑️ حذف مرفق"
@@ -756,6 +772,14 @@
                                     <DataGrid x:Name="AttachmentsDataGrid"
                                               Style="{StaticResource AppDataGridStyle}"
                                               MouseDoubleClick="AttachmentsDataGrid_MouseDoubleClick">
+                                        <DataGrid.ContextMenu>
+                                            <ContextMenu FlowDirection="RightToLeft">
+                                                <MenuItem Header="ℹ️ تفاصيل المرفق" Click="AttachmentDetailsButton_Click"/>
+                                                <MenuItem Header="↪️ نقل لقضية أخرى" Click="MoveAttachmentButton_Click"/>
+                                                <Separator/>
+                                                <MenuItem Header="🗑️ حذف مرفق" Click="DeleteAttachmentButton_Click"/>
+                                            </ContextMenu>
+                                        </DataGrid.ContextMenu>
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="اسم الملف" Binding="{Binding FileName}" Width="*"/>
                                             <DataGridTextColumn Header="النوع" Binding="{Binding FileType}" Width="90"/>

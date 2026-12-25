@@ -12,6 +12,7 @@ namespace CustomerIssuesManager.Core.Services
         Task UpdateCaseAsync(Case caseToUpdate, int modifierId);
         Task DeleteCaseAsync(int caseId, int deleterId);
         Task<Attachment> AddAttachmentAsync(Attachment attachment);
+        Task<Attachment> MoveAttachmentToCaseAsync(int attachmentId, int targetCaseId, int modifierId);
         Task<Correspondence> AddCorrespondenceAsync(Correspondence correspondence);
         Task<Correspondence> UpdateCorrespondenceAsync(Correspondence correspondenceToUpdate, int modifierId);
         Task<IEnumerable<IssueCategory>> GetAllCategoriesAsync();

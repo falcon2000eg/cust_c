@@ -16,12 +16,23 @@ public partial class AttachmentDetailsWindow : Window
 {
     private readonly Attachment _attachment;
     private readonly IFileManagerService _fileManagerService;
+    private readonly ICaseService? _caseService;
+    private readonly string? _sourceCaseCustomerName;
 
-    public AttachmentDetailsWindow(Attachment attachment, IFileManagerService fileManagerService)
+    public bool AttachmentMoved { get; private set; }
+    public Case? MovedToCase { get; private set; }
+
+    public AttachmentDetailsWindow(
+        Attachment attachment,
+        IFileManagerService fileManagerService,
+        ICaseService? caseService = null,
+        string? sourceCaseCustomerName = null)
     {
         InitializeComponent();
         _attachment = attachment ?? throw new ArgumentNullException(nameof(attachment));
         _fileManagerService = fileManagerService ?? throw new ArgumentNullException(nameof(fileManagerService));
+        _caseService = caseService;
+        _sourceCaseCustomerName = sourceCaseCustomerName;
 
         SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
         Loaded += AttachmentDetailsWindow_Loaded;
@@ -31,6 +42,9 @@ public partial class AttachmentDetailsWindow : Window
     private void AttachmentDetailsWindow_Loaded(object sender, RoutedEventArgs e)
     {
         WindowBoundsHelper.ClampToWorkArea(this);
+        MoveAttachmentButton.Visibility = _caseService != null && _attachment.Id > 0 && _attachment.CaseId > 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
         LoadAttachmentMetadata();
     }
 
@@ -242,6 +256,53 @@ public partial class AttachmentDetailsWindow : Window
             WpfMessageBox.Show(
                 $"تعذر فتح مجلد المرفق.\n\nالتفاصيل: {ex.Message}",
                 "خطأ في فتح المجلد",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+    }
+
+    private void MoveAttachmentButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_caseService == null || _attachment.Id <= 0 || _attachment.CaseId <= 0)
+        {
+            return;
+        }
+
+        if (App.CurrentUser?.Id == null)
+        {
+            WpfMessageBox.Show(
+                "تعذر تحديد المستخدم الحالي. يرجى إعادة تسجيل الدخول والمحاولة مرة أخرى.",
+                "خطأ في المستخدم",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            return;
+        }
+
+        try
+        {
+            var moveDialog = new MoveAttachmentDialog(
+                _attachment,
+                _attachment.CaseId,
+                _sourceCaseCustomerName,
+                _caseService,
+                _fileManagerService,
+                App.CurrentUser.Id)
+            {
+                Owner = this
+            };
+
+            if (moveDialog.ShowDialog() == true && moveDialog.SelectedTargetCase != null)
+            {
+                AttachmentMoved = true;
+                MovedToCase = moveDialog.SelectedTargetCase;
+                Close();
+            }
+        }
+        catch (Exception ex)
+        {
+            WpfMessageBox.Show(
+                $"تعذر نقل المرفق:\n{ex.Message}",
+                "خطأ في نقل المرفق",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
         }

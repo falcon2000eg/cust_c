@@ -1,0 +1,189 @@
+<Window x:Class="CustomerIssuesManager.MoveAttachmentDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="نقل مرفق لقضية أخرى"
+        Width="780"
+        Height="560"
+        MinWidth="600"
+        MinHeight="440"
+        WindowStartupLocation="CenterOwner"
+        FlowDirection="RightToLeft"
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="13"
+        Background="{StaticResource SurfaceMainBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="18,12">
+            <StackPanel>
+                <TextBlock Text="↪️ نقل المرفق إلى قضية أخرى" Style="{StaticResource PageHeaderTextStyle}"/>
+                <TextBlock Text="اختر القضية المستهدفة من القائمة بالأسفل (يمكنك البحث برقم القضية أو اسم العميل أو رقم المشترك)"
+                           Style="{StaticResource HeaderSubtitleTextStyle}"
+                           Margin="0,3,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Attachment Summary Card -->
+        <Border Grid.Row="1"
+                Style="{StaticResource AppCardStyle}"
+                Padding="14,10"
+                Margin="14,12,14,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Grid.Column="0"
+                           Text="المرفق المحدد:"
+                           FontWeight="Bold"
+                           Foreground="{StaticResource TextMutedBrush}"
+                           Margin="0,2,8,2"/>
+                <TextBlock Grid.Row="0" Grid.Column="1"
+                           x:Name="AttachmentNameTextBlock"
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource TextPrimaryBrush}"
+                           TextWrapping="Wrap"
+                           Margin="0,2"/>
+
+                <TextBlock Grid.Row="1" Grid.Column="0"
+                           Text="القضية الحالية:"
+                           FontWeight="Bold"
+                           Foreground="{StaticResource TextMutedBrush}"
+                           Margin="0,2,8,2"/>
+                <TextBlock Grid.Row="1" Grid.Column="1"
+                           x:Name="SourceCaseTextBlock"
+                           Foreground="{StaticResource TextPrimaryBrush}"
+                           TextWrapping="Wrap"
+                           Margin="0,2"/>
+
+                <TextBlock Grid.Row="2" Grid.Column="0"
+                           Text="طريقة النقل:"
+                           FontWeight="Bold"
+                           Foreground="{StaticResource TextMutedBrush}"
+                           Margin="0,2,8,2"/>
+                <TextBlock Grid.Row="2" Grid.Column="1"
+                           x:Name="MoveModeHintTextBlock"
+                           Style="{StaticResource MutedTextStyle}"
+                           TextWrapping="Wrap"
+                           Margin="0,2"/>
+            </Grid>
+        </Border>
+
+        <!-- Search Filter Bar -->
+        <Grid Grid.Row="2" Margin="14,12,14,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <TextBlock Grid.Column="0"
+                       Text="بحث في القضايا:"
+                       FontWeight="SemiBold"
+                       Foreground="{StaticResource TextPrimaryBrush}"
+                       VerticalAlignment="Center"
+                       Margin="0,0,10,0"/>
+
+            <TextBox Grid.Column="1"
+                     x:Name="SearchTextBox"
+                     Style="{StaticResource AppSearchBoxStyle}"
+                     ToolTip="ابحث برقم القضية أو اسم العميل أو رقم المشترك (بشرطات أو بدون)"
+                     TextChanged="SearchTextBox_TextChanged"/>
+
+            <Button Grid.Column="2"
+                    x:Name="ClearSearchButton"
+                    Content="مسح البحث"
+                    Style="{StaticResource SecondaryButtonStyle}"
+                    Padding="12,6"
+                    Margin="8,0,0,0"
+                    ToolTip="مسح نص البحث وعرض جميع القضايا المتاحة"
+                    Click="ClearSearchButton_Click"/>
+        </Grid>
+
+        <!-- Target Cases Grid + Empty State -->
+        <Grid Grid.Row="3" Margin="14,0,14,10">
+            <DataGrid x:Name="TargetCasesDataGrid"
+                      Style="{StaticResource AppDataGridStyle}"
+                      SelectionChanged="TargetCasesDataGrid_SelectionChanged"
+                      MouseDoubleClick="TargetCasesDataGrid_MouseDoubleClick">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="رقم القضية" Binding="{Binding Id}" Width="85"/>
+                    <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="*"/>
+                    <DataGridTextColumn Header="رقم المشترك"
+                                        Binding="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}"
+                                        Width="165"/>
+                    <DataGridTextColumn Header="التصنيف" Binding="{Binding Category.CategoryName}" Width="130"/>
+                    <DataGridTextColumn Header="الحالة" Binding="{Binding Status}" Width="105"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <Border x:Name="EmptyStatePanel"
+                    Style="{StaticResource EmptyStateOverlayStyle}"
+                    Margin="1,28,1,1">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16">
+                    <TextBlock Text="🔎" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                    <TextBlock x:Name="EmptyStateTitleTextBlock"
+                               Text="لا توجد قضايا متاحة للنقل"
+                               Style="{StaticResource EmptyStateTitleStyle}"/>
+                    <TextBlock x:Name="EmptyStateHintTextBlock"
+                               Text="جرّب تغيير نص البحث أو التأكد من وجود قضايا أخرى غير القضية الحالية."
+                               Style="{StaticResource EmptyStateHintStyle}"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Footer -->
+        <Border Grid.Row="4"
+                Background="{StaticResource SurfaceWhiteBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="16,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Column="0"
+                           x:Name="CountTextBlock"
+                           Text="جاري تحميل القضايا..."
+                           Style="{StaticResource MutedTextStyle}"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center"/>
+
+                <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Left">
+                    <Button x:Name="MoveButton"
+                            Content="↪️ نقل المرفق"
+                            Style="{StaticResource SuccessButtonStyle}"
+                            IsEnabled="False"
+                            MinWidth="120"
+                            Margin="0,2,8,2"
+                            ToolTip="تأكيد نقل المرفق إلى القضية المحددة"
+                            Click="MoveButton_Click"/>
+                    <Button x:Name="CancelButton"
+                            Content="إلغاء"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            MinWidth="95"
+                            Margin="0,2,0,2"
+                            IsCancel="True"
+                            ToolTip="إلغاء وإغلاق النافذة (Esc)"
+                            Click="CancelButton_Click"/>
+                </WrapPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

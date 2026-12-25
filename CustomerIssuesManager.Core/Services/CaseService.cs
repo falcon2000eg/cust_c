@@ -61,16 +61,28 @@ namespace CustomerIssuesManager.Core.Services
 
         private readonly IDbContextFactory<AppDbContext>? _contextFactory;
         private readonly AppDbContext? _sharedContext;
+        private IFileManagerService? _fileManagerService;
 
         [ActivatorUtilitiesConstructor]
-        public CaseService(IDbContextFactory<AppDbContext> contextFactory)
+        public CaseService(
+            IDbContextFactory<AppDbContext> contextFactory,
+            IFileManagerService? fileManagerService = null)
         {
             _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
+            _fileManagerService = fileManagerService;
         }
 
-        public CaseService(AppDbContext context)
+        public CaseService(
+            AppDbContext context,
+            IFileManagerService? fileManagerService = null)
         {
             _sharedContext = context ?? throw new ArgumentNullException(nameof(context));
+            _fileManagerService = fileManagerService;
+        }
+
+        private IFileManagerService GetFileManagerService()
+        {
+            return _fileManagerService ??= new FileManagerService();
         }
 
         private ValueTask<DbContextLease> AcquireContextAsync(CancellationToken cancellationToken = default)
@@ -451,6 +463,193 @@ namespace CustomerIssuesManager.Core.Services
             context.Attachments.Add(attachment);
             await context.SaveChangesAsync();
             return attachment;
+        }
+
+        public async Task<Attachment> MoveAttachmentToCaseAsync(int attachmentId, int targetCaseId, int modifierId)
+        {
+            if (attachmentId <= 0)
+                throw new ArgumentException("رقم المرفق غير صالح.", nameof(attachmentId));
+
+            if (targetCaseId <= 0)
+                throw new ArgumentException("رقم القضية المستهدفة غير صالح.", nameof(targetCaseId));
+
+            await using var lease = await AcquireContextAsync();
+            var context = lease.Context;
+
+            var attachment = await context.Attachments
+                .FirstOrDefaultAsync(a => a.Id == attachmentId);
+            if (attachment == null)
+                throw new ArgumentException($"المرفق رقم {attachmentId} غير موجود في قاعدة البيانات.", nameof(attachmentId));
+
+            int sourceCaseId = attachment.CaseId;
+            if (sourceCaseId == targetCaseId)
+                throw new InvalidOperationException("لا يمكن نقل المرفق إلى نفس القضية الحالية.");
+
+            var sourceCase = await context.Cases
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => c.Id == sourceCaseId);
+
+            var targetCase = await context.Cases
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => c.Id == targetCaseId);
+            if (targetCase == null)
+                throw new ArgumentException($"القضية المستهدفة رقم {targetCaseId} غير موجودة.", nameof(targetCaseId));
+
+            var modifier = await context.Employees.FindAsync(modifierId);
+            if (modifier == null)
+                throw new ArgumentException($"الموظف رقم {modifierId} غير موجود.", nameof(modifierId));
+
+            var fileManager = GetFileManagerService();
+            string originalPath = attachment.FilePath?.Trim() ?? string.Empty;
+            string originalFileName = !string.IsNullOrWhiteSpace(attachment.FileName)
+                ? attachment.FileName.Trim()
+                : Path.GetFileName(originalPath);
+            bool isManagedFile = fileManager.IsManagedAttachmentPath(originalPath);
+
+            if (isManagedFile && !File.Exists(originalPath))
+            {
+                throw new FileNotFoundException(
+                    $"تعذر نقل المرفق '{originalFileName}' لأن الملف الأصلي غير موجود حالياً داخل مجلد مرفقات القضية.",
+                    originalPath);
+            }
+
+            string? movedFilePath = null;
+            var startedTransaction = context.Database.CurrentTransaction == null;
+            await using var transaction = startedTransaction
+                ? await context.Database.BeginTransactionAsync()
+                : null;
+
+            try
+            {
+                string finalFilePath = originalPath;
+                string finalFileName = originalFileName;
+
+                if (isManagedFile)
+                {
+                    movedFilePath = fileManager.MoveFileToCaseFolder(originalPath, targetCaseId);
+                    finalFilePath = movedFilePath;
+                    finalFileName = Path.GetFileName(movedFilePath);
+                    attachment.FilePath = finalFilePath;
+                    attachment.FileName = finalFileName;
+                }
+
+                attachment.CaseId = targetCaseId;
+
+                var now = DateTime.Now;
+                string sourceCustomerName = !string.IsNullOrWhiteSpace(sourceCase?.CustomerName)
+                    ? sourceCase.CustomerName
+                    : $"قضية #{sourceCaseId}";
+                string targetCustomerName = !string.IsNullOrWhiteSpace(targetCase.CustomerName)
+                    ? targetCase.CustomerName
+                    : $"قضية #{targetCaseId}";
+
+                // Serialize flat anonymous DTOs only (never EF entities with navigation properties)
+                string oldValuesJson = JsonSerializer.Serialize(new
+                {
+                    AttachmentId = attachment.Id,
+                    CaseId = sourceCaseId,
+                    FileName = originalFileName,
+                    FilePath = originalPath,
+                    IsManagedFile = isManagedFile
+                }, ReadableAuditJsonOptions);
+
+                string newValuesJson = JsonSerializer.Serialize(new
+                {
+                    AttachmentId = attachment.Id,
+                    CaseId = targetCaseId,
+                    FileName = finalFileName,
+                    FilePath = finalFilePath,
+                    IsManagedFile = isManagedFile
+                }, ReadableAuditJsonOptions);
+
+                var sourceAuditLog = new AuditLog
+                {
+                    CaseId = sourceCaseId,
+                    ActionType = "نقل مرفق",
+                    ActionDescription = $"تم نقل المرفق '{originalFileName}' إلى القضية رقم {targetCaseId} ({targetCustomerName})",
+                    PerformedById = modifierId,
+                    PerformedBy = modifier,
+                    PerformedByName = modifier.Name,
+                    Timestamp = now,
+                    OldValues = oldValuesJson,
+                    NewValues = newValuesJson
+                };
+
+                var targetAuditLog = new AuditLog
+                {
+                    CaseId = targetCaseId,
+                    ActionType = "نقل مرفق",
+                    ActionDescription = $"تم نقل المرفق '{finalFileName}' من القضية رقم {sourceCaseId} ({sourceCustomerName})",
+                    PerformedById = modifierId,
+                    PerformedBy = modifier,
+                    PerformedByName = modifier.Name,
+                    Timestamp = now,
+                    OldValues = oldValuesJson,
+                    NewValues = newValuesJson
+                };
+
+                context.AuditLogs.Add(sourceAuditLog);
+                context.AuditLogs.Add(targetAuditLog);
+
+                await context.SaveChangesAsync();
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+
+                return attachment;
+            }
+            catch
+            {
+                if (transaction != null)
+                {
+                    try
+                    {
+                        await transaction.RollbackAsync();
+                    }
+                    catch
+                    {
+                        // Preserve original exception
+                    }
+                }
+
+                // Restore tracked entity state if reusing a legacy shared DbContext
+                if (_contextFactory == null)
+                {
+                    attachment.CaseId = sourceCaseId;
+                    attachment.FilePath = originalPath;
+                    attachment.FileName = originalFileName;
+                    context.Entry(attachment).State = EntityState.Unchanged;
+                }
+
+                // Roll back physical file move if DB save or commit failed after moving on disk
+                if (!string.IsNullOrWhiteSpace(movedFilePath) &&
+                    !string.Equals(movedFilePath, originalPath, StringComparison.OrdinalIgnoreCase) &&
+                    File.Exists(movedFilePath))
+                {
+                    try
+                    {
+                        string? originalDir = Path.GetDirectoryName(originalPath);
+                        if (!string.IsNullOrWhiteSpace(originalDir) && !Directory.Exists(originalDir))
+                        {
+                            Directory.CreateDirectory(originalDir);
+                        }
+
+                        if (!File.Exists(originalPath))
+                        {
+                            File.Move(movedFilePath, originalPath, overwrite: false);
+                        }
+                    }
+                    catch (Exception rollbackEx)
+                    {
+                        System.Diagnostics.Debug.WriteLine(
+                            $"Failed to roll back physical move from '{movedFilePath}' to '{originalPath}': {rollbackEx.Message}");
+                    }
+                }
+
+                throw;
+            }
         }
 
         private static string? NormalizeOptionalText(string? value)

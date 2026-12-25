@@ -1279,9 +1279,18 @@ namespace CustomerIssuesManager
 
         private void UpdateOpenCaseFolderButtonState()
         {
+            bool hasSavedCase = _selectedCase != null && _selectedCase.Id > 0;
             if (OpenCaseFolderButton != null)
             {
-                OpenCaseFolderButton.IsEnabled = _selectedCase != null && _selectedCase.Id > 0;
+                OpenCaseFolderButton.IsEnabled = hasSavedCase;
+            }
+            if (MoveAttachmentButton != null)
+            {
+                MoveAttachmentButton.IsEnabled = hasSavedCase;
+            }
+            if (BackupAttachmentsZipButton != null)
+            {
+                BackupAttachmentsZipButton.IsEnabled = hasSavedCase;
             }
         }
 
@@ -2675,9 +2684,120 @@ namespace CustomerIssuesManager
             }
         }
 
+        private async void MoveAttachmentButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_selectedCase == null || _selectedCase.Id <= 0)
+            {
+                WpfMessageBox.Show(
+                    "يرجى اختيار قضية محفوظة أولاً لنقل أحد مرفقاتها.",
+                    "تنبيه",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
+
+            if (AttachmentsDataGrid.SelectedItem is not Attachment attachment)
+            {
+                WpfMessageBox.Show(
+                    "يرجى اختيار مرفق من الجدول أولاً لنقله إلى قضية أخرى.",
+                    "تنبيه",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            if (App.CurrentUser?.Id == null)
+            {
+                WpfMessageBox.Show(
+                    "تعذر تحديد المستخدم الحالي. يرجى إعادة تسجيل الدخول والمحاولة مرة أخرى.",
+                    "خطأ في المستخدم",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+                return;
+            }
+
+            try
+            {
+                var fileManager = _serviceProvider.GetRequiredService<IFileManagerService>();
+                var moveDialog = new MoveAttachmentDialog(
+                    attachment,
+                    _selectedCase.Id,
+                    _selectedCase.CustomerName,
+                    _caseService,
+                    fileManager,
+                    App.CurrentUser.Id)
+                {
+                    Owner = this
+                };
+
+                if (moveDialog.ShowDialog() == true && moveDialog.SelectedTargetCase != null)
+                {
+                    var targetCase = moveDialog.SelectedTargetCase;
+                    await RefreshCaseDataAsync();
+                    UpdateOpenCaseFolderButtonState();
+                    SetStatus($"تم نقل المرفق إلى القضية رقم {targetCase.Id}");
+                    _notificationService.ShowSuccess(
+                        "تم نقل المرفق بنجاح",
+                        $"تم نقل المرفق '{attachment.FileName}' إلى القضية رقم {targetCase.Id} ({targetCase.CustomerName}).");
+                }
+            }
+            catch (Exception ex)
+            {
+                WpfMessageBox.Show(
+                    $"تعذر نقل المرفق '{attachment.FileName}':\n{ex.Message}",
+                    "خطأ في نقل المرفق",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+        }
+
+        private async void BackupAttachmentsZipButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_selectedCase == null || _selectedCase.Id <= 0)
+            {
+                WpfMessageBox.Show(
+                    "يرجى اختيار قضية محفوظة أولاً لعمل نسخة مضغوطة لمرفقاتها.",
+                    "تنبيه",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
+
+            try
+            {
+                var fileManager = _serviceProvider.GetRequiredService<IFileManagerService>();
+                var result = await AttachmentZipBackupHelper.BackupCaseAttachmentsToZipAsync(
+                    this,
+                    _selectedCase.Id,
+                    _caseService,
+                    fileManager,
+                    SetStatus,
+                    AttachButton,
+                    MoveAttachmentButton,
+                    BackupAttachmentsZipButton,
+                    DeleteAttachmentButton);
+
+                if (result?.Success == true)
+                {
+                    _notificationService.ShowSuccess(
+                        "تم نسخ المرفقات بنجاح",
+                        $"تم ضغط {result.ArchivedCount} مرفق في ملف ZIP بنجاح.");
+                }
+            }
+            catch (Exception ex)
+            {
+                SetStatus(StatusReady);
+                WpfMessageBox.Show(
+                    $"حصل خطأ أثناء عمل نسخة مضغوطة للمرفقات:\n{ex.Message}",
+                    "خطأ في النسخ الاحتياطي للمرفقات",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+        }
+
         private void AttachmentDetailsButton_Click(object sender, RoutedEventArgs e)
         {
-            OpenSelectedAttachmentDetails(showSelectionWarning: true);
+            _ = OpenSelectedAttachmentDetailsAsync(showSelectionWarning: true);
         }
 
         private void AttachmentsDataGrid_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
@@ -2687,10 +2807,10 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            OpenSelectedAttachmentDetails(showSelectionWarning: false);
+            _ = OpenSelectedAttachmentDetailsAsync(showSelectionWarning: false);
         }
 
-        private void OpenSelectedAttachmentDetails(bool showSelectionWarning)
+        private async Task OpenSelectedAttachmentDetailsAsync(bool showSelectionWarning)
         {
             if (_isOpeningAttachmentDetails)
             {
@@ -2714,11 +2834,26 @@ namespace CustomerIssuesManager
             try
             {
                 var fileManager = _serviceProvider.GetRequiredService<IFileManagerService>();
-                var detailsWindow = new AttachmentDetailsWindow(attachment, fileManager)
+                var detailsWindow = new AttachmentDetailsWindow(
+                    attachment,
+                    fileManager,
+                    _caseService,
+                    _selectedCase?.CustomerName)
                 {
                     Owner = this
                 };
                 detailsWindow.ShowDialog();
+
+                if (detailsWindow.AttachmentMoved && detailsWindow.MovedToCase != null)
+                {
+                    var targetCase = detailsWindow.MovedToCase;
+                    await RefreshCaseDataAsync();
+                    UpdateOpenCaseFolderButtonState();
+                    SetStatus($"تم نقل المرفق إلى القضية رقم {targetCase.Id}");
+                    _notificationService.ShowSuccess(
+                        "تم نقل المرفق بنجاح",
+                        $"تم نقل المرفق '{attachment.FileName}' إلى القضية رقم {targetCase.Id} ({targetCase.CustomerName}).");
+                }
             }
             catch (Exception ex)
             {
