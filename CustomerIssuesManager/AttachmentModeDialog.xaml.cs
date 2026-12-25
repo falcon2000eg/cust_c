@@ -1,3 +1,4 @@
+using CustomerIssuesManager.Core.Services;
 using System;
 using System.Windows;
 using WpfMessageBox = System.Windows.MessageBox;
@@ -12,6 +13,7 @@ namespace CustomerIssuesManager
         public AttachmentModeDialog(string fileName, string formattedFileSize, bool defaultIsCopy)
         {
             InitializeComponent();
+            Loaded += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
 
             FileNameTextBlock.Text = $"الملف: {fileName}";
             FileSizeTextBlock.Text = $"الحجم: {formattedFileSize}";
@@ -27,7 +29,7 @@ namespace CustomerIssuesManager
                 LinkRadioButton.IsChecked = true;
             }
 
-            DescriptionTextBox.Text = $"مرفق تم إضافته في {DateTime.Now:dd/MM/yyyy HH:mm}";
+            DescriptionTextBox.Text = $"مرفق تم إضافته في {DateDisplayFormatter.FormatDateTime(DateTime.Now)}";
             CopyToCaseFolder = defaultIsCopy;
         }
 

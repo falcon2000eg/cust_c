@@ -8,44 +8,9 @@
         MinWidth="720"
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
-        FontFamily="Segoe UI, Tahoma, Arial"
-        Background="#F8FAFC">
-
-    <Window.Resources>
-        <SolidColorBrush x:Key="HeaderBrush" Color="#2C3E50"/>
-        <SolidColorBrush x:Key="CardBgBrush" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="BorderBrushLight" Color="#DCE1E7"/>
-        <SolidColorBrush x:Key="SubtleTextBrush" Color="#64748B"/>
-
-        <Style x:Key="ToolbarButtonStyle" TargetType="Button">
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="FontSize" Value="12.5"/>
-            <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Padding" Value="13,7"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="BtnBorder"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="BtnBorder" Property="Opacity" Value="0.88"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="BtnBorder" Property="Opacity" Value="0.5"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-    </Window.Resources>
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="13"
+        Background="{StaticResource SurfaceMainBrush}">
 
     <Grid>
         <Grid.RowDefinitions>
@@ -64,33 +29,29 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                    <TextBlock Text="📋 جميع المشاكل"
-                               FontSize="19"
-                               FontWeight="Bold"
-                               Foreground="White"/>
+                    <TextBlock Text="📋 جميع المشاكل" Style="{StaticResource PageHeaderTextStyle}"/>
                     <TextBlock Text="ابحث وصفّي القائمة — انقر مرتين على أي صف لفتح تفاصيل المشكلة وتعديلها"
-                               FontSize="12"
-                               Foreground="#CBD5E1"
+                               Style="{StaticResource HeaderSubtitleTextStyle}"
                                Margin="0,2,0,0"/>
                 </StackPanel>
 
                 <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button x:Name="ExportButton"
                             Content="📊 تصدير Excel / CSV"
-                            Background="#27AE60"
-                            Style="{StaticResource ToolbarButtonStyle}"
+                            Style="{StaticResource SuccessButtonStyle}"
+                            ToolTip="تصدير المشاكل المعروضة حالياً إلى ملف Excel أو CSV"
                             Margin="0,2,8,2"
                             Click="ExportButton_Click"/>
                     <Button x:Name="PrintButton"
                             Content="🖨️ طباعة"
-                            Background="#3498DB"
-                            Style="{StaticResource ToolbarButtonStyle}"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            ToolTip="معاينة وطباعة قائمة المشاكل المعروضة"
                             Margin="0,2,8,2"
                             Click="PrintButton_Click"/>
                     <Button x:Name="CloseButton"
                             Content="إغلاق"
-                            Background="#64748B"
-                            Style="{StaticResource ToolbarButtonStyle}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            ToolTip="إغلاق النافذة (Esc)"
                             Margin="0,2,0,2"
                             IsCancel="True"
                             Click="CloseButton_Click"/>
@@ -100,16 +61,16 @@
 
         <!-- Search & Filter Bar -->
         <Border Grid.Row="1"
-                Background="{StaticResource CardBgBrush}"
-                BorderBrush="{StaticResource BorderBrushLight}"
+                Background="{StaticResource SurfaceWhiteBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
                 BorderThickness="0,0,0,1"
                 Padding="14,10">
             <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <StackPanel Margin="0,3,10,3">
-                    <TextBlock Text="بحث شامل:" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource SubtleTextBrush}" Margin="0,0,0,3"/>
+                    <TextBlock Text="بحث شامل:" Style="{StaticResource MutedTextStyle}" FontWeight="SemiBold" Margin="0,0,0,3"/>
                     <TextBox x:Name="SearchTextBox"
                              Width="250"
-                             Height="30"
+                             Height="32"
                              Padding="8,4"
                              VerticalContentAlignment="Center"
                              ToolTip="ابحث باسم العميل أو رقم المشترك (بشرطات أو بدون) أو وصف المشكلة أو التصنيف أو الموظف المسؤول"
@@ -117,38 +78,39 @@
                 </StackPanel>
 
                 <StackPanel Margin="0,3,10,3">
-                    <TextBlock Text="الحالة:" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource SubtleTextBrush}" Margin="0,0,0,3"/>
+                    <TextBlock Text="الحالة:" Style="{StaticResource MutedTextStyle}" FontWeight="SemiBold" Margin="0,0,0,3"/>
                     <ComboBox x:Name="StatusFilterComboBox"
                               Width="135"
-                              Height="30"
+                              Height="32"
                               VerticalContentAlignment="Center"
                               SelectionChanged="FilterComboBox_SelectionChanged"/>
                 </StackPanel>
 
                 <StackPanel Margin="0,3,10,3">
-                    <TextBlock Text="السنة:" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource SubtleTextBrush}" Margin="0,0,0,3"/>
+                    <TextBlock Text="السنة:" Style="{StaticResource MutedTextStyle}" FontWeight="SemiBold" Margin="0,0,0,3"/>
                     <ComboBox x:Name="YearFilterComboBox"
                               Width="105"
-                              Height="30"
+                              Height="32"
                               VerticalContentAlignment="Center"
                               SelectionChanged="FilterComboBox_SelectionChanged"/>
                 </StackPanel>
 
                 <StackPanel Margin="0,3,10,3">
-                    <TextBlock Text="الأولوية:" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource SubtleTextBrush}" Margin="0,0,0,3"/>
+                    <TextBlock Text="الأولوية:" Style="{StaticResource MutedTextStyle}" FontWeight="SemiBold" Margin="0,0,0,3"/>
                     <ComboBox x:Name="PriorityFilterComboBox"
                               Width="115"
-                              Height="30"
+                              Height="32"
                               VerticalContentAlignment="Center"
                               SelectionChanged="FilterComboBox_SelectionChanged"/>
                 </StackPanel>
 
                 <Button x:Name="ClearFiltersButton"
                         Content="🧹 مسح الفلاتر"
-                        Background="#95A5A6"
-                        Style="{StaticResource ToolbarButtonStyle}"
-                        Height="30"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Height="32"
+                        Padding="12,4"
                         VerticalAlignment="Bottom"
+                        ToolTip="مسح نص البحث وجميع الفلاتر"
                         Margin="0,3,10,3"
                         Click="ClearFiltersButton_Click"/>
             </WrapPanel>
@@ -157,18 +119,7 @@
         <!-- DataGrid + Empty State -->
         <Grid Grid.Row="2" Margin="12">
             <DataGrid x:Name="CasesDataGrid"
-                      AutoGenerateColumns="False"
-                      IsReadOnly="True"
-                      SelectionMode="Single"
-                      SelectionUnit="FullRow"
-                      CanUserAddRows="False"
-                      CanUserDeleteRows="False"
-                      CanUserResizeRows="False"
-                      AlternatingRowBackground="#F8FAFC"
-                      GridLinesVisibility="Horizontal"
-                      HorizontalGridLinesBrush="#E2E8F0"
-                      BorderBrush="{StaticResource BorderBrushLight}"
-                      BorderThickness="1"
+                      Style="{StaticResource AppDataGridStyle}"
                       MouseDoubleClick="CasesDataGrid_MouseDoubleClick">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="رقم المشكلة" Binding="{Binding Id}" Width="80"/>
@@ -178,43 +129,31 @@
                     <DataGridTextColumn Header="حالة المشكلة" Binding="{Binding Status}" Width="105"/>
                     <DataGridTextColumn Header="الأولوية" Binding="{Binding Priority}" Width="85"/>
                     <DataGridTextColumn Header="الموظف المسؤول" Binding="{Binding ResponsibleEmployee.Name, TargetNullValue='غير محدد'}" Width="130"/>
-                    <DataGridTextColumn Header="تاريخ الإنشاء" Binding="{Binding CreatedDate, StringFormat=yyyy/MM/dd}" Width="105"/>
+                    <DataGridTextColumn Header="تاريخ الإنشاء" Binding="{Binding CreatedDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="105"/>
                     <DataGridTextColumn Header="وصف المشكلة" Binding="{Binding ProblemDescription}" Width="*" MinWidth="180"/>
                 </DataGrid.Columns>
             </DataGrid>
 
             <!-- Empty State Overlay (UI #9) -->
             <Border x:Name="EmptyStatePanel"
-                    Visibility="Collapsed"
-                    Background="#F8FAFC"
-                    BorderBrush="{StaticResource BorderBrushLight}"
-                    BorderThickness="1"
-                    CornerRadius="6"
+                    Style="{StaticResource EmptyStateOverlayStyle}"
                     Margin="1,28,1,1">
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24">
-                    <TextBlock Text="🔎" FontSize="34" HorizontalAlignment="Center" Margin="0,0,0,8"/>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
+                    <TextBlock Text="🔎" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,8"/>
                     <TextBlock x:Name="EmptyStateTitleTextBlock"
                                Text="لا توجد مشاكل مطابقة للبحث أو الفلاتر الحالية"
-                               FontSize="16"
-                               FontWeight="Bold"
-                               Foreground="#334155"
-                               HorizontalAlignment="Center"
-                               TextAlignment="Center"/>
+                               Style="{StaticResource EmptyStateTitleStyle}"/>
                     <TextBlock x:Name="EmptyStateHintTextBlock"
                                Text="جرّب تعديل نص البحث أو اضغط على «مسح الفلاتر» لعرض كل المشاكل."
-                               FontSize="12.5"
-                               Foreground="{StaticResource SubtleTextBrush}"
-                               HorizontalAlignment="Center"
-                               TextAlignment="Center"
-                               Margin="0,6,0,0"/>
+                               Style="{StaticResource EmptyStateHintStyle}"/>
                 </StackPanel>
             </Border>
         </Grid>
 
         <!-- Footer / Live Count -->
         <Border Grid.Row="3"
-                Background="{StaticResource CardBgBrush}"
-                BorderBrush="{StaticResource BorderBrushLight}"
+                Background="{StaticResource SurfaceWhiteBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
                 BorderThickness="0,1,0,0"
                 Padding="14,8">
             <Grid>
@@ -228,13 +167,12 @@
                            Text="عرض 0 من إجمالي 0 مشكلة"
                            FontSize="12.5"
                            FontWeight="SemiBold"
-                           Foreground="#334155"
+                           Foreground="{StaticResource TextSecondaryBrush}"
                            VerticalAlignment="Center"/>
 
                 <TextBlock Grid.Column="1"
                            Text="اضغط Esc للإغلاق • انقر مرتين على الصف لفتح المشكلة"
-                           FontSize="11.5"
-                           Foreground="{StaticResource SubtleTextBrush}"
+                           Style="{StaticResource MutedTextStyle}"
                            VerticalAlignment="Center"/>
             </Grid>
         </Border>

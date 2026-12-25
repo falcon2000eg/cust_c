@@ -75,6 +75,9 @@ namespace CustomerIssuesManager
                 _loadingService = new LoadingService(this);
                 System.Diagnostics.Debug.WriteLine("MainWindow: Services initialized");
 
+                // Clamp non-maximized size to screen work area
+                this.SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
+
                 // Setup timer for clock
                 _timer = new DispatcherTimer
                 {
@@ -82,7 +85,11 @@ namespace CustomerIssuesManager
                 };
                 _timer.Tick += Timer_Tick;
                 _timer.Start();
+                Timer_Tick(this, EventArgs.Empty);
                 System.Diagnostics.Debug.WriteLine("MainWindow: Timer setup completed");
+
+                // Initialize empty states for child tabs before a case is selected
+                UpdateChildGridEmptyStates(0, 0, 0);
 
                 // Setup keyboard shortcuts
                 SetupKeyboardShortcuts();
@@ -109,10 +116,17 @@ namespace CustomerIssuesManager
         {
             // Add keyboard shortcuts
             this.KeyDown += MainWindow_KeyDown;
-            
-            // Focus search on Ctrl+F
+
+            // Focus search on Ctrl+F & hidden developer diagnostic shortcut Ctrl+Shift+D
             this.PreviewKeyDown += (s, e) =>
             {
+                if (e.Key == Key.D && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+                {
+                    Diagnostic_Click(this, new RoutedEventArgs());
+                    e.Handled = true;
+                    return;
+                }
+
                 if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
                 {
                     QuickSearchBox.Focus();
@@ -227,7 +241,7 @@ namespace CustomerIssuesManager
 
         private void Timer_Tick(object? sender, EventArgs e)
         {
-            TimeLabel.Text = $"🕐 {DateTime.Now:yyyy/MM/dd HH:mm:ss}";
+            TimeLabel.Text = $"🕐 {DateDisplayFormatter.FormatDateTimeWithSeconds(DateTime.Now)}";
         }
 
         private void SetStatus(string statusText)
@@ -280,6 +294,7 @@ namespace CustomerIssuesManager
         private async Task LoadInitialDataAsync(string completionStatus = StatusReady)
         {
             SetStatus(StatusLoading);
+            using var _ = BusyScope.Enter(RefreshButton);
             try
             {
                 _advancedSearchResults = null;
@@ -925,6 +940,7 @@ namespace CustomerIssuesManager
                 {
                     SearchResultsSummary.Text = $"نتائج البحث المتقدم: {CasesListBox.Items.Count} مشكلة";
                 }
+                UpdateCasesEmptyState(CasesListBox.Items.Count);
             }
             else
             {
@@ -950,12 +966,96 @@ namespace CustomerIssuesManager
         {
             return status switch
             {
-                "جديدة" => new SolidColorBrush(WpfColor.FromRgb(59, 130, 246)), // Blue
-                "قيد التنفيذ" => new SolidColorBrush(WpfColor.FromRgb(245, 158, 11)), // Orange
-                "تم حلها" => new SolidColorBrush(WpfColor.FromRgb(16, 185, 129)), // Green
-                "مغلقة" => new SolidColorBrush(WpfColor.FromRgb(107, 114, 128)), // Gray
-                _ => new SolidColorBrush(WpfColor.FromRgb(107, 114, 128))
+                "جديدة" => new SolidColorBrush(WpfColor.FromRgb(0x1D, 0x4E, 0xD8)),      // #1D4ED8
+                "قيد التنفيذ" => new SolidColorBrush(WpfColor.FromRgb(0xB4, 0x53, 0x09)), // #B45309
+                "تم حلها" => new SolidColorBrush(WpfColor.FromRgb(0x15, 0x80, 0x3D)),     // #15803D
+                "مغلقة" => new SolidColorBrush(WpfColor.FromRgb(0x47, 0x55, 0x69)),       // #475569
+                _ => new SolidColorBrush(WpfColor.FromRgb(0x47, 0x55, 0x69))
             };
+        }
+
+        private void UpdateCasesEmptyState(int displayedCount)
+        {
+            if (CasesEmptyStatePanel == null)
+            {
+                return;
+            }
+
+            if (displayedCount > 0)
+            {
+                CasesEmptyStatePanel.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            if (_allCases.Count == 0 && _advancedSearchResults == null)
+            {
+                CasesEmptyStateTitleTextBlock.Text = "لا توجد مشاكل مسجلة حالياً";
+                CasesEmptyStateHintTextBlock.Text = "اضغط على «➕ إضافة حالة جديدة» لتسجيل أول مشكلة في النظام.";
+            }
+            else
+            {
+                CasesEmptyStateTitleTextBlock.Text = "لا توجد مشاكل مطابقة للبحث أو الفلاتر الحالية";
+                CasesEmptyStateHintTextBlock.Text = "جرّب تعديل كلمات البحث أو تغيير خيارات الفلترة.";
+            }
+
+            CasesEmptyStatePanel.Visibility = Visibility.Visible;
+        }
+
+        private void UpdateChildGridEmptyStates(int attachmentsCount, int correspondencesCount, int auditLogsCount)
+        {
+            bool hasCase = _selectedCase != null;
+
+            if (AttachmentsEmptyStatePanel != null)
+            {
+                if (attachmentsCount > 0)
+                {
+                    AttachmentsEmptyStatePanel.Visibility = Visibility.Collapsed;
+                }
+                else
+                {
+                    AttachmentsEmptyStateTitleTextBlock.Text = hasCase
+                        ? "لا توجد مرفقات لهذه المشكلة حالياً"
+                        : "اختر مشكلة من القائمة لعرض مرفقاتها";
+                    AttachmentsEmptyStateHintTextBlock.Text = hasCase
+                        ? "يمكنك إضافة ملف جديد من زر «📎 إضافة مرفق» بالأعلى."
+                        : string.Empty;
+                    AttachmentsEmptyStatePanel.Visibility = Visibility.Visible;
+                }
+            }
+
+            if (CorrespondencesEmptyStatePanel != null)
+            {
+                if (correspondencesCount > 0)
+                {
+                    CorrespondencesEmptyStatePanel.Visibility = Visibility.Collapsed;
+                }
+                else
+                {
+                    CorrespondencesEmptyStateTitleTextBlock.Text = hasCase
+                        ? "لا توجد مراسلات لهذه المشكلة حالياً"
+                        : "اختر مشكلة من القائمة لعرض مراسلاتها";
+                    CorrespondencesEmptyStateHintTextBlock.Text = hasCase
+                        ? "يمكنك إضافة مراسلة جديدة برقم سنوي تلقائي من زر «✉️ إضافة مراسلة» بالأعلى."
+                        : string.Empty;
+                    CorrespondencesEmptyStatePanel.Visibility = Visibility.Visible;
+                }
+            }
+
+            if (AuditLogEmptyStatePanel != null)
+            {
+                if (auditLogsCount > 0)
+                {
+                    AuditLogEmptyStatePanel.Visibility = Visibility.Collapsed;
+                }
+                else
+                {
+                    AuditLogEmptyStateTitleTextBlock.Text = hasCase
+                        ? "لا توجد حركات مسجلة في سجل التدقيق لهذه المشكلة"
+                        : "اختر مشكلة من القائمة لعرض سجل التدقيق";
+                    AuditLogEmptyStateHintTextBlock.Text = string.Empty;
+                    AuditLogEmptyStatePanel.Visibility = Visibility.Visible;
+                }
+            }
         }
 
         private async void SelectCase(int caseId)
@@ -1209,6 +1309,7 @@ namespace CustomerIssuesManager
             AttachmentsDataGrid.ItemsSource = null;
             CorrespondencesDataGrid.ItemsSource = null;
             AuditLogDataGrid.ItemsSource = null;
+            UpdateChildGridEmptyStates(0, 0, 0);
         }
 
         private void BindCaseChildGrids(Case? caseData)
@@ -1234,6 +1335,7 @@ namespace CustomerIssuesManager
             AttachmentsDataGrid.ItemsSource = attachmentsSnapshot;
             CorrespondencesDataGrid.ItemsSource = correspondencesSnapshot;
             AuditLogDataGrid.ItemsSource = auditLogsSnapshot;
+            UpdateChildGridEmptyStates(attachmentsSnapshot.Count, correspondencesSnapshot.Count, auditLogsSnapshot.Count);
         }
 
         private async Task LoadCaseRelatedCollectionsAsync(int caseId)
@@ -1474,6 +1576,7 @@ namespace CustomerIssuesManager
 
                 bool savedSuccessfully = false;
 
+                using (BusyScope.Enter(SaveButton, RefreshButton))
                 await _loadingService.ExecuteWithLoadingAsync(async () =>
                 {
                     SetStatus(StatusSaving);
@@ -1837,6 +1940,7 @@ namespace CustomerIssuesManager
 
             if (result == MessageBoxResult.Yes)
             {
+                using (BusyScope.Enter(SaveButton, RefreshButton))
                 await _loadingService.ExecuteWithLoadingAsync(async () =>
                 {
                     SetStatus(StatusDeleting);
@@ -1963,26 +2067,21 @@ namespace CustomerIssuesManager
 
         private void About_Click(object sender, RoutedEventArgs e)
         {
-            var aboutText = @"
-نظام إدارة مشاكل العملاء - النسخة المحسنة
+            var aboutText = @"نظام إدارة مشاكل العملاء
 
-الإصدار: 2.0.0
-تاريخ الإصدار: 2024
+الإصدار: 5.0.0
+المطور: مصطفى اسماعيل
 
 المميزات:
-• واجهة مستخدم محسنة
-• إشعارات متقدمة
-• دعم لوحة المفاتيح
-• تحميل سريع
-• تصميم عصري
+• إدارة ومتابعة مشاكل العملاء والمرفقات والمراسلات
+• ترقيم سنوي تلقائي للمراسلات وسجل تدقيق شامل
+• تصدير إلى Excel و CSV وتقارير PDF وطباعة مباشرة
+• نسخ احتياطي واستعادة آمنة لقاعدة البيانات
 
 تم التطوير باستخدام:
-• .NET 9.0
-• WPF
-• Entity Framework Core
-• SQLite
-";
-            
+• .NET 8.0 / WPF
+• Entity Framework Core & SQLite";
+
             WpfMessageBox.Show(aboutText, "حول النظام", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
@@ -2096,6 +2195,7 @@ namespace CustomerIssuesManager
             var displayedCount = CasesListBox.Items.Count;
             UpdateSearchResultsSummary(displayedCount);
             UpdateCasesCount(displayedCount);
+            UpdateCasesEmptyState(displayedCount);
         }
 
         private void UpdateSearchResultsSummary(int resultCount)
@@ -2127,34 +2227,36 @@ namespace CustomerIssuesManager
 
             try
             {
+                List<Correspondence> correspondences = new();
+                using (BusyScope.Enter(YearlyNumberSearchButton))
                 await _loadingService.ExecuteWithLoadingAsync(async () =>
                 {
-                    var correspondences = await _caseService.SearchCorrespondencesByYearlyNumberAsync(yearlyNumber);
-                    
-                    if (correspondences.Any())
-                    {
-                        // عرض النتائج في نافذة منفصلة أو تحديث الواجهة
-                        var resultMessage = $"تم العثور على {correspondences.Count()} مراسلة بالرقم السنوي: {yearlyNumber}\n\n";
-                        foreach (var correspondence in correspondences.Take(10)) // عرض أول 10 نتائج
-                        {
-                            var subjectSuffix = string.IsNullOrWhiteSpace(correspondence.Subject)
-                                ? string.Empty
-                                : $" - {correspondence.Subject.Trim()}";
-                            resultMessage += $"• {correspondence.YearlySequenceNumber} - {correspondence.Case?.CustomerName}{subjectSuffix} - {correspondence.SentDate:dd/MM/yyyy}\n";
-                        }
-                        
-                        if (correspondences.Count() > 10)
-                        {
-                            resultMessage += $"\n... و {correspondences.Count() - 10} مراسلة أخرى";
-                        }
-                        
-                        WpfMessageBox.Show(resultMessage, "نتائج البحث بالرقم السنوي", MessageBoxButton.OK, MessageBoxImage.Information);
-                    }
-                    else
-                    {
-                        _notificationService.ShowWarning($"لم يتم العثور على مراسلات بالرقم السنوي: {yearlyNumber}");
-                    }
+                    correspondences = (await _caseService.SearchCorrespondencesByYearlyNumberAsync(yearlyNumber)).ToList();
                 }, "جاري البحث...");
+
+                if (correspondences.Count > 0)
+                {
+                    var resultMessage = $"تم العثور على {correspondences.Count} مراسلة بالرقم السنوي: {yearlyNumber}\n\n";
+                    foreach (var correspondence in correspondences.Take(10))
+                    {
+                        var subjectSuffix = string.IsNullOrWhiteSpace(correspondence.Subject)
+                            ? string.Empty
+                            : $" - {correspondence.Subject.Trim()}";
+                        var formattedSentDate = DateDisplayFormatter.FormatDate(correspondence.SentDate);
+                        resultMessage += $"• {correspondence.YearlySequenceNumber} - {correspondence.Case?.CustomerName}{subjectSuffix} - {formattedSentDate}\n";
+                    }
+
+                    if (correspondences.Count > 10)
+                    {
+                        resultMessage += $"\n... و {correspondences.Count - 10} مراسلة أخرى";
+                    }
+
+                    WpfMessageBox.Show(resultMessage, "نتائج البحث بالرقم السنوي", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                else
+                {
+                    _notificationService.ShowWarning($"لم يتم العثور على مراسلات بالرقم السنوي: {yearlyNumber}");
+                }
             }
             catch (Exception ex)
             {
@@ -2233,7 +2335,11 @@ namespace CustomerIssuesManager
 
             try
             {
-                var fullCase = await LoadFullCaseForPrintAsync(_selectedCase.Id, _selectedCase);
+                Case? fullCase;
+                using (BusyScope.Enter(PrintButton))
+                {
+                    fullCase = await LoadFullCaseForPrintAsync(_selectedCase.Id, _selectedCase);
+                }
                 if (fullCase == null)
                 {
                     _notificationService.ShowWarning("تعذر تحميل بيانات المشكلة المحددة للطباعة");
@@ -2325,14 +2431,18 @@ namespace CustomerIssuesManager
 
                 bool useCopyMode = modeDialog.CopyToCaseFolder;
                 string description = string.IsNullOrWhiteSpace(modeDialog.AttachmentDescription)
-                    ? $"مرفق تم إضافته في {DateTime.Now:dd/MM/yyyy HH:mm}"
+                    ? $"مرفق تم إضافته في {DateDisplayFormatter.FormatDateTime(DateTime.Now)}"
                     : modeDialog.AttachmentDescription;
 
                 int selectedCaseId = _selectedCase.Id;
+                string? errorDialogTitle = null;
+                string? errorDialogMessage = null;
+                MessageBoxImage errorDialogIcon = MessageBoxImage.Error;
+                bool attachmentAdded = false;
 
+                using (BusyScope.Enter(AttachButton, DeleteAttachmentButton))
                 await _loadingService.ExecuteWithLoadingAsync(async () =>
                 {
-                    var attachmentAdded = false;
                     SetStatus(StatusSaving);
                     try
                     {
@@ -2341,11 +2451,6 @@ namespace CustomerIssuesManager
 
                         if (useCopyMode)
                         {
-                            var previousCursor = Mouse.OverrideCursor;
-                            Mouse.OverrideCursor = WpfCursors.Wait;
-                            Exception? copyException = null;
-                            storedPath = string.Empty;
-
                             try
                             {
                                 storedPath = await Task.Run(() =>
@@ -2353,30 +2458,15 @@ namespace CustomerIssuesManager
                             }
                             catch (Exception copyEx)
                             {
-                                copyException = copyEx;
-                            }
-                            finally
-                            {
-                                Mouse.OverrideCursor = previousCursor;
-                            }
-
-                            if (copyException != null)
-                            {
-                                WpfMessageBox.Show(
-                                    $"فشل نسخ الملف لمجلد المشكلة، ولم يتم حفظ المرفق.\n\nالتفاصيل: {copyException.Message}",
-                                    "خطأ في نسخ المرفق",
-                                    MessageBoxButton.OK,
-                                    MessageBoxImage.Error);
+                                errorDialogTitle = "خطأ في نسخ المرفق";
+                                errorDialogMessage = $"فشل نسخ الملف لمجلد المشكلة، ولم يتم حفظ المرفق.\n\nالتفاصيل: {copyEx.Message}";
                                 return;
                             }
 
                             if (string.IsNullOrWhiteSpace(storedPath) || !File.Exists(storedPath))
                             {
-                                WpfMessageBox.Show(
-                                    "فشل نسخ الملف لمجلد المشكلة (الملف المنسوخ غير متاح)، ولم يتم حفظ المرفق.",
-                                    "خطأ في نسخ المرفق",
-                                    MessageBoxButton.OK,
-                                    MessageBoxImage.Error);
+                                errorDialogTitle = "خطأ في نسخ المرفق";
+                                errorDialogMessage = "فشل نسخ الملف لمجلد المشكلة (الملف المنسوخ غير متاح)، ولم يتم حفظ المرفق.";
                                 return;
                             }
 
@@ -2387,11 +2477,9 @@ namespace CustomerIssuesManager
                             storedPath = Path.GetFullPath(selectedFilePath);
                             if (!File.Exists(storedPath))
                             {
-                                WpfMessageBox.Show(
-                                    "الملف الأصلي مش موجود حالياً، ولم يتم حفظ المرفق.",
-                                    "الملف غير موجود",
-                                    MessageBoxButton.OK,
-                                    MessageBoxImage.Warning);
+                                errorDialogTitle = "الملف غير موجود";
+                                errorDialogMessage = "الملف الأصلي مش موجود حالياً، ولم يتم حفظ المرفق.";
+                                errorDialogIcon = MessageBoxImage.Warning;
                                 return;
                             }
                         }
@@ -2429,26 +2517,31 @@ namespace CustomerIssuesManager
                                 }
                             }
 
-                            WpfMessageBox.Show(
-                                $"حصل خطأ أثناء حفظ بيانات المرفق في قاعدة البيانات.\n\nالتفاصيل: {dbEx.Message}",
-                                "خطأ في حفظ المرفق",
-                                MessageBoxButton.OK,
-                                MessageBoxImage.Error);
+                            errorDialogTitle = "خطأ في حفظ المرفق";
+                            errorDialogMessage = $"حصل خطأ أثناء حفظ بيانات المرفق في قاعدة البيانات.\n\nالتفاصيل: {dbEx.Message}";
                             return;
                         }
 
-                        // تحديث البيانات تلقائياً
                         await RefreshCaseDataAsync();
                         attachmentAdded = true;
-
-                        _notificationService.ShowSuccess(
-                            useCopyMode ? "تم نسخ وإضافة المرفق بنجاح" : "تم ربط وإضافة المرفق بنجاح");
                     }
                     finally
                     {
                         SetStatus(attachmentAdded ? StatusAdded : StatusReady);
                     }
                 }, useCopyMode ? "جاري نسخ وإضافة المرفق..." : "جاري ربط وإضافة المرفق...");
+
+                UpdateOpenCaseFolderButtonState();
+
+                if (!string.IsNullOrEmpty(errorDialogMessage))
+                {
+                    WpfMessageBox.Show(errorDialogMessage, errorDialogTitle ?? "خطأ", MessageBoxButton.OK, errorDialogIcon);
+                }
+                else if (attachmentAdded)
+                {
+                    _notificationService.ShowSuccess(
+                        useCopyMode ? "تم نسخ وإضافة المرفق بنجاح" : "تم ربط وإضافة المرفق بنجاح");
+                }
             }
             catch (Exception ex)
             {
@@ -2481,9 +2574,12 @@ namespace CustomerIssuesManager
 
                     if (result == MessageBoxResult.Yes)
                     {
+                        string? managedFileDeleteWarning = null;
+                        bool attachmentDeleted = false;
+
+                        using (BusyScope.Enter(AttachButton, DeleteAttachmentButton))
                         await _loadingService.ExecuteWithLoadingAsync(async () =>
                         {
-                            var attachmentDeleted = false;
                             SetStatus(StatusDeleting);
                             try
                             {
@@ -2498,25 +2594,36 @@ namespace CustomerIssuesManager
                                     }
                                     catch (Exception fileEx)
                                     {
-                                        WpfMessageBox.Show(
-                                            $"تم حذف المرفق من سجل المشكلة، لكن تعذر مسح نسخة الملف من المجلد (ممكن يكون مفتوح في برنامج تاني).\n\nالتفاصيل: {fileEx.Message}",
-                                            "تنبيه",
-                                            MessageBoxButton.OK,
-                                            MessageBoxImage.Warning);
+                                        managedFileDeleteWarning =
+                                            $"تم حذف المرفق من سجل المشكلة، لكن تعذر مسح نسخة الملف من المجلد (ممكن يكون مفتوح في برنامج تاني).\n\nالتفاصيل: {fileEx.Message}";
                                     }
                                 }
 
                                 // تحديث البيانات تلقائياً
                                 await RefreshCaseDataAsync();
                                 attachmentDeleted = true;
-
-                                _notificationService.ShowSuccess("تم حذف المرفق بنجاح");
                             }
                             finally
                             {
                                 SetStatus(attachmentDeleted ? StatusDeleted : StatusReady);
                             }
                         }, "جاري حذف المرفق...");
+
+                        UpdateOpenCaseFolderButtonState();
+
+                        if (!string.IsNullOrEmpty(managedFileDeleteWarning))
+                        {
+                            WpfMessageBox.Show(
+                                managedFileDeleteWarning,
+                                "تنبيه",
+                                MessageBoxButton.OK,
+                                MessageBoxImage.Warning);
+                        }
+
+                        if (attachmentDeleted)
+                        {
+                            _notificationService.ShowSuccess("تم حذف المرفق بنجاح");
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -2641,6 +2748,7 @@ namespace CustomerIssuesManager
                 correspondenceDialog.Owner = this;
                 if (correspondenceDialog.ShowDialog() == true)
                 {
+                    using (BusyScope.Enter(AddCorrespondenceButton, EditCorrespondenceButton, DeleteCorrespondenceButton))
                     await _loadingService.ExecuteWithLoadingAsync(async () =>
                     {
                         var correspondenceAdded = false;
@@ -2745,6 +2853,7 @@ namespace CustomerIssuesManager
                         ResponseDate = correspondenceDialog.ResponseDate
                     };
 
+                    using (BusyScope.Enter(AddCorrespondenceButton, EditCorrespondenceButton, DeleteCorrespondenceButton))
                     await _loadingService.ExecuteWithLoadingAsync(async () =>
                     {
                         var correspondenceSaved = false;
@@ -2801,6 +2910,7 @@ namespace CustomerIssuesManager
 
                     if (result == MessageBoxResult.Yes)
                     {
+                        using (BusyScope.Enter(AddCorrespondenceButton, EditCorrespondenceButton, DeleteCorrespondenceButton))
                         await _loadingService.ExecuteWithLoadingAsync(async () =>
                         {
                             var correspondenceDeleted = false;
@@ -3035,13 +3145,16 @@ namespace CustomerIssuesManager
             {
                 SetStatus(StatusLoading);
                 Case? fullCase;
-                try
+                using (BusyScope.Enter(ExportSingleCasePdfButton))
                 {
-                    fullCase = await LoadFullCaseForPrintAsync(_selectedCase.Id, _selectedCase);
-                }
-                finally
-                {
-                    SetStatus(StatusReady);
+                    try
+                    {
+                        fullCase = await LoadFullCaseForPrintAsync(_selectedCase.Id, _selectedCase);
+                    }
+                    finally
+                    {
+                        SetStatus(StatusReady);
+                    }
                 }
 
                 if (fullCase == null)
@@ -3067,6 +3180,7 @@ namespace CustomerIssuesManager
                 var filePath = EnsurePdfExtension(saveFileDialog.FileName);
                 var pdfService = _serviceProvider.GetRequiredService<IPdfReportService>();
 
+                using (BusyScope.Enter(ExportSingleCasePdfButton))
                 await _loadingService.ExecuteWithLoadingAsync(async () =>
                 {
                     SetStatus("جاري إنشاء تقرير PDF...");
@@ -3174,13 +3288,16 @@ namespace CustomerIssuesManager
             {
                 SetStatus(StatusLoading);
                 Case? fullCase;
-                try
+                using (BusyScope.Enter(ExportCaseCorrespondencesPdfButton))
                 {
-                    fullCase = await LoadFullCaseForPrintAsync(_selectedCase.Id, _selectedCase);
-                }
-                finally
-                {
-                    SetStatus(StatusReady);
+                    try
+                    {
+                        fullCase = await LoadFullCaseForPrintAsync(_selectedCase.Id, _selectedCase);
+                    }
+                    finally
+                    {
+                        SetStatus(StatusReady);
+                    }
                 }
 
                 var correspondences = fullCase?.Correspondences?.ToList() ?? new List<Correspondence>();
@@ -3207,6 +3324,7 @@ namespace CustomerIssuesManager
                 var filePath = EnsurePdfExtension(saveFileDialog.FileName);
                 var pdfService = _serviceProvider.GetRequiredService<IPdfReportService>();
 
+                using (BusyScope.Enter(ExportCaseCorrespondencesPdfButton))
                 await _loadingService.ExecuteWithLoadingAsync(async () =>
                 {
                     SetStatus("جاري إنشاء تقرير المراسلات PDF...");

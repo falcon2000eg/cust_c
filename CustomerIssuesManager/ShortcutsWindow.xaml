@@ -8,31 +8,21 @@
         MinHeight="400"
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
-        FontFamily="Segoe UI, Tahoma, Arial"
-        Background="#F8FAFC">
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="13"
+        Background="{StaticResource SurfaceMainBrush}">
 
     <Window.Resources>
-        <SolidColorBrush x:Key="HeaderBrush" Color="#2C3E50"/>
-        <SolidColorBrush x:Key="CardBgBrush" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="BorderBrushLight" Color="#DCE1E7"/>
-
-        <Style x:Key="SectionTitleStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="15"/>
-            <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Foreground" Value="#1E293B"/>
-            <Setter Property="Margin" Value="0,4,0,8"/>
-        </Style>
-
         <Style x:Key="ShortcutRowStyle" TargetType="Border">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#E2E8F0"/>
+            <Setter Property="Background" Value="{StaticResource SurfaceWhiteBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderGridBrush}"/>
             <Setter Property="BorderThickness" Value="0,0,0,1"/>
             <Setter Property="Padding" Value="12,9"/>
         </Style>
 
         <Style x:Key="KeyCapStyle" TargetType="Border">
-            <Setter Property="Background" Value="#F1F5F9"/>
-            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+            <Setter Property="Background" Value="{StaticResource SurfaceCardBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="4"/>
             <Setter Property="Padding" Value="9,3"/>
@@ -42,15 +32,15 @@
 
         <Style x:Key="KeyTextStyle" TargetType="TextBlock">
             <Setter Property="FlowDirection" Value="LeftToRight"/>
-            <Setter Property="FontFamily" Value="Consolas, Segoe UI"/>
+            <Setter Property="FontFamily" Value="{StaticResource AppMonoFontFamily}"/>
             <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Foreground" Value="#0F172A"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
         </Style>
 
         <Style x:Key="DescTextStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Foreground" Value="#334155"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
@@ -66,13 +56,9 @@
         <!-- Header -->
         <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="18,14">
             <StackPanel>
-                <TextBlock Text="⌨️ اختصارات لوحة المفاتيح"
-                           FontSize="18"
-                           FontWeight="Bold"
-                           Foreground="White"/>
+                <TextBlock Text="⌨️ اختصارات لوحة المفاتيح" Style="{StaticResource PageHeaderTextStyle}"/>
                 <TextBlock Text="الاختصارات الفعّالة والمربوطة داخل البرنامج لتسريع الشغل اليومي"
-                           FontSize="12"
-                           Foreground="#CBD5E1"
+                           Style="{StaticResource HeaderSubtitleTextStyle}"
                            Margin="0,3,0,0"/>
             </StackPanel>
         </Border>
@@ -81,9 +67,9 @@
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="18,14">
             <StackPanel>
                 <!-- Main Window Shortcuts -->
-                <TextBlock Text="شاشة إدارة المشاكل (النافذة الرئيسية)" Style="{StaticResource SectionTitleStyle}"/>
-                <Border Background="{StaticResource CardBgBrush}"
-                        BorderBrush="{StaticResource BorderBrushLight}"
+                <TextBlock Text="شاشة إدارة المشاكل (النافذة الرئيسية)" Style="{StaticResource SectionHeaderTextStyle}" Margin="0,4,0,8"/>
+                <Border Background="{StaticResource SurfaceWhiteBrush}"
+                        BorderBrush="{StaticResource BorderSubtleBrush}"
                         BorderThickness="1"
                         CornerRadius="8"
                         Margin="0,0,0,16">
@@ -195,9 +181,9 @@
                 </Border>
 
                 <!-- Dialog & Login Shortcuts -->
-                <TextBlock Text="النوافذ الحوارية وشاشة تسجيل الدخول" Style="{StaticResource SectionTitleStyle}"/>
-                <Border Background="{StaticResource CardBgBrush}"
-                        BorderBrush="{StaticResource BorderBrushLight}"
+                <TextBlock Text="النوافذ الحوارية وشاشة تسجيل الدخول" Style="{StaticResource SectionHeaderTextStyle}" Margin="0,4,0,8"/>
+                <Border Background="{StaticResource SurfaceWhiteBrush}"
+                        BorderBrush="{StaticResource BorderSubtleBrush}"
                         BorderThickness="1"
                         CornerRadius="8">
                     <StackPanel>
@@ -233,8 +219,8 @@
 
         <!-- Footer -->
         <Border Grid.Row="2"
-                Background="{StaticResource CardBgBrush}"
-                BorderBrush="{StaticResource BorderBrushLight}"
+                Background="{StaticResource SurfaceWhiteBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
                 BorderThickness="0,1,0,0"
                 Padding="16,10">
             <Grid>
@@ -244,20 +230,15 @@
                 </Grid.ColumnDefinitions>
                 <TextBlock Grid.Column="0"
                            Text="اضغط Esc لإغلاق هذه النافذة"
-                           Foreground="#64748B"
-                           FontSize="12"
+                           Style="{StaticResource MutedTextStyle}"
                            VerticalAlignment="Center"/>
                 <Button Grid.Column="1"
                         x:Name="CloseButton"
                         Content="إغلاق"
-                        Background="#3498DB"
-                        Foreground="White"
-                        FontWeight="Bold"
-                        FontSize="13"
-                        Padding="22,8"
-                        BorderThickness="0"
-                        Cursor="Hand"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Padding="22,7"
                         IsCancel="True"
+                        ToolTip="إغلاق نافذة الاختصارات (Esc)"
                         Click="CloseButton_Click"/>
             </Grid>
         </Border>

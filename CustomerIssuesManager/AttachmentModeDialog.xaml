@@ -7,7 +7,9 @@
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
-        Background="#F8FAFC">
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="13"
+        Background="{StaticResource SurfaceMainBrush}">
 
     <Grid Margin="20">
         <Grid.RowDefinitions>
@@ -21,38 +23,30 @@
         <!-- Header -->
         <TextBlock Grid.Row="0"
                    Text="اختار طريقة إضافة المرفق"
+                   Style="{StaticResource PageHeaderDarkTextStyle}"
                    FontSize="17"
-                   FontWeight="Bold"
-                   Foreground="#1E293B"
                    Margin="0,0,0,12"/>
 
         <!-- Selected file summary -->
         <Border Grid.Row="1"
-                Background="White"
-                BorderBrush="#CBD5E1"
-                BorderThickness="1"
-                CornerRadius="6"
+                Style="{StaticResource AppCardStyle}"
                 Padding="12"
                 Margin="0,0,0,14">
             <StackPanel>
                 <TextBlock x:Name="FileNameTextBlock"
                            FontWeight="SemiBold"
                            FontSize="13"
-                           Foreground="#0F172A"
+                           Foreground="{StaticResource TextPrimaryBrush}"
                            TextWrapping="Wrap"/>
                 <TextBlock x:Name="FileSizeTextBlock"
-                           FontSize="12"
-                           Foreground="#64748B"
+                           Style="{StaticResource MutedTextStyle}"
                            Margin="0,4,0,0"/>
             </StackPanel>
         </Border>
 
         <!-- Copy vs Link choices -->
         <StackPanel Grid.Row="2" Margin="0,0,0,14">
-            <Border Background="White"
-                    BorderBrush="#CBD5E1"
-                    BorderThickness="1"
-                    CornerRadius="6"
+            <Border Style="{StaticResource AppCardStyle}"
                     Padding="12"
                     Margin="0,0,0,8">
                 <StackPanel>
@@ -60,31 +54,26 @@
                                  GroupName="AttachmentMode"
                                  FontWeight="Bold"
                                  FontSize="13"
-                                 Foreground="#0F172A"
+                                 Foreground="{StaticResource TextPrimaryBrush}"
                                  Content="نسخ الملف لمجلد المشكلة"/>
                     <TextBlock Text="يحفظ نسخة من الملف جوه مجلد مرفقات البرنامج، عشان يفضل متاح حتى لو الملف الأصلي اتنقل أو اتمسح أو كان على فلاشة."
-                               FontSize="12"
-                               Foreground="#475569"
+                               Style="{StaticResource MutedTextStyle}"
                                TextWrapping="Wrap"
                                Margin="22,4,0,0"/>
                 </StackPanel>
             </Border>
 
-            <Border Background="White"
-                    BorderBrush="#CBD5E1"
-                    BorderThickness="1"
-                    CornerRadius="6"
+            <Border Style="{StaticResource AppCardStyle}"
                     Padding="12">
                 <StackPanel>
                     <RadioButton x:Name="LinkRadioButton"
                                  GroupName="AttachmentMode"
                                  FontWeight="Bold"
                                  FontSize="13"
-                                 Foreground="#0F172A"
+                                 Foreground="{StaticResource TextPrimaryBrush}"
                                  Content="ربط بالملف الأصلي في مكانه"/>
                     <TextBlock Text="يربط المشكلة بمسار الملف الأصلي بدون ما يعمل نسخة. لو الملف اتنقل أو الفلاشة اتفصلت مش هيتفتح."
-                               FontSize="12"
-                               Foreground="#475569"
+                               Style="{StaticResource MutedTextStyle}"
                                TextWrapping="Wrap"
                                Margin="22,4,0,0"/>
                 </StackPanel>
@@ -95,14 +84,12 @@
         <StackPanel Grid.Row="3" Margin="0,0,0,16">
             <TextBlock Text="وصف المرفق (اختياري):"
                        FontWeight="SemiBold"
-                       FontSize="13"
-                       Foreground="#1E293B"
+                       Foreground="{StaticResource TextPrimaryBrush}"
                        Margin="0,0,0,6"/>
             <TextBox x:Name="DescriptionTextBox"
-                     Height="32"
+                     Height="34"
                      VerticalContentAlignment="Center"
-                     Padding="8,0"
-                     FontSize="13"/>
+                     Padding="8,0"/>
         </StackPanel>
 
         <!-- Action Buttons -->
@@ -111,24 +98,18 @@
                     HorizontalAlignment="Left">
             <Button x:Name="ConfirmButton"
                     Content="تأكيد"
-                    Width="105"
-                    Height="36"
+                    MinWidth="105"
                     Margin="0,0,10,0"
-                    Background="#27AE60"
-                    Foreground="White"
-                    FontWeight="Bold"
-                    BorderThickness="0"
+                    Style="{StaticResource SuccessButtonStyle}"
                     IsDefault="True"
+                    ToolTip="تأكيد طريقة إضافة المرفق (Enter)"
                     Click="ConfirmButton_Click"/>
             <Button x:Name="CancelButton"
                     Content="إلغاء"
-                    Width="105"
-                    Height="36"
-                    Background="#95A5A6"
-                    Foreground="White"
-                    FontWeight="Bold"
-                    BorderThickness="0"
+                    MinWidth="105"
+                    Style="{StaticResource SecondaryButtonStyle}"
                     IsCancel="True"
+                    ToolTip="إلغاء إضافة المرفق (Esc)"
                     Click="CancelButton_Click"/>
         </StackPanel>
     </Grid>

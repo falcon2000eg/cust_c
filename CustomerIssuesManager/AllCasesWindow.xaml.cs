@@ -78,11 +78,13 @@ namespace CustomerIssuesManager
 
         public async Task ReloadAfterDatabaseRestoreAsync()
         {
-            var previousCursor = Mouse.OverrideCursor;
             try
             {
-                Mouse.OverrideCursor = WpfCursors.Wait;
-                var cases = (await _caseService.GetAllCasesAsync()).ToList();
+                List<Case> cases;
+                using (BusyScope.Enter(ExportButton, PrintButton))
+                {
+                    cases = (await _caseService.GetAllCasesAsync()).ToList();
+                }
                 _allCases = cases;
 
                 await Dispatcher.InvokeAsync(() =>
@@ -98,10 +100,6 @@ namespace CustomerIssuesManager
                     "خطأ في التحميل",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
-            }
-            finally
-            {
-                Mouse.OverrideCursor = previousCursor;
             }
         }
 
@@ -315,12 +313,13 @@ namespace CustomerIssuesManager
             }
 
             _isOpeningCase = true;
-            var previousCursor = Mouse.OverrideCursor;
             try
             {
-                Mouse.OverrideCursor = WpfCursors.Wait;
-                var fullCase = await _caseService.GetCaseByIdAsync(selectedCase.Id);
-                Mouse.OverrideCursor = previousCursor;
+                Case? fullCase;
+                using (BusyScope.Enter())
+                {
+                    fullCase = await _caseService.GetCaseByIdAsync(selectedCase.Id);
+                }
 
                 if (fullCase == null)
                 {
@@ -346,7 +345,6 @@ namespace CustomerIssuesManager
             }
             catch (Exception ex)
             {
-                Mouse.OverrideCursor = previousCursor;
                 WpfMessageBox.Show(
                     $"حصل خطأ أثناء فتح تفاصيل المشكلة:\n{ex.Message}",
                     "خطأ في فتح المشكلة",
@@ -355,7 +353,6 @@ namespace CustomerIssuesManager
             }
             finally
             {
-                Mouse.OverrideCursor = previousCursor;
                 _isOpeningCase = false;
             }
         }
@@ -406,20 +403,20 @@ namespace CustomerIssuesManager
                 filePath += exportAsCsv ? ".csv" : ".xlsx";
             }
 
-            var previousCursor = Mouse.OverrideCursor;
             try
             {
-                Mouse.OverrideCursor = WpfCursors.Wait;
-                if (exportAsCsv)
+                using (BusyScope.Enter(ExportButton, PrintButton))
                 {
-                    await _caseService.ExportCasesToCsvAsync(rowsToExport, filePath);
-                }
-                else
-                {
-                    await _caseService.ExportCasesToExcelAsync(rowsToExport, filePath);
+                    if (exportAsCsv)
+                    {
+                        await _caseService.ExportCasesToCsvAsync(rowsToExport, filePath);
+                    }
+                    else
+                    {
+                        await _caseService.ExportCasesToExcelAsync(rowsToExport, filePath);
+                    }
                 }
 
-                Mouse.OverrideCursor = previousCursor;
                 WpfMessageBox.Show(
                     $"تم تصدير {rowsToExport.Count} مشكلة بنجاح إلى:\n{filePath}",
                     "تم التصدير بنجاح",
@@ -428,7 +425,6 @@ namespace CustomerIssuesManager
             }
             catch (IOException)
             {
-                Mouse.OverrideCursor = previousCursor;
                 WpfMessageBox.Show(
                     "تعذر حفظ ملف التصدير لأن الملف مفتوح حالياً في برنامج آخر (مثل Excel). برجاء إغلاقه أو اختيار اسم مختلف والمحاولة مرة أخرى.",
                     "تعذر حفظ الملف",
@@ -437,16 +433,11 @@ namespace CustomerIssuesManager
             }
             catch (Exception ex)
             {
-                Mouse.OverrideCursor = previousCursor;
                 WpfMessageBox.Show(
                     $"حصل خطأ أثناء تصدير البيانات:\n{ex.Message}",
                     "خطأ في التصدير",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
-            }
-            finally
-            {
-                Mouse.OverrideCursor = previousCursor;
             }
         }
 

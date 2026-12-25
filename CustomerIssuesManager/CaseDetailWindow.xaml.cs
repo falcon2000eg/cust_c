@@ -273,9 +273,11 @@ public partial class CaseDetailWindow : Window
                 DebtAmountTextBox.Text = _currentCase.DebtAmount?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
 
                 // Populate Audit Log (materialized snapshot list)
-                AuditLogDataGrid.ItemsSource = _currentCase.AuditLogs
+                var auditLogsSnapshot = _currentCase.AuditLogs
                     .OrderByDescending(log => log.Timestamp)
                     .ToList();
+                AuditLogDataGrid.ItemsSource = auditLogsSnapshot;
+                UpdateAuditLogEmptyState(isNewCase: false, auditLogsSnapshot.Count);
             }
             else // Add mode
             {
@@ -291,6 +293,8 @@ public partial class CaseDetailWindow : Window
                 var responsibleOptions = EmployeePickerOption.BuildOptions(activeEmployees);
                 ResponsibleEmployeeComboBox.ItemsSource = responsibleOptions;
                 ResponsibleEmployeeComboBox.SelectedItem = responsibleOptions[0];
+                AuditLogDataGrid.ItemsSource = null;
+                UpdateAuditLogEmptyState(isNewCase: true, 0);
             }
 
             ClearAllValidationErrors();
@@ -308,6 +312,33 @@ public partial class CaseDetailWindow : Window
         {
             OpenCaseFolderButton.IsEnabled = _currentCase != null && _currentCase.Id > 0;
         }
+    }
+
+    private void UpdateAuditLogEmptyState(bool isNewCase, int logCount)
+    {
+        if (AuditLogEmptyStatePanel == null)
+        {
+            return;
+        }
+
+        if (logCount > 0)
+        {
+            AuditLogEmptyStatePanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        if (isNewCase)
+        {
+            AuditLogEmptyStateTitleTextBlock.Text = "لا يوجد سجل تدقيق بعد";
+            AuditLogEmptyStateHintTextBlock.Text = "هيتم تسجيل حركات التدقيق تلقائياً بمجرد حفظ المشكلة.";
+        }
+        else
+        {
+            AuditLogEmptyStateTitleTextBlock.Text = "لا توجد حركات مسجلة في سجل التدقيق لهذه المشكلة";
+            AuditLogEmptyStateHintTextBlock.Text = "أي تعديل جديد على المشكلة هيظهر هنا تلقائياً.";
+        }
+
+        AuditLogEmptyStatePanel.Visibility = Visibility.Visible;
     }
 
     private void OpenCaseFolderButton_Click(object sender, RoutedEventArgs e)
@@ -538,7 +569,11 @@ public partial class CaseDetailWindow : Window
             if (!string.IsNullOrWhiteSpace(subscriberNumberToSave))
             {
                 int? excludeCaseId = isNewCase ? null : _currentCase!.Id;
-                var matchingCases = await _caseService.FindCasesBySubscriberNumberAsync(subscriberNumberToSave, excludeCaseId);
+                List<Case> matchingCases;
+                using (BusyScope.Enter())
+                {
+                    matchingCases = await _caseService.FindCasesBySubscriberNumberAsync(subscriberNumberToSave, excludeCaseId);
+                }
                 if (matchingCases.Count > 0 &&
                     !SubscriberNumberInputHelper.ConfirmDuplicateSubscriberNumber(subscriberNumberToSave, matchingCases))
                 {
@@ -597,13 +632,16 @@ public partial class CaseDetailWindow : Window
             caseToSave.ModifiedDate = DateTime.Now;
             caseToSave.ModifiedById = App.CurrentUser.Id;
 
-            if (isNewCase)
+            using (BusyScope.Enter())
             {
-                _currentCase = await _caseService.CreateCaseAsync(caseToSave, App.CurrentUser.Id);
-            }
-            else
-            {
-                await _caseService.UpdateCaseAsync(caseToSave, App.CurrentUser.Id);
+                if (isNewCase)
+                {
+                    _currentCase = await _caseService.CreateCaseAsync(caseToSave, App.CurrentUser.Id);
+                }
+                else
+                {
+                    await _caseService.UpdateCaseAsync(caseToSave, App.CurrentUser.Id);
+                }
             }
 
             DialogResult = true; // This will close the dialog and indicate success

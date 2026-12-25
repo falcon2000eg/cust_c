@@ -2,46 +2,59 @@ using System;
 using System.Globalization;
 using System.Windows.Data;
 using System.Windows.Media;
+using WpfColor = System.Windows.Media.Color;
 
 namespace CustomerIssuesManager.Converters
 {
     public class StatusToColorConverter : IValueConverter
     {
+        // WCAG AA (>= 5.0:1 with White) unified status brushes
+        private static readonly SolidColorBrush NewBrush = CreateFrozenBrush(0x1D, 0x4E, 0xD8);        // #1D4ED8 (6.70:1)
+        private static readonly SolidColorBrush InProgressBrush = CreateFrozenBrush(0xB4, 0x53, 0x09); // #B45309 (5.02:1)
+        private static readonly SolidColorBrush SolvedBrush = CreateFrozenBrush(0x15, 0x80, 0x3D);     // #15803D (5.02:1)
+        private static readonly SolidColorBrush ClosedBrush = CreateFrozenBrush(0x47, 0x55, 0x69);     // #475569 (7.58:1)
+
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
             if (value is string status)
             {
                 return status switch
                 {
-                    "جديدة" => new SolidColorBrush(System.Windows.Media.Color.FromRgb(52, 152, 219)), // #3498db
-                    "قيد التنفيذ" => new SolidColorBrush(System.Windows.Media.Color.FromRgb(243, 156, 18)), // #f39c12
-                    "تم حلها" => new SolidColorBrush(System.Windows.Media.Color.FromRgb(39, 174, 96)), // #27ae60
-                    "مغلقة" => new SolidColorBrush(System.Windows.Media.Color.FromRgb(149, 165, 166)), // #95a5a6
-                    _ => new SolidColorBrush(System.Windows.Media.Color.FromRgb(149, 165, 166)) // Default gray
+                    "جديدة" => NewBrush,
+                    "قيد التنفيذ" => InProgressBrush,
+                    "تم حلها" => SolvedBrush,
+                    "مغلقة" => ClosedBrush,
+                    _ => ClosedBrush
                 };
             }
-            
-            return new SolidColorBrush(System.Windows.Media.Color.FromRgb(149, 165, 166)); // Default gray
+
+            return ClosedBrush;
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
         {
-            if (value is SolidColorBrush brush && brush != null)
+            if (value is SolidColorBrush brush)
             {
                 var color = brush.Color;
-                
-                // Convert color back to status based on the same color mapping
-                if (color.R == 52 && color.G == 152 && color.B == 219)
+
+                if (color.R == 0x1D && color.G == 0x4E && color.B == 0xD8)
                     return "جديدة";
-                if (color.R == 243 && color.G == 156 && color.B == 18)
+                if (color.R == 0xB4 && color.G == 0x53 && color.B == 0x09)
                     return "قيد التنفيذ";
-                if (color.R == 39 && color.G == 174 && color.B == 96)
+                if (color.R == 0x15 && color.G == 0x80 && color.B == 0x3D)
                     return "تم حلها";
-                if (color.R == 149 && color.G == 165 && color.B == 166)
+                if (color.R == 0x47 && color.G == 0x55 && color.B == 0x69)
                     return "مغلقة";
             }
-            
-            return "مغلقة"; // Default status
+
+            return "مغلقة";
+        }
+
+        private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
+        {
+            var brush = new SolidColorBrush(WpfColor.FromRgb(r, g, b));
+            brush.Freeze();
+            return brush;
         }
     }
-} 
+}

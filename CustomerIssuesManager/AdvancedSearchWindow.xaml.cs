@@ -7,6 +7,9 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using WpfKeyEventArgs = System.Windows.Input.KeyEventArgs;
 
 namespace CustomerIssuesManager
 {
@@ -14,6 +17,8 @@ namespace CustomerIssuesManager
     {
         private readonly ICaseService _caseService;
         private readonly NotificationService _notificationService;
+        private bool _hasSearched;
+
         public List<Case> SearchResults { get; private set; } = new();
 
         public AdvancedSearchWindow(ICaseService caseService)
@@ -21,56 +26,113 @@ namespace CustomerIssuesManager
             InitializeComponent();
             _caseService = caseService;
             _notificationService = new NotificationService(this);
-            
+
+            SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
             Loaded += AdvancedSearchWindow_Loaded;
+            PreviewKeyDown += AdvancedSearchWindow_PreviewKeyDown;
         }
 
         private async void AdvancedSearchWindow_Loaded(object sender, RoutedEventArgs e)
         {
+            WindowBoundsHelper.ClampToWorkArea(this);
+            UpdateResultsView();
             await LoadComboBoxData();
+        }
+
+        private void AdvancedSearchWindow_PreviewKeyDown(object sender, WpfKeyEventArgs e)
+        {
+            if (e.Key == Key.Escape)
+            {
+                if (IsAnyComboDropDownOpen())
+                {
+                    return;
+                }
+
+                e.Handled = true;
+                CloseWithDialogResult(false);
+            }
+        }
+
+        private bool IsAnyComboDropDownOpen()
+        {
+            return (StatusComboBox?.IsDropDownOpen ?? false)
+                || (CategoryComboBox?.IsDropDownOpen ?? false)
+                || (EmployeeComboBox?.IsDropDownOpen ?? false)
+                || (YearComboBox?.IsDropDownOpen ?? false)
+                || (DateFieldComboBox?.IsDropDownOpen ?? false);
         }
 
         public async Task ReloadAfterDatabaseRestoreAsync()
         {
+            _hasSearched = false;
             SearchResults = new List<Case>();
+            UpdateResultsView();
             await LoadComboBoxData();
         }
 
         private async Task LoadComboBoxData()
         {
+            using var _ = BusyScope.Enter(SearchButton, ClearButton);
             try
             {
-                // Load years
                 var years = (await _caseService.GetAvailableYearsAsync()).ToList();
                 years.Insert(0, "الكل");
                 YearComboBox.ItemsSource = years;
                 YearComboBox.SelectedIndex = 0;
 
-                // Load categories
                 var categories = (await _caseService.GetAvailableCategoriesAsync()).ToList();
                 categories.Insert(0, "الكل");
                 CategoryComboBox.ItemsSource = categories;
                 CategoryComboBox.SelectedIndex = 0;
 
-                // Load statuses
                 var statuses = (await _caseService.GetAvailableStatusesAsync()).ToList();
                 statuses.Insert(0, "الكل");
                 StatusComboBox.ItemsSource = statuses;
                 StatusComboBox.SelectedIndex = 0;
 
-                // Load employees
                 var employees = (await _caseService.GetAvailableEmployeesAsync()).ToList();
                 employees.Insert(0, "الكل");
                 EmployeeComboBox.ItemsSource = employees;
                 EmployeeComboBox.SelectedIndex = 0;
 
-                // Set default date field
                 DateFieldComboBox.SelectedIndex = 0;
             }
             catch (Exception ex)
             {
                 _notificationService.ShowNotification($"خطأ في تحميل البيانات: {ex.Message}", NotificationType.Error);
             }
+        }
+
+        private void UpdateResultsView()
+        {
+            ResultsDataGrid.ItemsSource = null;
+
+            if (!_hasSearched)
+            {
+                ResultsStatusTextBlock.Text = "جاهز للبحث";
+                ResultsEmptyStateIconTextBlock.Text = "🔎";
+                ResultsEmptyStateTitleTextBlock.Text = "لم يتم تنفيذ بحث بعد";
+                ResultsEmptyStateHintTextBlock.Text = "أدخل معايير البحث بالأعلى واضغط على «بحث» لعرض النتائج هنا.";
+                ResultsEmptyStatePanel.Visibility = Visibility.Visible;
+                ApplyResultsButton.IsEnabled = false;
+                return;
+            }
+
+            if (SearchResults.Count == 0)
+            {
+                ResultsStatusTextBlock.Text = "لا توجد نتائج مطابقة";
+                ResultsEmptyStateIconTextBlock.Text = "📭";
+                ResultsEmptyStateTitleTextBlock.Text = "لم يتم العثور على نتائج مطابقة لمعايير البحث الحالية";
+                ResultsEmptyStateHintTextBlock.Text = "جرّب تخفيف المعايير أو اضغط على «مسح» ثم حاول مرة أخرى.";
+                ResultsEmptyStatePanel.Visibility = Visibility.Visible;
+                ApplyResultsButton.IsEnabled = false;
+                return;
+            }
+
+            ResultsDataGrid.ItemsSource = SearchResults.ToList();
+            ResultsStatusTextBlock.Text = $"تم العثور على {SearchResults.Count} مشكلة";
+            ResultsEmptyStatePanel.Visibility = Visibility.Collapsed;
+            ApplyResultsButton.IsEnabled = true;
         }
 
         private void StatusComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -85,8 +147,6 @@ namespace CustomerIssuesManager
         {
             try
             {
-                await _notificationService.ShowLoadingIndicatorAsync("جاري البحث...");
-
                 var criteria = new SearchCriteria
                 {
                     CustomerName = CustomerNameTextBox.Text.Trim(),
@@ -98,25 +158,21 @@ namespace CustomerIssuesManager
                     AttachmentText = AttachmentTextBox.Text.Trim()
                 };
 
-                // Set status if selected
                 if (StatusComboBox.SelectedItem is string selectedStatus && selectedStatus != "الكل")
                 {
                     criteria.Status = selectedStatus;
                 }
 
-                // Set category if selected
                 if (CategoryComboBox.SelectedItem is string selectedCategory && selectedCategory != "الكل")
                 {
                     criteria.Category = selectedCategory;
                 }
 
-                // Set employee if selected
                 if (EmployeeComboBox.SelectedItem is string selectedEmployee && selectedEmployee != "الكل")
                 {
                     criteria.EmployeeName = selectedEmployee;
                 }
 
-                // Set year if selected
                 if (YearComboBox.SelectedItem is string selectedYear && selectedYear != "الكل")
                 {
                     if (int.TryParse(selectedYear, out int year))
@@ -125,47 +181,63 @@ namespace CustomerIssuesManager
                     }
                 }
 
-                // Set date field
                 if (DateFieldComboBox.SelectedItem is ComboBoxItem selectedDateField)
                 {
-                    criteria.DateField = selectedDateField.Tag.ToString();
+                    criteria.DateField = selectedDateField.Tag?.ToString();
                 }
 
-                // Perform search
-                var results = await _caseService.SearchCasesComprehensiveAsync(criteria);
-                SearchResults = results.ToList();
+                List<Case> results;
+                using (BusyScope.Enter(SearchButton, ClearButton, CancelButton))
+                {
+                    ResultsStatusTextBlock.Text = "جاري البحث...";
+                    results = (await _caseService.SearchCasesComprehensiveAsync(criteria)).ToList();
+                }
 
-                await _notificationService.HideLoadingIndicatorAsync();
-                
+                _hasSearched = true;
+                SearchResults = results;
+                UpdateResultsView();
+
                 if (SearchResults.Count > 0)
                 {
                     _notificationService.ShowNotification($"تم العثور على {SearchResults.Count} مشكلة", NotificationType.Success);
-                    // Only set DialogResult if the window is shown as a dialog
-                    try
-                    {
-                        DialogResult = true;
-                    }
-                    catch (InvalidOperationException)
-                    {
-                        // Window is not shown as dialog, just close it
-                    }
-                    Close();
                 }
                 else
                 {
-                    _notificationService.ShowNotification("لم يتم العثور على نتائج", NotificationType.Info);
+                    _notificationService.ShowNotification("لم يتم العثور على نتائج مطابقة", NotificationType.Info);
                 }
             }
             catch (Exception ex)
             {
-                await _notificationService.HideLoadingIndicatorAsync();
+                UpdateResultsView();
                 _notificationService.ShowNotification($"خطأ في البحث: {ex.Message}", NotificationType.Error);
+            }
+        }
+
+        private void ApplyResultsButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (SearchResults.Count == 0)
+            {
+                return;
+            }
+
+            CloseWithDialogResult(true);
+        }
+
+        private void ResultsDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            if (FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+            {
+                return;
+            }
+
+            if (ResultsDataGrid.SelectedItem is Case && SearchResults.Count > 0)
+            {
+                CloseWithDialogResult(true);
             }
         }
 
         private void ClearButton_Click(object sender, RoutedEventArgs e)
         {
-            // Clear all text boxes
             CustomerNameTextBox.Clear();
             SubscriberNumberTextBox.Clear();
             AddressTextBox.Clear();
@@ -174,20 +246,27 @@ namespace CustomerIssuesManager
             CorrespondenceTextBox.Clear();
             AttachmentTextBox.Clear();
 
-            // Reset combo boxes
-            YearComboBox.SelectedIndex = 0;
-            CategoryComboBox.SelectedIndex = 0;
-            StatusComboBox.SelectedIndex = 0;
-            EmployeeComboBox.SelectedIndex = 0;
-            DateFieldComboBox.SelectedIndex = 0;
+            if (YearComboBox.Items.Count > 0) YearComboBox.SelectedIndex = 0;
+            if (CategoryComboBox.Items.Count > 0) CategoryComboBox.SelectedIndex = 0;
+            if (StatusComboBox.Items.Count > 0) StatusComboBox.SelectedIndex = 0;
+            if (EmployeeComboBox.Items.Count > 0) EmployeeComboBox.SelectedIndex = 0;
+            if (DateFieldComboBox.Items.Count > 0) DateFieldComboBox.SelectedIndex = 0;
+
+            _hasSearched = false;
+            SearchResults = new List<Case>();
+            UpdateResultsView();
         }
 
         private void CancelButton_Click(object sender, RoutedEventArgs e)
         {
-            // Only set DialogResult if the window is shown as a dialog
+            CloseWithDialogResult(false);
+        }
+
+        private void CloseWithDialogResult(bool result)
+        {
             try
             {
-                DialogResult = false;
+                DialogResult = result;
             }
             catch (InvalidOperationException)
             {
@@ -195,5 +274,23 @@ namespace CustomerIssuesManager
             }
             Close();
         }
+
+        private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject
+        {
+            var current = child;
+            while (current != null)
+            {
+                if (current is T target)
+                {
+                    return target;
+                }
+
+                current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
+                    ? VisualTreeHelper.GetParent(current)
+                    : LogicalTreeHelper.GetParent(current);
+            }
+
+            return null;
+        }
     }
-} 
+}
