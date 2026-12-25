@@ -29,6 +29,14 @@ namespace CustomerIssuesManager
 {
     public partial class MainWindow : Window
     {
+        private const string StatusReady = "جاهز";
+        private const string StatusLoading = "جاري التحميل...";
+        private const string StatusSaving = "جاري الحفظ...";
+        private const string StatusSaved = "تم الحفظ";
+        private const string StatusAdded = "تمت الإضافة";
+        private const string StatusDeleting = "جاري الحذف...";
+        private const string StatusDeleted = "تم الحذف";
+
         private readonly ICaseService _caseService;
         private readonly IServiceProvider _serviceProvider;
         private readonly NotificationService _notificationService;
@@ -184,8 +192,56 @@ namespace CustomerIssuesManager
             TimeLabel.Text = $"🕐 {DateTime.Now:yyyy/MM/dd HH:mm:ss}";
         }
 
-        private async Task LoadInitialDataAsync()
+        private void SetStatus(string statusText)
         {
+            if (StatusLabel == null)
+            {
+                return;
+            }
+
+            if (Dispatcher.CheckAccess())
+            {
+                StatusLabel.Text = statusText;
+            }
+            else
+            {
+                Dispatcher.Invoke(() =>
+                {
+                    if (StatusLabel != null)
+                    {
+                        StatusLabel.Text = statusText;
+                    }
+                });
+            }
+        }
+
+        private void UpdateCasesCount(int count)
+        {
+            if (CasesCountLabel == null)
+            {
+                return;
+            }
+
+            var countText = $"المشاكل: {count}";
+            if (Dispatcher.CheckAccess())
+            {
+                CasesCountLabel.Text = countText;
+            }
+            else
+            {
+                Dispatcher.Invoke(() =>
+                {
+                    if (CasesCountLabel != null)
+                    {
+                        CasesCountLabel.Text = countText;
+                    }
+                });
+            }
+        }
+
+        private async Task LoadInitialDataAsync(string completionStatus = StatusReady)
+        {
+            SetStatus(StatusLoading);
             try
             {
                 _advancedSearchResults = null;
@@ -225,6 +281,8 @@ namespace CustomerIssuesManager
                         };
                     }
                 }, "جاري تحميل البيانات...");
+
+                SetStatus(completionStatus);
             }
             catch (Exception ex)
             {
@@ -232,6 +290,7 @@ namespace CustomerIssuesManager
                 {
                     _notificationService.ShowError("خطأ في تحميل البيانات الأولية", ex.Message);
                 });
+                SetStatus(StatusReady);
             }
         }
 
@@ -257,12 +316,15 @@ namespace CustomerIssuesManager
 
                 ClearCaseDisplay();
                 ClearCaseChildGrids();
+                UpdateCasesCount(0);
+                SetStatus(StatusLoading);
             });
         }
 
         public void CancelDatabaseRestore()
         {
             _isRestoringDatabase = false;
+            SetStatus(StatusReady);
         }
 
         public async Task ReloadAfterDatabaseRestoreAsync()
@@ -289,6 +351,8 @@ namespace CustomerIssuesManager
                     ClearCaseDisplay();
                     ClearCaseChildGrids();
                     UpdateSearchResultsSummary(0);
+                    UpdateCasesCount(0);
+                    SetStatus(StatusLoading);
                 });
 
                 await _loadingService.ExecuteWithLoadingAsync(async () =>
@@ -305,6 +369,7 @@ namespace CustomerIssuesManager
             finally
             {
                 _isRestoringDatabase = false;
+                SetStatus(StatusReady);
             }
         }
 
@@ -667,6 +732,8 @@ namespace CustomerIssuesManager
             {
                 ApplyCurrentFilters();
             }
+
+            UpdateCasesCount(CasesListBox.Items.Count);
 
             // Restore selection if it is still visible in the list
             if (currentSelection is Case selectedCase)
@@ -1100,6 +1167,7 @@ namespace CustomerIssuesManager
 
             await _loadingService.ExecuteWithLoadingAsync(async () =>
             {
+                SetStatus(StatusSaving);
                 try
                 {
                     // Update case properties from UI
@@ -1146,12 +1214,13 @@ namespace CustomerIssuesManager
                     await _caseService.UpdateCaseAsync(_selectedCase, App.CurrentUser?.Id ?? 1);
                     
                     // Refresh the list
-                    await LoadInitialDataAsync();
+                    await LoadInitialDataAsync(StatusSaved);
                     
                     _notificationService.ShowSuccess("تم حفظ التغييرات بنجاح", "تم حفظ جميع التغييرات في قاعدة البيانات");
                 }
                 catch (Exception ex)
                 {
+                    SetStatus(StatusReady);
                     _notificationService.ShowDatabaseError("حفظ التغييرات", ex);
                 }
             }, "جاري حفظ التغييرات...");
@@ -1309,11 +1378,12 @@ namespace CustomerIssuesManager
                 if (caseDetailWindow.ShowDialog() == true)
                 {
                     // Refresh the list after adding
-                    await LoadInitialDataAsync();
+                    await LoadInitialDataAsync(StatusAdded);
                 }
             }
             catch (Exception ex)
             {
+                SetStatus(StatusReady);
                 _notificationService.ShowDatabaseError("إضافة مشكلة جديدة", ex);
             }
         }
@@ -1336,17 +1406,19 @@ namespace CustomerIssuesManager
             {
                 await _loadingService.ExecuteWithLoadingAsync(async () =>
                 {
+                    SetStatus(StatusDeleting);
                     try
                     {
                         await _caseService.DeleteCaseAsync(_selectedCase.Id, App.CurrentUser?.Id ?? 1);
                         _selectedCase = null;
                         _selectedCaseIndex = -1;
                         ClearCaseDisplay();
-                        await LoadInitialDataAsync();
+                        await LoadInitialDataAsync(StatusDeleted);
                         _notificationService.ShowSuccess("تم حذف المشكلة بنجاح");
                     }
                     catch (Exception ex)
                     {
+                        SetStatus(StatusReady);
                         _notificationService.ShowDatabaseError("حذف المشكلة", ex);
                     }
                 }, "جاري حذف المشكلة...");
@@ -1558,7 +1630,9 @@ namespace CustomerIssuesManager
                         categoryFilter);
             }
 
-            UpdateSearchResultsSummary(CasesListBox.Items.Count);
+            var displayedCount = CasesListBox.Items.Count;
+            UpdateSearchResultsSummary(displayedCount);
+            UpdateCasesCount(displayedCount);
         }
 
         private void UpdateSearchResultsSummary(int resultCount)
@@ -1786,112 +1860,122 @@ namespace CustomerIssuesManager
 
                 await _loadingService.ExecuteWithLoadingAsync(async () =>
                 {
-                    string storedPath;
-                    string? copiedPathForRollback = null;
-
-                    if (useCopyMode)
+                    var attachmentAdded = false;
+                    SetStatus(StatusSaving);
+                    try
                     {
-                        var previousCursor = Mouse.OverrideCursor;
-                        Mouse.OverrideCursor = WpfCursors.Wait;
-                        Exception? copyException = null;
-                        storedPath = string.Empty;
+                        string storedPath;
+                        string? copiedPathForRollback = null;
+
+                        if (useCopyMode)
+                        {
+                            var previousCursor = Mouse.OverrideCursor;
+                            Mouse.OverrideCursor = WpfCursors.Wait;
+                            Exception? copyException = null;
+                            storedPath = string.Empty;
+
+                            try
+                            {
+                                storedPath = await Task.Run(() =>
+                                    fileManager.CopyFileToCaseFolder(selectedFilePath, selectedCaseId, description));
+                            }
+                            catch (Exception copyEx)
+                            {
+                                copyException = copyEx;
+                            }
+                            finally
+                            {
+                                Mouse.OverrideCursor = previousCursor;
+                            }
+
+                            if (copyException != null)
+                            {
+                                WpfMessageBox.Show(
+                                    $"فشل نسخ الملف لمجلد المشكلة، ولم يتم حفظ المرفق.\n\nالتفاصيل: {copyException.Message}",
+                                    "خطأ في نسخ المرفق",
+                                    MessageBoxButton.OK,
+                                    MessageBoxImage.Error);
+                                return;
+                            }
+
+                            if (string.IsNullOrWhiteSpace(storedPath) || !File.Exists(storedPath))
+                            {
+                                WpfMessageBox.Show(
+                                    "فشل نسخ الملف لمجلد المشكلة (الملف المنسوخ غير متاح)، ولم يتم حفظ المرفق.",
+                                    "خطأ في نسخ المرفق",
+                                    MessageBoxButton.OK,
+                                    MessageBoxImage.Error);
+                                return;
+                            }
+
+                            copiedPathForRollback = storedPath;
+                        }
+                        else
+                        {
+                            storedPath = Path.GetFullPath(selectedFilePath);
+                            if (!File.Exists(storedPath))
+                            {
+                                WpfMessageBox.Show(
+                                    "الملف الأصلي مش موجود حالياً، ولم يتم حفظ المرفق.",
+                                    "الملف غير موجود",
+                                    MessageBoxButton.OK,
+                                    MessageBoxImage.Warning);
+                                return;
+                            }
+                        }
+
+                        var storedFileInfo = fileManager.GetFileInfo(storedPath);
+                        long? fileSize = storedFileInfo?.Length;
+
+                        var attachment = new Attachment
+                        {
+                            CaseId = selectedCaseId,
+                            FileName = Path.GetFileName(storedPath),
+                            FilePath = storedPath,
+                            FileType = Path.GetExtension(storedPath),
+                            FileSize = fileSize,
+                            Description = description,
+                            UploadDate = DateTime.Now,
+                            UploadedById = App.CurrentUser?.Id ?? 1
+                        };
 
                         try
                         {
-                            storedPath = await Task.Run(() =>
-                                fileManager.CopyFileToCaseFolder(selectedFilePath, selectedCaseId, description));
+                            await _caseService.AddAttachmentAsync(attachment);
                         }
-                        catch (Exception copyEx)
+                        catch (Exception dbEx)
                         {
-                            copyException = copyEx;
-                        }
-                        finally
-                        {
-                            Mouse.OverrideCursor = previousCursor;
-                        }
+                            if (!string.IsNullOrWhiteSpace(copiedPathForRollback))
+                            {
+                                try
+                                {
+                                    fileManager.DeleteManagedFile(copiedPathForRollback);
+                                }
+                                catch
+                                {
+                                    // Best-effort cleanup of copied file if DB save failed
+                                }
+                            }
 
-                        if (copyException != null)
-                        {
                             WpfMessageBox.Show(
-                                $"فشل نسخ الملف لمجلد المشكلة، ولم يتم حفظ المرفق.\n\nالتفاصيل: {copyException.Message}",
-                                "خطأ في نسخ المرفق",
+                                $"حصل خطأ أثناء حفظ بيانات المرفق في قاعدة البيانات.\n\nالتفاصيل: {dbEx.Message}",
+                                "خطأ في حفظ المرفق",
                                 MessageBoxButton.OK,
                                 MessageBoxImage.Error);
                             return;
                         }
 
-                        if (string.IsNullOrWhiteSpace(storedPath) || !File.Exists(storedPath))
-                        {
-                            WpfMessageBox.Show(
-                                "فشل نسخ الملف لمجلد المشكلة (الملف المنسوخ غير متاح)، ولم يتم حفظ المرفق.",
-                                "خطأ في نسخ المرفق",
-                                MessageBoxButton.OK,
-                                MessageBoxImage.Error);
-                            return;
-                        }
+                        // تحديث البيانات تلقائياً
+                        await RefreshCaseDataAsync();
+                        attachmentAdded = true;
 
-                        copiedPathForRollback = storedPath;
+                        _notificationService.ShowSuccess(
+                            useCopyMode ? "تم نسخ وإضافة المرفق بنجاح" : "تم ربط وإضافة المرفق بنجاح");
                     }
-                    else
+                    finally
                     {
-                        storedPath = Path.GetFullPath(selectedFilePath);
-                        if (!File.Exists(storedPath))
-                        {
-                            WpfMessageBox.Show(
-                                "الملف الأصلي مش موجود حالياً، ولم يتم حفظ المرفق.",
-                                "الملف غير موجود",
-                                MessageBoxButton.OK,
-                                MessageBoxImage.Warning);
-                            return;
-                        }
+                        SetStatus(attachmentAdded ? StatusAdded : StatusReady);
                     }
-
-                    var storedFileInfo = fileManager.GetFileInfo(storedPath);
-                    long? fileSize = storedFileInfo?.Length;
-
-                    var attachment = new Attachment
-                    {
-                        CaseId = selectedCaseId,
-                        FileName = Path.GetFileName(storedPath),
-                        FilePath = storedPath,
-                        FileType = Path.GetExtension(storedPath),
-                        FileSize = fileSize,
-                        Description = description,
-                        UploadDate = DateTime.Now,
-                        UploadedById = App.CurrentUser?.Id ?? 1
-                    };
-
-                    try
-                    {
-                        await _caseService.AddAttachmentAsync(attachment);
-                    }
-                    catch (Exception dbEx)
-                    {
-                        if (!string.IsNullOrWhiteSpace(copiedPathForRollback))
-                        {
-                            try
-                            {
-                                fileManager.DeleteManagedFile(copiedPathForRollback);
-                            }
-                            catch
-                            {
-                                // Best-effort cleanup of copied file if DB save failed
-                            }
-                        }
-
-                        WpfMessageBox.Show(
-                            $"حصل خطأ أثناء حفظ بيانات المرفق في قاعدة البيانات.\n\nالتفاصيل: {dbEx.Message}",
-                            "خطأ في حفظ المرفق",
-                            MessageBoxButton.OK,
-                            MessageBoxImage.Error);
-                        return;
-                    }
-
-                    // تحديث البيانات تلقائياً
-                    await RefreshCaseDataAsync();
-
-                    _notificationService.ShowSuccess(
-                        useCopyMode ? "تم نسخ وإضافة المرفق بنجاح" : "تم ربط وإضافة المرفق بنجاح");
                 }, useCopyMode ? "جاري نسخ وإضافة المرفق..." : "جاري ربط وإضافة المرفق...");
             }
             catch (Exception ex)
@@ -1927,29 +2011,39 @@ namespace CustomerIssuesManager
                     {
                         await _loadingService.ExecuteWithLoadingAsync(async () =>
                         {
-                            await _caseService.DeleteAttachmentAsync(attachment.Id);
-
-                            // Delete physical file ONLY if it is inside the app's managed attachments folder
-                            if (isManagedCopy)
+                            var attachmentDeleted = false;
+                            SetStatus(StatusDeleting);
+                            try
                             {
-                                try
+                                await _caseService.DeleteAttachmentAsync(attachment.Id);
+
+                                // Delete physical file ONLY if it is inside the app's managed attachments folder
+                                if (isManagedCopy)
                                 {
-                                    fileManager.DeleteManagedFile(attachment.FilePath);
+                                    try
+                                    {
+                                        fileManager.DeleteManagedFile(attachment.FilePath);
+                                    }
+                                    catch (Exception fileEx)
+                                    {
+                                        WpfMessageBox.Show(
+                                            $"تم حذف المرفق من سجل المشكلة، لكن تعذر مسح نسخة الملف من المجلد (ممكن يكون مفتوح في برنامج تاني).\n\nالتفاصيل: {fileEx.Message}",
+                                            "تنبيه",
+                                            MessageBoxButton.OK,
+                                            MessageBoxImage.Warning);
+                                    }
                                 }
-                                catch (Exception fileEx)
-                                {
-                                    WpfMessageBox.Show(
-                                        $"تم حذف المرفق من سجل المشكلة، لكن تعذر مسح نسخة الملف من المجلد (ممكن يكون مفتوح في برنامج تاني).\n\nالتفاصيل: {fileEx.Message}",
-                                        "تنبيه",
-                                        MessageBoxButton.OK,
-                                        MessageBoxImage.Warning);
-                                }
+
+                                // تحديث البيانات تلقائياً
+                                await RefreshCaseDataAsync();
+                                attachmentDeleted = true;
+
+                                _notificationService.ShowSuccess("تم حذف المرفق بنجاح");
                             }
-
-                            // تحديث البيانات تلقائياً
-                            await RefreshCaseDataAsync();
-
-                            _notificationService.ShowSuccess("تم حذف المرفق بنجاح");
+                            finally
+                            {
+                                SetStatus(attachmentDeleted ? StatusDeleted : StatusReady);
+                            }
                         }, "جاري حذف المرفق...");
                     }
                 }
@@ -2039,22 +2133,32 @@ namespace CustomerIssuesManager
                 {
                     await _loadingService.ExecuteWithLoadingAsync(async () =>
                     {
-                        var correspondence = new Correspondence
+                        var correspondenceAdded = false;
+                        SetStatus(StatusSaving);
+                        try
                         {
-                            CaseId = _selectedCase.Id,
-                            Sender = correspondenceDialog.Sender,
-                            MessageContent = correspondenceDialog.MessageContent,
-                            SentDate = DateTime.Now,
-                            CreatedById = App.CurrentUser?.Id ?? 1,
-                            CreatedDate = DateTime.Now
-                        };
+                            var correspondence = new Correspondence
+                            {
+                                CaseId = _selectedCase.Id,
+                                Sender = correspondenceDialog.Sender,
+                                MessageContent = correspondenceDialog.MessageContent,
+                                SentDate = DateTime.Now,
+                                CreatedById = App.CurrentUser?.Id ?? 1,
+                                CreatedDate = DateTime.Now
+                            };
 
-                        await _caseService.AddCorrespondenceAsync(correspondence);
-                        
-                        // تحديث البيانات تلقائياً
-                        await RefreshCaseDataAsync();
-                        
-                        _notificationService.ShowSuccess("تم إضافة المراسلة بنجاح");
+                            await _caseService.AddCorrespondenceAsync(correspondence);
+                            
+                            // تحديث البيانات تلقائياً
+                            await RefreshCaseDataAsync();
+                            correspondenceAdded = true;
+                            
+                            _notificationService.ShowSuccess("تم إضافة المراسلة بنجاح");
+                        }
+                        finally
+                        {
+                            SetStatus(correspondenceAdded ? StatusAdded : StatusReady);
+                        }
                     }, "جاري إضافة المراسلة...");
                 }
             }
@@ -2123,12 +2227,22 @@ namespace CustomerIssuesManager
 
                     await _loadingService.ExecuteWithLoadingAsync(async () =>
                     {
-                        await _caseService.UpdateCorrespondenceAsync(updatedPayload, App.CurrentUser?.Id ?? 1);
+                        var correspondenceSaved = false;
+                        SetStatus(StatusSaving);
+                        try
+                        {
+                            await _caseService.UpdateCorrespondenceAsync(updatedPayload, App.CurrentUser?.Id ?? 1);
 
-                        // تحديث بيانات المراسلات وسجل التدقيق تلقائياً
-                        await RefreshCaseDataAsync();
+                            // تحديث بيانات المراسلات وسجل التدقيق تلقائياً
+                            await RefreshCaseDataAsync();
+                            correspondenceSaved = true;
 
-                        _notificationService.ShowSuccess("تم تعديل المراسلة بنجاح");
+                            _notificationService.ShowSuccess("تم تعديل المراسلة بنجاح");
+                        }
+                        finally
+                        {
+                            SetStatus(correspondenceSaved ? StatusSaved : StatusReady);
+                        }
                     }, "جاري حفظ تعديلات المراسلة...");
                 }
             }
@@ -2169,12 +2283,22 @@ namespace CustomerIssuesManager
                     {
                         await _loadingService.ExecuteWithLoadingAsync(async () =>
                         {
-                            await _caseService.DeleteCorrespondenceAsync(correspondence.Id);
-                            
-                            // تحديث البيانات تلقائياً
-                            await RefreshCaseDataAsync();
-                            
-                            _notificationService.ShowSuccess("تم حذف المراسلة بنجاح");
+                            var correspondenceDeleted = false;
+                            SetStatus(StatusDeleting);
+                            try
+                            {
+                                await _caseService.DeleteCorrespondenceAsync(correspondence.Id);
+                                
+                                // تحديث البيانات تلقائياً
+                                await RefreshCaseDataAsync();
+                                correspondenceDeleted = true;
+                                
+                                _notificationService.ShowSuccess("تم حذف المراسلة بنجاح");
+                            }
+                            finally
+                            {
+                                SetStatus(correspondenceDeleted ? StatusDeleted : StatusReady);
+                            }
                         }, "جاري حذف المراسلة...");
                     }
                 }
@@ -2426,7 +2550,7 @@ namespace CustomerIssuesManager
             }
         }
 
-        private void QuickEdit_Click(object sender, RoutedEventArgs e)
+        private async void QuickEdit_Click(object sender, RoutedEventArgs e)
         {
             if (sender is System.Windows.Controls.Button button && button.Tag is int caseId)
             {
@@ -2436,19 +2560,22 @@ namespace CustomerIssuesManager
                 // Open the case detail window for editing
                 try
                 {
-                    var selectedCase = _allCases.FirstOrDefault(c => c.Id == caseId);
+                    var selectedCase = (_advancedSearchResults ?? _allCases).FirstOrDefault(c => c.Id == caseId)
+                        ?? _allCases.FirstOrDefault(c => c.Id == caseId);
                     if (selectedCase != null)
                     {
                         var caseDetailWindow = new CaseDetailWindow(_caseService, selectedCase);
                         caseDetailWindow.Owner = this;
-                        caseDetailWindow.ShowDialog();
-                        
-                        // Refresh the list after editing
-                        var _ = LoadInitialDataAsync();
+                        if (caseDetailWindow.ShowDialog() == true)
+                        {
+                            // Refresh the list after editing
+                            await LoadInitialDataAsync(StatusSaved);
+                        }
                     }
                 }
                 catch (Exception ex)
                 {
+                    SetStatus(StatusReady);
                     _notificationService.ShowError("فشل في فتح نافذة التعديل", ex.Message, "تأكد من أن النافذة متاحة وحاول مرة أخرى");
                 }
             }

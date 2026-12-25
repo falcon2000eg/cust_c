@@ -866,7 +866,7 @@
                 BorderBrush="{StaticResource BorderLight}" 
                 BorderThickness="0,1,0,0"
                 Height="30">
-            <Grid>
+            <Grid FlowDirection="RightToLeft">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
@@ -877,6 +877,8 @@
                            Text="جاهز" 
                            Style="{StaticResource NormalTextStyle}"
                            VerticalAlignment="Center" 
+                           TextTrimming="CharacterEllipsis"
+                           TextWrapping="NoWrap"
                            Margin="10,0"/>
                 
                 <TextBlock Grid.Column="1" 
@@ -884,7 +886,8 @@
                            Text="المشاكل: 0" 
                            Style="{StaticResource NormalTextStyle}"
                            VerticalAlignment="Center" 
-                           Margin="0,0,10,0"/>
+                           TextWrapping="NoWrap"
+                           Margin="10,0"/>
             </Grid>
         </Border>
     </Grid>
