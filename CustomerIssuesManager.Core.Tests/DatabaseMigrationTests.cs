@@ -47,15 +47,17 @@ public class DatabaseMigrationTests : IDisposable
         Assert.True(File.Exists(dbPath));
         Assert.False(result.WasLegacyBootstrapped);
         Assert.False(result.BackupCreated);
-        Assert.Equal(5, result.AppliedMigrations.Count);
+        Assert.Equal(6, result.AppliedMigrations.Count);
 
         var appliedHistory = await GetMigrationHistoryAsync(dbPath);
-        Assert.Equal(5, appliedHistory.Count);
+        Assert.Equal(6, appliedHistory.Count);
         Assert.Contains(DatabaseMigrationService.InitialCreateMigrationId, appliedHistory.Keys);
         Assert.Contains(DatabaseMigrationService.AddEnhancedCategoriesMigrationId, appliedHistory.Keys);
         Assert.Contains(appliedHistory.Keys, id => id.EndsWith("_SyncExistingSchema", StringComparison.Ordinal));
         Assert.Contains(appliedHistory.Keys, id => id.EndsWith("_PreserveAuditLogsOnCaseDelete", StringComparison.Ordinal));
         Assert.Contains(appliedHistory.Keys, id => id.EndsWith("_AddCorrespondenceReplyFields", StringComparison.Ordinal));
+        Assert.Contains(appliedHistory.Keys, id => id.EndsWith("_AddCasePriority", StringComparison.Ordinal));
+        Assert.All(appliedHistory.Values, v => Assert.Equal("8.0.0", v));
 
         var admin = await context.Employees.SingleAsync(e => e.Id == 1);
         Assert.Equal("1", admin.PerformanceNumber);
@@ -64,6 +66,8 @@ public class DatabaseMigrationTests : IDisposable
         Assert.True(await ColumnExistsAsync(dbPath, "Attachments", "FileSize"));
         Assert.True(await IsColumnNullableAsync(dbPath, "AuditLogs", "CaseId"));
         await AssertCorrespondenceReplyColumnsExistAndNullableAsync(dbPath);
+        Assert.True(await ColumnExistsAsync(dbPath, "Cases", "Priority"));
+        Assert.False(await IsColumnNullableAsync(dbPath, "Cases", "Priority"));
 
         // Second run on an up-to-date DB should be a no-op with no extra pre-migration backup
         await using var secondContext = CreateContext(dbPath);
@@ -93,17 +97,19 @@ public class DatabaseMigrationTests : IDisposable
         Assert.True(File.Exists(result.BackupFilePath));
         Assert.True(new FileInfo(result.BackupFilePath!).Length > 0);
 
-        Assert.Equal(2, result.AppliedMigrations.Count);
+        Assert.Equal(3, result.AppliedMigrations.Count);
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_PreserveAuditLogsOnCaseDelete", StringComparison.Ordinal));
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddCorrespondenceReplyFields", StringComparison.Ordinal));
+        Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddCasePriority", StringComparison.Ordinal));
 
         var appliedHistory = await GetMigrationHistoryAsync(dbPath);
-        Assert.Equal(5, appliedHistory.Count);
+        Assert.Equal(6, appliedHistory.Count);
         Assert.All(appliedHistory.Values, v => Assert.Equal("8.0.0", v));
 
         Assert.True(await ColumnExistsAsync(dbPath, "Attachments", "FileSize"));
         Assert.True(await IsColumnNullableAsync(dbPath, "AuditLogs", "CaseId"));
         await AssertCorrespondenceReplyColumnsExistAndNullableAsync(dbPath);
+        Assert.True(await ColumnExistsAsync(dbPath, "Cases", "Priority"));
 
         await using var verifyContext = CreateContext(dbPath);
         var employee = await verifyContext.Employees.SingleAsync(e => e.Id == 1);
@@ -111,6 +117,7 @@ public class DatabaseMigrationTests : IDisposable
 
         var savedCase = await verifyContext.Cases.SingleAsync(c => c.Id == 10);
         Assert.Equal("أحمد محمود", savedCase.CustomerName);
+        Assert.Equal("متوسطة", savedCase.Priority);
 
         var savedAttachment = await verifyContext.Attachments.SingleAsync(a => a.Id == 20);
         Assert.Equal(4096L, savedAttachment.FileSize);
@@ -149,14 +156,16 @@ public class DatabaseMigrationTests : IDisposable
         Assert.NotNull(result.BackupFilePath);
         Assert.True(File.Exists(result.BackupFilePath));
 
-        Assert.Equal(3, result.AppliedMigrations.Count);
+        Assert.Equal(4, result.AppliedMigrations.Count);
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_SyncExistingSchema", StringComparison.Ordinal));
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_PreserveAuditLogsOnCaseDelete", StringComparison.Ordinal));
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddCorrespondenceReplyFields", StringComparison.Ordinal));
+        Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddCasePriority", StringComparison.Ordinal));
 
         Assert.True(await ColumnExistsAsync(dbPath, "Attachments", "FileSize"));
         Assert.True(await IsColumnNullableAsync(dbPath, "AuditLogs", "CaseId"));
         await AssertCorrespondenceReplyColumnsExistAndNullableAsync(dbPath);
+        Assert.True(await ColumnExistsAsync(dbPath, "Cases", "Priority"));
 
         await using var verifyContext = CreateContext(dbPath);
         var employee = await verifyContext.Employees.SingleAsync(e => e.Id == 1);
@@ -164,6 +173,7 @@ public class DatabaseMigrationTests : IDisposable
 
         var savedCase = await verifyContext.Cases.SingleAsync(c => c.Id == 10);
         Assert.Equal("أحمد محمود", savedCase.CustomerName);
+        Assert.Equal("متوسطة", savedCase.Priority);
 
         var savedAttachment = await verifyContext.Attachments.SingleAsync(a => a.Id == 20);
         Assert.Equal("scan.pdf", savedAttachment.FileName);

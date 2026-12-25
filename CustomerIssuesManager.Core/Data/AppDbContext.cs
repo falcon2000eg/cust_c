@@ -22,6 +22,11 @@ public class AppDbContext : DbContext
 
         // --- تكوين العلاقات ---
 
+        // القيمة الافتراضية لأولوية المشكلة
+        modelBuilder.Entity<Case>()
+            .Property(c => c.Priority)
+            .HasDefaultValue(CasePriorities.Default);
+
         // علاقة Case مع Employee (CreatedBy)
         modelBuilder.Entity<Case>()
             .HasOne(c => c.CreatedBy)

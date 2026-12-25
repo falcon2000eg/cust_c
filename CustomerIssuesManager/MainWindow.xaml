@@ -346,18 +346,25 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
                                         
-                                        <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                        <StackPanel Grid.Column="0" Margin="0,0,4,0">
                                             <Label Content="حالة المشكلة" Style="{StaticResource NormalLabelStyle}"/>
                                             <ComboBox x:Name="StatusFilterComboBox" 
                                                       SelectionChanged="StatusFilterComboBox_SelectionChanged"/>
                                         </StackPanel>
                                         
-                                        <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                                        <StackPanel Grid.Column="1" Margin="4,0,4,0">
                                             <Label Content="التصنيف" Style="{StaticResource NormalLabelStyle}"/>
                                             <ComboBox x:Name="CategoryFilterComboBox" 
                                                       SelectionChanged="CategoryFilterComboBox_SelectionChanged"/>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="2" Margin="4,0,0,0">
+                                            <Label Content="الأولوية" Style="{StaticResource NormalLabelStyle}"/>
+                                            <ComboBox x:Name="PriorityFilterComboBox" 
+                                                      SelectionChanged="PriorityFilterComboBox_SelectionChanged"/>
                                         </StackPanel>
                                     </Grid>
                                     
@@ -486,6 +493,15 @@
                                                         Padding="6,2" 
                                                         Margin="4,0,0,0">
                                                     <TextBlock Text="{Binding Status}" 
+                                                               Foreground="White" 
+                                                               FontSize="9"/>
+                                                </Border>
+
+                                                <Border Background="{Binding Priority, Converter={StaticResource PriorityToColorConverter}}" 
+                                                        CornerRadius="10" 
+                                                        Padding="6,2" 
+                                                        Margin="4,0,0,0">
+                                                    <TextBlock Text="{Binding Priority}" 
                                                                Foreground="White" 
                                                                FontSize="9"/>
                                                 </Border>
@@ -623,6 +639,7 @@
                                                 <RowDefinition Height="Auto"/>
                                                 <RowDefinition Height="Auto"/>
                                                 <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
                                             </Grid.RowDefinitions>
                                             
                                             <StackPanel Grid.Column="0" Grid.Row="0" Margin="0,0,10,0">
@@ -657,6 +674,11 @@
                                             <StackPanel Grid.Column="1" Grid.Row="2" Margin="10,0,0,0">
                                                 <Label Content="حالة المشكلة: *" FontWeight="Bold" Foreground="{StaticResource TextMain}"/>
                                                 <ComboBox x:Name="StatusComboBox" Margin="0,0,0,10" SelectionChanged="StatusComboBox_SelectionChanged"/>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="0" Grid.Row="3" Margin="0,0,10,0">
+                                                <Label Content="الأولوية: *" FontWeight="Bold" Foreground="{StaticResource TextMain}"/>
+                                                <ComboBox x:Name="PriorityComboBox" Margin="0,0,0,10" SelectionChanged="PriorityComboBox_SelectionChanged"/>
                                             </StackPanel>
                                         </Grid>
                                     </GroupBox>

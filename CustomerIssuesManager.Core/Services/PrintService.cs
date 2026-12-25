@@ -322,7 +322,11 @@ namespace CustomerIssuesManager.Core.Services
 
             basicGroup.Rows.Add(CreateKeyValuePairRow(
                 "حالة المشكلة", FormatText(caseData.Status), false,
-                "تاريخ الورود", FormatDate(caseData.ReceivedDate), IsValidDate(caseData.ReceivedDate)));
+                "الأولوية", CasePriorities.Normalize(caseData.Priority), false));
+
+            basicGroup.Rows.Add(CreateKeyValuePairRow(
+                "تاريخ الورود", FormatDate(caseData.ReceivedDate), IsValidDate(caseData.ReceivedDate),
+                "تاريخ الإنشاء", FormatDate(caseData.CreatedDate, includeTime: true), IsValidDate(caseData.CreatedDate)));
 
             basicGroup.Rows.Add(CreateKeyValuePairRow(
                 "آخر قراءة عداد", FormatMeterReading(caseData.LastMeterReading), caseData.LastMeterReading.HasValue,
@@ -330,18 +334,17 @@ namespace CustomerIssuesManager.Core.Services
 
             basicGroup.Rows.Add(CreateKeyValuePairRow(
                 "مبلغ المديونية", FormatCurrency(caseData.DebtAmount), false,
-                "تاريخ الإنشاء", FormatDate(caseData.CreatedDate, includeTime: true), IsValidDate(caseData.CreatedDate)));
-
-            basicGroup.Rows.Add(CreateKeyValuePairRow(
-                "أنشئ بواسطة", FormatText(caseData.CreatedBy?.Name), false,
                 "تاريخ آخر تعديل", FormatDate(caseData.ModifiedDate, includeTime: true), IsValidDate(caseData.ModifiedDate)));
 
             basicGroup.Rows.Add(CreateKeyValuePairRow(
-                "عُدّل بواسطة", FormatText(caseData.ModifiedBy?.Name), false,
-                "تم الحل بواسطة", FormatText(caseData.SolvedBy?.Name), false));
+                "أنشئ بواسطة", FormatText(caseData.CreatedBy?.Name), false,
+                "عُدّل بواسطة", FormatText(caseData.ModifiedBy?.Name), false));
 
             basicGroup.Rows.Add(CreateKeyValuePairRow(
-                "تاريخ الحل", FormatDate(caseData.SolvedDate, includeTime: true), IsValidDate(caseData.SolvedDate),
+                "تم الحل بواسطة", FormatText(caseData.SolvedBy?.Name), false,
+                "تاريخ الحل", FormatDate(caseData.SolvedDate, includeTime: true), IsValidDate(caseData.SolvedDate)));
+
+            basicGroup.Rows.Add(CreateFullWidthKeyValueRow(
                 "العنوان", FormatText(caseData.Address), false));
 
             basicTable.RowGroups.Add(basicGroup);
@@ -526,14 +529,15 @@ namespace CustomerIssuesManager.Core.Services
 
             doc.Blocks.Add(CreateSectionHeading("تفاصيل قائمة المشاكل"));
 
-            // Proportional star widths so all 7 columns fit cleanly inside A4 margins without clipping
-            var table = CreateStyledTable(new[] { 0.5, 2.0, 2.2, 1.4, 1.1, 1.3, 1.5 });
+            // Proportional star widths so all 8 columns fit cleanly inside A4 margins without clipping
+            var table = CreateStyledTable(new[] { 0.45, 1.85, 2.1, 1.3, 1.0, 0.9, 1.2, 1.3 });
             table.RowGroups.Add(CreateHeaderRowGroup(
                 "#",
                 "اسم العميل",
                 "رقم المشترك",
                 "التصنيف",
                 "الحالة",
+                "الأولوية",
                 "تاريخ الإنشاء",
                 "أنشئ بواسطة"));
 
@@ -554,6 +558,7 @@ namespace CustomerIssuesManager.Core.Services
                 row.Cells.Add(CreateDataCell(subscriberDisplay, isLtr: !string.IsNullOrWhiteSpace(formattedSubscriber), fontSize: 10.0));
                 row.Cells.Add(CreateDataCell(FormatText(caseItem.Category?.CategoryName, "—"), fontSize: 10.5));
                 row.Cells.Add(CreateDataCell(FormatText(caseItem.Status, "—"), fontSize: 10.5));
+                row.Cells.Add(CreateDataCell(CasePriorities.Normalize(caseItem.Priority), fontSize: 10.5));
                 row.Cells.Add(CreateDataCell(
                     FormatDate(caseItem.CreatedDate, includeTime: false),
                     isLtr: IsValidDate(caseItem.CreatedDate),
@@ -780,6 +785,16 @@ namespace CustomerIssuesManager.Core.Services
             return row;
         }
 
+        private static TableRow CreateFullWidthKeyValueRow(string label, string value, bool isLtr)
+        {
+            var row = new TableRow();
+            row.Cells.Add(CreateLabelCell(label));
+            var valueCell = CreateDataCell(value, isLtr: isLtr);
+            valueCell.ColumnSpan = 3;
+            row.Cells.Add(valueCell);
+            return row;
+        }
+
         private static TableCell CreateLabelCell(string label)
         {
             var paragraph = new Paragraph(new Run(label))
@@ -926,6 +941,7 @@ namespace CustomerIssuesManager.Core.Services
                 report.AppendLine($"رقم المشترك: {SubscriberNumberFormatter.FormatForDisplay(caseItem.SubscriberNumber)}");
                 report.AppendLine($"تصنيف المشكلة: {caseItem.Category?.CategoryName ?? ""}");
                 report.AppendLine($"حالة المشكلة: {caseItem.Status}");
+                report.AppendLine($"الأولوية: {CasePriorities.Normalize(caseItem.Priority)}");
                 report.AppendLine($"تاريخ الإنشاء: {FormatDate(caseItem.CreatedDate, includeTime: true)}");
                 report.AppendLine($"أنشئ بواسطة: {caseItem.CreatedBy?.Name ?? ""}");
                 report.AppendLine("---");

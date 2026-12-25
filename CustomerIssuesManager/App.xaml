@@ -6,6 +6,7 @@
     <Application.Resources>
         <!-- Converters -->
         <converters:StatusToColorConverter x:Key="StatusToColorConverter"/>
+        <converters:PriorityToColorConverter x:Key="PriorityToColorConverter"/>
         <converters:ColorCodeToBrushConverter x:Key="ColorCodeToBrushConverter"/>
         <converters:SubscriberNumberDisplayConverter x:Key="SubscriberNumberDisplayConverter"/>
         
