@@ -8,6 +8,8 @@ using QuestPDF.Infrastructure;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -18,10 +20,17 @@ namespace CustomerIssuesManager;
 
 public partial class App : WpfApplication
 {
+    private sealed record PreRestoreAuthFingerprint(
+        string PerformanceNumber,
+        string NormalizedRole,
+        byte[]? PasswordHashDigest);
+
     private readonly IServiceProvider _serviceProvider;
     private readonly ICurrentUserSession _currentUserSession;
     private int _handlingUnhandledException;
     private bool _isSwitchingUser;
+    private bool _databaseInitialized;
+    private bool _hasAuthenticatedSession;
 
     public static Employee? CurrentUser { get; private set; }
     public IServiceProvider Services => _serviceProvider;
@@ -40,9 +49,8 @@ public partial class App : WpfApplication
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
         services.AddSingleton<ICurrentUserSession, CurrentUserSession>();
 
-        // Register Core Singleton Configuration, Logging, and Settings Services BEFORE DbContextFactory
+        // Register Core Singleton Logging and Settings Services BEFORE DbContextFactory
         // (avoids captive-dependency issues when resolving ISettingsService inside AddDbContextFactory)
-        services.AddSingleton<IConfigurationService, ConfigurationService>();
         services.AddSingleton<ILoggingService, LoggingService>();
         services.AddSingleton<ISettingsService>(provider =>
             new SettingsService(provider.GetRequiredService<ICurrentUserSession>()));
@@ -62,7 +70,9 @@ public partial class App : WpfApplication
 
         // Register File Manager as Singleton before CaseService so CaseService receives it via DI
         services.AddSingleton<IFileManagerService>(provider =>
-            new FileManagerService(provider.GetRequiredService<ISettingsService>()));
+            new FileManagerService(
+                provider.GetRequiredService<ISettingsService>(),
+                provider.GetRequiredService<ICurrentUserSession>()));
 
         // Register Stateless Factory-Backed Services as Singletons (explicitly binding to IDbContextFactory<AppDbContext>)
         services.AddSingleton<ICaseService>(provider =>
@@ -128,12 +138,15 @@ public partial class App : WpfApplication
                 provider
             ));
         services.AddTransient<AdvancedSearchWindow>();
-        services.AddTransient<PrintPreviewWindow>();
         services.AddTransient<CorrespondenceDialog>();
         services.AddTransient<SplashScreen>();
         services.AddTransient<DiagnosticWindow>();
 
-        _serviceProvider = services.BuildServiceProvider();
+        _serviceProvider = services.BuildServiceProvider(new ServiceProviderOptions
+        {
+            ValidateScopes = true,
+            ValidateOnBuild = true
+        });
         _currentUserSession = _serviceProvider.GetRequiredService<ICurrentUserSession>();
         _currentUserSession.SessionChanged += (_, _) => CurrentUser = _currentUserSession.CurrentUser;
     }
@@ -229,6 +242,7 @@ public partial class App : WpfApplication
                 splash.SetStatus("جاري تهيئة وتحديث قاعدة البيانات...");
                 var migrationService = _serviceProvider.GetRequiredService<IDatabaseMigrationService>();
                 await migrationService.InitializeDatabaseAsync();
+                _databaseInitialized = true;
 
                 loggingService.LogInformation("Database initialized successfully");
             }
@@ -299,6 +313,7 @@ public partial class App : WpfApplication
     {
         this.ShutdownMode = ShutdownMode.OnExplicitShutdown;
         SetCurrentUser(employee);
+        _hasAuthenticatedSession = true;
 
         var dashboardWindow = _serviceProvider.GetRequiredService<DashboardWindow>();
         dashboardWindow.Show();
@@ -358,22 +373,30 @@ public partial class App : WpfApplication
         }
     }
 
-    protected override async void OnExit(ExitEventArgs e)
+    protected override void OnExit(ExitEventArgs e)
     {
         try
         {
-            var loggingService = _serviceProvider.GetRequiredService<ILoggingService>();
-            var settingsService = _serviceProvider.GetRequiredService<ISettingsService>();
-            var backupService = _serviceProvider.GetRequiredService<IBackupService>();
-
-            loggingService.LogInformation("Application shutting down...");
-
-            if (settingsService.GetAutoBackup())
+            if (_serviceProvider != null && _databaseInitialized && _hasAuthenticatedSession)
             {
-                await backupService.CreateAutomaticBackupAsync();
-            }
+                var loggingService = _serviceProvider.GetRequiredService<ILoggingService>();
+                var settingsService = _serviceProvider.GetRequiredService<ISettingsService>();
+                var backupService = _serviceProvider.GetRequiredService<IBackupService>();
 
-            loggingService.LogInformation("Application shutdown completed");
+                loggingService.LogInformation("Application shutting down...");
+
+                if (settingsService.GetAutoBackup())
+                {
+                    var completed = Task.Run(() => backupService.CreateAutomaticBackupAsync())
+                        .Wait(TimeSpan.FromSeconds(15));
+                    if (!completed)
+                    {
+                        loggingService.LogWarning("Automatic exit backup timed out after 15 seconds.");
+                    }
+                }
+
+                loggingService.LogInformation("Application shutdown completed");
+            }
         }
         catch (Exception ex)
         {
@@ -413,6 +436,9 @@ public partial class App : WpfApplication
         var preparedMainWindows = new List<MainWindow>();
         var preparedForRestore = false;
 
+        // Capture pre-restore auth fingerprint safely in memory (never logged) before replacing DB
+        var preRestoreFingerprint = await CapturePreRestoreAuthFingerprintAsync();
+
         try
         {
             var result = await backupService.RestoreBackupAsync(
@@ -441,7 +467,7 @@ public partial class App : WpfApplication
 
             SqliteConnection.ClearAllPools();
 
-            var requiresReauthentication = await RefreshCurrentUserFromRestoredDatabaseAsync();
+            var requiresReauthentication = await RefreshCurrentUserFromRestoredDatabaseAsync(preRestoreFingerprint);
             if (requiresReauthentication)
             {
                 await TransitionToReLoginAfterRestoreAsync();
@@ -475,7 +501,52 @@ public partial class App : WpfApplication
         }
     }
 
-    private async Task<bool> RefreshCurrentUserFromRestoredDatabaseAsync()
+    private static byte[]? ComputePasswordHashDigest(string? passwordHash)
+    {
+        if (string.IsNullOrWhiteSpace(passwordHash))
+        {
+            return null;
+        }
+
+        return SHA256.HashData(Encoding.UTF8.GetBytes(passwordHash));
+    }
+
+    private async Task<PreRestoreAuthFingerprint?> CapturePreRestoreAuthFingerprintAsync()
+    {
+        var currentUser = _currentUserSession.CurrentUser ?? CurrentUser;
+        if (currentUser == null || string.IsNullOrWhiteSpace(currentUser.PerformanceNumber))
+        {
+            return null;
+        }
+
+        var trimmedPerf = currentUser.PerformanceNumber.Trim();
+        var contextFactory = _serviceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
+        await using var context = await contextFactory.CreateDbContextAsync();
+
+        var activeEmployees = await context.Employees
+            .AsNoTracking()
+            .Where(e => e.IsActive)
+            .ToListAsync();
+
+        await context.Database.CloseConnectionAsync();
+
+        var matches = activeEmployees
+            .Where(e => string.Equals(e.PerformanceNumber?.Trim(), trimmedPerf, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        if (matches.Count != 1)
+        {
+            return null;
+        }
+
+        var dbUser = matches[0];
+        return new PreRestoreAuthFingerprint(
+            trimmedPerf,
+            EmployeeRoles.Normalize(dbUser.Role),
+            ComputePasswordHashDigest(dbUser.PasswordHash));
+    }
+
+    private async Task<bool> RefreshCurrentUserFromRestoredDatabaseAsync(PreRestoreAuthFingerprint? preRestoreFingerprint)
     {
         var authService = _serviceProvider.GetRequiredService<IAuthService>();
         var hasActiveAdmin = await authService.HasActiveAdminAsync();
@@ -484,30 +555,56 @@ public partial class App : WpfApplication
             return true;
         }
 
+        if (preRestoreFingerprint == null || string.IsNullOrWhiteSpace(preRestoreFingerprint.PerformanceNumber))
+        {
+            return true;
+        }
+
         var contextFactory = _serviceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
         await using var context = await contextFactory.CreateDbContextAsync();
 
-        Employee? refreshedUser = null;
-        if (CurrentUser != null)
-        {
-            if (!string.IsNullOrWhiteSpace(CurrentUser.PerformanceNumber))
-            {
-                refreshedUser = await context.Employees
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(e => e.IsActive && e.PerformanceNumber == CurrentUser.PerformanceNumber);
-            }
-
-            if (refreshedUser == null)
-            {
-                refreshedUser = await context.Employees
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(e => e.IsActive && e.Id == CurrentUser.Id);
-            }
-        }
+        var activeEmployees = await context.Employees
+            .AsNoTracking()
+            .Where(e => e.IsActive)
+            .ToListAsync();
 
         await context.Database.CloseConnectionAsync();
 
-        if (refreshedUser == null)
+        // Match strictly on PerformanceNumber (trimmed, case-insensitive) — never fall back to numeric Id
+        var matches = activeEmployees
+            .Where(e => string.Equals(
+                e.PerformanceNumber?.Trim(),
+                preRestoreFingerprint.PerformanceNumber,
+                StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        if (matches.Count != 1)
+        {
+            return true;
+        }
+
+        var refreshedUser = matches[0];
+        if (!refreshedUser.IsActive)
+        {
+            return true;
+        }
+
+        // Force re-authentication if Role changed, MustChangePassword became true, or PasswordHash is null/changed
+        var restoredRole = EmployeeRoles.Normalize(refreshedUser.Role);
+        if (!string.Equals(restoredRole, preRestoreFingerprint.NormalizedRole, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (refreshedUser.MustChangePassword)
+        {
+            return true;
+        }
+
+        var restoredDigest = ComputePasswordHashDigest(refreshedUser.PasswordHash);
+        if (restoredDigest == null ||
+            preRestoreFingerprint.PasswordHashDigest == null ||
+            !CryptographicOperations.FixedTimeEquals(restoredDigest, preRestoreFingerprint.PasswordHashDigest))
         {
             return true;
         }
@@ -557,6 +654,8 @@ public partial class App : WpfApplication
         var openWindows = await Dispatcher.InvokeAsync(() =>
             WpfApplication.Current?.Windows.OfType<Window>().ToList() ?? new List<Window>());
 
+        bool isAdmin = _currentUserSession.IsAdmin;
+
         foreach (var window in openWindows)
         {
             switch (window)
@@ -568,7 +667,30 @@ public partial class App : WpfApplication
                     await dashboardWindow.ReloadAfterDatabaseRestoreAsync();
                     break;
                 case ManageEmployeesWindow employeesWindow:
-                    await employeesWindow.ReloadAfterDatabaseRestoreAsync();
+                    if (!isAdmin)
+                    {
+                        await Dispatcher.InvokeAsync(() => employeesWindow.Close());
+                    }
+                    else
+                    {
+                        await employeesWindow.ReloadAfterDatabaseRestoreAsync();
+                    }
+                    break;
+                case SettingsWindow settingsWindow:
+                    if (!isAdmin)
+                    {
+                        await Dispatcher.InvokeAsync(() =>
+                        {
+                            settingsWindow.PrepareForForceCloseWithoutShutdown();
+                            settingsWindow.Close();
+                        });
+                    }
+                    break;
+                case DiagnosticWindow diagnosticWindow:
+                    if (!isAdmin)
+                    {
+                        await Dispatcher.InvokeAsync(() => diagnosticWindow.Close());
+                    }
                     break;
                 case AllCasesWindow allCasesWindow:
                     await allCasesWindow.ReloadAfterDatabaseRestoreAsync();

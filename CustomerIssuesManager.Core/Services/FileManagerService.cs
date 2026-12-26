@@ -1,5 +1,6 @@
 using CustomerIssuesManager.Core.Data;
 using CustomerIssuesManager.Core.Models;
+using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -16,32 +17,63 @@ namespace CustomerIssuesManager.Core.Services
     {
         private readonly string _defaultAttachmentsBasePath;
         private readonly ISettingsService? _settingsService;
+        private readonly ICurrentUserSession? _currentUserSession;
         private readonly Action<string>? _openPathAction;
         private readonly Action<string, string, System.Windows.MessageBoxImage>? _notifyAction;
         private string _attachmentManagementMode = "KeepOriginal";
         private string _customAttachmentsFolder = "";
         private bool _organizeByDate = true;
 
-        public FileManagerService(string attachmentsBasePath = "Attachments")
+        public FileManagerService(
+            string attachmentsBasePath = "Attachments",
+            ICurrentUserSession? currentUserSession = null)
         {
             _defaultAttachmentsBasePath = ResolveBasePath(attachmentsBasePath);
             _settingsService = null;
+            _currentUserSession = currentUserSession;
             EnsureBaseDirectory();
         }
 
         internal FileManagerService(
             string attachmentsBasePath,
             Action<string>? openPathAction,
-            Action<string, string, System.Windows.MessageBoxImage>? notifyAction = null)
-            : this(attachmentsBasePath)
+            Action<string, string, System.Windows.MessageBoxImage>? notifyAction = null,
+            ICurrentUserSession? currentUserSession = null)
+            : this(attachmentsBasePath, currentUserSession)
         {
             _openPathAction = openPathAction;
             _notifyAction = notifyAction;
         }
 
-        public FileManagerService(ISettingsService settingsService, string defaultAttachmentsBasePath = "Attachments")
+        [ActivatorUtilitiesConstructor]
+        public FileManagerService(
+            ISettingsService settingsService,
+            ICurrentUserSession currentUserSession,
+            string defaultAttachmentsBasePath = "Attachments")
+            : this(settingsService, defaultAttachmentsBasePath, currentUserSession, requireSession: true)
+        {
+        }
+
+        public FileManagerService(
+            ISettingsService settingsService,
+            string defaultAttachmentsBasePath = "Attachments")
+            : this(settingsService, defaultAttachmentsBasePath, currentUserSession: null, requireSession: false)
+        {
+        }
+
+        private FileManagerService(
+            ISettingsService settingsService,
+            string defaultAttachmentsBasePath,
+            ICurrentUserSession? currentUserSession,
+            bool requireSession)
         {
             _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
+            if (requireSession && currentUserSession == null)
+            {
+                throw new ArgumentNullException(nameof(currentUserSession));
+            }
+
+            _currentUserSession = currentUserSession;
             _defaultAttachmentsBasePath = ResolveBasePath(defaultAttachmentsBasePath);
             try
             {
@@ -206,12 +238,6 @@ namespace CustomerIssuesManager.Core.Services
 
             return normalizedFilePath.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase) &&
                    normalizedFilePath.Length > normalizedRoot.Length;
-        }
-
-        public void DeleteFile(string filePath)
-        {
-            if (!string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath))
-                File.Delete(filePath);
         }
 
         public void OpenFile(string filePath)
@@ -781,6 +807,8 @@ namespace CustomerIssuesManager.Core.Services
 
         public void CleanupOldBackups(int daysToKeep = 30)
         {
+            _currentUserSession?.EnsureAdmin();
+
             string backupPath = Path.Combine(GetManagedAttachmentsBasePath(), "Backups");
             if (!Directory.Exists(backupPath))
                 return;

@@ -5,7 +5,9 @@ using CustomerIssuesManager.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Win32;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
@@ -27,10 +29,12 @@ namespace CustomerIssuesManager
         private readonly ISettingsService _settingsService;
         private readonly IDatabaseMaintenanceService _databaseMaintenanceService;
         private readonly IServiceProvider? _serviceProvider;
+        private readonly ICurrentUserSession? _currentUserSession;
         private readonly NotificationService _notificationService;
         private bool _isBackupOrRestoreInProgress;
         private bool _isRefreshingMaintenanceStats;
         private bool _forceClose;
+        private bool _isClosingDueToDemotion;
 
         public SettingsWindow(
             IBackupService backupService,
@@ -45,15 +49,58 @@ namespace CustomerIssuesManager
             _settingsService = settingsService;
             _databaseMaintenanceService = databaseMaintenanceService;
             _serviceProvider = serviceProvider;
+            _currentUserSession = serviceProvider?.GetService<ICurrentUserSession>();
             _notificationService = new NotificationService(this);
             
             // Subscribe to settings changes for notifications
             _settingsService.SettingsChanged += SettingsService_SettingsChanged;
+            if (_currentUserSession != null)
+            {
+                _currentUserSession.SessionChanged += CurrentUserSession_SessionChanged;
+            }
 
             this.SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
             this.Loaded += SettingsWindow_Loaded;
             this.Closing += SettingsWindow_Closing;
-            this.Closed += (_, _) => _settingsService.SettingsChanged -= SettingsService_SettingsChanged;
+            this.Closed += SettingsWindow_Closed;
+        }
+
+        private void SettingsWindow_Closed(object? sender, EventArgs e)
+        {
+            _settingsService.SettingsChanged -= SettingsService_SettingsChanged;
+            if (_currentUserSession != null)
+            {
+                _currentUserSession.SessionChanged -= CurrentUserSession_SessionChanged;
+            }
+        }
+
+        private void CurrentUserSession_SessionChanged(object? sender, EventArgs e)
+        {
+            if (IsCurrentUserAdmin())
+            {
+                return;
+            }
+
+            void CloseOnDemotion()
+            {
+                if (_isClosingDueToDemotion || !IsLoaded)
+                {
+                    return;
+                }
+
+                _isClosingDueToDemotion = true;
+                PrepareForForceCloseWithoutShutdown();
+                Close();
+            }
+
+            if (Dispatcher.CheckAccess())
+            {
+                CloseOnDemotion();
+            }
+            else
+            {
+                Dispatcher.BeginInvoke((Action)CloseOnDemotion);
+            }
         }
 
         public void PrepareForForceCloseWithoutShutdown()
@@ -64,10 +111,9 @@ namespace CustomerIssuesManager
 
         private bool IsCurrentUserAdmin()
         {
-            var session = _serviceProvider?.GetService<ICurrentUserSession>();
-            if (session != null)
+            if (_currentUserSession != null)
             {
-                return session.IsAdmin;
+                return _currentUserSession.IsAdmin;
             }
 
             return EmployeeRoles.IsAdmin(App.CurrentUser?.Role);
@@ -155,11 +201,21 @@ namespace CustomerIssuesManager
             }
         }
 
+        private static string LocalizeAttachmentMode(object? mode)
+        {
+            return mode?.ToString() switch
+            {
+                "MoveToFolder" => "نقل إلى مجلد مخصص",
+                "KeepOriginal" => "الاحتفاظ بالملف الأصلي",
+                var other => string.IsNullOrWhiteSpace(other) ? "الاحتفاظ بالملف الأصلي" : other
+            };
+        }
+
         private string GetSettingsChangeMessage(string settingName, object? oldValue, object? newValue)
         {
             return settingName switch
             {
-                "AttachmentManagementMode" => $"تم تغيير وضع إدارة المرفقات من '{oldValue}' إلى '{newValue}'",
+                "AttachmentManagementMode" => $"تم تغيير وضع إدارة المرفقات من '{LocalizeAttachmentMode(oldValue)}' إلى '{LocalizeAttachmentMode(newValue)}'",
                 "CustomAttachmentsFolder" => $"تم تغيير مجلد المرفقات المخصص إلى: {newValue}",
                 "OrganizeByDate" => $"تم {((bool)newValue! ? "تفعيل" : "إلغاء")} تنظيم المرفقات حسب التاريخ",
                 _ => $"تم تغيير إعداد: {settingName}"
@@ -275,6 +331,12 @@ namespace CustomerIssuesManager
 
         private void SelectCustomFolder_Click(object sender, RoutedEventArgs e)
         {
+            if (!IsCurrentUserAdmin())
+            {
+                WpfMessageBox.Show(CurrentUserSession.AdminOnlyErrorMessage, "صلاحيات غير كافية", WpfMessageBoxButton.OK, WpfMessageBoxImage.Warning);
+                return;
+            }
+
             try
             {
                 var folderDialog = new System.Windows.Forms.FolderBrowserDialog
@@ -285,7 +347,6 @@ namespace CustomerIssuesManager
                 if (folderDialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
                 {
                     CustomAttachmentsFolderTextBox.Text = folderDialog.SelectedPath;
-                    _settingsService.SetCustomAttachmentsFolder(folderDialog.SelectedPath);
                 }
             }
             catch (Exception ex)
@@ -745,6 +806,16 @@ namespace CustomerIssuesManager
 
         private void CleanupFiles_Click(object sender, RoutedEventArgs e)
         {
+            if (!IsCurrentUserAdmin())
+            {
+                WpfMessageBox.Show(
+                    CurrentUserSession.AdminOnlyErrorMessage,
+                    "صلاحيات غير كافية",
+                    WpfMessageBoxButton.OK,
+                    WpfMessageBoxImage.Warning);
+                return;
+            }
+
             try
             {
                 var result = WpfMessageBox.Show(
@@ -786,11 +857,87 @@ namespace CustomerIssuesManager
             }
         }
 
+        private static bool TryParseStrictInt(string? rawText, out int parsedValue)
+        {
+            parsedValue = 0;
+            if (string.IsNullOrWhiteSpace(rawText))
+            {
+                return false;
+            }
+
+            var trimmed = rawText.Trim();
+            var asciiChars = new char[trimmed.Length];
+            for (int i = 0; i < trimmed.Length; i++)
+            {
+                if (SubscriberNumberFormatter.TryNormalizeDigit(trimmed[i], out char digit))
+                {
+                    asciiChars[i] = digit;
+                }
+                else
+                {
+                    return false;
+                }
+            }
+
+            return int.TryParse(new string(asciiChars), NumberStyles.None, CultureInfo.InvariantCulture, out parsedValue);
+        }
+
         private void SaveSettings_Click(object sender, RoutedEventArgs e)
         {
+            if (!IsCurrentUserAdmin())
+            {
+                WpfMessageBox.Show(
+                    CurrentUserSession.AdminOnlyErrorMessage,
+                    "صلاحيات غير كافية",
+                    WpfMessageBoxButton.OK,
+                    WpfMessageBoxImage.Warning);
+                return;
+            }
+
             try
             {
-                // Validate settings before saving
+                // Parse and validate ALL form inputs BEFORE mutating ISettingsService
+                var validationErrors = new List<string>();
+
+                string attachmentMode = AttachmentManagementComboBox.SelectedIndex == 1 ? "MoveToFolder" : "KeepOriginal";
+                string customAttachmentsFolder = CustomAttachmentsFolderTextBox.Text?.Trim() ?? string.Empty;
+                if (attachmentMode == "MoveToFolder" && string.IsNullOrWhiteSpace(customAttachmentsFolder))
+                {
+                    validationErrors.Add("• مسار المرفقات المخصص مطلوب عند اختيار وضع النقل إلى مجلد.");
+                }
+
+                if (!TryParseStrictInt(BackupCountTextBox.Text, out int backupCount) || backupCount < 1 || backupCount > 100)
+                {
+                    validationErrors.Add("• عدد النسخ الاحتياطية لازم يكون رقم صحيح بين 1 و 100.");
+                }
+
+                if (!TryParseStrictInt(BackupRetentionTextBox.Text, out int backupRetention) || backupRetention < 1 || backupRetention > 365)
+                {
+                    validationErrors.Add("• فترة الاحتفاظ بالنسخ الاحتياطية لازم تكون رقم صحيح بين 1 و 365 يوم.");
+                }
+
+                if (validationErrors.Count > 0)
+                {
+                    var errorMessage = "يرجى تصحيح أخطاء الإعدادات قبل الحفظ:\n\n" + string.Join("\n", validationErrors);
+                    WpfMessageBox.Show(
+                        errorMessage,
+                        "أخطاء في الإعدادات",
+                        WpfMessageBoxButton.OK,
+                        WpfMessageBoxImage.Warning);
+                    return;
+                }
+
+                // Persist validated settings
+                SaveAllSettings(
+                    attachmentMode,
+                    customAttachmentsFolder,
+                    OrganizeByDateCheckBox.IsChecked ?? false,
+                    ShowNotificationsCheckBox.IsChecked ?? true,
+                    AutoBackupCheckBox.IsChecked ?? true,
+                    backupCount,
+                    backupRetention);
+
+                // Validate persisted settings state via ISettingsService
                 if (!_settingsService.ValidateSettings())
                 {
                     var errors = _settingsService.GetValidationErrors();
@@ -799,9 +946,6 @@ namespace CustomerIssuesManager
                     return;
                 }
 
-                // Save all settings
-                SaveAllSettings();
-                
                 _notificationService.ShowNotification("تم حفظ الإعدادات بنجاح", NotificationType.Success);
             }
             catch (Exception ex)
@@ -810,41 +954,55 @@ namespace CustomerIssuesManager
             }
         }
 
-        private void SaveAllSettings()
+        private void SaveAllSettings(
+            string attachmentMode,
+            string customAttachmentsFolder,
+            bool organizeByDate,
+            bool showNotifications,
+            bool autoBackup,
+            int backupCount,
+            int backupRetention)
         {
             // Save attachment settings
-            _settingsService.SetAttachmentManagementMode(
-                AttachmentManagementComboBox.SelectedIndex == 1 ? "MoveToFolder" : "KeepOriginal");
-            _settingsService.SetCustomAttachmentsFolder(CustomAttachmentsFolderTextBox.Text);
-            _settingsService.SetOrganizeByDate(OrganizeByDateCheckBox.IsChecked ?? false);
+            _settingsService.SetAttachmentManagementMode(attachmentMode);
+            _settingsService.SetCustomAttachmentsFolder(customAttachmentsFolder);
+            _settingsService.SetOrganizeByDate(organizeByDate);
 
             // Save UI settings
-            _settingsService.SetShowNotifications(ShowNotificationsCheckBox.IsChecked ?? true);
+            _settingsService.SetShowNotifications(showNotifications);
 
             // Save backup settings
-            _settingsService.SetAutoBackup(AutoBackupCheckBox.IsChecked ?? true);
-            
-            if (int.TryParse(BackupCountTextBox.Text, out int backupCount))
-                _settingsService.SetBackupCount(backupCount);
-            
-            if (int.TryParse(BackupRetentionTextBox.Text, out int backupRetention))
-                _settingsService.SetBackupRetention(backupRetention);
+            _settingsService.SetAutoBackup(autoBackup);
+            _settingsService.SetBackupCount(backupCount);
+            _settingsService.SetBackupRetention(backupRetention);
         }
 
         private void ResetSettings_Click(object sender, RoutedEventArgs e)
         {
+            if (!IsCurrentUserAdmin())
+            {
+                WpfMessageBox.Show(
+                    CurrentUserSession.AdminOnlyErrorMessage,
+                    "صلاحيات غير كافية",
+                    WpfMessageBoxButton.OK,
+                    WpfMessageBoxImage.Warning);
+                return;
+            }
+
             try
             {
                 var result = WpfMessageBox.Show(
-                    "هل أنت متأكد من إعادة تعيين جميع الإعدادات؟",
-                    "تأكيد إعادة التعيين",
+                    "هل أنت متأكد إنك عايز ترجّع كل الإعدادات للقيم الافتراضية؟\n\nسيتم استعادة الإعدادات الافتراضية للنسخ الاحتياطي والمرفقات والإشعارات مع الحفاظ على مسار قاعدة البيانات النشط.",
+                    "تأكيد استعادة الإعدادات الافتراضية",
                     WpfMessageBoxButton.YesNo,
-                    WpfMessageBoxImage.Question);
+                    WpfMessageBoxImage.Question,
+                    WpfMessageBoxResult.No);
 
                 if (result == WpfMessageBoxResult.Yes)
                 {
-                    LoadCurrentSettings(); // Reload original settings
-                    _notificationService.ShowNotification("تم إعادة تعيين الإعدادات", NotificationType.Info);
+                    _settingsService.ResetToDefaults();
+                    LoadCurrentSettings();
+                    _notificationService.ShowNotification("تمت استعادة الإعدادات الافتراضية بنجاح", NotificationType.Success);
                 }
             }
             catch (Exception ex)

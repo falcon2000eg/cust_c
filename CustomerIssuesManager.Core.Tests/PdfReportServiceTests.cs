@@ -560,6 +560,42 @@ public sealed class PdfReportServiceTests : IDisposable
         AssertValidPdfBytes(populatedPdfStream.ToArray());
     }
 
+    [Fact]
+    public async Task Constructor_DoesNotEagerlyLoadFonts_AndMissingFontsThrowsClearArabicErrorOnlyOnGenerate()
+    {
+        var missingFontsDir = Path.Combine(_tempDir, "nonexistent_fonts");
+
+        // Constructor MUST NOT throw when fonts directory is missing (protects startup/login/DashboardWindow)
+        var lazyService = new PdfReportService(missingFontsDir);
+
+        var outputPath = Path.Combine(_tempDir, "should_not_exist.pdf");
+        var ex = await Assert.ThrowsAsync<FileNotFoundException>(() =>
+            lazyService.GenerateSingleCaseReportAsync(CreateSampleCase(), outputPath));
+
+        Assert.Contains("تعذر العثور على ملف الخط العربي", ex.Message);
+        Assert.False(File.Exists(outputPath));
+        Assert.Empty(Directory.GetFiles(_tempDir, "*.tmp"));
+    }
+
+    [Fact]
+    public async Task GenerateReportToFile_WritesAtomicallyAndLeavesNoTempFiles()
+    {
+        var atomicDir = Path.Combine(_tempDir, "atomic_pdf");
+        Directory.CreateDirectory(atomicDir);
+        var outputPath = Path.Combine(atomicDir, "atomic_case.pdf");
+
+        var sampleCase = CreateSampleCase(id: 301);
+        await _pdfService.GenerateSingleCaseReportAsync(sampleCase, outputPath);
+        AssertValidPdfFile(outputPath);
+        Assert.Empty(Directory.GetFiles(atomicDir, "*.tmp"));
+
+        // Re-exporting over an existing target file replaces atomically without leftover .tmp files
+        sampleCase.CustomerName = "العميل بعد التحديث";
+        await _pdfService.GenerateSingleCaseReportAsync(sampleCase, outputPath);
+        AssertValidPdfFile(outputPath);
+        Assert.Empty(Directory.GetFiles(atomicDir, "*.tmp"));
+    }
+
     private static void AssertValidPdfFile(string path)
     {
         Assert.True(File.Exists(path), $"Expected PDF file at {path}");

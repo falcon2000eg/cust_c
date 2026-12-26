@@ -58,6 +58,25 @@ namespace CustomerIssuesManager.Core.Services
                 .FirstOrDefaultAsync(e => e.Id == id))!;
         }
 
+        private static async Task EnsurePerformanceNumberUniqueAsync(
+            AppDbContext context,
+            string performanceNumber,
+            int? excludeEmployeeId = null)
+        {
+            var conflict = await context.Employees
+                .AsNoTracking()
+                .FirstOrDefaultAsync(e =>
+                    e.PerformanceNumber == performanceNumber &&
+                    (!excludeEmployeeId.HasValue || e.Id != excludeEmployeeId.Value));
+
+            if (conflict != null)
+            {
+                throw new InvalidOperationException(conflict.IsActive
+                    ? $"رقم الأداء '{performanceNumber}' مستخدم بالفعل للموظف '{conflict.Name}'."
+                    : $"رقم الأداء '{performanceNumber}' مستخدم بالفعل لموظف غير نشط ('{conflict.Name}'). يمكنك إعادة تفعيل حسابه أو استخدام رقم أداء آخر.");
+            }
+        }
+
         public async Task<Employee> CreateEmployeeAsync(Employee employee)
         {
             _currentUserSession?.EnsureAdmin();
@@ -66,6 +85,13 @@ namespace CustomerIssuesManager.Core.Services
             {
                 throw new ArgumentNullException(nameof(employee));
             }
+
+            var trimmedPerf = employee.PerformanceNumber?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(trimmedPerf))
+            {
+                throw new ArgumentException("يرجى إدخال رقم الأداء للموظف.", nameof(employee));
+            }
+            employee.PerformanceNumber = trimmedPerf;
 
             if (string.IsNullOrWhiteSpace(employee.Role))
             {
@@ -81,6 +107,8 @@ namespace CustomerIssuesManager.Core.Services
             }
 
             await using var lease = await AcquireContextAsync();
+            await EnsurePerformanceNumberUniqueAsync(lease.Context, trimmedPerf);
+
             lease.Context.Employees.Add(employee);
             await lease.Context.SaveChangesAsync();
             return employee;
@@ -95,109 +123,168 @@ namespace CustomerIssuesManager.Core.Services
                 throw new ArgumentNullException(nameof(employee));
             }
 
-            await using var lease = await AcquireContextAsync();
-            var context = lease.Context;
-
-            var existing = await context.Employees.FindAsync(employee.Id);
-            if (existing == null)
+            var trimmedPerf = employee.PerformanceNumber?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(trimmedPerf))
             {
-                throw new KeyNotFoundException($"الموظف رقم {employee.Id} غير موجود.");
+                throw new ArgumentException("يرجى إدخال رقم الأداء للموظف.", nameof(employee));
             }
+            employee.PerformanceNumber = trimmedPerf;
 
-            var oldRole = EmployeeRoles.Normalize(existing.Role);
-            string targetRole;
-            if (string.IsNullOrWhiteSpace(employee.Role))
-            {
-                targetRole = oldRole;
-            }
-            else if (!EmployeeRoles.IsValid(employee.Role))
-            {
-                throw new ArgumentException("الصلاحية المحددة غير صالحة.", nameof(employee));
-            }
-            else
-            {
-                targetRole = EmployeeRoles.Normalize(employee.Role);
-            }
+            Employee? updatedSessionSnapshot = null;
+            bool shouldClearSession = false;
 
-            // Last-Admin Guard: never allow demoting or deactivating the sole active Admin
-            var removingActiveAdmin = existing.IsActive
-                && EmployeeRoles.IsAdmin(oldRole)
-                && (!employee.IsActive || !EmployeeRoles.IsAdmin(targetRole));
-
-            if (removingActiveAdmin)
+            var dbLock = await AdminGuardLock.AcquireAsync(_contextFactory, _sharedContext);
+            try
             {
-                var activeAdminCount = await context.Employees
-                    .AsNoTracking()
-                    .CountAsync(e => e.IsActive && e.Role == EmployeeRoles.Admin);
+                await using var lease = await AcquireContextAsync();
+                var context = lease.Context;
 
-                if (activeAdminCount <= 1)
+                var startedTransaction = context.Database.CurrentTransaction == null;
+                await using var transaction = startedTransaction
+                    ? await context.Database.BeginTransactionAsync()
+                    : null;
+
+                try
                 {
-                    throw new InvalidOperationException(AuthService.LastAdminGuardMessage);
-                }
-            }
-
-            var entry = context.Entry(existing);
-            var originalCreatedDate = entry.Property(e => e.CreatedDate).OriginalValue;
-            var originalPasswordHash = entry.Property(e => e.PasswordHash).OriginalValue;
-            var originalMustChangePassword = entry.Property(e => e.MustChangePassword).OriginalValue;
-
-            existing.Name = employee.Name;
-            existing.Position = employee.Position;
-            existing.PerformanceNumber = employee.PerformanceNumber;
-            existing.IsActive = employee.IsActive;
-            existing.Role = targetRole;
-
-            entry.Property(e => e.CreatedDate).CurrentValue = originalCreatedDate;
-            entry.Property(e => e.CreatedDate).IsModified = false;
-            entry.Property(e => e.PasswordHash).CurrentValue = originalPasswordHash;
-            entry.Property(e => e.PasswordHash).IsModified = false;
-            entry.Property(e => e.MustChangePassword).CurrentValue = originalMustChangePassword;
-            entry.Property(e => e.MustChangePassword).IsModified = false;
-
-            employee.CreatedDate = originalCreatedDate;
-            employee.Role = targetRole;
-
-            if (!string.Equals(oldRole, targetRole, StringComparison.Ordinal))
-            {
-                var actorId = _currentUserSession?.CurrentUserId ?? existing.Id;
-                var actorName = _currentUserSession?.CurrentUser?.Name ?? existing.Name;
-
-                context.AuditLogs.Add(new AuditLog
-                {
-                    CaseId = null,
-                    ActionType = "EmployeeRoleChanged",
-                    ActionDescription = $"تم تغيير صلاحية الموظف '{existing.Name}' من '{EmployeeRoles.GetArabicDisplayName(oldRole)}' إلى '{EmployeeRoles.GetArabicDisplayName(targetRole)}'",
-                    PerformedById = actorId,
-                    PerformedBy = null!,
-                    PerformedByName = actorName,
-                    Timestamp = DateTime.Now,
-                    OldValues = JsonSerializer.Serialize(new
+                    var existing = await context.Employees.FindAsync(employee.Id);
+                    if (existing == null)
                     {
-                        targetEmployeeId = existing.Id,
-                        targetEmployeeName = existing.Name,
-                        role = oldRole
-                    }),
-                    NewValues = JsonSerializer.Serialize(new
+                        throw new KeyNotFoundException($"الموظف رقم {employee.Id} غير موجود.");
+                    }
+
+                    await EnsurePerformanceNumberUniqueAsync(context, trimmedPerf, excludeEmployeeId: existing.Id);
+
+                    var oldRole = EmployeeRoles.Normalize(existing.Role);
+                    string targetRole;
+                    if (string.IsNullOrWhiteSpace(employee.Role))
                     {
-                        targetEmployeeId = existing.Id,
-                        targetEmployeeName = existing.Name,
-                        role = targetRole
-                    })
-                });
+                        targetRole = oldRole;
+                    }
+                    else if (!EmployeeRoles.IsValid(employee.Role))
+                    {
+                        throw new ArgumentException("الصلاحية المحددة غير صالحة.", nameof(employee));
+                    }
+                    else
+                    {
+                        targetRole = EmployeeRoles.Normalize(employee.Role);
+                    }
+
+                    // Last-Admin Guard: never allow demoting or deactivating the sole active Admin
+                    var removingActiveAdmin = existing.IsActive
+                        && EmployeeRoles.IsAdmin(oldRole)
+                        && (!employee.IsActive || !EmployeeRoles.IsAdmin(targetRole));
+
+                    if (removingActiveAdmin)
+                    {
+                        var activeAdminCount = await context.Employees
+                            .AsNoTracking()
+                            .CountAsync(e => e.IsActive && e.Role != null && e.Role.Trim().ToUpper() == AdminGuardLock.AdminRoleUpper);
+
+                        if (activeAdminCount <= 1)
+                        {
+                            throw new InvalidOperationException(AuthService.LastAdminGuardMessage);
+                        }
+                    }
+
+                    var entry = context.Entry(existing);
+                    var originalCreatedDate = entry.Property(e => e.CreatedDate).OriginalValue;
+                    var originalPasswordHash = entry.Property(e => e.PasswordHash).OriginalValue;
+                    var originalMustChangePassword = entry.Property(e => e.MustChangePassword).OriginalValue;
+
+                    existing.Name = employee.Name;
+                    existing.Position = employee.Position;
+                    existing.PerformanceNumber = trimmedPerf;
+                    existing.IsActive = employee.IsActive;
+                    existing.Role = targetRole;
+
+                    entry.Property(e => e.CreatedDate).CurrentValue = originalCreatedDate;
+                    entry.Property(e => e.CreatedDate).IsModified = false;
+                    entry.Property(e => e.PasswordHash).CurrentValue = originalPasswordHash;
+                    entry.Property(e => e.PasswordHash).IsModified = false;
+                    entry.Property(e => e.MustChangePassword).CurrentValue = originalMustChangePassword;
+                    entry.Property(e => e.MustChangePassword).IsModified = false;
+
+                    employee.CreatedDate = originalCreatedDate;
+                    employee.Role = targetRole;
+
+                    if (!string.Equals(oldRole, targetRole, StringComparison.Ordinal))
+                    {
+                        var actorId = _currentUserSession?.CurrentUserId ?? existing.Id;
+                        var actorName = _currentUserSession?.CurrentUser?.Name ?? existing.Name;
+
+                        context.AuditLogs.Add(new AuditLog
+                        {
+                            CaseId = null,
+                            ActionType = "EmployeeRoleChanged",
+                            ActionDescription = $"تم تغيير صلاحية الموظف '{existing.Name}' من '{EmployeeRoles.GetArabicDisplayName(oldRole)}' إلى '{EmployeeRoles.GetArabicDisplayName(targetRole)}'",
+                            PerformedById = actorId,
+                            PerformedBy = null!,
+                            PerformedByName = actorName,
+                            Timestamp = DateTime.Now,
+                            OldValues = JsonSerializer.Serialize(new
+                            {
+                                targetEmployeeId = existing.Id,
+                                targetEmployeeName = existing.Name,
+                                role = oldRole
+                            }),
+                            NewValues = JsonSerializer.Serialize(new
+                            {
+                                targetEmployeeId = existing.Id,
+                                targetEmployeeName = existing.Name,
+                                role = targetRole
+                            })
+                        });
+                    }
+
+                    await context.SaveChangesAsync();
+
+                    if (transaction != null)
+                    {
+                        await transaction.CommitAsync();
+                    }
+
+                    if (_currentUserSession?.CurrentUserId == existing.Id)
+                    {
+                        if (existing.IsActive)
+                        {
+                            updatedSessionSnapshot = CurrentUserSession.CloneSanitized(existing);
+                        }
+                        else
+                        {
+                            shouldClearSession = true;
+                        }
+                    }
+                }
+                catch
+                {
+                    if (transaction != null)
+                    {
+                        try
+                        {
+                            await transaction.RollbackAsync();
+                        }
+                        catch
+                        {
+                            // Preserve original exception
+                        }
+                    }
+
+                    throw;
+                }
+            }
+            finally
+            {
+                dbLock.Release();
             }
 
-            await context.SaveChangesAsync();
-
-            if (_currentUserSession?.CurrentUserId == existing.Id)
+            // Fire SessionChanged only AFTER releasing AdminGuardLock
+            if (updatedSessionSnapshot != null)
             {
-                if (existing.IsActive)
-                {
-                    _currentUserSession.SetCurrentUser(CurrentUserSession.CloneSanitized(existing));
-                }
-                else
-                {
-                    _currentUserSession.Clear();
-                }
+                _currentUserSession?.SetCurrentUser(updatedSessionSnapshot);
+            }
+            else if (shouldClearSession)
+            {
+                _currentUserSession?.Clear();
             }
         }
 
@@ -205,32 +292,78 @@ namespace CustomerIssuesManager.Core.Services
         {
             _currentUserSession?.EnsureAdmin();
 
-            await using var lease = await AcquireContextAsync();
-            var context = lease.Context;
-            var employee = await context.Employees.FindAsync(id);
-            if (employee != null)
-            {
-                // Last-Admin Guard: never allow soft-deleting/deactivating the sole active Admin
-                if (employee.IsActive && EmployeeRoles.IsAdmin(employee.Role))
-                {
-                    var activeAdminCount = await context.Employees
-                        .AsNoTracking()
-                        .CountAsync(e => e.IsActive && e.Role == EmployeeRoles.Admin);
+            bool shouldClearSession = false;
 
-                    if (activeAdminCount <= 1)
+            var dbLock = await AdminGuardLock.AcquireAsync(_contextFactory, _sharedContext);
+            try
+            {
+                await using var lease = await AcquireContextAsync();
+                var context = lease.Context;
+
+                var startedTransaction = context.Database.CurrentTransaction == null;
+                await using var transaction = startedTransaction
+                    ? await context.Database.BeginTransactionAsync()
+                    : null;
+
+                try
+                {
+                    var employee = await context.Employees.FindAsync(id);
+                    if (employee != null)
                     {
-                        throw new InvalidOperationException(AuthService.LastAdminGuardMessage);
+                        // Last-Admin Guard: never allow soft-deleting/deactivating the sole active Admin
+                        if (employee.IsActive && EmployeeRoles.IsAdmin(employee.Role))
+                        {
+                            var activeAdminCount = await context.Employees
+                                .AsNoTracking()
+                                .CountAsync(e => e.IsActive && e.Role != null && e.Role.Trim().ToUpper() == AdminGuardLock.AdminRoleUpper);
+
+                            if (activeAdminCount <= 1)
+                            {
+                                throw new InvalidOperationException(AuthService.LastAdminGuardMessage);
+                            }
+                        }
+
+                        // Soft delete - mark as inactive instead of hard delete
+                        employee.IsActive = false;
+                        await context.SaveChangesAsync();
+
+                        if (_currentUserSession?.CurrentUserId == employee.Id)
+                        {
+                            shouldClearSession = true;
+                        }
+                    }
+
+                    if (transaction != null)
+                    {
+                        await transaction.CommitAsync();
                     }
                 }
-
-                // Soft delete - mark as inactive instead of hard delete
-                employee.IsActive = false;
-                await context.SaveChangesAsync();
-
-                if (_currentUserSession?.CurrentUserId == employee.Id)
+                catch
                 {
-                    _currentUserSession.Clear();
+                    if (transaction != null)
+                    {
+                        try
+                        {
+                            await transaction.RollbackAsync();
+                        }
+                        catch
+                        {
+                            // Preserve original exception
+                        }
+                    }
+
+                    throw;
                 }
+            }
+            finally
+            {
+                dbLock.Release();
+            }
+
+            // Fire SessionChanged only AFTER releasing AdminGuardLock
+            if (shouldClearSession)
+            {
+                _currentUserSession?.Clear();
             }
         }
 
@@ -254,10 +387,16 @@ namespace CustomerIssuesManager.Core.Services
 
         public async Task<bool> PerformanceNumberExistsAsync(string performanceNumber)
         {
+            var trimmed = performanceNumber?.Trim();
+            if (string.IsNullOrWhiteSpace(trimmed))
+            {
+                return false;
+            }
+
             await using var lease = await AcquireContextAsync();
             return await lease.Context.Employees
                 .AsNoTracking()
-                .AnyAsync(e => e.PerformanceNumber == performanceNumber && e.IsActive);
+                .AnyAsync(e => e.PerformanceNumber == trimmed);
         }
 
         public async Task<Employee> GetEmployeeByPerformanceNumberAsync(string performanceNumber)

@@ -371,6 +371,86 @@ public class SubscriberNumberTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task SearchAndDuplicateChecks_MatchLegacyRowsStoredWithArabicIndicDigits_WhilePreservingVerbatimStorage()
+    {
+        var dbPath = Path.Combine(_tempRoot, "arabic_indic_legacy.db");
+        var backupDir = Path.Combine(_tempRoot, "backups_arabic_indic");
+        var migrationService = new DatabaseMigrationService(new BackupService(dbPath, backupDir));
+
+        int slashedArabicId;
+        int rawArabicId;
+
+        await using (var context = CreateContext(dbPath))
+        {
+            await migrationService.InitializeDatabaseAsync(context, backupDir);
+            var employee = await context.Employees.SingleAsync(e => e.Id == 1);
+            var category = await context.IssueCategories.SingleAsync(c => c.Id == 1);
+            var service = new CaseService(context);
+
+            slashedArabicId = (await service.CreateCaseAsync(new Case
+            {
+                CustomerName = "عميل أرقام عربية بشرطات",
+                SubscriberNumber = "٠١/٠٩/١٥/١٥/٠١/٠١/٠٠",
+                CategoryId = category.Id,
+                Category = category,
+                Status = "جديدة",
+                CreatedById = employee.Id,
+                CreatedBy = employee
+            }, employee.Id)).Id;
+
+            rawArabicId = (await service.CreateCaseAsync(new Case
+            {
+                CustomerName = "عميل أرقام عربية بدون شرطات",
+                SubscriberNumber = "٠١٠٩١٥١٥٠١٠١٠٠",
+                CategoryId = category.Id,
+                Category = category,
+                Status = "قيد التنفيذ",
+                CreatedById = employee.Id,
+                CreatedBy = employee
+            }, employee.Id)).Id;
+        }
+
+        await using (var verifyContext = CreateContext(dbPath))
+        {
+            var service = new CaseService(verifyContext);
+
+            // Duplicate check with ASCII canonical or ASCII digits matches BOTH legacy Arabic-Indic rows
+            var dupMatchesAscii = await service.FindCasesBySubscriberNumberAsync("01/09/15/15/01/01/00");
+            Assert.Equal(2, dupMatchesAscii.Count);
+            Assert.Contains(dupMatchesAscii, c => c.Id == slashedArabicId);
+            Assert.Contains(dupMatchesAscii, c => c.Id == rawArabicId);
+
+            // Quick search with ASCII digits matches BOTH legacy Arabic-Indic rows
+            var quickMatches = (await service.SearchCasesAsync("01091515")).ToList();
+            Assert.Equal(2, quickMatches.Count);
+
+            // Advanced search with ASCII digits matches BOTH legacy Arabic-Indic rows
+            var advMatches = (await service.AdvancedSearchCasesAsync(null, "01/09/15", null, null, null, null, null, null, null)).ToList();
+            Assert.Equal(2, advMatches.Count);
+
+            // Comprehensive search (specific SubscriberNumber & Comprehensive mode) matches BOTH rows
+            var compSpecific = (await service.SearchCasesComprehensiveAsync(new SearchCriteria
+            {
+                SubscriberNumber = "01091515010100"
+            })).ToList();
+            Assert.Equal(2, compSpecific.Count);
+
+            var compAll = (await service.SearchCasesComprehensiveAsync(new SearchCriteria
+            {
+                SearchField = SearchFieldTypes.Comprehensive,
+                SearchValue = "01/09/15/15"
+            })).ToList();
+            Assert.Equal(2, compAll.Count);
+
+            // Verbatim stored DB values remain untouched
+            var loadedSlashed = await service.GetCaseByIdAsync(slashedArabicId);
+            var loadedRaw = await service.GetCaseByIdAsync(rawArabicId);
+            Assert.Equal("٠١/٠٩/١٥/١٥/٠١/٠١/٠٠", loadedSlashed.SubscriberNumber);
+            Assert.Equal("٠١٠٩١٥١٥٠١٠١٠٠", loadedRaw.SubscriberNumber);
+        }
+    }
+
     private static AppDbContext CreateContext(string dbPath)
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()

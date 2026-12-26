@@ -67,8 +67,6 @@ public class ArchitectureAndConcurrencyTests : IDisposable
         public void SetCustomAttachmentsFolder(string folderPath) => CustomAttachmentsFolder = folderPath;
         public bool GetOrganizeByDate() => true;
         public void SetOrganizeByDate(bool organizeByDate) { }
-        public bool GetDarkMode() => false;
-        public void SetDarkMode(bool darkMode) { }
         public bool GetShowNotifications() => true;
         public void SetShowNotifications(bool showNotifications) { }
         public string GetLanguage() => "ar";
@@ -87,6 +85,7 @@ public class ArchitectureAndConcurrencyTests : IDisposable
         public Task<bool> LoadSettingsFromJsonAsync(string json) => Task.FromResult(true);
         public bool ValidateSettings() => true;
         public List<string> GetValidationErrors() => new();
+        public void ResetToDefaults() { }
     }
 
     [Fact]
@@ -103,6 +102,9 @@ public class ArchitectureAndConcurrencyTests : IDisposable
         var caseService = new CaseService(factory);
         var employeeService = new EmployeeService(factory);
         var authService = new AuthService(factory);
+
+        // Configure initial admin password so concurrent authentication checks exercise AuthenticateAsync
+        var seededAdmin = await authService.CompleteInitialAdminSetupAsync(1, null, null, null, "AdminConc#123");
 
         var seededCases = new List<Case>();
         for (int i = 1; i <= 4; i++)
@@ -158,8 +160,9 @@ public class ArchitectureAndConcurrencyTests : IDisposable
             {
                 var activeEmployees = await employeeService.GetActiveEmployeesAsync();
                 Assert.NotEmpty(activeEmployees);
-                var admin = await authService.LoginByPerformanceNumberAsync("1");
-                Assert.NotNull(admin);
+                var authResult = await authService.AuthenticateAsync(seededAdmin.Id, "AdminConc#123");
+                Assert.True(authResult.IsAuthenticated);
+                Assert.NotNull(authResult.Employee);
             }));
 
             tasks.Add(Task.Run(async () =>
@@ -471,7 +474,9 @@ public class ArchitectureAndConcurrencyTests : IDisposable
             options.UseSqlite(DatabasePathResolver.BuildConnectionString(resolved));
         });
         services.AddSingleton<IFileManagerService>(sp =>
-            new FileManagerService(sp.GetRequiredService<ISettingsService>()));
+            new FileManagerService(
+                sp.GetRequiredService<ISettingsService>(),
+                sp.GetRequiredService<ICurrentUserSession>()));
         services.AddSingleton<ICaseService>(sp =>
             new CaseService(
                 sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
@@ -502,6 +507,8 @@ public class ArchitectureAndConcurrencyTests : IDisposable
                 sp.GetRequiredService<IBackupService>(),
                 sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
                 sp.GetService<ILoggingService>()));
+        services.AddSingleton<IPrintService, PrintService>();
+        services.AddSingleton<IPdfReportService, PdfReportService>();
 
         await using var provider = services.BuildServiceProvider(new ServiceProviderOptions
         {
@@ -512,13 +519,29 @@ public class ArchitectureAndConcurrencyTests : IDisposable
         var migrationService = provider.GetRequiredService<IDatabaseMigrationService>();
         await migrationService.InitializeDatabaseAsync(Path.Combine(_tempRoot, "di_backups"));
 
-        var maintenanceService = provider.GetRequiredService<IDatabaseMaintenanceService>();
-        Assert.NotNull(maintenanceService);
+        // Verify all registered production Core singletons resolve cleanly
+        Assert.NotNull(provider.GetRequiredService<IPasswordHasher>());
+        Assert.NotNull(provider.GetRequiredService<ICurrentUserSession>());
+        Assert.NotNull(provider.GetRequiredService<ISettingsService>());
+        Assert.NotNull(provider.GetRequiredService<ILoggingService>());
+        Assert.NotNull(provider.GetRequiredService<IFileManagerService>());
+        Assert.NotNull(provider.GetRequiredService<ICaseService>());
+        Assert.NotNull(provider.GetRequiredService<IEmployeeService>());
+        Assert.NotNull(provider.GetRequiredService<IBackupService>());
+        Assert.NotNull(provider.GetRequiredService<IDatabaseMaintenanceService>());
+        Assert.NotNull(provider.GetRequiredService<IPrintService>());
+        Assert.NotNull(provider.GetRequiredService<IPdfReportService>());
 
         var authService = provider.GetRequiredService<IAuthService>();
-        var admin = await authService.LoginByPerformanceNumberAsync("1");
-        Assert.NotNull(admin);
-        Assert.Equal("مدير النظام", admin!.Name);
+        var beforeSetup = await authService.AuthenticateAsync(1, null);
+        Assert.Equal(AuthStatus.RequiresInitialPasswordSetup, beforeSetup.Status);
+
+        var setupAdmin = await authService.CompleteInitialAdminSetupAsync(1, null, null, null, "DiAdmin#123");
+        Assert.Equal("مدير النظام", setupAdmin.Name);
+
+        var authResult = await authService.AuthenticateAsync(setupAdmin.Id, "DiAdmin#123");
+        Assert.True(authResult.IsAuthenticated);
+        Assert.Equal("مدير النظام", authResult.Employee!.Name);
     }
 
     [Fact]

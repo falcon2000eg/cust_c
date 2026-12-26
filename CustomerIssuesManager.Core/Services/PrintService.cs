@@ -24,12 +24,18 @@ namespace CustomerIssuesManager.Core.Services
 {
     internal interface IDocumentPrinter
     {
-        PrintResult PrintDocument(Func<double, double, FlowDocument> documentFactory, string jobDescription);
+        PrintResult PrintDocument(
+            Func<double, double, FlowDocument> documentFactory,
+            string jobDescription,
+            bool preferLandscape = false);
     }
 
     internal sealed class WpfDocumentPrinter : IDocumentPrinter
     {
-        public PrintResult PrintDocument(Func<double, double, FlowDocument> documentFactory, string jobDescription)
+        public PrintResult PrintDocument(
+            Func<double, double, FlowDocument> documentFactory,
+            string jobDescription,
+            bool preferLandscape = false)
         {
             if (documentFactory == null)
             {
@@ -71,6 +77,21 @@ namespace CustomerIssuesManager.Core.Services
             try
             {
                 var printDialog = new WpfPrintDialog();
+                if (preferLandscape)
+                {
+                    try
+                    {
+                        if (printDialog.PrintTicket != null)
+                        {
+                            printDialog.PrintTicket.PageOrientation = PageOrientation.Landscape;
+                        }
+                    }
+                    catch
+                    {
+                        // Some legacy or virtual printer drivers reject PrintTicket mutations; continue with driver default
+                    }
+                }
+
                 bool? dialogResult = printDialog.ShowDialog();
                 if (dialogResult != true)
                 {
@@ -82,12 +103,15 @@ namespace CustomerIssuesManager.Core.Services
                     return PrintResult.NoPrinter();
                 }
 
+                double fallbackWidth = preferLandscape ? PrintService.DefaultPageHeight : PrintService.DefaultPageWidth;
+                double fallbackHeight = preferLandscape ? PrintService.DefaultPageWidth : PrintService.DefaultPageHeight;
+
                 double printableWidth = printDialog.PrintableAreaWidth > 0
                     ? printDialog.PrintableAreaWidth
-                    : PrintService.DefaultPageWidth;
+                    : fallbackWidth;
                 double printableHeight = printDialog.PrintableAreaHeight > 0
                     ? printDialog.PrintableAreaHeight
-                    : PrintService.DefaultPageHeight;
+                    : fallbackHeight;
 
                 var document = documentFactory(printableWidth, printableHeight);
                 PrintService.ConfigureForPrinting(document, printableWidth, printableHeight);
@@ -230,7 +254,8 @@ namespace CustomerIssuesManager.Core.Services
 
             return InvokeOnUiThreadAsync(() => ExecutePrintSafe(
                 (_, _) => BuildCasesListDocument(snapshot, title),
-                title));
+                title,
+                preferLandscape: true));
         }
 
         public Task<PrintResult> PrintStatisticsAsync(CaseStatistics statistics, DateTime? generatedAt = null, string? reportTitle = null)
@@ -248,11 +273,14 @@ namespace CustomerIssuesManager.Core.Services
                 title));
         }
 
-        private PrintResult ExecutePrintSafe(Func<double, double, FlowDocument> documentFactory, string jobDescription)
+        private PrintResult ExecutePrintSafe(
+            Func<double, double, FlowDocument> documentFactory,
+            string jobDescription,
+            bool preferLandscape = false)
         {
             try
             {
-                return _documentPrinter.PrintDocument(documentFactory, jobDescription);
+                return _documentPrinter.PrintDocument(documentFactory, jobDescription, preferLandscape);
             }
             catch (Exception ex)
             {
@@ -551,9 +579,10 @@ namespace CustomerIssuesManager.Core.Services
 
             doc.Blocks.Add(CreateSectionHeading("تفاصيل قائمة المشاكل"));
 
-            // Proportional star widths so all 10 columns fit cleanly inside A4 margins without clipping
-            var table = CreateStyledTable(new[] { 0.40, 1.45, 1.60, 1.80, 1.10, 0.85, 0.75, 1.00, 1.05, 1.05 });
+            // Proportional star widths tuned for Landscape A4 so all 10 columns, headers, and dates never wrap mid-word
+            var table = CreateStyledTable(new[] { 0.35, 1.50, 1.65, 1.95, 1.15, 0.90, 0.80, 1.15, 1.10, 1.15 });
             table.RowGroups.Add(CreateHeaderRowGroup(
+                fontSize: 9.5,
                 "#",
                 "اسم العميل",
                 "عنوان القضية",
@@ -959,6 +988,11 @@ namespace CustomerIssuesManager.Core.Services
 
         private static TableRowGroup CreateHeaderRowGroup(params string[] headers)
         {
+            return CreateHeaderRowGroup(fontSize: 10.5, headers);
+        }
+
+        private static TableRowGroup CreateHeaderRowGroup(double fontSize, params string[] headers)
+        {
             var group = new TableRowGroup();
             var row = new TableRow
             {
@@ -969,7 +1003,7 @@ namespace CustomerIssuesManager.Core.Services
             {
                 var p = new Paragraph(new Run(header))
                 {
-                    FontSize = 10.5,
+                    FontSize = fontSize,
                     FontWeight = FontWeights.Bold,
                     Foreground = WpfBrushes.White,
                     Margin = new Thickness(0),
@@ -978,7 +1012,7 @@ namespace CustomerIssuesManager.Core.Services
 
                 row.Cells.Add(new TableCell(p)
                 {
-                    Padding = new Thickness(6, 6, 6, 6),
+                    Padding = new Thickness(5, 6, 5, 6),
                     BorderBrush = BorderBrush,
                     BorderThickness = new Thickness(0.5)
                 });

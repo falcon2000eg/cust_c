@@ -253,4 +253,58 @@ public class EmployeeServiceTests : IDisposable
             IsActive = true
         }));
     }
+
+    [Fact]
+    public async Task PerformanceNumberExistsAsync_AndCreateUpdate_CatchSoftDeletedInactiveEmployees()
+    {
+        var dbPath = await InitializeTestDatabaseAsync("employee_perf_inactive.db");
+
+        await using var context = CreateContext(dbPath);
+        var service = new EmployeeService(context);
+
+        var created = await service.CreateEmployeeAsync(new Employee
+        {
+            Name = "موظف سيتم إيقافه",
+            Position = "فني",
+            PerformanceNumber = "PERF-SOFT-1",
+            IsActive = true
+        });
+
+        // Soft-delete the employee (IsActive -> false)
+        await service.DeleteEmployeeAsync(created.Id);
+
+        // PerformanceNumberExistsAsync MUST still detect the inactive employee's performance number
+        Assert.True(await service.PerformanceNumberExistsAsync("PERF-SOFT-1"));
+        Assert.True(await service.PerformanceNumberExistsAsync("  PERF-SOFT-1  "));
+        Assert.False(await service.PerformanceNumberExistsAsync("PERF-UNUSED"));
+
+        // Reusing it in CreateEmployeeAsync throws a clear Arabic InvalidOperationException (not DbUpdateException)
+        var createEx = await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateEmployeeAsync(new Employee
+        {
+            Name = "موظف جديد",
+            Position = "فني",
+            PerformanceNumber = "PERF-SOFT-1",
+            IsActive = true
+        }));
+        Assert.Contains("غير نشط", createEx.Message);
+
+        // Reusing it in UpdateEmployeeAsync on another employee also throws a clear Arabic InvalidOperationException
+        var other = await service.CreateEmployeeAsync(new Employee
+        {
+            Name = "موظف آخر",
+            Position = "محصل",
+            PerformanceNumber = "PERF-OTHER-2",
+            IsActive = true
+        });
+
+        var updateEx = await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdateEmployeeAsync(new Employee
+        {
+            Id = other.Id,
+            Name = other.Name,
+            Position = other.Position,
+            PerformanceNumber = "PERF-SOFT-1",
+            IsActive = true
+        }));
+        Assert.Contains("غير نشط", updateEx.Message);
+    }
 }

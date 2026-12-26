@@ -17,16 +17,25 @@ namespace CustomerIssuesManager
     public partial class DiagnosticWindow : Window
     {
         private readonly IServiceProvider _serviceProvider;
+        private readonly ICurrentUserSession? _currentUserSession;
         private readonly StringBuilder _logBuilder;
+        private bool _isClosingDueToDemotion;
 
         public DiagnosticWindow(IServiceProvider serviceProvider)
         {
             InitializeComponent();
             _serviceProvider = serviceProvider;
+            _currentUserSession = serviceProvider.GetService<ICurrentUserSession>();
             _logBuilder = new StringBuilder();
+
+            if (_currentUserSession != null)
+            {
+                _currentUserSession.SessionChanged += CurrentUserSession_SessionChanged;
+            }
 
             SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
             Loaded += DiagnosticWindow_Loaded;
+            Closed += DiagnosticWindow_Closed;
             PreviewKeyDown += DiagnosticWindow_PreviewKeyDown;
 
             LogMessage("🔍 تم فتح نافذة التشخيص");
@@ -35,11 +44,50 @@ namespace CustomerIssuesManager
             LogMessage(string.Empty);
         }
 
+        private bool IsCurrentUserAdmin()
+        {
+            return _currentUserSession?.IsAdmin ?? EmployeeRoles.IsAdmin(App.CurrentUser?.Role);
+        }
+
+        private void DiagnosticWindow_Closed(object? sender, EventArgs e)
+        {
+            if (_currentUserSession != null)
+            {
+                _currentUserSession.SessionChanged -= CurrentUserSession_SessionChanged;
+            }
+        }
+
+        private void CurrentUserSession_SessionChanged(object? sender, EventArgs e)
+        {
+            if (IsCurrentUserAdmin())
+            {
+                return;
+            }
+
+            void CloseOnDemotion()
+            {
+                if (_isClosingDueToDemotion || !IsLoaded)
+                {
+                    return;
+                }
+
+                _isClosingDueToDemotion = true;
+                Close();
+            }
+
+            if (Dispatcher.CheckAccess())
+            {
+                CloseOnDemotion();
+            }
+            else
+            {
+                Dispatcher.BeginInvoke((Action)CloseOnDemotion);
+            }
+        }
+
         private void DiagnosticWindow_Loaded(object sender, RoutedEventArgs e)
         {
-            var session = _serviceProvider.GetService<ICurrentUserSession>();
-            var isAdmin = session?.IsAdmin ?? EmployeeRoles.IsAdmin(App.CurrentUser?.Role);
-            if (!isAdmin)
+            if (!IsCurrentUserAdmin())
             {
                 WpfMessageBox.Show(
                     CurrentUserSession.AdminOnlyErrorMessage,

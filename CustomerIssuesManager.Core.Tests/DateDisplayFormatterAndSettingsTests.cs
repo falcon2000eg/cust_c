@@ -1,3 +1,4 @@
+using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
 using System;
 using System.Globalization;
@@ -74,14 +75,13 @@ namespace CustomerIssuesManager.Core.Tests
         }
 
         [Fact]
-        public async Task SettingsService_LegacyJsonWithDarkMode_DeserializesCleanly()
+        public async Task SettingsService_LegacyJsonWithDarkMode_DeserializesCleanlyOnStartupAndImport()
         {
             var settingsPath = Path.Combine(AppContext.BaseDirectory, "settings.json");
             string? backupContent = File.Exists(settingsPath) ? File.ReadAllText(settingsPath) : null;
 
             try
             {
-                var service = new SettingsService();
                 const string legacyJson = """
                 {
                   "AttachmentManagementMode": "MoveToFolder",
@@ -97,14 +97,87 @@ namespace CustomerIssuesManager.Core.Tests
                 }
                 """;
 
-                bool loaded = await service.LoadSettingsFromJsonAsync(legacyJson);
+                // 1. Verify startup constructor loads a legacy settings.json file containing removed "DarkMode"
+                File.WriteAllText(settingsPath, legacyJson);
+                var startupService = new SettingsService();
+                Assert.False(startupService.GetShowNotifications());
+                Assert.Equal("MoveToFolder", startupService.GetAttachmentManagementMode());
+                Assert.Equal(15, startupService.GetBackupCount());
+                Assert.Equal(45, startupService.GetBackupRetention());
 
+                // 2. Verify JSON import also tolerates legacy "DarkMode" field cleanly
+                bool loaded = await startupService.LoadSettingsFromJsonAsync(legacyJson);
                 Assert.True(loaded);
-                Assert.True(service.GetDarkMode());
-                Assert.False(service.GetShowNotifications());
-                Assert.Equal("MoveToFolder", service.GetAttachmentManagementMode());
-                Assert.Equal(15, service.GetBackupCount());
-                Assert.Equal(45, service.GetBackupRetention());
+                Assert.Equal("MoveToFolder", startupService.GetAttachmentManagementMode());
+                Assert.Equal(15, startupService.GetBackupCount());
+                Assert.Equal(45, startupService.GetBackupRetention());
+            }
+            finally
+            {
+                if (backupContent != null)
+                {
+                    File.WriteAllText(settingsPath, backupContent);
+                }
+                else if (File.Exists(settingsPath))
+                {
+                    File.Delete(settingsPath);
+                }
+            }
+        }
+
+        [Fact]
+        public void SettingsService_ResetToDefaults_EnforcesAdminRbacAndPreservesActiveDatabasePath()
+        {
+            var settingsPath = Path.Combine(AppContext.BaseDirectory, "settings.json");
+            string? backupContent = File.Exists(settingsPath) ? File.ReadAllText(settingsPath) : null;
+
+            try
+            {
+                var session = new CurrentUserSession();
+                var service = new SettingsService(session);
+
+                // Unauthenticated & Employee sessions are rejected
+                Assert.Throws<UnauthorizedAccessException>(() => service.ResetToDefaults());
+
+                session.SetCurrentUser(new Employee
+                {
+                    Id = 2,
+                    Name = "موظف",
+                    PerformanceNumber = "E2",
+                    IsActive = true,
+                    Role = EmployeeRoles.Employee
+                });
+                Assert.Throws<UnauthorizedAccessException>(() => service.ResetToDefaults());
+
+                // Admin customizes settings including a custom DatabasePath
+                session.SetCurrentUser(new Employee
+                {
+                    Id = 1,
+                    Name = "مدير النظام",
+                    PerformanceNumber = "A1",
+                    IsActive = true,
+                    Role = EmployeeRoles.Admin
+                });
+
+                const string activeDbPath = @"C:\CustomData\CustomerIssues.db";
+                service.SetDatabasePath(activeDbPath);
+                service.SetAttachmentManagementMode("MoveToFolder");
+                service.SetOrganizeByDate(false);
+                service.SetShowNotifications(false);
+                service.SetAutoBackup(false);
+                service.SetBackupCount(42);
+                service.SetBackupRetention(99);
+
+                // ResetToDefaults restores user-configurable defaults without corrupting active DatabasePath
+                service.ResetToDefaults();
+
+                Assert.Equal("KeepOriginal", service.GetAttachmentManagementMode());
+                Assert.True(service.GetOrganizeByDate());
+                Assert.True(service.GetShowNotifications());
+                Assert.True(service.GetAutoBackup());
+                Assert.Equal(10, service.GetBackupCount());
+                Assert.Equal(30, service.GetBackupRetention());
+                Assert.Equal(activeDbPath, service.GetDatabasePath());
             }
             finally
             {

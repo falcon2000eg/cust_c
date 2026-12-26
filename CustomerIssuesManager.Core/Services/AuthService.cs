@@ -46,16 +46,6 @@ public class AuthService : IAuthService
         _currentUserSession = currentUserSession;
     }
 
-    public async Task<Employee?> LoginByPerformanceNumberAsync(string performanceNumber)
-    {
-        await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
-        var employee = await lease.Context.Employees
-            .AsNoTracking()
-            .FirstOrDefaultAsync(e => e.IsActive && e.PerformanceNumber == performanceNumber);
-
-        return employee == null ? null : CurrentUserSession.CloneSanitized(employee);
-    }
-
     public async Task<IReadOnlyList<LoginEmployeeOption>> GetActiveEmployeesForLoginAsync()
     {
         await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
@@ -81,7 +71,7 @@ public class AuthService : IAuthService
         await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
         return await lease.Context.Employees
             .AsNoTracking()
-            .AnyAsync(e => e.IsActive && e.Role == EmployeeRoles.Admin);
+            .AnyAsync(e => e.IsActive && e.Role != null && e.Role.Trim().ToUpper() == AdminGuardLock.AdminRoleUpper);
     }
 
     public async Task<Employee> CompleteInitialAdminSetupAsync(
@@ -97,106 +87,144 @@ public class AuthService : IAuthService
             throw new ArgumentException(policy.ErrorMessage ?? "كلمة المرور غير صالحة.", nameof(password));
         }
 
-        await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
-        var context = lease.Context;
-
-        var alreadyHasAdmin = await context.Employees
-            .AsNoTracking()
-            .AnyAsync(e => e.IsActive && e.Role == EmployeeRoles.Admin);
-
-        if (alreadyHasAdmin)
+        var dbLock = await AdminGuardLock.AcquireAsync(_contextFactory, _sharedContext);
+        try
         {
-            throw new InvalidOperationException("يوجد مدير نظام نشط بالفعل. لا يمكن إعادة تشغيل الإعداد الأولي.");
+            await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
+            var context = lease.Context;
+
+            var startedTransaction = context.Database.CurrentTransaction == null;
+            await using var transaction = startedTransaction
+                ? await context.Database.BeginTransactionAsync()
+                : null;
+
+            try
+            {
+                var alreadyHasAdmin = await context.Employees
+                    .AsNoTracking()
+                    .AnyAsync(e => e.IsActive && e.Role != null && e.Role.Trim().ToUpper() == AdminGuardLock.AdminRoleUpper);
+
+                if (alreadyHasAdmin)
+                {
+                    throw new InvalidOperationException("يوجد مدير نظام نشط بالفعل. لا يمكن إعادة تشغيل الإعداد الأولي.");
+                }
+
+                var passwordHash = _passwordHasher.HashPassword(password);
+                Employee adminEntity;
+                string mode;
+                string? previousRole = null;
+
+                if (existingEmployeeId.HasValue)
+                {
+                    adminEntity = await context.Employees.FirstOrDefaultAsync(e => e.Id == existingEmployeeId.Value)
+                        ?? throw new KeyNotFoundException("الموظف المحدد غير موجود.");
+
+                    if (!adminEntity.IsActive)
+                    {
+                        throw new InvalidOperationException("لا يمكن ترقية حساب غير نشط ليكون مدير النظام.");
+                    }
+
+                    previousRole = adminEntity.Role;
+                    adminEntity.Role = EmployeeRoles.Admin;
+                    adminEntity.PasswordHash = passwordHash;
+                    adminEntity.MustChangePassword = false;
+                    mode = "PromotedExisting";
+                    await context.SaveChangesAsync();
+                }
+                else
+                {
+                    var trimmedName = newAdminName?.Trim() ?? string.Empty;
+                    var trimmedPerf = newAdminPerformanceNumber?.Trim() ?? string.Empty;
+                    var trimmedPosition = string.IsNullOrWhiteSpace(newAdminPosition) ? "مدير النظام" : newAdminPosition.Trim();
+
+                    if (string.IsNullOrWhiteSpace(trimmedName))
+                    {
+                        throw new ArgumentException("يرجى إدخال اسم مدير النظام.", nameof(newAdminName));
+                    }
+
+                    if (string.IsNullOrWhiteSpace(trimmedPerf))
+                    {
+                        throw new ArgumentException("يرجى إدخال رقم الأداء لمدير النظام.", nameof(newAdminPerformanceNumber));
+                    }
+
+                    var perfExists = await context.Employees
+                        .AsNoTracking()
+                        .AnyAsync(e => e.PerformanceNumber == trimmedPerf);
+
+                    if (perfExists)
+                    {
+                        throw new InvalidOperationException("رقم الأداء مستخدم بالفعل لموظف آخر.");
+                    }
+
+                    adminEntity = new Employee
+                    {
+                        Name = trimmedName,
+                        Position = trimmedPosition,
+                        PerformanceNumber = trimmedPerf,
+                        CreatedDate = DateTime.Now,
+                        IsActive = true,
+                        Role = EmployeeRoles.Admin,
+                        PasswordHash = passwordHash,
+                        MustChangePassword = false
+                    };
+
+                    context.Employees.Add(adminEntity);
+                    mode = "CreatedNew";
+                    await context.SaveChangesAsync();
+                }
+
+                context.AuditLogs.Add(new AuditLog
+                {
+                    CaseId = null,
+                    ActionType = "InitialAdminSetup",
+                    ActionDescription = $"تم إتمام الإعداد الأولي لمدير النظام: {adminEntity.Name}",
+                    PerformedById = adminEntity.Id,
+                    PerformedBy = null!,
+                    PerformedByName = adminEntity.Name,
+                    Timestamp = DateTime.Now,
+                    OldValues = previousRole != null
+                        ? JsonSerializer.Serialize(new { targetEmployeeId = adminEntity.Id, role = previousRole })
+                        : null,
+                    NewValues = JsonSerializer.Serialize(new
+                    {
+                        targetEmployeeId = adminEntity.Id,
+                        targetEmployeeName = adminEntity.Name,
+                        mode,
+                        role = EmployeeRoles.Admin,
+                        mustChangePassword = false
+                    })
+                });
+
+                await context.SaveChangesAsync();
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+
+                return CurrentUserSession.CloneSanitized(adminEntity);
+            }
+            catch
+            {
+                if (transaction != null)
+                {
+                    try
+                    {
+                        await transaction.RollbackAsync();
+                    }
+                    catch
+                    {
+                        // Preserve original exception
+                    }
+                }
+
+                throw;
+            }
         }
-
-        var passwordHash = _passwordHasher.HashPassword(password);
-        Employee adminEntity;
-        string mode;
-        string? previousRole = null;
-
-        if (existingEmployeeId.HasValue)
+        finally
         {
-            adminEntity = await context.Employees.FirstOrDefaultAsync(e => e.Id == existingEmployeeId.Value)
-                ?? throw new KeyNotFoundException("الموظف المحدد غير موجود.");
-
-            if (!adminEntity.IsActive)
-            {
-                throw new InvalidOperationException("لا يمكن ترقية حساب غير نشط ليكون مدير النظام.");
-            }
-
-            previousRole = adminEntity.Role;
-            adminEntity.Role = EmployeeRoles.Admin;
-            adminEntity.PasswordHash = passwordHash;
-            adminEntity.MustChangePassword = false;
-            mode = "PromotedExisting";
-            await context.SaveChangesAsync();
+            dbLock.Release();
         }
-        else
-        {
-            var trimmedName = newAdminName?.Trim() ?? string.Empty;
-            var trimmedPerf = newAdminPerformanceNumber?.Trim() ?? string.Empty;
-            var trimmedPosition = string.IsNullOrWhiteSpace(newAdminPosition) ? "مدير النظام" : newAdminPosition.Trim();
-
-            if (string.IsNullOrWhiteSpace(trimmedName))
-            {
-                throw new ArgumentException("يرجى إدخال اسم مدير النظام.", nameof(newAdminName));
-            }
-
-            if (string.IsNullOrWhiteSpace(trimmedPerf))
-            {
-                throw new ArgumentException("يرجى إدخال رقم الأداء لمدير النظام.", nameof(newAdminPerformanceNumber));
-            }
-
-            var perfExists = await context.Employees
-                .AsNoTracking()
-                .AnyAsync(e => e.PerformanceNumber == trimmedPerf);
-
-            if (perfExists)
-            {
-                throw new InvalidOperationException("رقم الأداء مستخدم بالفعل لموظف آخر.");
-            }
-
-            adminEntity = new Employee
-            {
-                Name = trimmedName,
-                Position = trimmedPosition,
-                PerformanceNumber = trimmedPerf,
-                CreatedDate = DateTime.Now,
-                IsActive = true,
-                Role = EmployeeRoles.Admin,
-                PasswordHash = passwordHash,
-                MustChangePassword = false
-            };
-
-            context.Employees.Add(adminEntity);
-            mode = "CreatedNew";
-            await context.SaveChangesAsync();
-        }
-
-        context.AuditLogs.Add(new AuditLog
-        {
-            CaseId = null,
-            ActionType = "InitialAdminSetup",
-            ActionDescription = $"تم إتمام الإعداد الأولي لمدير النظام: {adminEntity.Name}",
-            PerformedById = adminEntity.Id,
-            PerformedBy = null!,
-            PerformedByName = adminEntity.Name,
-            Timestamp = DateTime.Now,
-            OldValues = previousRole != null
-                ? JsonSerializer.Serialize(new { targetEmployeeId = adminEntity.Id, role = previousRole })
-                : null,
-            NewValues = JsonSerializer.Serialize(new
-            {
-                targetEmployeeId = adminEntity.Id,
-                targetEmployeeName = adminEntity.Name,
-                mode,
-                role = EmployeeRoles.Admin,
-                mustChangePassword = false
-            })
-        });
-
-        await context.SaveChangesAsync();
-        return CurrentUserSession.CloneSanitized(adminEntity);
     }
 
     public async Task<AuthResult> AuthenticateAsync(int employeeId, string? password)
@@ -417,64 +445,104 @@ public class AuthService : IAuthService
         }
 
         var normalizedRole = EmployeeRoles.Normalize(newRole);
+        Employee sanitized;
 
-        await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
-        var context = lease.Context;
-
-        var target = await context.Employees.FirstOrDefaultAsync(e => e.Id == targetEmployeeId)
-            ?? throw new KeyNotFoundException("الموظف المحدد غير موجود.");
-
-        var oldRole = EmployeeRoles.Normalize(target.Role);
-
-        if (target.IsActive &&
-            EmployeeRoles.IsAdmin(oldRole) &&
-            !EmployeeRoles.IsAdmin(normalizedRole))
+        var dbLock = await AdminGuardLock.AcquireAsync(_contextFactory, _sharedContext);
+        try
         {
-            var activeAdminCount = await context.Employees
-                .AsNoTracking()
-                .CountAsync(e => e.IsActive && e.Role == EmployeeRoles.Admin);
+            await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
+            var context = lease.Context;
 
-            if (activeAdminCount <= 1)
+            var startedTransaction = context.Database.CurrentTransaction == null;
+            await using var transaction = startedTransaction
+                ? await context.Database.BeginTransactionAsync()
+                : null;
+
+            try
             {
-                throw new InvalidOperationException(LastAdminGuardMessage);
+                var target = await context.Employees.FirstOrDefaultAsync(e => e.Id == targetEmployeeId)
+                    ?? throw new KeyNotFoundException("الموظف المحدد غير موجود.");
+
+                var oldRole = EmployeeRoles.Normalize(target.Role);
+
+                if (target.IsActive &&
+                    EmployeeRoles.IsAdmin(oldRole) &&
+                    !EmployeeRoles.IsAdmin(normalizedRole))
+                {
+                    var activeAdminCount = await context.Employees
+                        .AsNoTracking()
+                        .CountAsync(e => e.IsActive && e.Role != null && e.Role.Trim().ToUpper() == AdminGuardLock.AdminRoleUpper);
+
+                    if (activeAdminCount <= 1)
+                    {
+                        throw new InvalidOperationException(LastAdminGuardMessage);
+                    }
+                }
+
+                if (!string.Equals(oldRole, normalizedRole, StringComparison.Ordinal))
+                {
+                    target.Role = normalizedRole;
+
+                    var actorId = _currentUserSession?.CurrentUserId ?? target.Id;
+                    var actorName = _currentUserSession?.CurrentUser?.Name ?? target.Name;
+
+                    context.AuditLogs.Add(new AuditLog
+                    {
+                        CaseId = null,
+                        ActionType = "EmployeeRoleChanged",
+                        ActionDescription = $"تم تغيير صلاحية الموظف '{target.Name}' من '{EmployeeRoles.GetArabicDisplayName(oldRole)}' إلى '{EmployeeRoles.GetArabicDisplayName(normalizedRole)}'",
+                        PerformedById = actorId,
+                        PerformedBy = null!,
+                        PerformedByName = actorName,
+                        Timestamp = DateTime.Now,
+                        OldValues = JsonSerializer.Serialize(new
+                        {
+                            targetEmployeeId = target.Id,
+                            targetEmployeeName = target.Name,
+                            role = oldRole
+                        }),
+                        NewValues = JsonSerializer.Serialize(new
+                        {
+                            targetEmployeeId = target.Id,
+                            targetEmployeeName = target.Name,
+                            role = normalizedRole
+                        })
+                    });
+
+                    await context.SaveChangesAsync();
+                }
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+
+                sanitized = CurrentUserSession.CloneSanitized(target);
+            }
+            catch
+            {
+                if (transaction != null)
+                {
+                    try
+                    {
+                        await transaction.RollbackAsync();
+                    }
+                    catch
+                    {
+                        // Preserve original exception
+                    }
+                }
+
+                throw;
             }
         }
-
-        if (!string.Equals(oldRole, normalizedRole, StringComparison.Ordinal))
+        finally
         {
-            target.Role = normalizedRole;
-
-            var actorId = _currentUserSession?.CurrentUserId ?? target.Id;
-            var actorName = _currentUserSession?.CurrentUser?.Name ?? target.Name;
-
-            context.AuditLogs.Add(new AuditLog
-            {
-                CaseId = null,
-                ActionType = "EmployeeRoleChanged",
-                ActionDescription = $"تم تغيير صلاحية الموظف '{target.Name}' من '{EmployeeRoles.GetArabicDisplayName(oldRole)}' إلى '{EmployeeRoles.GetArabicDisplayName(normalizedRole)}'",
-                PerformedById = actorId,
-                PerformedBy = null!,
-                PerformedByName = actorName,
-                Timestamp = DateTime.Now,
-                OldValues = JsonSerializer.Serialize(new
-                {
-                    targetEmployeeId = target.Id,
-                    targetEmployeeName = target.Name,
-                    role = oldRole
-                }),
-                NewValues = JsonSerializer.Serialize(new
-                {
-                    targetEmployeeId = target.Id,
-                    targetEmployeeName = target.Name,
-                    role = normalizedRole
-                })
-            });
-
-            await context.SaveChangesAsync();
+            dbLock.Release();
         }
 
-        var sanitized = CurrentUserSession.CloneSanitized(target);
-        if (_currentUserSession?.CurrentUserId == target.Id)
+        // Fire SessionChanged only AFTER releasing AdminGuardLock to prevent any re-entrant deadlock
+        if (_currentUserSession?.CurrentUserId == sanitized.Id)
         {
             _currentUserSession.SetCurrentUser(sanitized);
         }

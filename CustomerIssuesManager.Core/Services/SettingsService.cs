@@ -78,17 +78,6 @@ namespace CustomerIssuesManager.Core.Services
         #endregion
 
         #region UI Settings
-        public bool GetDarkMode() => _settings.DarkMode;
-        
-        public void SetDarkMode(bool darkMode)
-        {
-            _currentUserSession?.EnsureAdmin();
-            var oldValue = _settings.DarkMode;
-            _settings.DarkMode = darkMode;
-            SaveSettings();
-            OnSettingsChanged("DarkMode", oldValue, darkMode, "UI");
-        }
-        
         public bool GetShowNotifications() => _settings.ShowNotifications;
         
         public void SetShowNotifications(bool showNotifications)
@@ -253,9 +242,38 @@ namespace CustomerIssuesManager.Core.Services
         }
 
         public List<string> GetValidationErrors() => new List<string>(_validationErrors);
+
+        public void ResetToDefaults()
+        {
+            _currentUserSession?.EnsureAdmin();
+
+            var preservedDatabasePath = !string.IsNullOrWhiteSpace(_settings.DatabasePath)
+                ? _settings.DatabasePath
+                : DatabasePathResolver.GetDefaultDatabasePath();
+
+            _settings = CreateDefaultSettings(preservedDatabasePath);
+            SaveSettings();
+            OnSettingsChanged("ResetToDefaults", null, null, "General");
+        }
         #endregion
 
         #region Private Methods
+        private static AppSettings CreateDefaultSettings(string databasePath)
+        {
+            return new AppSettings
+            {
+                AttachmentManagementMode = "KeepOriginal",
+                CustomAttachmentsFolder = DatabasePathResolver.GetDefaultAttachmentsDirectory(),
+                OrganizeByDate = true,
+                ShowNotifications = true,
+                Language = "ar",
+                AutoBackup = true,
+                BackupCount = 10,
+                BackupRetention = 30,
+                DatabasePath = databasePath
+            };
+        }
+
         private void LoadSettings()
         {
             try
@@ -263,24 +281,13 @@ namespace CustomerIssuesManager.Core.Services
                 if (File.Exists(_settingsFilePath))
                 {
                     var json = File.ReadAllText(_settingsFilePath);
-                    _settings = JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
+                    _settings = JsonSerializer.Deserialize<AppSettings>(json)
+                        ?? CreateDefaultSettings(DatabasePathResolver.GetDefaultDatabasePath());
                 }
                 else
                 {
                     // Create default settings using unified path resolution
-                    _settings = new AppSettings
-                    {
-                        AttachmentManagementMode = "KeepOriginal",
-                        CustomAttachmentsFolder = DatabasePathResolver.GetDefaultAttachmentsDirectory(),
-                        OrganizeByDate = true,
-                        DarkMode = false,
-                        ShowNotifications = true,
-                        Language = "ar",
-                        AutoBackup = true,
-                        BackupCount = 10,
-                        BackupRetention = 30,
-                        DatabasePath = DatabasePathResolver.GetDefaultDatabasePath()
-                    };
+                    _settings = CreateDefaultSettings(DatabasePathResolver.GetDefaultDatabasePath());
                     SaveSettings();
                 }
             }
@@ -288,7 +295,7 @@ namespace CustomerIssuesManager.Core.Services
             {
                 System.Diagnostics.Debug.WriteLine($"Failed to load settings: {ex.Message}");
                 // Use default settings if loading fails
-                _settings = new AppSettings();
+                _settings = CreateDefaultSettings(DatabasePathResolver.GetDefaultDatabasePath());
             }
         }
 
@@ -326,7 +333,6 @@ namespace CustomerIssuesManager.Core.Services
             public bool OrganizeByDate { get; set; } = true;
 
             // UI Settings
-            public bool DarkMode { get; set; } = false;
             public bool ShowNotifications { get; set; } = true;
             public string Language { get; set; } = "ar";
 
