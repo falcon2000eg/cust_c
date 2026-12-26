@@ -20,6 +20,7 @@ namespace CustomerIssuesManager
         private bool _hasSearched;
 
         public List<Case> SearchResults { get; private set; } = new();
+        public Case? SelectedCase { get; private set; }
 
         public AdvancedSearchWindow(ICaseService caseService)
         {
@@ -66,6 +67,7 @@ namespace CustomerIssuesManager
         {
             _hasSearched = false;
             SearchResults = new List<Case>();
+            SelectedCase = null;
             UpdateResultsView();
             await LoadComboBoxData();
         }
@@ -196,6 +198,7 @@ namespace CustomerIssuesManager
 
                 _hasSearched = true;
                 SearchResults = results;
+                SelectedCase = null;
                 UpdateResultsView();
 
                 if (SearchResults.Count > 0)
@@ -221,6 +224,7 @@ namespace CustomerIssuesManager
                 return;
             }
 
+            SelectedCase = null;
             CloseWithDialogResult(true);
         }
 
@@ -231,8 +235,9 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            if (ResultsDataGrid.SelectedItem is Case && SearchResults.Count > 0)
+            if (ResultsDataGrid.SelectedItem is Case selectedCase && SearchResults.Count > 0)
             {
+                SelectedCase = selectedCase;
                 CloseWithDialogResult(true);
             }
         }
@@ -256,6 +261,7 @@ namespace CustomerIssuesManager
 
             _hasSearched = false;
             SearchResults = new List<Case>();
+            SelectedCase = null;
             UpdateResultsView();
         }
 

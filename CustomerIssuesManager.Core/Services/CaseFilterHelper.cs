@@ -62,20 +62,20 @@ public static class CaseFilterHelper
 
             matchesSearch = searchType switch
             {
-                "اسم العميل" => customerName.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase),
-                "عنوان القضية" => caseTitle.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase),
+                "اسم العميل" => ArabicTextNormalizer.ContainsNormalized(customerName, trimmedSearch),
+                "عنوان القضية" => ArabicTextNormalizer.ContainsNormalized(caseTitle, trimmedSearch),
                 "رقم المشترك" => SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, trimmedSearch),
-                "التصنيف" => categoryName.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase),
-                "حالة المشكلة" => status.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase),
-                "الأولوية" => normalizedPriority.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase),
-                "الموظف المسؤول" => responsibleName.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase),
-                _ => customerName.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase) ||
-                     caseTitle.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase) ||
+                "التصنيف" => ArabicTextNormalizer.ContainsNormalized(categoryName, trimmedSearch),
+                "حالة المشكلة" => ArabicTextNormalizer.ContainsNormalized(status, trimmedSearch),
+                "الأولوية" => ArabicTextNormalizer.ContainsNormalized(normalizedPriority, trimmedSearch),
+                "الموظف المسؤول" => ArabicTextNormalizer.ContainsNormalized(responsibleName, trimmedSearch),
+                _ => ArabicTextNormalizer.ContainsNormalized(customerName, trimmedSearch) ||
+                     ArabicTextNormalizer.ContainsNormalized(caseTitle, trimmedSearch) ||
                      SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, trimmedSearch) ||
-                     categoryName.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase) ||
-                     status.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase) ||
-                     normalizedPriority.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase) ||
-                     responsibleName.Contains(trimmedSearch!, StringComparison.OrdinalIgnoreCase)
+                     ArabicTextNormalizer.ContainsNormalized(categoryName, trimmedSearch) ||
+                     ArabicTextNormalizer.ContainsNormalized(status, trimmedSearch) ||
+                     ArabicTextNormalizer.ContainsNormalized(normalizedPriority, trimmedSearch) ||
+                     ArabicTextNormalizer.ContainsNormalized(responsibleName, trimmedSearch)
             };
         }
 

@@ -22,6 +22,8 @@ namespace CustomerIssuesManager.Services
         private System.Windows.Controls.ProgressBar? _progressBar;
         private int _activeCount;
 
+        public bool IsLoading => _activeCount > 0;
+
         public LoadingService(Window parentWindow)
         {
             _parentWindow = parentWindow;

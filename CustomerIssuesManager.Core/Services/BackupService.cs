@@ -43,12 +43,14 @@ public class BackupService : IBackupService
         string databasePath,
         string backupDirectory,
         ILoggingService? loggingService = null,
-        ICurrentUserSession? currentUserSession = null)
+        ICurrentUserSession? currentUserSession = null,
+        ISettingsService? settingsService = null)
     {
         _explicitDatabasePath = databasePath;
         _backupDirectory = DatabasePathResolver.ResolveBackupsDirectory(backupDirectory);
         _loggingService = loggingService;
         _currentUserSession = currentUserSession;
+        _settingsService = settingsService;
     }
 
     public string GetBackupDirectory() => _backupDirectory;
@@ -678,10 +680,14 @@ public class BackupService : IBackupService
             ? configuredCount
             : DefaultMaxBackupsToKeep;
 
+        DateTime? retentionCutoffUtc = _settingsService?.GetBackupRetention() is int configuredRetentionDays && configuredRetentionDays >= 1
+            ? DateTime.UtcNow.AddDays(-configuredRetentionDays)
+            : null;
+
         var protectedPaths = BuildProtectedActiveDatabasePaths(ResolveDatabasePath());
 
         // Strictly target valid regular backup_*.db files; NEVER delete pre_restore_*.db, pre_migration_*.db, or pre_maintenance_*.db safety backups.
-        var backupFiles = new DirectoryInfo(_backupDirectory)
+        var regularBackups = new DirectoryInfo(_backupDirectory)
             .GetFiles("backup_*.db")
             .Where(f =>
                 string.Equals(f.Extension, ".db", StringComparison.OrdinalIgnoreCase) &&
@@ -690,9 +696,21 @@ public class BackupService : IBackupService
                 f.Name.StartsWith("backup_", StringComparison.OrdinalIgnoreCase) &&
                 !IsSafetyBackupFileName(f.Name))
             .OrderByDescending(f => f.CreationTimeUtc)
-            .Skip(maxBackupsToKeep);
+            .ThenByDescending(f => f.LastWriteTimeUtc)
+            .ThenByDescending(f => f.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
-        foreach (var file in backupFiles)
+        // Always keep at least the single newest valid regular backup when maxBackupsToKeep >= 1,
+        // even if every regular backup is older than BackupRetention days.
+        var filesToDelete = regularBackups
+            .Select((file, index) => new { File = file, Index = index })
+            .Where(x =>
+                x.Index >= 1 &&
+                (x.Index >= maxBackupsToKeep ||
+                 (retentionCutoffUtc.HasValue && x.File.CreationTimeUtc < retentionCutoffUtc.Value)))
+            .Select(x => x.File);
+
+        foreach (var file in filesToDelete)
         {
             try
             {

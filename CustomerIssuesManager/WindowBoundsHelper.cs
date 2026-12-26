@@ -1,8 +1,10 @@
 using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace CustomerIssuesManager;
 
@@ -11,6 +13,19 @@ internal static class WindowBoundsHelper
     private const uint MonitorDefaultToPrimary = 1;
     private const uint MonitorDefaultToNearest = 2;
     private const int MdtEffectiveDpi = 0;
+
+    private sealed class WindowBoundsTracker
+    {
+        public WindowState LastState;
+        public double Margin;
+        public bool IsClamping;
+        public EventHandler? StateChangedHandler;
+        public DpiChangedEventHandler? DpiChangedHandler;
+        public RoutedEventHandler? LoadedHandler;
+        public EventHandler? ClosedHandler;
+    }
+
+    private static readonly ConditionalWeakTable<Window, WindowBoundsTracker> TrackedWindows = new();
 
     [StructLayout(LayoutKind.Sequential)]
     private struct POINT
@@ -57,7 +72,8 @@ internal static class WindowBoundsHelper
     /// <summary>
     /// Clamps window MinWidth/MinHeight, MaxWidth/MaxHeight (for SizeToContent windows),
     /// and restore Width/Height to fit comfortably within the target monitor's work area
-    /// (PerMonitorV2 multi-monitor aware), preserving CenterOwner placement on the owner's monitor.
+    /// (PerMonitorV2 multi-monitor aware), preserving CenterOwner placement on the owner's monitor
+    /// and guarding Maximized -> Normal restore-down and DPI transitions.
     /// </summary>
     public static void ClampToWorkArea(Window window, double margin = 24)
     {
@@ -66,7 +82,103 @@ internal static class WindowBoundsHelper
             return;
         }
 
-        if (!TryGetTargetWorkAreaDip(window, out var workArea) || workArea.Width <= 0 || workArea.Height <= 0)
+        EnsureWindowTracked(window, margin);
+        ClampToWorkAreaCore(window, margin, recenter: true, preferWindowSource: false);
+    }
+
+    private static void EnsureWindowTracked(Window window, double margin)
+    {
+        if (TrackedWindows.TryGetValue(window, out var existingTracker))
+        {
+            existingTracker.Margin = margin;
+            existingTracker.LastState = window.WindowState;
+            return;
+        }
+
+        var tracker = new WindowBoundsTracker
+        {
+            LastState = window.WindowState,
+            Margin = margin
+        };
+
+        tracker.StateChangedHandler = (_, _) =>
+        {
+            var previousState = tracker.LastState;
+            var currentState = window.WindowState;
+            tracker.LastState = currentState;
+
+            if (previousState == WindowState.Maximized && currentState == WindowState.Normal)
+            {
+                ClampRestoredBounds(window, tracker);
+                window.Dispatcher.BeginInvoke(
+                    DispatcherPriority.Loaded,
+                    () => ClampRestoredBounds(window, tracker));
+            }
+        };
+
+        tracker.DpiChangedHandler = (_, _) =>
+        {
+            window.Dispatcher.BeginInvoke(
+                DispatcherPriority.Loaded,
+                () => ClampRestoredBounds(window, tracker));
+        };
+
+        tracker.LoadedHandler = (_, _) =>
+        {
+            tracker.LastState = window.WindowState;
+            ClampToWorkAreaCore(window, tracker.Margin, recenter: true, preferWindowSource: window.Owner == null);
+        };
+
+        tracker.ClosedHandler = (_, _) =>
+        {
+            if (tracker.StateChangedHandler != null)
+            {
+                window.StateChanged -= tracker.StateChangedHandler;
+            }
+            if (tracker.DpiChangedHandler != null)
+            {
+                window.DpiChanged -= tracker.DpiChangedHandler;
+            }
+            if (tracker.LoadedHandler != null)
+            {
+                window.Loaded -= tracker.LoadedHandler;
+            }
+            if (tracker.ClosedHandler != null)
+            {
+                window.Closed -= tracker.ClosedHandler;
+            }
+            TrackedWindows.Remove(window);
+        };
+
+        window.StateChanged += tracker.StateChangedHandler;
+        window.DpiChanged += tracker.DpiChangedHandler;
+        window.Loaded += tracker.LoadedHandler;
+        window.Closed += tracker.ClosedHandler;
+        TrackedWindows.Add(window, tracker);
+    }
+
+    private static void ClampRestoredBounds(Window window, WindowBoundsTracker tracker)
+    {
+        if (tracker.IsClamping || !window.IsLoaded || window.WindowState == WindowState.Minimized)
+        {
+            return;
+        }
+
+        tracker.IsClamping = true;
+        try
+        {
+            ClampToWorkAreaCore(window, tracker.Margin, recenter: false, preferWindowSource: true);
+        }
+        finally
+        {
+            tracker.IsClamping = false;
+        }
+    }
+
+    private static void ClampToWorkAreaCore(Window window, double margin, bool recenter, bool preferWindowSource)
+    {
+        if (!TryGetTargetWorkAreaDip(window, preferWindowSource, out var workArea) ||
+            workArea.Width <= 0 || workArea.Height <= 0)
         {
             return;
         }
@@ -108,7 +220,7 @@ internal static class WindowBoundsHelper
             window.Height = maxHeight;
         }
 
-        if (window.WindowState == WindowState.Maximized)
+        if (window.WindowState == WindowState.Maximized || window.WindowState == WindowState.Minimized)
         {
             return;
         }
@@ -146,7 +258,13 @@ internal static class WindowBoundsHelper
         double targetLeft;
         double targetTop;
 
-        if (window.WindowStartupLocation == WindowStartupLocation.CenterOwner && window.Owner != null)
+        if (!recenter && !double.IsNaN(window.Left) && !double.IsNaN(window.Top))
+        {
+            // Keep restored window near its normal position, clamping strictly inside work area
+            targetLeft = window.Left;
+            targetTop = window.Top;
+        }
+        else if (window.WindowStartupLocation == WindowStartupLocation.CenterOwner && window.Owner != null)
         {
             var owner = window.Owner;
             if (owner.WindowState == WindowState.Maximized)
@@ -180,11 +298,11 @@ internal static class WindowBoundsHelper
         window.Top = Math.Max(workArea.Top, Math.Min(targetTop, maxTop));
     }
 
-    private static bool TryGetTargetWorkAreaDip(Window window, out Rect workArea)
+    private static bool TryGetTargetWorkAreaDip(Window window, bool preferWindowSource, out Rect workArea)
     {
         workArea = Rect.Empty;
 
-        IntPtr hMonitor = ResolveTargetMonitor(window);
+        IntPtr hMonitor = ResolveTargetMonitor(window, preferWindowSource);
         if (hMonitor == IntPtr.Zero)
         {
             return false;
@@ -205,16 +323,18 @@ internal static class WindowBoundsHelper
         }
 
         // Compute accurate target monitor DIP dimensions using the target monitor's effective DPI
-        var (targetScaleX, targetScaleY) = GetMonitorDpiScale(hMonitor, window.Owner ?? window);
+        var referenceVisual = preferWindowSource ? (Visual)window : (window.Owner ?? (Visual)window);
+        var (targetScaleX, targetScaleY) = GetMonitorDpiScale(hMonitor, referenceVisual);
         double workWidth = physicalWidth / targetScaleX;
         double workHeight = physicalHeight / targetScaleY;
 
         // Convert physical rcWork origin into WPF's virtual-screen DIP coordinates using
         // PresentationSource.TransformFromDevice (avoiding mixed-DPI origin distortion)
-        Point workOriginDip;
-        var source = (window.Owner != null ? PresentationSource.FromVisual(window.Owner) : null)
-                     ?? PresentationSource.FromVisual(window);
+        PresentationSource? source = preferWindowSource
+            ? PresentationSource.FromVisual(window) ?? (window.Owner != null ? PresentationSource.FromVisual(window.Owner) : null)
+            : (window.Owner != null ? PresentationSource.FromVisual(window.Owner) : null) ?? PresentationSource.FromVisual(window);
 
+        Point workOriginDip;
         if (source?.CompositionTarget != null)
         {
             workOriginDip = source.CompositionTarget.TransformFromDevice.Transform(
@@ -222,7 +342,7 @@ internal static class WindowBoundsHelper
         }
         else
         {
-            var visualDpi = VisualTreeHelper.GetDpi(window.Owner ?? window);
+            var visualDpi = VisualTreeHelper.GetDpi(referenceVisual);
             double fallbackScaleX = visualDpi.DpiScaleX > 0 ? visualDpi.DpiScaleX : targetScaleX;
             double fallbackScaleY = visualDpi.DpiScaleY > 0 ? visualDpi.DpiScaleY : targetScaleY;
             workOriginDip = new Point(rcWork.Left / fallbackScaleX, rcWork.Top / fallbackScaleY);
@@ -232,8 +352,21 @@ internal static class WindowBoundsHelper
         return true;
     }
 
-    private static IntPtr ResolveTargetMonitor(Window window)
+    private static IntPtr ResolveTargetMonitor(Window window, bool preferWindowSource)
     {
+        if (preferWindowSource)
+        {
+            IntPtr ownHwnd = new WindowInteropHelper(window).Handle;
+            if (ownHwnd != IntPtr.Zero)
+            {
+                IntPtr ownMonitor = MonitorFromWindow(ownHwnd, MonitorDefaultToNearest);
+                if (ownMonitor != IntPtr.Zero)
+                {
+                    return ownMonitor;
+                }
+            }
+        }
+
         if (window.Owner != null)
         {
             IntPtr ownerHwnd = new WindowInteropHelper(window.Owner).Handle;

@@ -22,6 +22,7 @@ namespace CustomerIssuesManager
         private readonly NotificationService _notificationService;
         private List<Employee> _allEmployees = new();
         private Employee? _editingEmployee;
+        private bool _isClosingDueToDemotion;
 
         public ManageEmployeesWindow(
             IEmployeeService employeeService,
@@ -38,8 +39,43 @@ namespace CustomerIssuesManager
             _serviceProvider = serviceProvider;
             _notificationService = new NotificationService(this);
 
+            _currentUserSession.SessionChanged += CurrentUserSession_SessionChanged;
             this.SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
             this.Loaded += ManageEmployeesWindow_Loaded;
+            this.Closed += ManageEmployeesWindow_Closed;
+        }
+
+        private void ManageEmployeesWindow_Closed(object? sender, EventArgs e)
+        {
+            _currentUserSession.SessionChanged -= CurrentUserSession_SessionChanged;
+        }
+
+        private void CurrentUserSession_SessionChanged(object? sender, EventArgs e)
+        {
+            if (_currentUserSession.IsAdmin)
+            {
+                return;
+            }
+
+            void CloseOnDemotion()
+            {
+                if (_isClosingDueToDemotion || !IsLoaded)
+                {
+                    return;
+                }
+
+                _isClosingDueToDemotion = true;
+                Close();
+            }
+
+            if (Dispatcher.CheckAccess())
+            {
+                CloseOnDemotion();
+            }
+            else
+            {
+                Dispatcher.BeginInvoke((Action)CloseOnDemotion);
+            }
         }
 
         private async void ManageEmployeesWindow_Loaded(object sender, RoutedEventArgs e)
@@ -255,6 +291,10 @@ namespace CustomerIssuesManager
 
                         await _employeeService.UpdateEmployeeAsync(employee);
                         _editingEmployee = null;
+                        if (!IsLoaded || !_currentUserSession.IsAdmin)
+                        {
+                            return;
+                        }
                         _notificationService.ShowNotification("تم تحديث الموظف بنجاح", NotificationType.Success);
                     }
                     else
@@ -313,6 +353,10 @@ namespace CustomerIssuesManager
                         using (BusyScope.Enter(DeleteEmployeeActionButton))
                         {
                             await _employeeService.DeleteEmployeeAsync(selectedEmployee.Id);
+                            if (!IsLoaded || !_currentUserSession.IsAdmin)
+                            {
+                                return;
+                            }
                             _notificationService.ShowNotification("تم إيقاف حساب الموظف بنجاح", NotificationType.Success);
                             await LoadEmployees();
                         }
@@ -344,12 +388,14 @@ namespace CustomerIssuesManager
         {
             try
             {
-                var searchTerm = SearchTextBox.Text.ToLower();
-                var filteredEmployees = _allEmployees.Where(emp =>
-                    emp.Name.ToLower().Contains(searchTerm) ||
-                    emp.Position?.ToLower().Contains(searchTerm) == true ||
-                    emp.PerformanceNumber.ToLower().Contains(searchTerm)
-                ).ToList();
+                var normalizedTerm = ArabicTextNormalizer.Normalize(SearchTextBox.Text);
+                var filteredEmployees = string.IsNullOrEmpty(normalizedTerm)
+                    ? new List<Employee>(_allEmployees)
+                    : _allEmployees.Where(emp =>
+                        ArabicTextNormalizer.ContainsPreNormalized(emp.Name, normalizedTerm) ||
+                        ArabicTextNormalizer.ContainsPreNormalized(emp.Position, normalizedTerm) ||
+                        ArabicTextNormalizer.ContainsPreNormalized(emp.PerformanceNumber, normalizedTerm)
+                    ).ToList();
 
                 EmployeesDataGrid.ItemsSource = filteredEmployees;
                 UpdateEmployeesEmptyState(filteredEmployees.Count);

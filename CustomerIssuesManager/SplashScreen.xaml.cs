@@ -7,6 +7,7 @@ namespace CustomerIssuesManager
         public SplashScreen()
         {
             InitializeComponent();
+            VersionTextBlock.Text = $"الإصدار {AppVersionHelper.GetDisplayVersion()}";
             SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
             Loaded += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
         }

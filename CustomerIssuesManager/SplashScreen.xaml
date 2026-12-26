@@ -29,7 +29,8 @@
                            TextAlignment="Center"
                            TextWrapping="Wrap"
                            Margin="0,4,0,18"/>
-                <TextBlock Text="الإصدار 5.0.0"
+                <TextBlock x:Name="VersionTextBlock"
+                           Text="الإصدار 1.0.0"
                            FontSize="13"
                            FontWeight="SemiBold"
                            Foreground="#93C5FD"

@@ -63,10 +63,12 @@ namespace CustomerIssuesManager.Core.Services
             string performanceNumber,
             int? excludeEmployeeId = null)
         {
+            var normalizedPerfUpper = performanceNumber.Trim().ToUpper();
             var conflict = await context.Employees
                 .AsNoTracking()
                 .FirstOrDefaultAsync(e =>
-                    e.PerformanceNumber == performanceNumber &&
+                    e.PerformanceNumber != null &&
+                    e.PerformanceNumber.ToUpper() == normalizedPerfUpper &&
                     (!excludeEmployeeId.HasValue || e.Id != excludeEmployeeId.Value));
 
             if (conflict != null)
@@ -393,31 +395,49 @@ namespace CustomerIssuesManager.Core.Services
                 return false;
             }
 
+            var normalizedPerfUpper = trimmed.ToUpper();
             await using var lease = await AcquireContextAsync();
             return await lease.Context.Employees
                 .AsNoTracking()
-                .AnyAsync(e => e.PerformanceNumber == trimmed);
+                .AnyAsync(e => e.PerformanceNumber != null && e.PerformanceNumber.ToUpper() == normalizedPerfUpper);
         }
 
         public async Task<Employee> GetEmployeeByPerformanceNumberAsync(string performanceNumber)
         {
+            var trimmed = performanceNumber?.Trim();
+            if (string.IsNullOrWhiteSpace(trimmed))
+            {
+                return null!;
+            }
+
+            var normalizedPerfUpper = trimmed.ToUpper();
             await using var lease = await AcquireContextAsync();
             return (await lease.Context.Employees
                 .AsNoTracking()
-                .FirstOrDefaultAsync(e => e.PerformanceNumber == performanceNumber && e.IsActive))!;
+                .FirstOrDefaultAsync(e => e.PerformanceNumber != null && e.PerformanceNumber.ToUpper() == normalizedPerfUpper && e.IsActive))!;
         }
 
         public async Task<IEnumerable<Employee>> SearchEmployeesAsync(string searchTerm)
         {
+            var normalizedQuery = ArabicTextNormalizer.Normalize(searchTerm);
             await using var lease = await AcquireContextAsync();
-            return await lease.Context.Employees
+            var activeEmployees = await lease.Context.Employees
                 .AsNoTracking()
-                .Where(e => e.IsActive &&
-                           (e.Name.Contains(searchTerm) ||
-                            (e.Position != null && e.Position.Contains(searchTerm)) ||
-                            e.PerformanceNumber.Contains(searchTerm)))
+                .Where(e => e.IsActive)
                 .OrderBy(e => e.Name)
                 .ToListAsync();
+
+            if (string.IsNullOrEmpty(normalizedQuery))
+            {
+                return activeEmployees;
+            }
+
+            return activeEmployees
+                .Where(e =>
+                    ArabicTextNormalizer.ContainsPreNormalized(e.Name, normalizedQuery) ||
+                    ArabicTextNormalizer.ContainsPreNormalized(e.Position, normalizedQuery) ||
+                    ArabicTextNormalizer.ContainsPreNormalized(e.PerformanceNumber, normalizedQuery))
+                .ToList();
         }
 
         public async Task<int> GetEmployeeCaseCountAsync(int employeeId)

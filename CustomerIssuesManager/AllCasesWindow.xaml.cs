@@ -192,17 +192,13 @@ namespace CustomerIssuesManager
         {
             if (!string.IsNullOrWhiteSpace(searchTerm))
             {
-                bool matchesCustomer = (caseItem.CustomerName ?? string.Empty)
-                    .Contains(searchTerm, StringComparison.OrdinalIgnoreCase);
-                bool matchesTitle = (caseItem.Title ?? string.Empty)
-                    .Contains(searchTerm, StringComparison.OrdinalIgnoreCase);
+                var normalizedSearch = ArabicTextNormalizer.Normalize(searchTerm);
+                bool matchesCustomer = ArabicTextNormalizer.ContainsPreNormalized(caseItem.CustomerName, normalizedSearch);
+                bool matchesTitle = ArabicTextNormalizer.ContainsPreNormalized(caseItem.Title, normalizedSearch);
                 bool matchesSubscriber = SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, searchTerm);
-                bool matchesDescription = (caseItem.ProblemDescription ?? string.Empty)
-                    .Contains(searchTerm, StringComparison.OrdinalIgnoreCase);
-                bool matchesCategory = (caseItem.Category?.CategoryName ?? string.Empty)
-                    .Contains(searchTerm, StringComparison.OrdinalIgnoreCase);
-                bool matchesResponsible = (caseItem.ResponsibleEmployee?.Name ?? string.Empty)
-                    .Contains(searchTerm, StringComparison.OrdinalIgnoreCase);
+                bool matchesDescription = ArabicTextNormalizer.ContainsPreNormalized(caseItem.ProblemDescription, normalizedSearch);
+                bool matchesCategory = ArabicTextNormalizer.ContainsPreNormalized(caseItem.Category?.CategoryName, normalizedSearch);
+                bool matchesResponsible = ArabicTextNormalizer.ContainsPreNormalized(caseItem.ResponsibleEmployee?.Name, normalizedSearch);
 
                 if (!matchesCustomer && !matchesTitle && !matchesSubscriber && !matchesDescription && !matchesCategory && !matchesResponsible)
                 {

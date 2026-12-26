@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
@@ -173,9 +174,7 @@ namespace CustomerIssuesManager
                 {
                     CustomAttachmentsFolderTextBox.Text = _fileManagerService.GetManagedAttachmentsBasePath();
                 }
-                
-                OrganizeByDateCheckBox.IsChecked = _settingsService.GetOrganizeByDate();
-                
+
                 // Load UI settings
                 ShowNotificationsCheckBox.IsChecked = _settingsService.GetShowNotifications();
                 
@@ -216,7 +215,6 @@ namespace CustomerIssuesManager
             {
                 "AttachmentManagementMode" => $"تم تغيير وضع إدارة المرفقات من '{LocalizeAttachmentMode(oldValue)}' إلى '{LocalizeAttachmentMode(newValue)}'",
                 "CustomAttachmentsFolder" => $"تم تغيير مجلد المرفقات المخصص إلى: {newValue}",
-                "OrganizeByDate" => $"تم {((bool)newValue! ? "تفعيل" : "إلغاء")} تنظيم المرفقات حسب التاريخ",
                 _ => $"تم تغيير إعداد: {settingName}"
             };
         }
@@ -809,8 +807,13 @@ namespace CustomerIssuesManager
         }
         #endregion
 
-        private void CleanupFiles_Click(object sender, RoutedEventArgs e)
+        private async void CleanupFiles_Click(object sender, RoutedEventArgs e)
         {
+            if (_isBackupOrRestoreInProgress)
+            {
+                return;
+            }
+
             if (!IsCurrentUserAdmin())
             {
                 WpfMessageBox.Show(
@@ -821,27 +824,86 @@ namespace CustomerIssuesManager
                 return;
             }
 
+            var result = WpfMessageBox.Show(
+                $"هل أنت متأكد من تنظيف النسخ الاحتياطية القديمة والملفات التالفة؟\n\n" +
+                $"سيتم تطبيق إعدادات الاحتفاظ الحالية (الحد الأقصى: {_settingsService.GetBackupCount()} نسخة، فترة الاحتفاظ: {_settingsService.GetBackupRetention()} يوم) " +
+                $"مع الحفاظ الدائم على أحدث نسخة صالحة ونسخ الأمان (قبل التحديث/الاستعادة/الصيانة).",
+                "تأكيد التنظيف",
+                WpfMessageBoxButton.YesNo,
+                WpfMessageBoxImage.Question);
+
+            if (result != WpfMessageBoxResult.Yes)
+            {
+                return;
+            }
+
+            BackupArtifactCleanupResult? artifactResult = null;
+            int deletedOldBackupsCount = 0;
+            Exception? cleanupException = null;
+
+            _isBackupOrRestoreInProgress = true;
+            SetActionButtonsEnabled(false);
+
             try
             {
-                var result = WpfMessageBox.Show(
-                    "هل أنت متأكد من تنظيف الملفات القديمة؟",
-                    "تأكيد التنظيف",
-                    WpfMessageBoxButton.YesNo,
-                    WpfMessageBoxImage.Question);
-
-                if (result == WpfMessageBoxResult.Yes)
+                using (BusyScope.Enter(CleanupFilesButton))
                 {
-                    using (BusyScope.Enter(CleanupFilesButton))
-                    {
-                        _fileManagerService.CleanupOldBackups();
-                    }
-                    _notificationService.ShowNotification("تم تنظيف الملفات القديمة بنجاح", NotificationType.Success);
+                    artifactResult = await _backupService.CleanupBackupArtifactsAsync();
+                    var regularBefore = _backupService.GetAvailableBackups().Count(b => !b.IsSafetyBackup);
+                    await Task.Run(() => _backupService.CleanupOldBackups());
+                    var regularAfter = _backupService.GetAvailableBackups().Count(b => !b.IsSafetyBackup);
+                    deletedOldBackupsCount = Math.Max(0, regularBefore - regularAfter);
                 }
             }
             catch (Exception ex)
             {
-                _notificationService.ShowNotification($"خطأ في تنظيف الملفات: {ex.Message}", NotificationType.Error);
+                cleanupException = ex;
             }
+            finally
+            {
+                if (IsLoaded)
+                {
+                    SetActionButtonsEnabled(true);
+                }
+                _isBackupOrRestoreInProgress = false;
+            }
+
+            if (!IsLoaded)
+            {
+                return;
+            }
+
+            if (cleanupException != null)
+            {
+                _notificationService.ShowNotification($"خطأ في تنظيف الملفات: {cleanupException.Message}", NotificationType.Error);
+                return;
+            }
+
+            await RefreshMaintenanceStatsAsync(showErrorNotification: false);
+
+            var deletedArtifactsCount = artifactResult?.TotalDeletedFilesCount ?? 0;
+            var reclaimedBytes = artifactResult?.ReclaimedBytes ?? 0;
+
+            if (deletedOldBackupsCount == 0 && deletedArtifactsCount == 0)
+            {
+                _notificationService.ShowNotification(
+                    "لا توجد نسخ احتياطية قديمة أو ملفات تالفة للتنظيف حالياً.",
+                    NotificationType.Info);
+                return;
+            }
+
+            var summary =
+                "تم تنظيف الملفات القديمة بنجاح.\n\n" +
+                $"• النسخ الاحتياطية القديمة المحذوفة: {deletedOldBackupsCount}\n" +
+                $"• الملفات التالفة أو اليتيمة المحذوفة: {deletedArtifactsCount}\n" +
+                $"• المساحة المستعادة من الملفات التالفة: {FileManagerService.FormatFileSizeBytes(reclaimedBytes)}\n\n" +
+                "تم الحفاظ على أحدث نسخة صالحة وجميع نسخ الأمان.";
+
+            WpfMessageBox.Show(
+                summary,
+                "نتيجة تنظيف الملفات القديمة",
+                WpfMessageBoxButton.OK,
+                WpfMessageBoxImage.Information);
         }
 
         private void ShowStorageInfo_Click(object sender, RoutedEventArgs e)
@@ -936,7 +998,6 @@ namespace CustomerIssuesManager
                 SaveAllSettings(
                     attachmentMode,
                     customAttachmentsFolder,
-                    OrganizeByDateCheckBox.IsChecked ?? false,
                     ShowNotificationsCheckBox.IsChecked ?? true,
                     AutoBackupCheckBox.IsChecked ?? true,
                     backupCount,
@@ -962,7 +1023,6 @@ namespace CustomerIssuesManager
         private void SaveAllSettings(
             string attachmentMode,
             string customAttachmentsFolder,
-            bool organizeByDate,
             bool showNotifications,
             bool autoBackup,
             int backupCount,
@@ -971,7 +1031,6 @@ namespace CustomerIssuesManager
             // Save attachment settings
             _settingsService.SetAttachmentManagementMode(attachmentMode);
             _settingsService.SetCustomAttachmentsFolder(customAttachmentsFolder);
-            _settingsService.SetOrganizeByDate(organizeByDate);
 
             // Save UI settings
             _settingsService.SetShowNotifications(showNotifications);

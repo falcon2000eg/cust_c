@@ -1,4 +1,5 @@
 using CustomerIssuesManager.Core.Services;
+using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Threading.Tasks;
 using System.Windows;
@@ -19,13 +20,16 @@ namespace CustomerIssuesManager.Services
     public class NotificationService : INotificationService
     {
         private readonly Window _parentWindow;
+        private readonly ISettingsService? _settingsService;
         private Border? _notificationBorder;
         private TextBlock? _notificationText;
         private DispatcherTimer? _hideTimer;
 
-        public NotificationService(Window parentWindow)
+        public NotificationService(Window parentWindow, ISettingsService? settingsService = null)
         {
             _parentWindow = parentWindow;
+            _settingsService = settingsService
+                ?? (WpfApplication.Current as App)?.Services.GetService<ISettingsService>();
             _parentWindow.Closed += ParentWindow_Closed;
         }
 
@@ -128,6 +132,14 @@ namespace CustomerIssuesManager.Services
 
         public void ShowNotification(string message, CoreNotificationType type = CoreNotificationType.Info, int duration = 4000)
         {
+            // Respect ShowNotifications setting for non-critical Info/Success toasts; always show Warning/Error
+            if ((type == CoreNotificationType.Info || type == CoreNotificationType.Success) &&
+                _settingsService != null &&
+                !_settingsService.GetShowNotifications())
+            {
+                return;
+            }
+
             HideNotification();
 
             var config = GetNotificationConfig(type);

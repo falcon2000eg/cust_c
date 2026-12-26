@@ -111,20 +111,21 @@ public partial class MoveAttachmentDialog : Window
     private void ApplyFilter()
     {
         string rawQuery = SearchTextBox.Text?.Trim() ?? string.Empty;
+        string normalizedQuery = ArabicTextNormalizer.Normalize(rawQuery);
         string normalizedSubQuery = SubscriberNumberFormatter.StripSlashes(rawQuery);
         bool hasSubDigits = !string.IsNullOrWhiteSpace(normalizedSubQuery);
 
         List<Case> filtered;
-        if (string.IsNullOrWhiteSpace(rawQuery))
+        if (string.IsNullOrEmpty(normalizedQuery))
         {
             filtered = _candidateCases.ToList();
         }
         else
         {
             filtered = _candidateCases.Where(c =>
-                c.Id.ToString().Contains(rawQuery, StringComparison.OrdinalIgnoreCase) ||
-                (!string.IsNullOrWhiteSpace(c.CustomerName) &&
-                 c.CustomerName.Contains(rawQuery, StringComparison.OrdinalIgnoreCase)) ||
+                c.Id.ToString().Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase) ||
+                ArabicTextNormalizer.ContainsPreNormalized(c.CustomerName, normalizedQuery) ||
+                ArabicTextNormalizer.ContainsPreNormalized(c.Title, normalizedQuery) ||
                 (!string.IsNullOrWhiteSpace(c.SubscriberNumber) && (
                     c.SubscriberNumber.Contains(rawQuery, StringComparison.OrdinalIgnoreCase) ||
                     (hasSubDigits &&
