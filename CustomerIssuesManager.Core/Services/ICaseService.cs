@@ -53,6 +53,7 @@ namespace CustomerIssuesManager.Core.Services
         Task<string> GetNextYearlySequenceNumberAsync(int year);
         Task<IEnumerable<Correspondence>> SearchCorrespondencesByYearlyNumberAsync(string yearlyNumber);
         Task<IEnumerable<Correspondence>> GetAllCorrespondencesAsync();
+        Task<List<PendingCorrespondenceItem>> GetPendingReplyCorrespondencesAsync();
         Task<List<Case>> FindCasesBySubscriberNumberAsync(string subscriberNumber, int? excludeCaseId = null);
     }
 }

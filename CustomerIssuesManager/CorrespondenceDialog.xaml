@@ -55,7 +55,38 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Manual Reference Number & Correspondence Author -->
+                <!-- SentDate & Correspondence Author -->
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <Label Style="{StaticResource FieldLabelStyle}">
+                            <TextBlock Text="تاريخ الإرسال: *" TextWrapping="Wrap"/>
+                        </Label>
+                        <DatePicker x:Name="SentDatePicker"
+                                    Height="34"
+                                    VerticalContentAlignment="Center"
+                                    ToolTip="تاريخ إرسال المراسلة (يحدد سنة الترقيم السنوي تلقائياً)"
+                                    SelectedDateChanged="SentDatePicker_SelectedDateChanged"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2">
+                        <Label Style="{StaticResource FieldLabelStyle}">
+                            <TextBlock Text="كاتب المراسلة: *" TextWrapping="Wrap"/>
+                        </Label>
+                        <ComboBox x:Name="AuthorEmployeeComboBox"
+                                  Height="34"
+                                  VerticalContentAlignment="Center"
+                                  DisplayMemberPath="DisplayName"
+                                  ToolTip="الموظف كاتب المراسلة"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Manual Reference Number & Subject -->
                 <Grid Margin="0,0,0,12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -79,14 +110,14 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="2">
-                        <Label Style="{StaticResource FieldLabelStyle}">
-                            <TextBlock Text="كاتب المراسلة: *" TextWrapping="Wrap"/>
+                        <Label Style="{StaticResource MutedFieldLabelStyle}">
+                            <TextBlock Text="الموضوع (اختياري):" TextWrapping="Wrap"/>
                         </Label>
-                        <ComboBox x:Name="AuthorEmployeeComboBox"
-                                  Height="34"
-                                  VerticalContentAlignment="Center"
-                                  DisplayMemberPath="DisplayName"
-                                  ToolTip="الموظف كاتب المراسلة"/>
+                        <TextBox x:Name="SubjectTextBox"
+                                 Text=""
+                                 Height="34"
+                                 Padding="8,0"
+                                 VerticalContentAlignment="Center"/>
                     </StackPanel>
                 </Grid>
 
@@ -120,16 +151,6 @@
                                  VerticalContentAlignment="Center"/>
                     </StackPanel>
                 </Grid>
-
-                <!-- Subject -->
-                <StackPanel Margin="0,0,0,12">
-                    <Label Content="الموضوع (اختياري):" Style="{StaticResource MutedFieldLabelStyle}"/>
-                    <TextBox x:Name="SubjectTextBox"
-                             Text=""
-                             Height="34"
-                             Padding="8,0"
-                             VerticalContentAlignment="Center"/>
-                </StackPanel>
 
                 <!-- Message Content -->
                 <StackPanel Margin="0,0,0,14">

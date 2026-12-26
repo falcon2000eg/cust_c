@@ -1,0 +1,403 @@
+using CustomerIssuesManager.Core.Models;
+using CustomerIssuesManager.Core.Services;
+using Microsoft.Extensions.DependencyInjection;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using WpfMessageBox = System.Windows.MessageBox;
+
+namespace CustomerIssuesManager;
+
+public partial class PendingCorrespondencesWindow : Window
+{
+    private enum OverdueFilterMode
+    {
+        All,
+        Overdue7Days,
+        Overdue14Days
+    }
+
+    private readonly ICaseService _caseService;
+    private readonly IEmployeeService _employeeService;
+    private readonly IServiceProvider _serviceProvider;
+    private List<PendingCorrespondenceItem> _allPendingItems = new();
+    private OverdueFilterMode _overdueFilter = OverdueFilterMode.All;
+    private bool _isLoading;
+    private bool _isRecordingReply;
+
+    public PendingCorrespondenceItem? SelectedCorrespondenceToOpen { get; private set; }
+    public bool HasChanges { get; private set; }
+
+    public PendingCorrespondencesWindow(
+        ICaseService caseService,
+        IEmployeeService employeeService,
+        IServiceProvider serviceProvider)
+    {
+        InitializeComponent();
+        _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
+        _employeeService = employeeService ?? throw new ArgumentNullException(nameof(employeeService));
+        _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
+
+        SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
+        Loaded += PendingCorrespondencesWindow_Loaded;
+    }
+
+    private async void PendingCorrespondencesWindow_Loaded(object sender, RoutedEventArgs e)
+    {
+        WindowBoundsHelper.ClampToWorkArea(this);
+        await LoadPendingCorrespondencesAsync();
+    }
+
+    public async Task ReloadAfterDatabaseRestoreAsync()
+    {
+        await LoadPendingCorrespondencesAsync();
+    }
+
+    private async Task LoadPendingCorrespondencesAsync()
+    {
+        if (_isLoading)
+        {
+            return;
+        }
+
+        _isLoading = true;
+        try
+        {
+            using (BusyScope.Enter(RefreshButton, OpenCaseButton, RecordReplyButton))
+            {
+                var items = await _caseService.GetPendingReplyCorrespondencesAsync();
+                _allPendingItems = items ?? new List<PendingCorrespondenceItem>();
+                UpdateChipCountsAndHeader();
+                ApplyFilter();
+            }
+        }
+        catch (Exception ex)
+        {
+            WpfMessageBox.Show(
+                $"تعذر تحميل المراسلات بانتظار الرد:\n{ex.Message}",
+                "خطأ في التحميل",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+        finally
+        {
+            _isLoading = false;
+            UpdateActionButtonsState();
+        }
+    }
+
+    private void UpdateChipCountsAndHeader()
+    {
+        int totalCount = _allPendingItems.Count;
+        int overdue7Count = _allPendingItems.Count(x => x.WaitingDays >= 7);
+        int overdue14Count = _allPendingItems.Count(x => x.WaitingDays >= 14);
+
+        FilterAllButton.Content = $"الكل ({totalCount})";
+        FilterOverdue7Button.Content = $"متأخرة 7+ أيام ({overdue7Count})";
+        FilterOverdue14Button.Content = $"حرجة 14+ يوم ({overdue14Count})";
+
+        HeaderSummaryTextBlock.Text = totalCount == 0
+            ? "لا توجد مراسلات بانتظار الرد حالياً"
+            : $"إجمالي المراسلات بانتظار الرد: {totalCount} | متأخرة (7+ أيام): {overdue7Count} | حرجة (14+ يوم): {overdue14Count}";
+
+        UpdateFilterChipStyles();
+    }
+
+    private void UpdateFilterChipStyles()
+    {
+        if (TryFindResource("PendingFilterChipStyle") is not Style normalStyle ||
+            TryFindResource("PendingFilterChipActiveStyle") is not Style activeStyle)
+        {
+            return;
+        }
+
+        FilterAllButton.Style = _overdueFilter == OverdueFilterMode.All ? activeStyle : normalStyle;
+        FilterOverdue7Button.Style = _overdueFilter == OverdueFilterMode.Overdue7Days ? activeStyle : normalStyle;
+        FilterOverdue14Button.Style = _overdueFilter == OverdueFilterMode.Overdue14Days ? activeStyle : normalStyle;
+    }
+
+    private void ApplyFilter()
+    {
+        var searchText = SearchTextBox?.Text?.Trim() ?? string.Empty;
+        var normalizedQuery = ArabicTextNormalizer.Normalize(searchText);
+        bool hasSearch = !string.IsNullOrEmpty(normalizedQuery);
+
+        var filtered = _allPendingItems.Where(item =>
+        {
+            if (_overdueFilter == OverdueFilterMode.Overdue7Days && item.WaitingDays < 7)
+            {
+                return false;
+            }
+
+            if (_overdueFilter == OverdueFilterMode.Overdue14Days && item.WaitingDays < 14)
+            {
+                return false;
+            }
+
+            if (!hasSearch)
+            {
+                return true;
+            }
+
+            return CaseNumberHelper.MatchesSearch(item.CaseNumber, searchText) ||
+                   SubscriberNumberFormatter.MatchesSearch(item.SubscriberNumber, searchText) ||
+                   ArabicTextNormalizer.ContainsPreNormalized(item.CustomerName, normalizedQuery) ||
+                   ArabicTextNormalizer.ContainsPreNormalized(item.YearlySequenceNumber, normalizedQuery) ||
+                   ArabicTextNormalizer.ContainsPreNormalized(item.ManualReferenceNumber, normalizedQuery) ||
+                   ArabicTextNormalizer.ContainsPreNormalized(item.Sender, normalizedQuery) ||
+                   ArabicTextNormalizer.ContainsPreNormalized(item.Receiver, normalizedQuery) ||
+                   ArabicTextNormalizer.ContainsPreNormalized(item.Subject, normalizedQuery) ||
+                   ArabicTextNormalizer.ContainsPreNormalized(item.CaseStatus, normalizedQuery) ||
+                   ArabicTextNormalizer.ContainsPreNormalized(item.CasePriority, normalizedQuery);
+        }).ToList();
+
+        PendingDataGrid.ItemsSource = filtered;
+        ResultsCountTextBlock.Text = $"المعروض: {filtered.Count} من {_allPendingItems.Count}";
+        ClearSearchButton.IsEnabled = hasSearch || _overdueFilter != OverdueFilterMode.All;
+
+        UpdateEmptyState(filtered.Count);
+        UpdateActionButtonsState();
+    }
+
+    private void UpdateEmptyState(int displayedCount)
+    {
+        if (displayedCount > 0)
+        {
+            EmptyStatePanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        if (_allPendingItems.Count == 0)
+        {
+            EmptyStateIconTextBlock.Text = "✅";
+            EmptyStateTitleTextBlock.Text = "لا توجد مراسلات بانتظار الرد حالياً";
+            EmptyStateHintTextBlock.Text = "جميع المراسلات المسجلة تم الرد عليها.";
+        }
+        else
+        {
+            EmptyStateIconTextBlock.Text = "🔍";
+            EmptyStateTitleTextBlock.Text = "لا توجد مراسلات مطابقة لبحثك";
+            EmptyStateHintTextBlock.Text = "جرّب تعديل كلمات البحث أو مسح الفلتر.";
+        }
+
+        EmptyStatePanel.Visibility = Visibility.Visible;
+    }
+
+    private void UpdateActionButtonsState()
+    {
+        bool hasSelection = PendingDataGrid?.SelectedItem is PendingCorrespondenceItem;
+        bool canAct = hasSelection && !_isLoading && !_isRecordingReply;
+        if (OpenCaseButton != null)
+        {
+            OpenCaseButton.IsEnabled = canAct;
+        }
+        if (RecordReplyButton != null)
+        {
+            RecordReplyButton.IsEnabled = canAct;
+        }
+    }
+
+    private void SearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        ApplyFilter();
+    }
+
+    private void ClearSearchButton_Click(object sender, RoutedEventArgs e)
+    {
+        _overdueFilter = OverdueFilterMode.All;
+        SearchTextBox.Text = string.Empty;
+        UpdateFilterChipStyles();
+        ApplyFilter();
+    }
+
+    private void FilterAllButton_Click(object sender, RoutedEventArgs e)
+    {
+        _overdueFilter = OverdueFilterMode.All;
+        UpdateFilterChipStyles();
+        ApplyFilter();
+    }
+
+    private void FilterOverdue7Button_Click(object sender, RoutedEventArgs e)
+    {
+        _overdueFilter = _overdueFilter == OverdueFilterMode.Overdue7Days
+            ? OverdueFilterMode.All
+            : OverdueFilterMode.Overdue7Days;
+        UpdateFilterChipStyles();
+        ApplyFilter();
+    }
+
+    private void FilterOverdue14Button_Click(object sender, RoutedEventArgs e)
+    {
+        _overdueFilter = _overdueFilter == OverdueFilterMode.Overdue14Days
+            ? OverdueFilterMode.All
+            : OverdueFilterMode.Overdue14Days;
+        UpdateFilterChipStyles();
+        ApplyFilter();
+    }
+
+    private async void RefreshButton_Click(object sender, RoutedEventArgs e)
+    {
+        await LoadPendingCorrespondencesAsync();
+    }
+
+    private void PendingDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        UpdateActionButtonsState();
+    }
+
+    private void PendingDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+        {
+            return;
+        }
+
+        OpenSelectedCase();
+    }
+
+    private void OpenCaseButton_Click(object sender, RoutedEventArgs e)
+    {
+        OpenSelectedCase();
+    }
+
+    private void OpenSelectedCase()
+    {
+        if (_isLoading || _isRecordingReply)
+        {
+            return;
+        }
+
+        if (PendingDataGrid.SelectedItem is not PendingCorrespondenceItem selected)
+        {
+            return;
+        }
+
+        SelectedCorrespondenceToOpen = selected;
+        DialogResult = true;
+        Close();
+    }
+
+    private async void RecordReplyButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isLoading || _isRecordingReply)
+        {
+            return;
+        }
+
+        if (PendingDataGrid.SelectedItem is not PendingCorrespondenceItem selected)
+        {
+            return;
+        }
+
+        var currentUserSession = _serviceProvider.GetService<ICurrentUserSession>();
+        int? currentUserId = currentUserSession?.CurrentUserId ?? App.CurrentUser?.Id;
+        if (!currentUserId.HasValue || currentUserId.Value <= 0)
+        {
+            WpfMessageBox.Show(
+                "تعذر تحديد المستخدم الحالي. يرجى إعادة تسجيل الدخول والمحاولة مرة أخرى.",
+                "خطأ في الجلسة",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            return;
+        }
+
+        _isRecordingReply = true;
+        UpdateActionButtonsState();
+        try
+        {
+            Case? fullCase;
+            using (BusyScope.Enter(RefreshButton, OpenCaseButton, RecordReplyButton))
+            {
+                fullCase = await _caseService.GetCaseByIdAsync(selected.CaseId);
+            }
+
+            var targetCorrespondence = fullCase?.Correspondences?
+                .FirstOrDefault(c => c.Id == selected.CorrespondenceId);
+
+            if (targetCorrespondence == null)
+            {
+                WpfMessageBox.Show(
+                    "المراسلة دي مش موجودة حالياً في قاعدة البيانات، ممكن تكون اتحذفت.",
+                    "المراسلة غير موجودة",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                await LoadPendingCorrespondencesAsync();
+                return;
+            }
+
+            var dialog = new CorrespondenceDialog(_caseService, _employeeService);
+            dialog.LoadForEdit(targetCorrespondence);
+            dialog.Owner = this;
+
+            if (dialog.ShowDialog() == true)
+            {
+                var updatedPayload = new Correspondence
+                {
+                    Id = targetCorrespondence.Id,
+                    CaseId = targetCorrespondence.CaseId,
+                    ManualReferenceNumber = dialog.ManualReferenceNumber,
+                    Sender = dialog.Sender,
+                    Receiver = dialog.Receiver,
+                    Subject = dialog.Subject,
+                    MessageContent = dialog.MessageContent,
+                    DateReceived = dialog.DateReceived,
+                    ResponseContent = dialog.ResponseContent,
+                    ResponseDate = dialog.ResponseDate
+                };
+
+                using (BusyScope.Enter(RefreshButton, OpenCaseButton, RecordReplyButton))
+                {
+                    await _caseService.UpdateCorrespondenceAsync(
+                        updatedPayload,
+                        currentUserId.Value,
+                        dialog.SelectedAuthorEmployeeId);
+                }
+
+                HasChanges = true;
+                await LoadPendingCorrespondencesAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            WpfMessageBox.Show(
+                $"تعذر حفظ الرد على المراسلة:\n{ex.Message}",
+                "خطأ في الحفظ",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+        finally
+        {
+            _isRecordingReply = false;
+            UpdateActionButtonsState();
+        }
+    }
+
+    private void CloseButton_Click(object sender, RoutedEventArgs e)
+    {
+        DialogResult = false;
+        Close();
+    }
+
+    private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject
+    {
+        var current = child;
+        while (current != null)
+        {
+            if (current is T target)
+            {
+                return target;
+            }
+
+            current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
+        }
+
+        return null;
+    }
+}

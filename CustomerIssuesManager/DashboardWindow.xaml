@@ -54,6 +54,12 @@
                             Style="{StaticResource PrimaryButtonStyle}"
                             ToolTip="الانتقال لشاشة إدارة المشاكل اليومية"
                             Margin="4"/>
+                    <Button x:Name="OpenPendingCorrespondencesButton"
+                            Content="⏳ مراسلات بانتظار الرد"
+                            Click="OpenPendingCorrespondences_Click"
+                            Style="{StaticResource WarningButtonStyle}"
+                            ToolTip="متابعة المراسلات التي لم يُسجَّل لها رد بعد والرد عليها أو فتح شكواها"
+                            Margin="4"/>
                     <Button x:Name="OpenAdvancedSearchButton"
                             Content="🔍 البحث المتقدم"
                             Click="OpenAdvancedSearch_Click"

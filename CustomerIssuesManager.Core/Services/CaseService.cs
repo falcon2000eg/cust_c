@@ -1018,7 +1018,13 @@ namespace CustomerIssuesManager.Core.Services
                             .MaxAsync() ?? 0;
                         correspondence.CaseSequenceNumber = maxCaseSequence + 1;
 
-                        // ترقيم سنوي تلقائي آمن ضد التكرار بنفس الصيغة المعتمدة (YYYY-NNNN)
+                        // الحفاظ على تاريخ الإرسال الصحيح المدخل من المستخدم والرجوع للتاريخ الحالي فقط عند القيم الفارغة/القديمة غير الصالحة
+                        if (correspondence.SentDate == default || correspondence.SentDate.Year <= 1900)
+                        {
+                            correspondence.SentDate = DateTime.Now;
+                        }
+
+                        // ترقيم سنوي تلقائي آمن ضد التكرار بنفس الصيغة المعتمدة (YYYY-NNNN) لسنة SentDate
                         var year = correspondence.SentDate.Year;
                         correspondence.YearlySequenceNumber = await ComputeNextYearlySequenceNumberAsync(context, year);
                         correspondence.CreatedById = resolvedAuthorId;
@@ -1366,6 +1372,72 @@ namespace CustomerIssuesManager.Core.Services
                 .OrderByDescending(c => c.SentDate)
                 .ThenByDescending(c => c.YearlySequenceNumber)
                 .ToListAsync();
+        }
+
+        /// <summary>
+        /// الحصول على المراسلات التي لم يُسجَّل لها رد بعد مرتبة من الأقدم إرسالاً (الأطول انتظاراً أولاً)
+        /// </summary>
+        public async Task<List<PendingCorrespondenceItem>> GetPendingReplyCorrespondencesAsync()
+        {
+            await using var lease = await AcquireContextAsync();
+            var candidates = await lease.Context.Correspondences
+                .AsNoTracking()
+                .Where(co => co.ResponseDate == null)
+                .OrderBy(co => co.SentDate)
+                .ThenBy(co => co.Id)
+                .Select(co => new
+                {
+                    co.Id,
+                    co.CaseId,
+                    CaseNumber = co.Case != null ? co.Case.CaseNumber : null,
+                    CustomerName = co.Case != null ? co.Case.CustomerName : string.Empty,
+                    SubscriberNumber = co.Case != null ? co.Case.SubscriberNumber : null,
+                    co.YearlySequenceNumber,
+                    co.ManualReferenceNumber,
+                    co.Sender,
+                    co.Receiver,
+                    co.Subject,
+                    co.SentDate,
+                    co.ResponseContent,
+                    CaseStatus = co.Case != null ? co.Case.Status : string.Empty,
+                    CasePriority = co.Case != null ? co.Case.Priority : null
+                })
+                .ToListAsync();
+
+            var today = DateTime.Today;
+            var results = new List<PendingCorrespondenceItem>(candidates.Count);
+
+            foreach (var row in candidates)
+            {
+                if (!string.IsNullOrWhiteSpace(row.ResponseContent))
+                {
+                    continue;
+                }
+
+                var displayCaseNumber = !string.IsNullOrWhiteSpace(row.CaseNumber)
+                    ? row.CaseNumber.Trim()
+                    : string.Create(CultureInfo.InvariantCulture, $"#{row.CaseId}");
+
+                results.Add(new PendingCorrespondenceItem
+                {
+                    CorrespondenceId = row.Id,
+                    CaseId = row.CaseId,
+                    CaseNumber = displayCaseNumber,
+                    CustomerName = row.CustomerName ?? string.Empty,
+                    SubscriberNumber = row.SubscriberNumber,
+                    YearlySequenceNumber = row.YearlySequenceNumber ?? string.Empty,
+                    ManualReferenceNumber = row.ManualReferenceNumber,
+                    Sender = row.Sender,
+                    Receiver = row.Receiver,
+                    Subject = row.Subject,
+                    SentDate = row.SentDate,
+                    WaitingDays = PendingCorrespondenceItem.ComputeWaitingDays(row.SentDate, today),
+                    CaseStatus = row.CaseStatus ?? string.Empty,
+                    CasePriority = CasePriorities.Normalize(row.CasePriority)
+                });
+            }
+
+            return results;
         }
 
         public async Task<IEnumerable<IssueCategory>> GetAllCategoriesAsync()
