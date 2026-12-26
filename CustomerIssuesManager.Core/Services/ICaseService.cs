@@ -30,7 +30,9 @@ namespace CustomerIssuesManager.Core.Services
             string? category,
             string? correspondenceText,
             string? attachmentText,
-            string? title = null);
+            string? title = null,
+            int? month = null,
+            string? caseNumber = null);
         Task DeleteAttachmentAsync(int attachmentId);
         Task DeleteCorrespondenceAsync(int correspondenceId);
         Task<IEnumerable<Case>> SearchCasesComprehensiveAsync(SearchCriteria criteria);

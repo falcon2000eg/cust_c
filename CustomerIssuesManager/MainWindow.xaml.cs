@@ -1,3 +1,4 @@
+using CustomerIssuesManager.Converters;
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
 using CustomerIssuesManager.Services;
@@ -39,15 +40,27 @@ namespace CustomerIssuesManager
         private const string StatusDeleted = "تم الحذف";
         private const string YearlySearchPlaceholder = "مثال: 2024-0001";
 
+        private enum QuickFilterChipMode
+        {
+            All,
+            Active,
+            Urgent,
+            CurrentMonth
+        }
+
+        private static readonly CaseMonthGroupConverter MonthGroupConverter = new();
+
         private readonly ICaseService _caseService;
         private readonly IServiceProvider _serviceProvider;
         private readonly ICurrentUserSession? _currentUserSession;
         private readonly NotificationService _notificationService;
         private readonly LoadingService _loadingService;
         private readonly DispatcherTimer _timer;
+        private readonly DispatcherTimer _quickSearchDebounceTimer;
         private readonly SemaphoreSlim _caseDataLoadLock = new(1, 1);
         private volatile bool _isRestoringDatabase;
         private int _selectCaseVersion;
+        private QuickFilterChipMode _activeQuickFilterChip = QuickFilterChipMode.All;
         private bool _initialDataLoaded;
         private bool _suppressSelectionChanged;
         private bool _isHandlingSelectionChange;
@@ -107,6 +120,13 @@ namespace CustomerIssuesManager
                 _timer.Tick += Timer_Tick;
                 _timer.Start();
                 Timer_Tick(this, EventArgs.Empty);
+
+                // Setup 200ms debounce timer for instant sidebar search
+                _quickSearchDebounceTimer = new DispatcherTimer
+                {
+                    Interval = TimeSpan.FromMilliseconds(200)
+                };
+                _quickSearchDebounceTimer.Tick += QuickSearchDebounceTimer_Tick;
                 System.Diagnostics.Debug.WriteLine("MainWindow: Timer setup completed");
 
                 // Initialize empty states for child tabs before a case is selected
@@ -647,6 +667,7 @@ namespace CustomerIssuesManager
                     await LoadStatusOptionsAsync();
                     await LoadPriorityOptionsAsync();
                     await LoadYearsAsync();
+                    await LoadMonthsAsync();
                     await LoadSortOptionsAsync();
                     await LoadSearchTypeOptionsAsync();
                     await LoadEmployeesAsync();
@@ -701,10 +722,12 @@ namespace CustomerIssuesManager
 
             await Dispatcher.InvokeAsync(() =>
             {
+                _quickSearchDebounceTimer.Stop();
                 _selectedCase = null;
                 _selectedCaseIndex = -1;
                 _allCases = new List<Case>();
                 _advancedSearchResults = null;
+                _activeQuickFilterChip = QuickFilterChipMode.All;
 
                 CasesListBox.SelectionChanged -= CasesListBox_SelectionChanged;
                 CasesListBox.SelectedItem = null;
@@ -713,6 +736,7 @@ namespace CustomerIssuesManager
 
                 ClearCaseDisplay();
                 ClearCaseChildGrids();
+                UpdateQuickFilterChipCounts();
                 UpdateCasesCount(0);
                 SetStatus(StatusLoading);
             });
@@ -730,10 +754,12 @@ namespace CustomerIssuesManager
             {
                 await Dispatcher.InvokeAsync(() =>
                 {
+                    _quickSearchDebounceTimer.Stop();
                     _selectedCase = null;
                     _selectedCaseIndex = -1;
                     _allCases = new List<Case>();
                     _advancedSearchResults = null;
+                    _activeQuickFilterChip = QuickFilterChipMode.All;
 
                     _isUpdatingFilters = true;
                     try
@@ -747,6 +773,7 @@ namespace CustomerIssuesManager
 
                     ClearCaseDisplay();
                     ClearCaseChildGrids();
+                    UpdateQuickFilterChipCounts();
                     UpdateSearchResultsSummary(0);
                     UpdateCasesCount(0);
                     SetStatus(StatusLoading);
@@ -758,6 +785,7 @@ namespace CustomerIssuesManager
                     await LoadStatusOptionsAsync();
                     await LoadPriorityOptionsAsync();
                     await LoadYearsAsync();
+                    await LoadMonthsAsync();
                     await LoadSortOptionsAsync();
                     await LoadSearchTypeOptionsAsync();
                     await LoadEmployeesAsync();
@@ -768,6 +796,7 @@ namespace CustomerIssuesManager
                 _isRestoringDatabase = false;
                 await Dispatcher.InvokeAsync(() =>
                 {
+                    UpdateQuickFilterChipCounts();
                     UpdateCasesList();
                     UpdateFilterIndicators();
                 });
@@ -1014,6 +1043,28 @@ namespace CustomerIssuesManager
             }
         }
 
+        private async Task LoadMonthsAsync()
+        {
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (MonthComboBox == null)
+                {
+                    return;
+                }
+
+                _isUpdatingFilters = true;
+                try
+                {
+                    MonthComboBox.ItemsSource = CaseNumberHelper.GetMonthFilterOptions().ToList();
+                    MonthComboBox.SelectedIndex = 0;
+                }
+                finally
+                {
+                    _isUpdatingFilters = false;
+                }
+            });
+        }
+
         private async Task LoadSortOptionsAsync()
         {
             try
@@ -1026,6 +1077,7 @@ namespace CustomerIssuesManager
                         SortComboBox.Items.Clear();
                         SortComboBox.Items.Add("تاريخ الإنشاء (الأحدث)");
                         SortComboBox.Items.Add("تاريخ الإنشاء (الأقدم)");
+                        SortComboBox.Items.Add("رقم الشكوى");
                         SortComboBox.Items.Add("اسم العميل");
                         SortComboBox.Items.Add("رقم المشترك");
                         SortComboBox.Items.Add("حالة المشكلة");
@@ -1056,6 +1108,7 @@ namespace CustomerIssuesManager
                 var searchTypes = new List<string>
                 {
                     "الكل",
+                    "رقم الشكوى",
                     "اسم العميل",
                     "عنوان القضية",
                     "رقم المشترك",
@@ -1098,6 +1151,7 @@ namespace CustomerIssuesManager
                 await Dispatcher.InvokeAsync(() =>
                 {
                     RefreshResponsibleEmployeeFilterOptions();
+                    UpdateQuickFilterChipCounts();
                     UpdateCasesList();
                     _notificationService.ShowSuccess("تم تحميل البيانات بنجاح", $"تم تحميل {_allCases.Count} مشكلة بنجاح");
                 });
@@ -1222,6 +1276,75 @@ namespace CustomerIssuesManager
             MarkUnsavedChanges();
         }
 
+        private bool IsMonthlyGroupingEnabled()
+        {
+            return MonthlyGroupingCheckBox?.IsChecked == true;
+        }
+
+        private void ApplyCasesGrouping(ICollectionView? view)
+        {
+            if (view == null)
+            {
+                return;
+            }
+
+            using (view.DeferRefresh())
+            {
+                view.GroupDescriptions.Clear();
+                if (IsMonthlyGroupingEnabled())
+                {
+                    view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(Case.CreatedDate), MonthGroupConverter));
+                }
+            }
+        }
+
+        private void UpdateQuickFilterChipCounts()
+        {
+            if (ChipActiveButton == null || ChipUrgentButton == null || ChipCurrentMonthButton == null || ChipAllButton == null)
+            {
+                return;
+            }
+
+            var now = DateTime.Now;
+            int totalCount = _allCases.Count;
+            int activeCount = _allCases.Count(c =>
+                !string.Equals(c.Status?.Trim(), "تم حلها", StringComparison.Ordinal) &&
+                !string.Equals(c.Status?.Trim(), "مغلقة", StringComparison.Ordinal));
+            int urgentCount = _allCases.Count(c =>
+                string.Equals(CasePriorities.Normalize(c.Priority), CasePriorities.Urgent, StringComparison.Ordinal));
+            int currentMonthCount = _allCases.Count(c =>
+                c.CreatedDate.HasValue &&
+                c.CreatedDate.Value.Year == now.Year &&
+                c.CreatedDate.Value.Month == now.Month);
+
+            ChipActiveButton.Content = $"النشطة ({activeCount})";
+            ChipUrgentButton.Content = $"عاجلة ({urgentCount})";
+            ChipCurrentMonthButton.Content = $"الشهر الحالي ({currentMonthCount})";
+            ChipAllButton.Content = $"الكل ({totalCount})";
+
+            UpdateQuickFilterChipStyles();
+        }
+
+        private void UpdateQuickFilterChipStyles()
+        {
+            if (ChipActiveButton == null || ChipUrgentButton == null || ChipCurrentMonthButton == null || ChipAllButton == null)
+            {
+                return;
+            }
+
+            var normalStyle = TryFindResource("QuickFilterChipStyle") as Style;
+            var activeStyle = TryFindResource("QuickFilterChipActiveStyle") as Style;
+            if (normalStyle == null || activeStyle == null)
+            {
+                return;
+            }
+
+            ChipActiveButton.Style = _activeQuickFilterChip == QuickFilterChipMode.Active ? activeStyle : normalStyle;
+            ChipUrgentButton.Style = _activeQuickFilterChip == QuickFilterChipMode.Urgent ? activeStyle : normalStyle;
+            ChipCurrentMonthButton.Style = _activeQuickFilterChip == QuickFilterChipMode.CurrentMonth ? activeStyle : normalStyle;
+            ChipAllButton.Style = _activeQuickFilterChip == QuickFilterChipMode.All ? activeStyle : normalStyle;
+        }
+
         private void UpdateCasesList()
         {
             if (CasesListBox == null)
@@ -1231,15 +1354,21 @@ namespace CustomerIssuesManager
 
             int? targetSelectedId = _selectedCase?.Id ?? (CasesListBox.SelectedItem is Case selected ? selected.Id : null);
             var sourceList = _advancedSearchResults ?? _allCases;
+            var currentSort = GetComboBoxSelectedText(SortComboBox);
+            var orderedSource = IsMonthlyGroupingEnabled()
+                ? SortCaseListForMonthlyGrouping(sourceList, currentSort)
+                : sourceList.ToList();
 
             _suppressSelectionChanged = true;
             try
             {
                 CasesListBox.ItemsSource = null;
-                CasesListBox.ItemsSource = sourceList.ToList();
+                CasesListBox.ItemsSource = orderedSource;
 
+                ICollectionView? view = CollectionViewSource.GetDefaultView(CasesListBox.ItemsSource);
                 if (_advancedSearchResults != null)
                 {
+                    ApplyCasesGrouping(view);
                     if (SearchResultsSummary != null)
                     {
                         SearchResultsSummary.Text = $"نتائج البحث المتقدم: {CasesListBox.Items.Count} مشكلة";
@@ -1620,7 +1749,19 @@ namespace CustomerIssuesManager
 
             SetResponsibleEmployeePicker(caseItem.ResponsibleEmployeeId, caseItem.ResponsibleEmployee);
             
-            // Update header labels
+            // Update header labels & read-only CaseNumber displays
+            var displayCaseNumber = CaseNumberHelper.GetDisplayNumber(caseItem, string.Empty);
+            if (HeaderCaseNumberButton != null)
+            {
+                HeaderCaseNumberButton.Content = displayCaseNumber;
+                HeaderCaseNumberButton.Visibility = string.IsNullOrWhiteSpace(displayCaseNumber)
+                    ? Visibility.Collapsed
+                    : Visibility.Visible;
+            }
+            if (CaseNumberTextBox != null)
+            {
+                CaseNumberTextBox.Text = displayCaseNumber;
+            }
             CustomerNameLabel.Text = caseItem.CustomerName;
             SolvedByLabel.Text = caseItem.SolvedBy?.Name ?? "";
 
@@ -1868,6 +2009,15 @@ namespace CustomerIssuesManager
                 ResponsibleEmployeeComboBox.SelectionChanged += ResponsibleEmployeeComboBox_SelectionChanged;
             }
             
+            if (HeaderCaseNumberButton != null)
+            {
+                HeaderCaseNumberButton.Content = string.Empty;
+                HeaderCaseNumberButton.Visibility = Visibility.Collapsed;
+            }
+            if (CaseNumberTextBox != null)
+            {
+                CaseNumberTextBox.Text = string.Empty;
+            }
             CustomerNameLabel.Text = "اختر مشكلة من القائمة";
             SolvedByLabel.Text = "";
             
@@ -2025,6 +2175,7 @@ namespace CustomerIssuesManager
                 var casePayload = new Case
                 {
                     Id = targetCase.Id,
+                    CaseNumber = targetCase.CaseNumber,
                     CustomerName = trimmedCustomerName,
                     Title = string.IsNullOrEmpty(trimmedTitle) ? null : trimmedTitle,
                     SubscriberNumber = subscriberNumberToSave,
@@ -2123,6 +2274,7 @@ namespace CustomerIssuesManager
                         savedSuccessfully = true;
 
                         RefreshResponsibleEmployeeFilterOptions();
+                        UpdateQuickFilterChipCounts();
 
                         if (refreshAfterSave)
                         {
@@ -2683,12 +2835,176 @@ namespace CustomerIssuesManager
             return comboBox.SelectedItem.ToString();
         }
 
+        private void HeaderCaseNumberButton_Click(object sender, RoutedEventArgs e)
+        {
+            var caseNumber = _selectedCase?.CaseNumber?.Trim();
+            if (string.IsNullOrWhiteSpace(caseNumber))
+            {
+                return;
+            }
+
+            try
+            {
+                System.Windows.Clipboard.SetText(caseNumber);
+                _notificationService.ShowSuccess("تم النسخ", $"تم نسخ رقم الشكوى: {caseNumber}");
+            }
+            catch (Exception ex)
+            {
+                _notificationService.ShowWarning("تعذر النسخ إلى الحافظة", ex.Message);
+            }
+        }
+
+        private void MonthlyGroupingCheckBox_Changed(object sender, RoutedEventArgs e)
+        {
+            if (!IsLoaded || _isUpdatingFilters || _isRestoringDatabase || CasesListBox?.ItemsSource == null)
+            {
+                return;
+            }
+
+            // Preserve selected case without firing SelectionChanged or a false unsaved-changes prompt
+            UpdateCasesList();
+        }
+
+        private void ApplyQuickFilterChip(QuickFilterChipMode targetMode)
+        {
+            if (_isRestoringDatabase || _loadingService.IsLoading)
+            {
+                return;
+            }
+
+            _quickSearchDebounceTimer.Stop();
+            var nextMode = targetMode == QuickFilterChipMode.All
+                ? QuickFilterChipMode.All
+                : (_activeQuickFilterChip == targetMode ? QuickFilterChipMode.All : targetMode);
+
+            _isUpdatingFilters = true;
+            try
+            {
+                _advancedSearchResults = null;
+                var previousMode = _activeQuickFilterChip;
+                _activeQuickFilterChip = nextMode;
+
+                // Synchronize corresponding dropdowns cleanly so AdvancedFiltersExpander & ClearFilters stay accurate
+                if (nextMode == QuickFilterChipMode.All)
+                {
+                    if (StatusFilterComboBox?.Items.Count > 0) StatusFilterComboBox.SelectedIndex = 0;
+                    if (PriorityFilterComboBox?.Items.Count > 0) PriorityFilterComboBox.SelectedIndex = 0;
+                    if (YearComboBox?.Items.Count > 0) YearComboBox.SelectedIndex = 0;
+                    if (MonthComboBox?.Items.Count > 0) MonthComboBox.SelectedIndex = 0;
+                }
+                else if (nextMode == QuickFilterChipMode.Active)
+                {
+                    if (StatusFilterComboBox?.Items.Count > 0) StatusFilterComboBox.SelectedIndex = 0;
+                    if (previousMode == QuickFilterChipMode.Urgent && PriorityFilterComboBox?.Items.Count > 0)
+                        PriorityFilterComboBox.SelectedIndex = 0;
+                    if (previousMode == QuickFilterChipMode.CurrentMonth)
+                    {
+                        if (YearComboBox?.Items.Count > 0) YearComboBox.SelectedIndex = 0;
+                        if (MonthComboBox?.Items.Count > 0) MonthComboBox.SelectedIndex = 0;
+                    }
+                }
+                else if (nextMode == QuickFilterChipMode.Urgent)
+                {
+                    if (PriorityFilterComboBox != null)
+                        PriorityFilterComboBox.SelectedItem = CasePriorities.Urgent;
+                    if (previousMode == QuickFilterChipMode.CurrentMonth)
+                    {
+                        if (YearComboBox?.Items.Count > 0) YearComboBox.SelectedIndex = 0;
+                        if (MonthComboBox?.Items.Count > 0) MonthComboBox.SelectedIndex = 0;
+                    }
+                }
+                else if (nextMode == QuickFilterChipMode.CurrentMonth)
+                {
+                    var now = DateTime.Now;
+                    var currentYearText = now.Year.ToString(CultureInfo.InvariantCulture);
+                    if (YearComboBox != null)
+                    {
+                        if (!YearComboBox.Items.Contains(currentYearText))
+                        {
+                            YearComboBox.Items.Insert(1, currentYearText);
+                        }
+                        YearComboBox.SelectedItem = currentYearText;
+                    }
+
+                    if (MonthComboBox != null)
+                    {
+                        MonthComboBox.SelectedItem = CaseNumberHelper.FormatMonthFilterOption(now.Month);
+                    }
+
+                    if (previousMode == QuickFilterChipMode.Urgent && PriorityFilterComboBox?.Items.Count > 0)
+                        PriorityFilterComboBox.SelectedIndex = 0;
+                }
+            }
+            finally
+            {
+                _isUpdatingFilters = false;
+            }
+
+            UpdateQuickFilterChipStyles();
+            UpdateCasesList();
+        }
+
+        private void ChipActiveButton_Click(object sender, RoutedEventArgs e) => ApplyQuickFilterChip(QuickFilterChipMode.Active);
+        private void ChipUrgentButton_Click(object sender, RoutedEventArgs e) => ApplyQuickFilterChip(QuickFilterChipMode.Urgent);
+        private void ChipCurrentMonthButton_Click(object sender, RoutedEventArgs e) => ApplyQuickFilterChip(QuickFilterChipMode.CurrentMonth);
+        private void ChipAllButton_Click(object sender, RoutedEventArgs e) => ApplyQuickFilterChip(QuickFilterChipMode.All);
+
+        private void SyncQuickFilterChipFromDropdowns()
+        {
+            var statusFilter = GetComboBoxSelectedText(StatusFilterComboBox);
+            var priorityFilter = GetComboBoxSelectedText(PriorityFilterComboBox);
+            var yearFilter = GetComboBoxSelectedText(YearComboBox);
+            var monthFilter = GetComboBoxSelectedText(MonthComboBox);
+
+            var now = DateTime.Now;
+            var currentYearStr = now.Year.ToString(CultureInfo.InvariantCulture);
+            var currentMonthStr = CaseNumberHelper.FormatMonthFilterOption(now.Month);
+
+            if (_activeQuickFilterChip == QuickFilterChipMode.Active && IsSpecificDropdownFilter(statusFilter))
+            {
+                _activeQuickFilterChip = QuickFilterChipMode.All;
+            }
+            else if (_activeQuickFilterChip == QuickFilterChipMode.Urgent &&
+                     !string.Equals(priorityFilter, CasePriorities.Urgent, StringComparison.Ordinal))
+            {
+                _activeQuickFilterChip = QuickFilterChipMode.All;
+            }
+            else if (_activeQuickFilterChip == QuickFilterChipMode.CurrentMonth &&
+                     (!string.Equals(yearFilter, currentYearStr, StringComparison.Ordinal) ||
+                      !string.Equals(monthFilter, currentMonthStr, StringComparison.Ordinal)))
+            {
+                _activeQuickFilterChip = QuickFilterChipMode.All;
+            }
+
+            if (_activeQuickFilterChip == QuickFilterChipMode.All)
+            {
+                if (string.Equals(priorityFilter, CasePriorities.Urgent, StringComparison.Ordinal) &&
+                    !IsSpecificDropdownFilter(statusFilter) &&
+                    !IsSpecificDropdownFilter(yearFilter) &&
+                    !IsSpecificDropdownFilter(monthFilter))
+                {
+                    _activeQuickFilterChip = QuickFilterChipMode.Urgent;
+                }
+                else if (string.Equals(yearFilter, currentYearStr, StringComparison.Ordinal) &&
+                         string.Equals(monthFilter, currentMonthStr, StringComparison.Ordinal) &&
+                         !IsSpecificDropdownFilter(statusFilter) &&
+                         !IsSpecificDropdownFilter(priorityFilter))
+                {
+                    _activeQuickFilterChip = QuickFilterChipMode.CurrentMonth;
+                }
+            }
+
+            UpdateQuickFilterChipStyles();
+        }
+
         private void OnSidebarFilterChanged()
         {
             if (_isUpdatingFilters || _isRestoringDatabase)
             {
                 return;
             }
+
+            SyncQuickFilterChipFromDropdowns();
 
             if (_advancedSearchResults != null)
             {
@@ -2702,11 +3018,75 @@ namespace CustomerIssuesManager
 
         private void QuickSearchBox_TextChanged(object sender, TextChangedEventArgs e)
         {
+            if (_isUpdatingFilters || _isRestoringDatabase || _loadingService.IsLoading)
+            {
+                _quickSearchDebounceTimer.Stop();
+                return;
+            }
+
+            _quickSearchDebounceTimer.Stop();
+            _quickSearchDebounceTimer.Start();
+        }
+
+        private void QuickSearchDebounceTimer_Tick(object? sender, EventArgs e)
+        {
+            _quickSearchDebounceTimer.Stop();
+            if (_isUpdatingFilters || _isRestoringDatabase || _loadingService.IsLoading)
+            {
+                return;
+            }
+
             OnSidebarFilterChanged();
+        }
+
+        private async void QuickSearchBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key != Key.Enter)
+            {
+                return;
+            }
+
+            e.Handled = true;
+            _quickSearchDebounceTimer.Stop();
+
+            if (_isUpdatingFilters || _isRestoringDatabase || _loadingService.IsLoading || _isSaving || _isDeleting)
+            {
+                return;
+            }
+
+            OnSidebarFilterChanged();
+
+            var displayed = GetCurrentlyDisplayedCases();
+            if (displayed.Count == 1)
+            {
+                try
+                {
+                    // Route through unsaved-changes-aware navigation so edits on another case are never silently discarded
+                    await SwitchToCaseAsync(displayed[0].Id);
+                }
+                catch (Exception ex)
+                {
+                    _notificationService.ShowError("خطأ في فتح المشكلة", ex.Message);
+                }
+            }
+            else if (displayed.Count > 1)
+            {
+                var firstMatch = displayed[0];
+                CasesListBox.ScrollIntoView(firstMatch);
+                CasesListBox.Focus();
+                _ = Dispatcher.InvokeAsync(() =>
+                {
+                    if (CasesListBox.ItemContainerGenerator.ContainerFromItem(firstMatch) is ListBoxItem container)
+                    {
+                        container.Focus();
+                    }
+                }, DispatcherPriority.Background);
+            }
         }
 
         private void QuickSearchButton_Click(object sender, RoutedEventArgs e)
         {
+            _quickSearchDebounceTimer.Stop();
             OnSidebarFilterChanged();
         }
 
@@ -2730,6 +3110,11 @@ namespace CustomerIssuesManager
             OnSidebarFilterChanged();
         }
 
+        private void MonthComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            OnSidebarFilterChanged();
+        }
+
         private void ApplyCurrentFilters()
         {
             if (_isUpdatingFilters || _isRestoringDatabase || CasesListBox?.ItemsSource == null)
@@ -2745,29 +3130,79 @@ namespace CustomerIssuesManager
 
             var searchText = QuickSearchBox?.Text?.Trim() ?? string.Empty;
             var yearFilter = GetComboBoxSelectedText(YearComboBox);
+            var monthFilter = GetComboBoxSelectedText(MonthComboBox);
             var searchType = GetComboBoxSelectedText(SearchTypeComboBox);
             var statusFilter = GetComboBoxSelectedText(StatusFilterComboBox);
             var categoryFilter = GetComboBoxSelectedText(CategoryFilterComboBox);
             var priorityFilter = GetComboBoxSelectedText(PriorityFilterComboBox);
             var responsibleEmployeeFilter = GetComboBoxSelectedText(ResponsibleEmployeeFilterComboBox);
+            var activeChip = _activeQuickFilterChip;
+            var currentDate = DateTime.Now;
 
-            if (!CaseFilterHelper.HasActiveFilter(searchText, yearFilter, statusFilter, categoryFilter, priorityFilter, responsibleEmployeeFilter))
+            bool hasBaseFilter = CaseFilterHelper.HasActiveFilter(
+                searchText,
+                yearFilter,
+                statusFilter,
+                categoryFilter,
+                priorityFilter,
+                responsibleEmployeeFilter,
+                monthFilter);
+            bool hasChipFilter = activeChip != QuickFilterChipMode.All;
+
+            using (view.DeferRefresh())
             {
-                view.Filter = null;
-            }
-            else
-            {
-                view.Filter = item =>
-                    item is Case caseItem &&
-                    CaseFilterHelper.MatchesFilter(
-                        caseItem,
-                        searchText,
-                        searchType,
-                        yearFilter,
-                        statusFilter,
-                        categoryFilter,
-                        priorityFilter,
-                        responsibleEmployeeFilter);
+                view.GroupDescriptions.Clear();
+                if (IsMonthlyGroupingEnabled())
+                {
+                    view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(Case.CreatedDate), MonthGroupConverter));
+                }
+
+                if (!hasBaseFilter && !hasChipFilter)
+                {
+                    view.Filter = null;
+                }
+                else
+                {
+                    view.Filter = item =>
+                    {
+                        if (item is not Case caseItem)
+                        {
+                            return false;
+                        }
+
+                        if (activeChip == QuickFilterChipMode.Active &&
+                            (string.Equals(caseItem.Status?.Trim(), "تم حلها", StringComparison.Ordinal) ||
+                             string.Equals(caseItem.Status?.Trim(), "مغلقة", StringComparison.Ordinal)))
+                        {
+                            return false;
+                        }
+
+                        if (activeChip == QuickFilterChipMode.Urgent &&
+                            !string.Equals(CasePriorities.Normalize(caseItem.Priority), CasePriorities.Urgent, StringComparison.Ordinal))
+                        {
+                            return false;
+                        }
+
+                        if (activeChip == QuickFilterChipMode.CurrentMonth &&
+                            (!caseItem.CreatedDate.HasValue ||
+                             caseItem.CreatedDate.Value.Year != currentDate.Year ||
+                             caseItem.CreatedDate.Value.Month != currentDate.Month))
+                        {
+                            return false;
+                        }
+
+                        return CaseFilterHelper.MatchesFilter(
+                            caseItem,
+                            searchText,
+                            searchType,
+                            yearFilter,
+                            statusFilter,
+                            categoryFilter,
+                            priorityFilter,
+                            responsibleEmployeeFilter,
+                            monthFilter);
+                    };
+                }
             }
 
             var displayedCount = CasesListBox.Items.Count;
@@ -2791,6 +3226,7 @@ namespace CustomerIssuesManager
             var categoryFilter = GetComboBoxSelectedText(CategoryFilterComboBox);
             var priorityFilter = GetComboBoxSelectedText(PriorityFilterComboBox);
             var yearFilter = GetComboBoxSelectedText(YearComboBox);
+            var monthFilter = GetComboBoxSelectedText(MonthComboBox);
             var responsibleFilter = GetComboBoxSelectedText(ResponsibleEmployeeFilterComboBox);
 
             int activeAdvancedCount = 0;
@@ -2798,6 +3234,7 @@ namespace CustomerIssuesManager
             if (IsSpecificDropdownFilter(categoryFilter)) activeAdvancedCount++;
             if (IsSpecificDropdownFilter(priorityFilter)) activeAdvancedCount++;
             if (IsSpecificDropdownFilter(yearFilter)) activeAdvancedCount++;
+            if (IsSpecificDropdownFilter(monthFilter)) activeAdvancedCount++;
             if (IsSpecificDropdownFilter(responsibleFilter)) activeAdvancedCount++;
 
             if (AdvancedFiltersExpander != null)
@@ -2811,13 +3248,15 @@ namespace CustomerIssuesManager
             {
                 bool hasAnyActiveFilter =
                     _advancedSearchResults != null ||
+                    _activeQuickFilterChip != QuickFilterChipMode.All ||
                     CaseFilterHelper.HasActiveFilter(
                         searchText,
                         yearFilter,
                         statusFilter,
                         categoryFilter,
                         priorityFilter,
-                        responsibleFilter);
+                        responsibleFilter,
+                        monthFilter);
 
                 ClearFiltersButton.IsEnabled = hasAnyActiveFilter;
             }
@@ -2830,6 +3269,7 @@ namespace CustomerIssuesManager
                 return;
             }
 
+            _quickSearchDebounceTimer.Stop();
             _isUpdatingFilters = true;
             try
             {
@@ -2838,8 +3278,10 @@ namespace CustomerIssuesManager
                 if (CategoryFilterComboBox?.Items.Count > 0) CategoryFilterComboBox.SelectedIndex = 0;
                 if (PriorityFilterComboBox?.Items.Count > 0) PriorityFilterComboBox.SelectedIndex = 0;
                 if (YearComboBox?.Items.Count > 0) YearComboBox.SelectedIndex = 0;
+                if (MonthComboBox?.Items.Count > 0) MonthComboBox.SelectedIndex = 0;
                 if (SearchTypeComboBox?.Items.Count > 0) SearchTypeComboBox.SelectedIndex = 0;
                 if (ResponsibleEmployeeFilterComboBox?.Items.Count > 0) ResponsibleEmployeeFilterComboBox.SelectedIndex = 0;
+                _activeQuickFilterChip = QuickFilterChipMode.All;
                 _advancedSearchResults = null;
             }
             finally
@@ -2847,6 +3289,7 @@ namespace CustomerIssuesManager
                 _isUpdatingFilters = false;
             }
 
+            UpdateQuickFilterChipStyles();
             UpdateCasesList();
             UpdateFilterIndicators();
         }
@@ -2942,8 +3385,9 @@ namespace CustomerIssuesManager
         {
             return sortBy switch
             {
-                "تاريخ الإنشاء (الأحدث)" => source.OrderByDescending(c => c.CreatedDate).ToList(),
-                "تاريخ الإنشاء (الأقدم)" => source.OrderBy(c => c.CreatedDate).ToList(),
+                "تاريخ الإنشاء (الأحدث)" => source.OrderByDescending(c => c.CreatedDate).ThenByDescending(c => c.Id).ToList(),
+                "تاريخ الإنشاء (الأقدم)" => source.OrderBy(c => c.CreatedDate).ThenBy(c => c.Id).ToList(),
+                "رقم الشكوى" => source.OrderByDescending(c => c.CaseNumber ?? string.Empty, StringComparer.Ordinal).ThenByDescending(c => c.Id).ToList(),
                 "اسم العميل" => source.OrderBy(c => c.CustomerName).ToList(),
                 "رقم المشترك" => source.OrderBy(c => c.SubscriberNumber ?? "").ToList(),
                 "حالة المشكلة" => source.OrderBy(c => c.Status).ToList(),
@@ -2954,7 +3398,29 @@ namespace CustomerIssuesManager
                     .ThenByDescending(c => c.CreatedDate)
                     .ToList(),
                 "التصنيف" => source.OrderBy(c => c.Category?.CategoryName).ToList(),
-                _ => source.OrderByDescending(c => c.CreatedDate).ToList()
+                _ => source.OrderByDescending(c => c.CreatedDate).ThenByDescending(c => c.Id).ToList()
+            };
+        }
+
+        private static List<Case> SortCaseListForMonthlyGrouping(IEnumerable<Case> source, string? sortBy)
+        {
+            var grouped = source.OrderByDescending(c => CaseNumberHelper.GetMonthGroupKey(c.CreatedDate), StringComparer.Ordinal);
+            return sortBy switch
+            {
+                "تاريخ الإنشاء (الأحدث)" => grouped.ThenByDescending(c => c.CreatedDate).ThenByDescending(c => c.Id).ToList(),
+                "تاريخ الإنشاء (الأقدم)" => grouped.ThenBy(c => c.CreatedDate).ThenBy(c => c.Id).ToList(),
+                "رقم الشكوى" => grouped.ThenByDescending(c => c.CaseNumber ?? string.Empty, StringComparer.Ordinal).ThenByDescending(c => c.Id).ToList(),
+                "اسم العميل" => grouped.ThenBy(c => c.CustomerName).ToList(),
+                "رقم المشترك" => grouped.ThenBy(c => c.SubscriberNumber ?? "").ToList(),
+                "حالة المشكلة" => grouped.ThenBy(c => c.Status).ToList(),
+                "الأولوية" => grouped.ThenBy(c => CasePriorities.GetSortOrder(c.Priority)).ThenByDescending(c => c.CreatedDate).ToList(),
+                "الموظف المسؤول" => grouped
+                    .ThenBy(c => string.IsNullOrWhiteSpace(c.ResponsibleEmployee?.Name) ? 1 : 0)
+                    .ThenBy(c => c.ResponsibleEmployee?.Name ?? string.Empty)
+                    .ThenByDescending(c => c.CreatedDate)
+                    .ToList(),
+                "التصنيف" => grouped.ThenBy(c => c.Category?.CategoryName).ToList(),
+                _ => grouped.ThenByDescending(c => c.CreatedDate).ThenByDescending(c => c.Id).ToList()
             };
         }
 
@@ -3957,6 +4423,17 @@ namespace CustomerIssuesManager
                 parts.Add($"السنة: {yearFilter}");
             }
 
+            var monthFilter = GetComboBoxSelectedText(MonthComboBox);
+            if (!string.IsNullOrWhiteSpace(monthFilter) && monthFilter != "الكل")
+            {
+                parts.Add($"الشهر: {monthFilter}");
+            }
+
+            if (_activeQuickFilterChip == QuickFilterChipMode.Active)
+            {
+                parts.Add("النطاق السريع: المشاكل النشطة");
+            }
+
             return parts.Count > 0 ? string.Join(" | ", parts) : "جميع المشاكل";
         }
 
@@ -4533,6 +5010,11 @@ namespace CustomerIssuesManager
             }
 
             _timer?.Stop();
+            if (_quickSearchDebounceTimer != null)
+            {
+                _quickSearchDebounceTimer.Stop();
+                _quickSearchDebounceTimer.Tick -= QuickSearchDebounceTimer_Tick;
+            }
             base.OnClosed(e);
 
             if (_isSwitchingUser)

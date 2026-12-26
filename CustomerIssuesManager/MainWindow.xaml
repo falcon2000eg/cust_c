@@ -20,8 +20,8 @@
             <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="8"/>
-            <Setter Property="Padding" Value="12"/>
-            <Setter Property="Margin" Value="0,3"/>
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="Margin" Value="0,2.5"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
@@ -34,6 +34,101 @@
                     <Setter Property="BorderThickness" Value="2"/>
                 </DataTrigger>
             </Style.Triggers>
+        </Style>
+
+        <!-- Compact Quick Filter Chip Styles -->
+        <Style x:Key="QuickFilterChipStyle" TargetType="Button">
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="Background" Value="{StaticResource SurfaceWhiteBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,3"/>
+            <Setter Property="Margin" Value="0,2,4,2"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ChipBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="12"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ChipBorder" Property="BorderBrush" Value="{StaticResource PrimaryBrush}"/>
+                                <Setter TargetName="ChipBorder" Property="Background" Value="{StaticResource SurfaceSelectedBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="QuickFilterChipActiveStyle" TargetType="Button" BasedOn="{StaticResource QuickFilterChipStyle}">
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="Background" Value="{StaticResource PrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource PrimaryBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ChipBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="12"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ChipBorder" Property="Background" Value="{StaticResource PrimaryHoverBrush}"/>
+                                <Setter TargetName="ChipBorder" Property="BorderBrush" Value="{StaticResource PrimaryHoverBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Clickable CaseNumber Header Badge Button -->
+        <Style x:Key="HeaderCaseNumberBadgeButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource DarkControlBrush}"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="{StaticResource HeaderSubtleTextBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontFamily" Value="{StaticResource AppMonoFontFamily}"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Padding" Value="10,3"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FlowDirection" Value="LeftToRight"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="BadgeBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="12"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="BadgeBorder" Property="Background" Value="{StaticResource PrimaryBrush}"/>
+                                <Setter TargetName="BadgeBorder" Property="BorderBrush" Value="#FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Window.Resources>
 
@@ -180,6 +275,51 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
+                    <!-- Quick Filter Chips & Monthly Grouping Toggle -->
+                    <Border Grid.Row="0"
+                            Background="{StaticResource SurfaceWhiteBrush}"
+                            BorderBrush="{StaticResource BorderSubtleBrush}"
+                            BorderThickness="0,0,0,1"
+                            CornerRadius="8,8,0,0"
+                            Padding="8,7">
+                        <StackPanel>
+                            <WrapPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                <Button x:Name="ChipActiveButton"
+                                        Content="النشطة (0)"
+                                        Style="{StaticResource QuickFilterChipStyle}"
+                                        ToolTip="عرض المشاكل النشطة (غير محلولة وغير مغلقة)"
+                                        Click="ChipActiveButton_Click"/>
+                                <Button x:Name="ChipUrgentButton"
+                                        Content="عاجلة (0)"
+                                        Style="{StaticResource QuickFilterChipStyle}"
+                                        ToolTip="عرض المشاكل ذات الأولوية العاجلة"
+                                        Click="ChipUrgentButton_Click"/>
+                                <Button x:Name="ChipCurrentMonthButton"
+                                        Content="الشهر الحالي (0)"
+                                        Style="{StaticResource QuickFilterChipStyle}"
+                                        ToolTip="عرض مشاكل الشهر الحالي فقط"
+                                        Click="ChipCurrentMonthButton_Click"/>
+                                <Button x:Name="ChipAllButton"
+                                        Content="الكل (0)"
+                                        Style="{StaticResource QuickFilterChipActiveStyle}"
+                                        ToolTip="عرض جميع المشاكل"
+                                        Click="ChipAllButton_Click"/>
+                            </WrapPanel>
+
+                            <CheckBox x:Name="MonthlyGroupingCheckBox"
+                                      Content="تجميع شهري"
+                                      IsChecked="True"
+                                      FontSize="12"
+                                      FontWeight="SemiBold"
+                                      Foreground="{StaticResource TextSecondaryBrush}"
+                                      VerticalContentAlignment="Center"
+                                      Margin="2,2,0,0"
+                                      ToolTip="تجميع المشاكل حسب الشهر والسنة مع إمكانية الطي والفتح السريع"
+                                      Checked="MonthlyGroupingCheckBox_Changed"
+                                      Unchecked="MonthlyGroupingCheckBox_Changed"/>
+                        </StackPanel>
+                    </Border>
+
                     <!-- Cases List + Empty State Overlay (UI #9) -->
                     <Grid Grid.Row="1" Margin="6">
                         <ListBox x:Name="CasesListBox"
@@ -188,9 +328,61 @@
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                  ScrollViewer.CanContentScroll="True"
                                  VirtualizingPanel.IsVirtualizing="True"
+                                 VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                                  VirtualizingPanel.VirtualizationMode="Recycling"
                                  HorizontalContentAlignment="Stretch"
                                  SelectionChanged="CasesListBox_SelectionChanged">
+                            <ListBox.GroupStyle>
+                                <GroupStyle>
+                                    <GroupStyle.ContainerStyle>
+                                        <Style TargetType="{x:Type GroupItem}">
+                                            <Setter Property="Margin" Value="0,0,0,4"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="{x:Type GroupItem}">
+                                                        <Expander IsExpanded="True"
+                                                                  BorderThickness="0"
+                                                                  Background="Transparent">
+                                                            <Expander.Header>
+                                                                <Border Background="{StaticResource SurfaceWhiteBrush}"
+                                                                        BorderBrush="{StaticResource BorderSubtleBrush}"
+                                                                        BorderThickness="1"
+                                                                        CornerRadius="5"
+                                                                        Padding="8,4"
+                                                                        Margin="0,2">
+                                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding Name, Converter={StaticResource CaseMonthGroupHeaderConverter}}"
+                                                                                   FontWeight="Bold"
+                                                                                   FontSize="12.5"
+                                                                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                                                                   VerticalAlignment="Center"/>
+                                                                        <TextBlock Text=" ("
+                                                                                   FontWeight="SemiBold"
+                                                                                   FontSize="12"
+                                                                                   Foreground="{StaticResource PrimaryBrush}"
+                                                                                   VerticalAlignment="Center"/>
+                                                                        <TextBlock Text="{Binding ItemCount}"
+                                                                                   FontWeight="Bold"
+                                                                                   FontSize="12"
+                                                                                   Foreground="{StaticResource PrimaryBrush}"
+                                                                                   VerticalAlignment="Center"/>
+                                                                        <TextBlock Text=")"
+                                                                                   FontWeight="SemiBold"
+                                                                                   FontSize="12"
+                                                                                   Foreground="{StaticResource PrimaryBrush}"
+                                                                                   VerticalAlignment="Center"/>
+                                                                    </StackPanel>
+                                                                </Border>
+                                                            </Expander.Header>
+                                                            <ItemsPresenter Margin="0,2,0,0"/>
+                                                        </Expander>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </GroupStyle.ContainerStyle>
+                                </GroupStyle>
+                            </ListBox.GroupStyle>
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <Border Style="{StaticResource CaseCardStyle}"
@@ -204,22 +396,86 @@
 
                                             <!-- Status Indicator -->
                                             <Ellipse Grid.Column="0"
-                                                     Width="12" Height="12"
+                                                     Width="10" Height="10"
                                                      Fill="{Binding Status, Converter={StaticResource StatusToColorConverter}}"
                                                      VerticalAlignment="Top"
-                                                     Margin="0,4,10,0"/>
+                                                     Margin="0,6,8,0"/>
 
-                                            <!-- Case Info -->
+                                            <!-- Compact Scannable Case Info -->
                                             <StackPanel Grid.Column="1">
-                                                <TextBlock Text="{Binding CustomerName}"
-                                                           FontWeight="Bold"
-                                                           FontSize="14"
+                                                <!-- Row 1: Prominent LTR CaseNumber Badge + CustomerName -->
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <Border Grid.Column="0"
+                                                            Background="{StaticResource SurfaceSelectedBrush}"
+                                                            BorderBrush="{StaticResource PrimaryBrush}"
+                                                            BorderThickness="0.75"
+                                                            CornerRadius="4"
+                                                            Padding="5,1"
+                                                            Margin="0,0,6,0"
+                                                            VerticalAlignment="Center">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding CaseNumber}" Value="{x:Null}">
+                                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding CaseNumber}" Value="">
+                                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <TextBlock Text="{Binding CaseNumber}"
+                                                                   FlowDirection="LeftToRight"
+                                                                   FontFamily="{StaticResource AppMonoFontFamily}"
+                                                                   FontWeight="Bold"
+                                                                   FontSize="11.5"
+                                                                   Foreground="{StaticResource PrimaryBrush}"/>
+                                                    </Border>
+
+                                                    <TextBlock Grid.Column="1"
+                                                               Text="{Binding CustomerName}"
+                                                               FontWeight="Bold"
+                                                               FontSize="13.5"
+                                                               Foreground="{StaticResource TextPrimaryBrush}"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               VerticalAlignment="Center"/>
+                                                </Grid>
+
+                                                <!-- Row 2: Crisp High-Contrast LTR SubscriberNumber (when present) -->
+                                                <TextBlock Text="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}"
+                                                           FlowDirection="LeftToRight"
+                                                           TextAlignment="Right"
+                                                           FontFamily="{StaticResource AppMonoFontFamily}"
+                                                           FontWeight="SemiBold"
                                                            Foreground="{StaticResource TextPrimaryBrush}"
-                                                           TextTrimming="CharacterEllipsis"/>
+                                                           FontSize="12"
+                                                           Margin="0,3,0,0">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding SubscriberNumber}" Value="{x:Null}">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding SubscriberNumber}" Value="">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+
                                                 <TextBlock Text="{Binding Title}"
                                                            FontWeight="SemiBold"
-                                                           FontSize="12.5"
-                                                           Foreground="{StaticResource PrimaryBrush}"
+                                                           FontSize="11.5"
+                                                           Foreground="{StaticResource TextSecondaryBrush}"
                                                            TextTrimming="CharacterEllipsis"
                                                            Margin="0,2,0,0">
                                                     <TextBlock.Style>
@@ -236,50 +492,40 @@
                                                         </Style>
                                                     </TextBlock.Style>
                                                 </TextBlock>
-                                                <TextBlock Text="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}"
-                                                           FlowDirection="LeftToRight"
-                                                           TextAlignment="Right"
-                                                           Foreground="{StaticResource TextMutedBrush}"
-                                                           FontSize="12"
-                                                           Margin="0,2,0,0"/>
-                                                <TextBlock Text="{Binding ProblemDescription}"
-                                                           TextTrimming="CharacterEllipsis"
-                                                           Foreground="{StaticResource TextMutedBrush}"
-                                                           FontSize="12"
-                                                           LineHeight="19"
-                                                           LineStackingStrategy="BlockLineHeight"
-                                                           Margin="0,4,0,0"
-                                                           MaxHeight="38"
-                                                           TextWrapping="Wrap"/>
+
+                                                <!-- Row 3: Compact Category / Status / Priority Badges + Responsible Employee -->
                                                 <WrapPanel Orientation="Horizontal"
-                                                           Margin="0,6,0,0">
+                                                           Margin="0,4,0,0">
                                                     <Border Background="{Binding Category.ColorCode, Converter={StaticResource ColorCodeToBrushConverter}}"
-                                                            CornerRadius="10"
-                                                            Padding="8,2"
-                                                            Margin="0,2,4,2">
+                                                            CornerRadius="9"
+                                                            Padding="6,1.5"
+                                                            Margin="0,1.5,4,1.5">
                                                         <TextBlock Text="{Binding Category.CategoryName}"
-                                                                   Style="{StaticResource BadgeTextStyle}"/>
+                                                                   Style="{StaticResource BadgeTextStyle}"
+                                                                   FontSize="10.5"/>
                                                     </Border>
 
                                                     <Border Background="{Binding Status, Converter={StaticResource StatusToColorConverter}}"
-                                                            CornerRadius="10"
-                                                            Padding="8,2"
-                                                            Margin="0,2,4,2">
+                                                            CornerRadius="9"
+                                                            Padding="6,1.5"
+                                                            Margin="0,1.5,4,1.5">
                                                         <TextBlock Text="{Binding Status}"
-                                                                   Style="{StaticResource BadgeTextStyle}"/>
+                                                                   Style="{StaticResource BadgeTextStyle}"
+                                                                   FontSize="10.5"/>
                                                     </Border>
 
                                                     <Border Background="{Binding Priority, Converter={StaticResource PriorityToColorConverter}}"
-                                                            CornerRadius="10"
-                                                            Padding="8,2"
-                                                            Margin="0,2,0,2">
+                                                            CornerRadius="9"
+                                                            Padding="6,1.5"
+                                                            Margin="0,1.5,0,1.5">
                                                         <TextBlock Text="{Binding Priority}"
-                                                                   Style="{StaticResource BadgeTextStyle}"/>
+                                                                   Style="{StaticResource BadgeTextStyle}"
+                                                                   FontSize="10.5"/>
                                                     </Border>
                                                 </WrapPanel>
                                                 <TextBlock Foreground="{StaticResource TextMutedBrush}"
-                                                           FontSize="11.5"
-                                                           Margin="0,4,0,0"
+                                                           FontSize="11"
+                                                           Margin="0,3,0,0"
                                                            TextTrimming="CharacterEllipsis">
                                                     <TextBlock.Style>
                                                         <Style TargetType="TextBlock">
@@ -349,8 +595,9 @@
                                 <TextBox Grid.Column="0"
                                          x:Name="QuickSearchBox"
                                          Style="{StaticResource AppSearchBoxStyle}"
-                                         ToolTip="بحث سريع باسم العميل أو عنوان القضية أو رقم المشترك أو التصنيف (Ctrl+F)"
-                                         TextChanged="QuickSearchBox_TextChanged"/>
+                                         ToolTip="بحث سريع برقم الشكوى أو اسم العميل أو عنوان القضية أو رقم المشترك أو التصنيف (Ctrl+F) — اضغط Enter للفتح السريع"
+                                         TextChanged="QuickSearchBox_TextChanged"
+                                         KeyDown="QuickSearchBox_KeyDown"/>
 
                                 <Button Grid.Column="1"
                                         x:Name="QuickSearchButton"
@@ -381,6 +628,7 @@
                                             <Grid.RowDefinitions>
                                                 <RowDefinition Height="Auto"/>
                                                 <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
                                             </Grid.RowDefinitions>
 
                                             <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,6,6">
@@ -397,40 +645,52 @@
                                                           SelectionChanged="CategoryFilterComboBox_SelectionChanged"/>
                                             </StackPanel>
 
-                                            <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,6,0">
+                                            <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,6,6">
                                                 <Label Content="الأولوية" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
                                                 <ComboBox x:Name="PriorityFilterComboBox"
                                                           FontSize="12.5"
                                                           SelectionChanged="PriorityFilterComboBox_SelectionChanged"/>
                                             </StackPanel>
 
-                                            <StackPanel Grid.Row="1" Grid.Column="1" Margin="6,0,0,0">
-                                                <Label Content="السنة" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
-                                                <ComboBox x:Name="YearComboBox"
-                                                          FontSize="12.5"
-                                                          SelectionChanged="YearComboBox_SelectionChanged"/>
-                                            </StackPanel>
-                                        </Grid>
-
-                                        <Grid Margin="0,8,0,0">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-
-                                            <StackPanel Grid.Column="0" Margin="0,0,6,0">
-                                                <Label Content="نوع البحث" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
-                                                <ComboBox x:Name="SearchTypeComboBox"
-                                                          FontSize="12.5"
-                                                          SelectionChanged="SearchTypeComboBox_SelectionChanged"/>
-                                            </StackPanel>
-
-                                            <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                                            <StackPanel Grid.Row="1" Grid.Column="1" Margin="6,0,0,6">
                                                 <Label Content="الموظف المسؤول" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
                                                 <ComboBox x:Name="ResponsibleEmployeeFilterComboBox"
                                                           FontSize="12.5"
                                                           SelectionChanged="ResponsibleEmployeeFilterComboBox_SelectionChanged"/>
                                             </StackPanel>
+
+                                            <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,6,0">
+                                                <Label Content="السنة" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                                <ComboBox x:Name="YearComboBox"
+                                                          FontSize="12.5"
+                                                          SelectionChanged="YearComboBox_SelectionChanged"/>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="2" Grid.Column="1" Margin="6,0,0,0">
+                                                <Label Content="الشهر" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                                <ComboBox x:Name="MonthComboBox"
+                                                          FontSize="12.5"
+                                                          SelectionChanged="MonthComboBox_SelectionChanged"/>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Grid Margin="0,8,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <Label Grid.Column="0"
+                                                   Content="نوع البحث:"
+                                                   Style="{StaticResource MutedFieldLabelStyle}"
+                                                   FontSize="12"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,8,0"/>
+
+                                            <ComboBox Grid.Column="1"
+                                                      x:Name="SearchTypeComboBox"
+                                                      FontSize="12.5"
+                                                      SelectionChanged="SearchTypeComboBox_SelectionChanged"/>
                                         </Grid>
 
                                         <Grid Margin="0,8,0,0">
@@ -535,12 +795,25 @@
                             Padding="16,10"
                             CornerRadius="8,8,0,0">
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock x:Name="CustomerNameLabel"
-                                       Text="اختر حالة من القائمة"
-                                       Style="{StaticResource PageHeaderTextStyle}"
-                                       TextAlignment="Center"
-                                       TextTrimming="CharacterEllipsis"
-                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                            <StackPanel Orientation="Horizontal"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center">
+                                <Button x:Name="HeaderCaseNumberButton"
+                                        Content=""
+                                        Style="{StaticResource HeaderCaseNumberBadgeButtonStyle}"
+                                        Visibility="Collapsed"
+                                        Margin="0,0,10,0"
+                                        VerticalAlignment="Center"
+                                        ToolTip="انقر لنسخ رقم الشكوى"
+                                        Click="HeaderCaseNumberButton_Click"/>
+                                <TextBlock x:Name="CustomerNameLabel"
+                                           Text="اختر حالة من القائمة"
+                                           Style="{StaticResource PageHeaderTextStyle}"
+                                           TextAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center"
+                                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                            </StackPanel>
                             <TextBlock x:Name="SolvedByLabel"
                                        Text=""
                                        Style="{StaticResource HeaderSubtitleTextStyle}"
@@ -671,6 +944,22 @@
                                             <StackPanel Grid.Column="0" Grid.Row="3" Margin="0,0,10,0">
                                                 <Label Content="الأولوية: *" Style="{StaticResource FieldLabelStyle}"/>
                                                 <ComboBox x:Name="PriorityComboBox" FontWeight="Normal" Margin="0,0,0,10" SelectionChanged="PriorityComboBox_SelectionChanged"/>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="1" Grid.Row="3" Margin="10,0,0,0">
+                                                <Label Content="رقم الشكوى (تلقائي):" Style="{StaticResource MutedFieldLabelStyle}"/>
+                                                <TextBox x:Name="CaseNumberTextBox"
+                                                         IsReadOnly="True"
+                                                         IsTabStop="False"
+                                                         Background="{StaticResource SurfaceCardBrush}"
+                                                         Foreground="{StaticResource PrimaryBrush}"
+                                                         FontFamily="{StaticResource AppMonoFontFamily}"
+                                                         FontWeight="Bold"
+                                                         FlowDirection="LeftToRight"
+                                                         TextAlignment="Right"
+                                                         Padding="6,4"
+                                                         ToolTip="رقم الشكوى الرسمي التلقائي — غير قابل للتعديل"
+                                                         Margin="0,0,0,10"/>
                                             </StackPanel>
                                         </Grid>
                                     </GroupBox>

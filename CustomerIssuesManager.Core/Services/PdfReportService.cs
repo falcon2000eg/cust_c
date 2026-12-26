@@ -414,10 +414,13 @@ namespace CustomerIssuesManager.Core.Services
 
                     page.Header().PaddingBottom(10).Element(header =>
                     {
+                        var headerCaseDisplay = !string.IsNullOrWhiteSpace(caseData.CaseNumber)
+                            ? caseData.CaseNumber.Trim()
+                            : (caseData.Id > 0 ? caseData.Id.ToString(CultureInfo.InvariantCulture) : null);
                         ComposeBannerHeader(
                             header,
-                            title: caseData.Id > 0
-                                ? $"تقرير تفصيلي لحالة عميل — رقم المشكلة: {caseData.Id.ToString(CultureInfo.InvariantCulture)}"
+                            title: !string.IsNullOrWhiteSpace(headerCaseDisplay)
+                                ? $"تقرير تفصيلي لحالة عميل — رقم الشكوى: {headerCaseDisplay}"
                                 : "تقرير تفصيلي لحالة عميل",
                             subtitle: $"اسم العميل: {FormatText(caseData.CustomerName)}",
                             generatedAt: generatedAt);
@@ -438,6 +441,10 @@ namespace CustomerIssuesManager.Core.Services
                                 columns.RelativeColumn(1.4f);
                                 columns.RelativeColumn(2.6f);
                             });
+
+                            var caseNumDisplay = CaseNumberHelper.GetDisplayNumber(caseData, "—");
+                            AddFullWidthKeyValueRow(table,
+                                "رقم الشكوى", caseNumDisplay, !string.Equals(caseNumDisplay, "—", StringComparison.Ordinal));
 
                             AddKeyValueRow(table,
                                 "اسم العميل", FormatText(caseData.CustomerName), false,
@@ -648,25 +655,25 @@ namespace CustomerIssuesManager.Core.Services
                             {
                                 table.ColumnsDefinition(columns =>
                                 {
-                                    columns.RelativeColumn(0.40f); // #
-                                    columns.RelativeColumn(0.65f); // رقم الحالة
-                                    columns.RelativeColumn(1.45f); // اسم العميل
-                                    columns.RelativeColumn(1.65f); // عنوان القضية
-                                    columns.RelativeColumn(1.80f); // رقم المشترك
-                                    columns.RelativeColumn(1.10f); // التصنيف
-                                    columns.RelativeColumn(0.85f); // الحالة
-                                    columns.RelativeColumn(0.75f); // الأولوية
+                                    columns.RelativeColumn(0.35f); // #
+                                    columns.RelativeColumn(1.25f); // رقم الشكوى (fits 12-char YYYY-MM-NNNN cleanly)
+                                    columns.RelativeColumn(1.35f); // اسم العميل
+                                    columns.RelativeColumn(1.50f); // عنوان القضية
+                                    columns.RelativeColumn(1.75f); // رقم المشترك
+                                    columns.RelativeColumn(1.05f); // التصنيف
+                                    columns.RelativeColumn(0.80f); // الحالة
+                                    columns.RelativeColumn(0.70f); // الأولوية
                                     columns.RelativeColumn(0.95f); // تاريخ الاستلام
-                                    columns.RelativeColumn(0.95f); // المديونية
+                                    columns.RelativeColumn(0.90f); // المديونية
                                     columns.RelativeColumn(0.95f); // تاريخ الإنشاء
-                                    columns.RelativeColumn(1.05f); // أنشئ بواسطة
-                                    columns.RelativeColumn(1.10f); // الموظف المسؤول
+                                    columns.RelativeColumn(1.00f); // أنشئ بواسطة
+                                    columns.RelativeColumn(1.05f); // الموظف المسؤول
                                 });
 
                                 table.Header(header =>
                                 {
                                     AddTableHeaderCell(header, "#");
-                                    AddTableHeaderCell(header, "رقم الحالة");
+                                    AddTableHeaderCell(header, "رقم الشكوى");
                                     AddTableHeaderCell(header, "اسم العميل");
                                     AddTableHeaderCell(header, "عنوان القضية");
                                     AddTableHeaderCell(header, "رقم المشترك");
@@ -686,9 +693,10 @@ namespace CustomerIssuesManager.Core.Services
                                     var bg = i % 2 == 1 ? AlternatingRowHex : WhiteHex;
                                     var rawFormattedSub = SubscriberNumberFormatter.FormatForDisplay(item.SubscriberNumber);
                                     var subDisplay = string.IsNullOrWhiteSpace(rawFormattedSub) ? "—" : rawFormattedSub;
+                                    var caseNumDisplay = CaseNumberHelper.GetDisplayNumber(item, "—");
 
                                     AddTableBodyCell(table, (i + 1).ToString(CultureInfo.InvariantCulture), bg, isLtr: true, fontSize: 8.5f);
-                                    AddTableBodyCell(table, item.Id > 0 ? item.Id.ToString(CultureInfo.InvariantCulture) : "—", bg, isLtr: item.Id > 0, fontSize: 8.5f);
+                                    AddTableBodyCell(table, caseNumDisplay, bg, isLtr: !string.Equals(caseNumDisplay, "—", StringComparison.Ordinal), fontSize: 8.0f);
                                     AddTableBodyCell(table, FormatText(item.CustomerName, "—"), bg, fontSize: 8.5f);
                                     AddTableBodyCell(table, FormatText(item.Title, "—"), bg, fontSize: 8.5f);
                                     AddTableBodyCell(table, subDisplay, bg, isLtr: !string.IsNullOrWhiteSpace(rawFormattedSub), fontSize: 8.5f);
@@ -717,8 +725,8 @@ namespace CustomerIssuesManager.Core.Services
         {
             var generatedAt = DateTime.Now;
             var title = string.IsNullOrWhiteSpace(reportTitle)
-                ? (singleCaseContext != null && singleCaseContext.Id > 0
-                    ? $"تقرير مراسلات الحالة رقم {singleCaseContext.Id.ToString(CultureInfo.InvariantCulture)}"
+                ? (singleCaseContext != null
+                    ? $"تقرير مراسلات الشكوى رقم {CaseNumberHelper.GetDisplayNumber(singleCaseContext)}"
                     : "تقرير المراسلات")
                 : reportTitle.Trim();
 
@@ -799,20 +807,20 @@ namespace CustomerIssuesManager.Core.Services
                                 {
                                     columns.RelativeColumn(0.5f);  // #
                                     columns.RelativeColumn(1.2f);  // الرقم السنوي
-                                    columns.RelativeColumn(0.8f);  // رقم الحالة
-                                    columns.RelativeColumn(1.6f);  // اسم العميل
-                                    columns.RelativeColumn(2.0f);  // رقم المشترك
-                                    columns.RelativeColumn(1.3f);  // المرسل
-                                    columns.RelativeColumn(1.4f);  // تاريخ الإرسال
-                                    columns.RelativeColumn(3.2f);  // محتوى المراسلة
-                                    columns.RelativeColumn(1.2f);  // أنشئ بواسطة
+                                    columns.RelativeColumn(1.25f); // رقم الشكوى
+                                    columns.RelativeColumn(1.5f);  // اسم العميل
+                                    columns.RelativeColumn(1.9f);  // رقم المشترك
+                                    columns.RelativeColumn(1.25f); // المرسل
+                                    columns.RelativeColumn(1.35f); // تاريخ الإرسال
+                                    columns.RelativeColumn(3.05f); // محتوى المراسلة
+                                    columns.RelativeColumn(1.15f); // أنشئ بواسطة
                                 });
 
                                 table.Header(header =>
                                 {
                                     AddTableHeaderCell(header, "#");
                                     AddTableHeaderCell(header, "الرقم السنوي");
-                                    AddTableHeaderCell(header, "رقم الحالة");
+                                    AddTableHeaderCell(header, "رقم الشكوى");
                                     AddTableHeaderCell(header, "اسم العميل");
                                     AddTableHeaderCell(header, "رقم المشترك");
                                     AddTableHeaderCell(header, "المرسل");
@@ -830,10 +838,13 @@ namespace CustomerIssuesManager.Core.Services
                                     var subDisplay = string.IsNullOrWhiteSpace(rawFormattedSub) ? "—" : rawFormattedSub;
 
                                     int displayCaseId = item.CaseId > 0 ? item.CaseId : (caseRef?.Id ?? 0);
+                                    string displayCaseNumber = !string.IsNullOrWhiteSpace(caseRef?.CaseNumber)
+                                        ? caseRef!.CaseNumber!.Trim()
+                                        : (displayCaseId > 0 ? displayCaseId.ToString(CultureInfo.InvariantCulture) : "—");
 
                                     AddTableBodyCell(table, (i + 1).ToString(CultureInfo.InvariantCulture), bg, isLtr: true, fontSize: 8.5f);
                                     AddTableBodyCell(table, FormatText(item.YearlySequenceNumber, "—"), bg, isLtr: !string.IsNullOrWhiteSpace(item.YearlySequenceNumber), fontSize: 8.5f);
-                                    AddTableBodyCell(table, displayCaseId > 0 ? displayCaseId.ToString(CultureInfo.InvariantCulture) : "—", bg, isLtr: displayCaseId > 0, fontSize: 8.5f);
+                                    AddTableBodyCell(table, displayCaseNumber, bg, isLtr: !string.Equals(displayCaseNumber, "—", StringComparison.Ordinal), fontSize: 8.0f);
                                     AddTableBodyCell(table, FormatText(caseRef?.CustomerName, "—"), bg, fontSize: 8.5f);
                                     AddTableBodyCell(table, subDisplay, bg, isLtr: !string.IsNullOrWhiteSpace(rawFormattedSub), fontSize: 8.5f);
                                     AddTableBodyCell(table, FormatText(item.Sender, "—"), bg, fontSize: 8.5f);

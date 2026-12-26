@@ -19,7 +19,8 @@ public static class CaseFilterHelper
         string? statusFilter,
         string? categoryFilter,
         string? priorityFilter = null,
-        string? responsibleEmployeeFilter = null)
+        string? responsibleEmployeeFilter = null,
+        string? monthFilter = null)
     {
         if (!string.IsNullOrWhiteSpace(searchText))
         {
@@ -27,6 +28,7 @@ public static class CaseFilterHelper
         }
 
         return IsSpecificFilter(yearFilter) ||
+               IsSpecificFilter(monthFilter) ||
                IsSpecificFilter(statusFilter) ||
                IsSpecificFilter(categoryFilter) ||
                IsSpecificFilter(priorityFilter) ||
@@ -41,7 +43,8 @@ public static class CaseFilterHelper
         string? statusFilter,
         string? categoryFilter,
         string? priorityFilter = null,
-        string? responsibleEmployeeFilter = null)
+        string? responsibleEmployeeFilter = null,
+        string? monthFilter = null)
     {
         if (caseItem == null)
         {
@@ -62,6 +65,7 @@ public static class CaseFilterHelper
 
             matchesSearch = searchType switch
             {
+                "رقم الشكوى" => CaseNumberHelper.MatchesSearch(caseItem.CaseNumber, trimmedSearch),
                 "اسم العميل" => ArabicTextNormalizer.ContainsNormalized(customerName, trimmedSearch),
                 "عنوان القضية" => ArabicTextNormalizer.ContainsNormalized(caseTitle, trimmedSearch),
                 "رقم المشترك" => SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, trimmedSearch),
@@ -69,7 +73,8 @@ public static class CaseFilterHelper
                 "حالة المشكلة" => ArabicTextNormalizer.ContainsNormalized(status, trimmedSearch),
                 "الأولوية" => ArabicTextNormalizer.ContainsNormalized(normalizedPriority, trimmedSearch),
                 "الموظف المسؤول" => ArabicTextNormalizer.ContainsNormalized(responsibleName, trimmedSearch),
-                _ => ArabicTextNormalizer.ContainsNormalized(customerName, trimmedSearch) ||
+                _ => CaseNumberHelper.MatchesSearch(caseItem.CaseNumber, trimmedSearch) ||
+                     ArabicTextNormalizer.ContainsNormalized(customerName, trimmedSearch) ||
                      ArabicTextNormalizer.ContainsNormalized(caseTitle, trimmedSearch) ||
                      SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, trimmedSearch) ||
                      ArabicTextNormalizer.ContainsNormalized(categoryName, trimmedSearch) ||
@@ -83,7 +88,14 @@ public static class CaseFilterHelper
         bool matchesYear = !IsSpecificFilter(trimmedYear) ||
                            (caseItem.CreatedDate.HasValue &&
                             caseItem.CreatedDate.Value != DateTime.MinValue &&
+                            caseItem.CreatedDate.Value.Year > 1900 &&
                             caseItem.CreatedDate.Value.Year.ToString() == trimmedYear);
+
+        bool matchesMonth = !CaseNumberHelper.TryParseMonthFilter(monthFilter, out int targetMonth) ||
+                            (caseItem.CreatedDate.HasValue &&
+                             caseItem.CreatedDate.Value != DateTime.MinValue &&
+                             caseItem.CreatedDate.Value.Year > 1900 &&
+                             caseItem.CreatedDate.Value.Month == targetMonth);
 
         var trimmedStatus = statusFilter?.Trim();
         bool matchesStatus = !IsSpecificFilter(trimmedStatus) ||
@@ -113,7 +125,7 @@ public static class CaseFilterHelper
             matchesResponsible = string.Equals(responsibleName, trimmedResponsible, StringComparison.Ordinal);
         }
 
-        return matchesSearch && matchesYear && matchesStatus && matchesCategory && matchesPriority && matchesResponsible;
+        return matchesSearch && matchesYear && matchesMonth && matchesStatus && matchesCategory && matchesPriority && matchesResponsible;
     }
 
     public static List<Case> FilterCases(
@@ -124,12 +136,13 @@ public static class CaseFilterHelper
         string? statusFilter,
         string? categoryFilter,
         string? priorityFilter = null,
-        string? responsibleEmployeeFilter = null)
+        string? responsibleEmployeeFilter = null,
+        string? monthFilter = null)
     {
         ArgumentNullException.ThrowIfNull(cases);
 
         return cases
-            .Where(c => MatchesFilter(c, searchText, searchType, yearFilter, statusFilter, categoryFilter, priorityFilter, responsibleEmployeeFilter))
+            .Where(c => MatchesFilter(c, searchText, searchType, yearFilter, statusFilter, categoryFilter, priorityFilter, responsibleEmployeeFilter, monthFilter))
             .ToList();
     }
 

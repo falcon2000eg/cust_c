@@ -8,7 +8,9 @@ public class SearchCriteria
     public string? SearchField { get; set; }
     public string? SearchValue { get; set; }
     public int? Year { get; set; }
+    public int? Month { get; set; }
     public string? DateField { get; set; } = "CreatedDate";
+    public string? CaseNumber { get; set; }
     public string? CustomerName { get; set; }
     public string? Title { get; set; }
     public string? SubscriberNumber { get; set; }
@@ -28,6 +30,7 @@ public class SearchCriteria
 public static class SearchFieldTypes
 {
     public const string Comprehensive = "شامل";
+    public const string CaseNumber = "رقم الشكوى";
     public const string CustomerName = "اسم العميل";
     public const string Title = "عنوان القضية";
     public const string SubscriberNumber = "رقم المشترك";

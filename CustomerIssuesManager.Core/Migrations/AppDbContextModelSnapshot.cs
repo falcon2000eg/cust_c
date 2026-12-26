@@ -112,6 +112,10 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Property<string>("Address")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("CaseNumber")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("CategoryId")
                         .HasColumnType("INTEGER");
 
@@ -176,6 +180,10 @@ namespace CustomerIssuesManager.Core.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CaseNumber")
+                        .IsUnique()
+                        .HasFilter("\"CaseNumber\" IS NOT NULL");
 
                     b.HasIndex("CategoryId");
 

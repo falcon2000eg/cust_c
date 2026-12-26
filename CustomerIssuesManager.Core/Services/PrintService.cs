@@ -326,10 +326,13 @@ namespace CustomerIssuesManager.Core.Services
                 KeepWithNext = true
             };
             titleParagraph.Inlines.Add(new Run("تقرير تفصيلي لحالة عميل"));
-            if (caseData.Id > 0)
+            var headerCaseDisplay = !string.IsNullOrWhiteSpace(caseData.CaseNumber)
+                ? caseData.CaseNumber.Trim()
+                : (caseData.Id > 0 ? caseData.Id.ToString(CultureInfo.InvariantCulture) : null);
+            if (!string.IsNullOrWhiteSpace(headerCaseDisplay))
             {
-                titleParagraph.Inlines.Add(new Run(" — رقم المشكلة: "));
-                titleParagraph.Inlines.Add(CreateLtrInline(caseData.Id.ToString(CultureInfo.InvariantCulture), isBold: true));
+                titleParagraph.Inlines.Add(new Run(" — رقم الشكوى: "));
+                titleParagraph.Inlines.Add(CreateLtrInline(headerCaseDisplay, isBold: true));
             }
             headerSection.Blocks.Add(titleParagraph);
 
@@ -354,6 +357,10 @@ namespace CustomerIssuesManager.Core.Services
 
             var formattedSubscriber = SubscriberNumberFormatter.FormatForDisplay(caseData.SubscriberNumber);
             string subscriberDisplay = string.IsNullOrWhiteSpace(formattedSubscriber) ? "غير محدد" : formattedSubscriber;
+            string caseNumberDisplay = CaseNumberHelper.GetDisplayNumber(caseData, "—");
+
+            basicGroup.Rows.Add(CreateFullWidthKeyValueRow(
+                "رقم الشكوى", caseNumberDisplay, !string.Equals(caseNumberDisplay, "—", StringComparison.Ordinal)));
 
             basicGroup.Rows.Add(CreateKeyValuePairRow(
                 "اسم العميل", FormatText(caseData.CustomerName), false,
@@ -579,11 +586,12 @@ namespace CustomerIssuesManager.Core.Services
 
             doc.Blocks.Add(CreateSectionHeading("تفاصيل قائمة المشاكل"));
 
-            // Proportional star widths tuned for Landscape A4 so all 10 columns, headers, and dates never wrap mid-word
-            var table = CreateStyledTable(new[] { 0.35, 1.50, 1.65, 1.95, 1.15, 0.90, 0.80, 1.15, 1.10, 1.15 });
+            // Proportional star widths tuned for Landscape A4 so all 11 columns, 12-char CaseNumber, headers, and dates never wrap mid-word
+            var table = CreateStyledTable(new[] { 0.35, 1.30, 1.40, 1.50, 1.85, 1.05, 0.85, 0.75, 1.05, 1.00, 1.05 });
             table.RowGroups.Add(CreateHeaderRowGroup(
                 fontSize: 9.5,
                 "#",
+                "رقم الشكوى",
                 "اسم العميل",
                 "عنوان القضية",
                 "رقم المشترك",
@@ -605,8 +613,10 @@ namespace CustomerIssuesManager.Core.Services
 
                 var formattedSubscriber = SubscriberNumberFormatter.FormatForDisplay(caseItem.SubscriberNumber);
                 string subscriberDisplay = string.IsNullOrWhiteSpace(formattedSubscriber) ? "—" : formattedSubscriber;
+                string caseNumDisplay = CaseNumberHelper.GetDisplayNumber(caseItem, "—");
 
                 row.Cells.Add(CreateDataCell((i + 1).ToString(CultureInfo.InvariantCulture), isLtr: true, fontSize: 9.5));
+                row.Cells.Add(CreateDataCell(caseNumDisplay, isLtr: !string.Equals(caseNumDisplay, "—", StringComparison.Ordinal), fontSize: 9.0));
                 row.Cells.Add(CreateDataCell(FormatText(caseItem.CustomerName, "—"), fontSize: 9.5));
                 row.Cells.Add(CreateDataCell(FormatText(caseItem.Title, "—"), fontSize: 9.5));
                 row.Cells.Add(CreateDataCell(subscriberDisplay, isLtr: !string.IsNullOrWhiteSpace(formattedSubscriber), fontSize: 9.0));

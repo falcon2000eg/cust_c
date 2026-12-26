@@ -102,7 +102,7 @@
             <TextBox Grid.Column="1"
                      x:Name="SearchTextBox"
                      Style="{StaticResource AppSearchBoxStyle}"
-                     ToolTip="ابحث برقم القضية أو اسم العميل أو رقم المشترك (بشرطات أو بدون)"
+                     ToolTip="ابحث برقم الشكوى أو اسم العميل أو رقم المشترك (بشرطات أو بدون)"
                      TextChanged="SearchTextBox_TextChanged"/>
 
             <Button Grid.Column="2"
@@ -123,14 +123,14 @@
                       SelectionChanged="TargetCasesDataGrid_SelectionChanged"
                       MouseDoubleClick="TargetCasesDataGrid_MouseDoubleClick">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="رقم القضية" Binding="{Binding Id}" Width="85" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                    <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="*" MinWidth="140"/>
+                    <DataGridTextColumn Header="رقم الشكوى" Binding="{Binding CaseNumber, TargetNullValue='—'}" Width="112" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="*" MinWidth="135"/>
                     <DataGridTextColumn Header="رقم المشترك"
                                         Binding="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}"
-                                        Width="165"
+                                        Width="158"
                                         ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                    <DataGridTextColumn Header="التصنيف" Binding="{Binding Category.CategoryName}" Width="130"/>
-                    <DataGridTextColumn Header="الحالة" Binding="{Binding Status}" Width="105"/>
+                    <DataGridTextColumn Header="التصنيف" Binding="{Binding Category.CategoryName}" Width="120"/>
+                    <DataGridTextColumn Header="الحالة" Binding="{Binding Status}" Width="95"/>
                 </DataGrid.Columns>
             </DataGrid>
 

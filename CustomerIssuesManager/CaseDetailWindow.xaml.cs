@@ -222,7 +222,8 @@ public partial class CaseDetailWindow : Window
 
             if (_currentCase != null) // Edit mode
             {
-                Title = $"تعديل المشكلة رقم: {_currentCase.Id}";
+                var initialDisplayNum = CaseNumberHelper.GetDisplayNumber(_currentCase);
+                Title = $"تفاصيل المشكلة — {initialDisplayNum}";
 
                 // Load full case details including logs
                 var fullCase = await _caseService.GetCaseByIdAsync(_currentCase.Id);
@@ -233,6 +234,14 @@ public partial class CaseDetailWindow : Window
                     return;
                 }
                 _currentCase = fullCase;
+
+                var fullDisplayNum = CaseNumberHelper.GetDisplayNumber(_currentCase);
+                Title = $"تفاصيل المشكلة — {fullDisplayNum}";
+                if (CaseNumberBadgeTextBlock != null && CaseNumberHeaderBanner != null)
+                {
+                    CaseNumberBadgeTextBlock.Text = fullDisplayNum;
+                    CaseNumberHeaderBanner.Visibility = Visibility.Visible;
+                }
 
                 // Preserve original values for legacy-safe editing
                 _originalSubscriberNumber = _currentCase.SubscriberNumber;
@@ -302,6 +311,10 @@ public partial class CaseDetailWindow : Window
             else // Add mode
             {
                 Title = "إضافة مشكلة جديدة";
+                if (CaseNumberHeaderBanner != null)
+                {
+                    CaseNumberHeaderBanner.Visibility = Visibility.Collapsed;
+                }
                 _originalSubscriberNumber = null;
                 _originalPhone = null;
                 _originalReceivedDate = null;

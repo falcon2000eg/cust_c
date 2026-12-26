@@ -60,6 +60,7 @@ namespace CustomerIssuesManager
                 || (CategoryComboBox?.IsDropDownOpen ?? false)
                 || (EmployeeComboBox?.IsDropDownOpen ?? false)
                 || (YearComboBox?.IsDropDownOpen ?? false)
+                || (MonthComboBox?.IsDropDownOpen ?? false)
                 || (DateFieldComboBox?.IsDropDownOpen ?? false);
         }
 
@@ -81,6 +82,9 @@ namespace CustomerIssuesManager
                 years.Insert(0, "الكل");
                 YearComboBox.ItemsSource = years;
                 YearComboBox.SelectedIndex = 0;
+
+                MonthComboBox.ItemsSource = CaseNumberHelper.GetMonthFilterOptions().ToList();
+                MonthComboBox.SelectedIndex = 0;
 
                 var categories = (await _caseService.GetAvailableCategoriesAsync()).ToList();
                 categories.Insert(0, "الكل");
@@ -151,6 +155,7 @@ namespace CustomerIssuesManager
             {
                 var criteria = new SearchCriteria
                 {
+                    CaseNumber = CaseNumberTextBox.Text.Trim(),
                     CustomerName = CustomerNameTextBox.Text.Trim(),
                     Title = TitleTextBox.Text.Trim(),
                     SubscriberNumber = SubscriberNumberFormatter.StripSlashes(SubscriberNumberTextBox.Text),
@@ -182,6 +187,12 @@ namespace CustomerIssuesManager
                     {
                         criteria.Year = year;
                     }
+                }
+
+                if (MonthComboBox.SelectedItem is string selectedMonth &&
+                    CaseNumberHelper.TryParseMonthFilter(selectedMonth, out int month))
+                {
+                    criteria.Month = month;
                 }
 
                 if (DateFieldComboBox.SelectedItem is ComboBoxItem selectedDateField)
@@ -244,6 +255,7 @@ namespace CustomerIssuesManager
 
         private void ClearButton_Click(object sender, RoutedEventArgs e)
         {
+            CaseNumberTextBox.Clear();
             CustomerNameTextBox.Clear();
             TitleTextBox.Clear();
             SubscriberNumberTextBox.Clear();
@@ -254,6 +266,7 @@ namespace CustomerIssuesManager
             AttachmentTextBox.Clear();
 
             if (YearComboBox.Items.Count > 0) YearComboBox.SelectedIndex = 0;
+            if (MonthComboBox.Items.Count > 0) MonthComboBox.SelectedIndex = 0;
             if (CategoryComboBox.Items.Count > 0) CategoryComboBox.SelectedIndex = 0;
             if (StatusComboBox.Items.Count > 0) StatusComboBox.SelectedIndex = 0;
             if (EmployeeComboBox.Items.Count > 0) EmployeeComboBox.SelectedIndex = 0;

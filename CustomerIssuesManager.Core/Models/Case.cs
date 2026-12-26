@@ -52,6 +52,9 @@ public class Case
     [Key]
     public int Id { get; set; }
 
+    [MaxLength(20)]
+    public string? CaseNumber { get; set; }
+
     [Required]
     public required string CustomerName { get; set; }
 
