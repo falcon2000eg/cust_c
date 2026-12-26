@@ -334,6 +334,60 @@
         <Setter Property="RowHeaderWidth" Value="0"/>
     </Style>
 
+    <Style x:Key="LtrDataGridCellTextStyle" TargetType="TextBlock">
+        <Setter Property="FlowDirection" Value="LeftToRight"/>
+        <Setter Property="TextAlignment" Value="Right"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+
+    <Style x:Key="AppHorizontalGridSplitterStyle" TargetType="GridSplitter">
+        <Setter Property="Height" Value="8"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="VerticalAlignment" Value="Stretch"/>
+        <Setter Property="ResizeDirection" Value="Rows"/>
+        <Setter Property="ResizeBehavior" Value="PreviousAndNext"/>
+        <Setter Property="ShowsPreview" Value="False"/>
+        <Setter Property="Cursor" Value="SizeNS"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="GridSplitter">
+                    <Border x:Name="SplitterTrack"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="3">
+                        <StackPanel Orientation="Horizontal"
+                                    VerticalAlignment="Center"
+                                    HorizontalAlignment="Center">
+                            <Ellipse x:Name="Dot1" Width="3" Height="3" Fill="#64748B" Margin="2,0"/>
+                            <Ellipse x:Name="Dot2" Width="3" Height="3" Fill="#64748B" Margin="2,0"/>
+                            <Ellipse x:Name="Dot3" Width="3" Height="3" Fill="#64748B" Margin="2,0"/>
+                            <Ellipse x:Name="Dot4" Width="3" Height="3" Fill="#64748B" Margin="2,0"/>
+                            <Ellipse x:Name="Dot5" Width="3" Height="3" Fill="#64748B" Margin="2,0"/>
+                        </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="SplitterTrack" Property="Background" Value="#DBEAFE"/>
+                            <Setter TargetName="Dot1" Property="Fill" Value="#1D4ED8"/>
+                            <Setter TargetName="Dot2" Property="Fill" Value="#1D4ED8"/>
+                            <Setter TargetName="Dot3" Property="Fill" Value="#1D4ED8"/>
+                            <Setter TargetName="Dot4" Property="Fill" Value="#1D4ED8"/>
+                            <Setter TargetName="Dot5" Property="Fill" Value="#1D4ED8"/>
+                        </Trigger>
+                        <Trigger Property="IsDragging" Value="True">
+                            <Setter TargetName="SplitterTrack" Property="Background" Value="#BFDBFE"/>
+                            <Setter TargetName="Dot1" Property="Fill" Value="#1E40AF"/>
+                            <Setter TargetName="Dot2" Property="Fill" Value="#1E40AF"/>
+                            <Setter TargetName="Dot3" Property="Fill" Value="#1E40AF"/>
+                            <Setter TargetName="Dot4" Property="Fill" Value="#1E40AF"/>
+                            <Setter TargetName="Dot5" Property="Fill" Value="#1E40AF"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="EmptyStateOverlayStyle" TargetType="Border">
         <Setter Property="Visibility" Value="Collapsed"/>
         <Setter Property="Background" Value="{StaticResource SurfaceMainBrush}"/>

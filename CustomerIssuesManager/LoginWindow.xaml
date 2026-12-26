@@ -60,7 +60,7 @@
                 <Grid>
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="36,0">
                         <TextBlock Text="🔐 تسجيل الدخول" Style="{StaticResource PageHeaderTextStyle}" HorizontalAlignment="Center"/>
-                        <TextBlock Text="نظام إدارة مشاكل العملاء" Style="{StaticResource HeaderSubtitleTextStyle}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                        <TextBlock Text="نظام إدارة مشاكل العملاء" Style="{StaticResource HeaderSubtitleTextStyle}" HorizontalAlignment="Center" TextWrapping="Wrap" Margin="0,2,0,0"/>
                     </StackPanel>
 
                     <Button x:Name="CloseHeaderButton"
@@ -110,13 +110,15 @@
                                  ToolTip="أدخل كلمة المرور الخاصة بك ثم اضغط Enter"/>
                 </StackPanel>
 
-                <!-- Inline Error Message -->
-                <TextBlock x:Name="ErrorTextBlock"
-                           Foreground="{StaticResource DangerBrush}"
-                           FontWeight="SemiBold"
-                           TextWrapping="Wrap"
-                           Visibility="Collapsed"
-                           Margin="0,0,0,10"/>
+                <!-- Inline Error Message (capped height with vertical scroll so long errors never clip the dialog) -->
+                <ScrollViewer MaxHeight="80" VerticalScrollBarVisibility="Auto">
+                    <TextBlock x:Name="ErrorTextBlock"
+                               Foreground="{StaticResource DangerBrush}"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               Visibility="Collapsed"
+                               Margin="0,0,0,10"/>
+                </ScrollViewer>
 
                 <Button x:Name="LoginButton"
                         Content="دخول"

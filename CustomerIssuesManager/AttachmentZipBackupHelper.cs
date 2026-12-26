@@ -142,7 +142,7 @@ internal static class AttachmentZipBackupHelper
         if (result.MissingFiles.Count > 0)
         {
             summaryBuilder.AppendLine();
-            summaryBuilder.AppendLine($"⚠️ تنبيه: تم تخطي {result.MissingFiles.Count} ملف لعدم توفرها على الجهاز:");
+            summaryBuilder.AppendLine($"⚠ تنبيه: تم تخطي {result.MissingFiles.Count} ملف لعدم توفرها على الجهاز:");
             AppendFileListPreview(summaryBuilder, result.MissingFiles);
         }
 

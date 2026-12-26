@@ -22,10 +22,12 @@
                            FontWeight="Bold"
                            Foreground="{StaticResource HeaderTextBrush}"
                            HorizontalAlignment="Center"/>
-                <TextBlock Text="Customer Issues Management System"
+                <TextBlock Text="نظام متكامل لمتابعة وحل شكاوى ومشاكل العملاء"
                            FontSize="13.5"
                            Foreground="{StaticResource HeaderSubtleTextBrush}"
                            HorizontalAlignment="Center"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
                            Margin="0,4,0,18"/>
                 <TextBlock Text="الإصدار 5.0.0"
                            FontSize="13"
@@ -43,6 +45,8 @@
                            FontSize="12.5"
                            Foreground="{StaticResource HeaderSubtleTextBrush}"
                            HorizontalAlignment="Center"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
                            Margin="0,12,0,8"/>
                 <ProgressBar IsIndeterminate="True"
                              Width="320"

@@ -7,12 +7,12 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Threading;
+using CoreNotificationType = CustomerIssuesManager.Core.Services.NotificationType;
 using WpfApplication = System.Windows.Application;
-using WpfHorizontalAlignment = System.Windows.HorizontalAlignment;
 using WpfBrushes = System.Windows.Media.Brushes;
 using WpfColor = System.Windows.Media.Color;
+using WpfHorizontalAlignment = System.Windows.HorizontalAlignment;
 using WpfSolidColorBrush = System.Windows.Media.SolidColorBrush;
-using CoreNotificationType = CustomerIssuesManager.Core.Services.NotificationType;
 
 namespace CustomerIssuesManager.Services
 {
@@ -26,15 +26,32 @@ namespace CustomerIssuesManager.Services
         public NotificationService(Window parentWindow)
         {
             _parentWindow = parentWindow;
+            _parentWindow.Closed += ParentWindow_Closed;
         }
 
-        // Enhanced notification methods with better error details and actionable messages
+        private void ParentWindow_Closed(object? sender, EventArgs e)
+        {
+            _parentWindow.Closed -= ParentWindow_Closed;
+
+            _hideTimer?.Stop();
+            _hideTimer = null;
+
+            var borderToRemove = _notificationBorder;
+            _notificationBorder = null;
+            _notificationText = null;
+
+            if (borderToRemove?.Parent is Panel parentPanel)
+            {
+                parentPanel.Children.Remove(borderToRemove);
+            }
+        }
+
         public void ShowSuccess(string message, string? details = null)
         {
             var fullMessage = details != null ? $"{message}\n\nالتفاصيل: {details}" : message;
             ShowNotification(fullMessage, CoreNotificationType.Success);
         }
-        
+
         public void ShowError(string message, string? details = null, string? actionHint = null)
         {
             var fullMessage = message;
@@ -48,7 +65,7 @@ namespace CustomerIssuesManager.Services
             }
             ShowNotification(fullMessage, CoreNotificationType.Error);
         }
-        
+
         public void ShowWarning(string message, string? details = null, string? actionHint = null)
         {
             var fullMessage = message;
@@ -65,7 +82,6 @@ namespace CustomerIssuesManager.Services
 
         public void ShowInfo(string message) => ShowNotification(message, CoreNotificationType.Info);
 
-        // Enhanced error handling with specific error types
         public void ShowDatabaseError(string operation, Exception ex)
         {
             var message = $"فشل في {operation}";
@@ -92,7 +108,7 @@ namespace CustomerIssuesManager.Services
 
         public void ShowValidationError(string field, string message)
         {
-            var errorMessage = $"خطأ في التحقق من صحة البيانات";
+            var errorMessage = "خطأ في التحقق من صحة البيانات";
             var details = $"الحقل: {field}\nالخطأ: {message}";
             var actionHint = "يرجى تصحيح البيانات وإعادة المحاولة";
             ShowError(errorMessage, details, actionHint);
@@ -112,21 +128,18 @@ namespace CustomerIssuesManager.Services
 
         public void ShowNotification(string message, CoreNotificationType type = CoreNotificationType.Info, int duration = 4000)
         {
-            // Hide any existing notification
             HideNotification();
 
-            // Create notification configuration
             var config = GetNotificationConfig(type);
 
-            // Create notification container
-            _notificationBorder = new Border
+            var border = new Border
             {
                 Background = new WpfSolidColorBrush(config.BackgroundColor),
                 BorderBrush = new WpfSolidColorBrush(config.BorderColor),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(16),
-                MaxWidth = 500, // Increased width for longer messages
+                MaxWidth = 500,
                 HorizontalAlignment = WpfHorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(0, 20, 0, 0),
@@ -139,12 +152,10 @@ namespace CustomerIssuesManager.Services
                 }
             };
 
-            // Create content grid
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            // Icon
             var iconText = new TextBlock
             {
                 Text = config.Icon,
@@ -156,11 +167,9 @@ namespace CustomerIssuesManager.Services
             Grid.SetColumn(iconText, 0);
             grid.Children.Add(iconText);
 
-            // Content stack panel
             var contentPanel = new StackPanel();
             Grid.SetColumn(contentPanel, 1);
 
-            // Title
             var titleText = new TextBlock
             {
                 Text = config.Title,
@@ -172,7 +181,6 @@ namespace CustomerIssuesManager.Services
             };
             contentPanel.Children.Add(titleText);
 
-            // Message
             _notificationText = new TextBlock
             {
                 Text = message,
@@ -185,37 +193,26 @@ namespace CustomerIssuesManager.Services
             contentPanel.Children.Add(_notificationText);
 
             grid.Children.Add(contentPanel);
-            _notificationBorder.Child = grid;
+            border.Child = grid;
+            _notificationBorder = border;
 
-            // Add to parent window - use a more flexible approach
             if (_parentWindow.Content is Grid mainGrid)
             {
-                // Try to add to the first row and span all columns
-                try
-                {
-                    Grid.SetRow(_notificationBorder, 0);
-                    if (mainGrid.ColumnDefinitions.Count > 0)
-                    {
-                        Grid.SetColumnSpan(_notificationBorder, mainGrid.ColumnDefinitions.Count);
-                    }
-                    mainGrid.Children.Add(_notificationBorder);
-                }
-                catch
-                {
-                    // If that fails, just add it as a child
-                    mainGrid.Children.Add(_notificationBorder);
-                }
+                Grid.SetRow(border, 0);
+                Grid.SetColumn(border, 0);
+                Grid.SetRowSpan(border, Math.Max(1, mainGrid.RowDefinitions.Count));
+                Grid.SetColumnSpan(border, Math.Max(1, mainGrid.ColumnDefinitions.Count));
+                Panel.SetZIndex(border, 1100);
+                mainGrid.Children.Add(border);
             }
-            else if (_parentWindow.Content is System.Windows.Controls.Panel panel)
+            else if (_parentWindow.Content is Panel panel)
             {
-                // For other panel types, just add as child
-                panel.Children.Add(_notificationBorder);
+                Panel.SetZIndex(border, 1100);
+                panel.Children.Add(border);
             }
 
-            // Animate in
-            AnimateIn(_notificationBorder);
+            AnimateIn(border);
 
-            // Set timer to hide (only if duration > 0)
             if (duration > 0)
             {
                 _hideTimer = new DispatcherTimer
@@ -229,28 +226,25 @@ namespace CustomerIssuesManager.Services
 
         public void HideNotification()
         {
-            if (_notificationBorder != null)
-            {
-                AnimateOut(_notificationBorder, () =>
-                {
-                    if (_parentWindow.Content is Grid mainGrid)
-                    {
-                        mainGrid.Children.Remove(_notificationBorder);
-                    }
-                    else if (_parentWindow.Content is System.Windows.Controls.Panel panel)
-                    {
-                        panel.Children.Remove(_notificationBorder);
-                    }
-                    _notificationBorder = null;
-                    _notificationText = null;
-                });
-            }
-
             _hideTimer?.Stop();
             _hideTimer = null;
+
+            var borderToRemove = _notificationBorder;
+            _notificationBorder = null;
+            _notificationText = null;
+
+            if (borderToRemove != null)
+            {
+                AnimateOut(borderToRemove, () =>
+                {
+                    if (borderToRemove.Parent is Panel parentPanel)
+                    {
+                        parentPanel.Children.Remove(borderToRemove);
+                    }
+                });
+            }
         }
 
-        // Interface implementation methods
         public async Task ShowNotificationAsync(string message, CoreNotificationType type = CoreNotificationType.Info)
         {
             await WpfApplication.Current.Dispatcher.InvokeAsync(() =>
@@ -263,7 +257,7 @@ namespace CustomerIssuesManager.Services
         {
             await WpfApplication.Current.Dispatcher.InvokeAsync(() =>
             {
-                ShowNotification(message, CoreNotificationType.Info, 0); // No auto-hide
+                ShowNotification(message, CoreNotificationType.Info, 0);
             });
         }
 
@@ -346,14 +340,14 @@ namespace CustomerIssuesManager.Services
                 {
                     BackgroundColor = WpfColor.FromRgb(0xB4, 0x53, 0x09), // #B45309 (5.02:1 with White)
                     BorderColor = WpfColor.FromRgb(0x92, 0x40, 0x0E),
-                    Icon = "⚠️",
+                    Icon = "⚠",
                     Title = "تحذير"
                 },
                 _ => new NotificationConfig
                 {
                     BackgroundColor = WpfColor.FromRgb(0x1D, 0x4E, 0xD8), // #1D4ED8 (6.70:1 with White)
                     BorderColor = WpfColor.FromRgb(0x1E, 0x40, 0xAF),
-                    Icon = "ℹ️",
+                    Icon = "ℹ",
                     Title = "معلومات"
                 }
             };
@@ -367,4 +361,4 @@ namespace CustomerIssuesManager.Services
             public string Title { get; set; } = string.Empty;
         }
     }
-} 
+}

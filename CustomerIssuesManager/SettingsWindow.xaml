@@ -20,9 +20,10 @@
         <!-- Header -->
         <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="18,14">
             <StackPanel>
-                <TextBlock Text="⚙️ إعدادات النظام" Style="{StaticResource PageHeaderTextStyle}"/>
+                <TextBlock Text="⚙ إعدادات النظام" Style="{StaticResource PageHeaderTextStyle}"/>
                 <TextBlock Text="إدارة إعدادات قاعدة البيانات والمرفقات والنسخ الاحتياطية"
                            Style="{StaticResource HeaderSubtitleTextStyle}"
+                           TextWrapping="Wrap"
                            Margin="0,2,0,0"/>
             </StackPanel>
         </Border>
@@ -182,6 +183,8 @@
                                            Margin="0,0,0,5"/>
                                 <TextBox x:Name="BackupCountTextBox"
                                          FontWeight="Normal"
+                                         FlowDirection="LeftToRight"
+                                         TextAlignment="Right"
                                          Padding="6,4"
                                          Text="10"/>
                             </StackPanel>
@@ -191,6 +194,8 @@
                                            Margin="0,0,0,5"/>
                                 <TextBox x:Name="BackupRetentionTextBox"
                                          FontWeight="Normal"
+                                         FlowDirection="LeftToRight"
+                                         TextAlignment="Right"
                                          Padding="6,4"
                                          Text="30"/>
                             </StackPanel>
@@ -206,7 +211,7 @@
                                     Click="CreateBackup_Click"/>
 
                             <Button x:Name="RestoreBackupButton"
-                                    Content="♻️ استعادة نسخة احتياطية"
+                                    Content="♻ استعادة نسخة احتياطية"
                                     MinWidth="160"
                                     Margin="0,2,0,2"
                                     Style="{StaticResource WarningButtonStyle}"
@@ -217,7 +222,7 @@
                 </GroupBox>
 
                 <!-- Database Maintenance (Admin-Only) -->
-                <GroupBox Header="🛠️ صيانة قاعدة البيانات"
+                <GroupBox Header="🛠 صيانة قاعدة البيانات"
                           Margin="0,0,0,14"
                           FontWeight="SemiBold"
                           BorderBrush="{StaticResource PrimaryBrush}"
@@ -329,7 +334,7 @@
                                     Click="RunDatabaseMaintenance_Click"/>
 
                             <Button x:Name="CleanupBackupArtifactsButton"
-                                    Content="🗑️ تنظيف ملفات النسخ الاحتياطي التالفة/اليتيمة"
+                                    Content="🗑 تنظيف ملفات النسخ الاحتياطي التالفة/اليتيمة"
                                     MinWidth="250"
                                     Margin="0,2,0,4"
                                     Style="{StaticResource WarningButtonStyle}"

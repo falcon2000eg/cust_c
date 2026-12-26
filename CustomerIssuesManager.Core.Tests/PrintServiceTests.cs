@@ -58,6 +58,7 @@ public sealed class PrintServiceTests : IDisposable
             var doc = printService.BuildCaseReportDocument(sampleCase);
 
             Assert.Equal(FlowDirection.RightToLeft, doc.FlowDirection);
+            Assert.Equal(PrintService.DefaultPageWidth, doc.PageWidth);
             Assert.Contains("Segoe UI", doc.FontFamily.Source, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("Consolas", doc.FontFamily.Source, StringComparison.OrdinalIgnoreCase);
             Assert.False(doc.IsHyphenationEnabled);
@@ -204,6 +205,7 @@ public sealed class PrintServiceTests : IDisposable
             var doc = printService.BuildCasesListDocument(new[] { case1, case2, case3 });
 
             Assert.Equal(FlowDirection.RightToLeft, doc.FlowDirection);
+            Assert.Equal(PrintService.DefaultPageHeight, doc.PageWidth);
             Assert.Contains("Segoe UI", doc.FontFamily.Source, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("Consolas", doc.FontFamily.Source, StringComparison.OrdinalIgnoreCase);
             Assert.False(doc.IsHyphenationEnabled);
@@ -422,6 +424,7 @@ public sealed class PrintServiceTests : IDisposable
             var doc = printService.BuildStatisticsReportDocument(stats, generatedAt);
 
             Assert.Equal(FlowDirection.RightToLeft, doc.FlowDirection);
+            Assert.Equal(PrintService.DefaultPageWidth, doc.PageWidth);
             Assert.Contains("Segoe UI", doc.FontFamily.Source, StringComparison.OrdinalIgnoreCase);
 
             var allText = ExtractPlainText(doc);

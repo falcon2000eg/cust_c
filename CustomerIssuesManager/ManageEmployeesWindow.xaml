@@ -25,6 +25,7 @@
                 <TextBlock Text="👥 إدارة الموظفين" Style="{StaticResource PageHeaderTextStyle}"/>
                 <TextBlock Text="إضافة وتعديل وحذف الموظفين وتفعيل أو إيقاف حساباتهم في النظام"
                            Style="{StaticResource HeaderSubtitleTextStyle}"
+                           TextWrapping="Wrap"
                            Margin="0,2,0,0"/>
             </StackPanel>
         </Border>
@@ -37,7 +38,7 @@
                 Padding="14,10">
             <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBox x:Name="SearchTextBox"
-                         Width="220"
+                         Width="180"
                          Height="34"
                          Margin="0,2,10,2"
                          Style="{StaticResource AppSearchBoxStyle}"
@@ -50,7 +51,7 @@
                         ToolTip="إظهار نموذج إضافة موظف جديد للنظام"
                         Click="AddEmployee_Click"/>
                 <Button x:Name="EditEmployeeActionButton"
-                        Content="✏️ تعديل"
+                        Content="✏ تعديل"
                         Style="{StaticResource PrimaryButtonStyle}"
                         Margin="0,2,8,2"
                         ToolTip="تعديل بيانات وصلاحية الموظف المحدد في الجدول"
@@ -62,7 +63,7 @@
                         ToolTip="تعيين كلمة مرور مؤقتة للموظف المحدد وإلزامه بتغييرها عند الدخول القادم"
                         Click="ResetPassword_Click"/>
                 <Button x:Name="DeleteEmployeeActionButton"
-                        Content="🗑️ حذف"
+                        Content="🗑 حذف"
                         Style="{StaticResource DangerButtonStyle}"
                         Margin="0,2,8,2"
                         ToolTip="إيقاف حساب الموظف المحدد في النظام"
@@ -82,72 +83,76 @@
                 Margin="14,12,14,0"
                 x:Name="EmployeeFormPanel"
                 Visibility="Collapsed">
-            <StackPanel>
-                <TextBlock Text="تفاصيل الموظف"
-                           Style="{StaticResource SectionHeaderTextStyle}"
-                           Margin="0,0,0,10"/>
+            <ScrollViewer MaxHeight="190" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock Text="تفاصيل الموظف"
+                               Style="{StaticResource SectionHeaderTextStyle}"
+                               Margin="0,0,0,8"/>
 
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
 
-                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                        <Label Content="الاسم: *" Style="{StaticResource FieldLabelStyle}"/>
-                        <TextBox x:Name="NameTextBox" Padding="6,4" Margin="0,0,0,8"/>
-                    </StackPanel>
+                        <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,8,0">
+                            <Label Content="الاسم: *" Style="{StaticResource FieldLabelStyle}"/>
+                            <TextBox x:Name="NameTextBox" Padding="6,4" Margin="0,0,0,8"/>
+                        </StackPanel>
 
-                    <StackPanel Grid.Column="1" Margin="8,0,8,0">
-                        <Label Content="المنصب:" Style="{StaticResource MutedFieldLabelStyle}"/>
-                        <TextBox x:Name="PositionTextBox" Padding="6,4" Margin="0,0,0,8"/>
-                    </StackPanel>
+                        <StackPanel Grid.Row="0" Grid.Column="1" Margin="8,0,0,0">
+                            <Label Content="المنصب:" Style="{StaticResource MutedFieldLabelStyle}"/>
+                            <TextBox x:Name="PositionTextBox" Padding="6,4" Margin="0,0,0,8"/>
+                        </StackPanel>
 
-                    <StackPanel Grid.Column="2" Margin="8,0,8,0">
-                        <Label Content="رقم الأداء: *" Style="{StaticResource FieldLabelStyle}"/>
-                        <TextBox x:Name="PerformanceNumberTextBox" FlowDirection="LeftToRight" TextAlignment="Right" Padding="6,4" Margin="0,0,0,8"/>
-                    </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,8,0">
+                            <Label Content="رقم الأداء: *" Style="{StaticResource FieldLabelStyle}"/>
+                            <TextBox x:Name="PerformanceNumberTextBox" FlowDirection="LeftToRight" TextAlignment="Right" Padding="6,4" Margin="0,0,0,8"/>
+                        </StackPanel>
 
-                    <StackPanel Grid.Column="3" Margin="8,0,0,0">
-                        <Label Content="الصلاحية: *" Style="{StaticResource FieldLabelStyle}"/>
-                        <ComboBox x:Name="RoleComboBox" Padding="6,4" Margin="0,0,0,8">
-                            <ComboBoxItem Content="موظف" Tag="Employee"/>
-                            <ComboBoxItem Content="مدير النظام" Tag="Admin"/>
-                        </ComboBox>
-                    </StackPanel>
-                </Grid>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Margin="8,0,0,0">
+                            <Label Content="الصلاحية: *" Style="{StaticResource FieldLabelStyle}"/>
+                            <ComboBox x:Name="RoleComboBox" Padding="6,4" Margin="0,0,0,8">
+                                <ComboBoxItem Content="موظف" Tag="Employee"/>
+                                <ComboBoxItem Content="مدير النظام" Tag="Admin"/>
+                            </ComboBox>
+                        </StackPanel>
+                    </Grid>
 
-                <Grid Margin="0,4,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
+                    <Grid Margin="0,4,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
 
-                    <CheckBox Grid.Column="0"
-                              x:Name="IsActiveCheckBox"
-                              Content="حساب نشط"
-                              IsChecked="True"
-                              FontWeight="SemiBold"
-                              VerticalAlignment="Center"/>
+                        <CheckBox Grid.Column="0"
+                                  x:Name="IsActiveCheckBox"
+                                  Content="حساب نشط"
+                                  IsChecked="True"
+                                  FontWeight="SemiBold"
+                                  VerticalAlignment="Center"/>
 
-                    <StackPanel Grid.Column="1" Orientation="Horizontal">
-                        <Button x:Name="AddButton"
-                                Content="حفظ"
-                                Style="{StaticResource SuccessButtonStyle}"
-                                Margin="0,0,8,0"
-                                ToolTip="حفظ بيانات الموظف"
-                                Click="AddButton_Click"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <Button x:Name="AddButton"
+                                    Content="حفظ"
+                                    Style="{StaticResource SuccessButtonStyle}"
+                                    Margin="0,0,8,0"
+                                    ToolTip="حفظ بيانات الموظف"
+                                    Click="AddButton_Click"/>
 
-                        <Button x:Name="CancelFormButton"
-                                Content="إلغاء"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                ToolTip="إلغاء وإخفاء نموذج الموظف"
-                                Click="CancelButton_Click"/>
-                    </StackPanel>
-                </Grid>
-            </StackPanel>
+                            <Button x:Name="CancelFormButton"
+                                    Content="إلغاء"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    ToolTip="إلغاء وإخفاء نموذج الموظف"
+                                    Click="CancelButton_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </ScrollViewer>
         </Border>
 
         <!-- Employees List -->
@@ -167,11 +172,12 @@
 
                 <Grid Grid.Row="1">
                     <DataGrid x:Name="EmployeesDataGrid"
-                              Style="{StaticResource AppDataGridStyle}">
+                              Style="{StaticResource AppDataGridStyle}"
+                              HorizontalScrollBarVisibility="Auto">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="الاسم" Binding="{Binding Name}" Width="*"/>
+                            <DataGridTextColumn Header="الاسم" Binding="{Binding Name}" Width="*" MinWidth="140"/>
                             <DataGridTextColumn Header="المنصب" Binding="{Binding Position}" Width="140"/>
-                            <DataGridTextColumn Header="رقم الأداء" Binding="{Binding PerformanceNumber}" Width="105"/>
+                            <DataGridTextColumn Header="رقم الأداء" Binding="{Binding PerformanceNumber}" Width="105" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                             <DataGridTextColumn Header="الصلاحية" Binding="{Binding RoleDisplayName}" Width="110"/>
                             <DataGridTextColumn Header="كلمة المرور" Binding="{Binding PasswordStatusDisplay}" Width="115"/>
                             <DataGridCheckBoxColumn Header="نشط" Binding="{Binding IsActive}" Width="70"/>

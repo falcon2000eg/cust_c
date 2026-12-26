@@ -24,9 +24,10 @@
         <!-- Header -->
         <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="18,12">
             <StackPanel>
-                <TextBlock Text="↪️ نقل المرفق إلى قضية أخرى" Style="{StaticResource PageHeaderTextStyle}"/>
+                <TextBlock Text="↪ نقل المرفق إلى قضية أخرى" Style="{StaticResource PageHeaderTextStyle}"/>
                 <TextBlock Text="اختر القضية المستهدفة من القائمة بالأسفل (يمكنك البحث برقم القضية أو اسم العميل أو رقم المشترك)"
                            Style="{StaticResource HeaderSubtitleTextStyle}"
+                           TextWrapping="Wrap"
                            Margin="0,3,0,0"/>
             </StackPanel>
         </Border>
@@ -118,14 +119,16 @@
         <Grid Grid.Row="3" Margin="14,0,14,10">
             <DataGrid x:Name="TargetCasesDataGrid"
                       Style="{StaticResource AppDataGridStyle}"
+                      HorizontalScrollBarVisibility="Auto"
                       SelectionChanged="TargetCasesDataGrid_SelectionChanged"
                       MouseDoubleClick="TargetCasesDataGrid_MouseDoubleClick">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="رقم القضية" Binding="{Binding Id}" Width="85"/>
-                    <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="*"/>
+                    <DataGridTextColumn Header="رقم القضية" Binding="{Binding Id}" Width="85" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="*" MinWidth="140"/>
                     <DataGridTextColumn Header="رقم المشترك"
                                         Binding="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}"
-                                        Width="165"/>
+                                        Width="165"
+                                        ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                     <DataGridTextColumn Header="التصنيف" Binding="{Binding Category.CategoryName}" Width="130"/>
                     <DataGridTextColumn Header="الحالة" Binding="{Binding Status}" Width="105"/>
                 </DataGrid.Columns>
@@ -167,12 +170,13 @@
 
                 <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Left">
                     <Button x:Name="MoveButton"
-                            Content="↪️ نقل المرفق"
+                            Content="↪ نقل المرفق"
                             Style="{StaticResource SuccessButtonStyle}"
+                            IsDefault="True"
                             IsEnabled="False"
                             MinWidth="120"
                             Margin="0,2,8,2"
-                            ToolTip="تأكيد نقل المرفق إلى القضية المحددة"
+                            ToolTip="تأكيد نقل المرفق إلى القضية المحددة (Enter)"
                             Click="MoveButton_Click"/>
                     <Button x:Name="CancelButton"
                             Content="إلغاء"

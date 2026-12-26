@@ -23,6 +23,7 @@
                 <TextBlock Text="🔍 نافذة التشخيص" Style="{StaticResource PageHeaderTextStyle}"/>
                 <TextBlock Text="فحص اتصال قاعدة البيانات والخدمات الداخلية وعرض سجل الاختبارات"
                            Style="{StaticResource HeaderSubtitleTextStyle}"
+                           TextWrapping="Wrap"
                            Margin="0,2,0,0"/>
             </StackPanel>
         </Border>
@@ -93,13 +94,13 @@
                 Padding="16,10">
             <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center">
                 <Button x:Name="TestDatabaseButton"
-                        Content="🗄️ اختبار قاعدة البيانات"
+                        Content="🗄 اختبار قاعدة البيانات"
                         Style="{StaticResource PrimaryButtonStyle}"
                         Margin="0,2,8,2"
                         ToolTip="اختبار الاتصال بقاعدة البيانات وعدد السجلات"
                         Click="TestDatabaseButton_Click"/>
                 <Button x:Name="TestServicesButton"
-                        Content="⚙️ اختبار الخدمات"
+                        Content="⚙ اختبار الخدمات"
                         Style="{StaticResource WarningButtonStyle}"
                         Margin="0,2,8,2"
                         ToolTip="التحقق من جاهزية خدمات المشاكل والمصادقة والموظفين والنسخ الاحتياطي"

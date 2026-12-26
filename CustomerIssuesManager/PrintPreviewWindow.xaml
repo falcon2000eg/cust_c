@@ -30,7 +30,8 @@
                     <TextBlock x:Name="PreviewSubtitleTextBlock"
                                Text=""
                                Style="{StaticResource HeaderSubtitleTextStyle}"
-                               Margin="0,2,0,0"/>
+                               TextWrapping="Wrap"
+                               Margin="0,2,12,0"/>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -102,11 +103,13 @@
                 <TextBlock Grid.Column="0"
                            Text="يمكنك التكبير والتصغير باستخدام الأزرار بالأعلى أو Ctrl + عجلة الماوس."
                            Style="{StaticResource MutedTextStyle}"
+                           TextWrapping="Wrap"
+                           Margin="0,0,12,0"
                            VerticalAlignment="Center"/>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Left">
                     <Button x:Name="PrintButton"
-                            Content="🖨️ طباعة"
+                            Content="🖨 طباعة"
                             Click="PrintButton_Click"
                             Style="{StaticResource PrimaryButtonStyle}"
                             ToolTip="إرسال التقرير للطابعة"

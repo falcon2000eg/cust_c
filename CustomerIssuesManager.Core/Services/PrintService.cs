@@ -306,7 +306,7 @@ namespace CustomerIssuesManager.Core.Services
                 throw new ArgumentNullException(nameof(caseData));
             }
 
-            var doc = CreateBaseFlowDocument();
+            var doc = CreateBaseFlowDocument(DefaultPageWidth);
 
             // Header banner
             var headerSection = new Section
@@ -528,7 +528,7 @@ namespace CustomerIssuesManager.Core.Services
             var list = (cases ?? Enumerable.Empty<Case>()).ToList();
             string title = string.IsNullOrWhiteSpace(reportTitle) ? "تقرير قائمة المشاكل" : reportTitle.Trim();
 
-            var doc = CreateBaseFlowDocument();
+            var doc = CreateBaseFlowDocument(DefaultPageHeight);
 
             // Header banner
             var headerSection = new Section
@@ -641,7 +641,7 @@ namespace CustomerIssuesManager.Core.Services
 
             var reportTime = generatedAt ?? DateTime.Now;
             string title = string.IsNullOrWhiteSpace(reportTitle) ? "تقرير إحصائيات لوحة التحكم" : reportTitle.Trim();
-            var doc = CreateBaseFlowDocument();
+            var doc = CreateBaseFlowDocument(DefaultPageWidth);
 
             // Header banner
             var headerSection = new Section
@@ -898,7 +898,7 @@ namespace CustomerIssuesManager.Core.Services
                 : "غير محدد";
         }
 
-        private static FlowDocument CreateBaseFlowDocument()
+        private static FlowDocument CreateBaseFlowDocument(double pageWidth = DefaultPageWidth)
         {
             return new FlowDocument
             {
@@ -908,6 +908,7 @@ namespace CustomerIssuesManager.Core.Services
                 Foreground = BodyTextBrush,
                 Background = WpfBrushes.White,
                 Language = ArabicLanguage,
+                PageWidth = pageWidth,
                 PagePadding = new Thickness(DefaultPageMargin),
                 ColumnWidth = double.PositiveInfinity,
                 ColumnGap = 0,

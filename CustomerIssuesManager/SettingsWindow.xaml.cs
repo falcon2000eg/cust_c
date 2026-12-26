@@ -11,7 +11,6 @@ using System.Globalization;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Forms;
 using System.Windows.Input;
 using WpfApplication = System.Windows.Application;
 using WpfCursors = System.Windows.Input.Cursors;
@@ -234,7 +233,7 @@ namespace CustomerIssuesManager
                     FileName = $"settings_{DateTime.Now:yyyyMMdd_HHmmss}.json"
                 };
 
-                if (saveFileDialog.ShowDialog() == true)
+                if (saveFileDialog.ShowDialog(this) == true)
                 {
                     bool success;
                     using (BusyScope.Enter(ExportSettingsButton, ImportSettingsButton))
@@ -267,7 +266,7 @@ namespace CustomerIssuesManager
                     Filter = "ملفات JSON|*.json|جميع الملفات|*.*"
                 };
 
-                if (openFileDialog.ShowDialog() == true)
+                if (openFileDialog.ShowDialog(this) == true)
                 {
                     bool success;
                     using (BusyScope.Enter(ExportSettingsButton, ImportSettingsButton))
@@ -339,14 +338,20 @@ namespace CustomerIssuesManager
 
             try
             {
-                var folderDialog = new System.Windows.Forms.FolderBrowserDialog
+                var folderDialog = new Microsoft.Win32.OpenFolderDialog
                 {
-                    Description = "اختر مجلد المرفقات المخصص"
+                    Title = "اختر مجلد المرفقات المخصص"
                 };
 
-                if (folderDialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+                var currentFolder = CustomAttachmentsFolderTextBox.Text?.Trim();
+                if (!string.IsNullOrWhiteSpace(currentFolder) && Directory.Exists(currentFolder))
                 {
-                    CustomAttachmentsFolderTextBox.Text = folderDialog.SelectedPath;
+                    folderDialog.InitialDirectory = currentFolder;
+                }
+
+                if (folderDialog.ShowDialog(this) == true)
+                {
+                    CustomAttachmentsFolderTextBox.Text = folderDialog.FolderName;
                 }
             }
             catch (Exception ex)

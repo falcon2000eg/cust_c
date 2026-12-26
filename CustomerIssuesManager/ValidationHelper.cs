@@ -1,41 +1,64 @@
 using CustomerIssuesManager.Core.Services;
 using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
-using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using WpfTextBox = System.Windows.Controls.TextBox;
-using WpfComboBox = System.Windows.Controls.ComboBox;
-using WpfDatePicker = System.Windows.Controls.DatePicker;
-using WpfControl = System.Windows.Controls.Control;
-using WpfBrushes = System.Windows.Media.Brushes;
+using WpfApplication = System.Windows.Application;
+using WpfBrush = System.Windows.Media.Brush;
 using WpfColor = System.Windows.Media.Color;
-using WpfSystemColors = System.Windows.SystemColors;
+using WpfComboBox = System.Windows.Controls.ComboBox;
+using WpfControl = System.Windows.Controls.Control;
+using WpfDatePicker = System.Windows.Controls.DatePicker;
 using WpfMessageBox = System.Windows.MessageBox;
+using WpfTextBox = System.Windows.Controls.TextBox;
 
 namespace CustomerIssuesManager
 {
     public static class ValidationHelper
     {
+        private static readonly SolidColorBrush FallbackDangerBrush = CreateFrozenBrush(0xB9, 0x1C, 0x1C);
+        private static readonly SolidColorBrush ErrorBackgroundBrush = CreateFrozenBrush(0xFD, 0xEE, 0xEC);
+        private static readonly WpfColor DangerGlowColor = WpfColor.FromRgb(0xB9, 0x1C, 0x1C);
+
+        private sealed class SavedToolTipState
+        {
+            public bool HasLocalToolTip { get; init; }
+            public object? ToolTip { get; init; }
+        }
+
+        private static readonly ConditionalWeakTable<WpfControl, SavedToolTipState> ActiveValidationStates = new();
+
+        private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
+        {
+            var brush = new SolidColorBrush(WpfColor.FromRgb(r, g, b));
+            brush.Freeze();
+            return brush;
+        }
+
+        private static WpfBrush ResolveDangerBrush()
+        {
+            if (WpfApplication.Current?.TryFindResource("DangerBrush") is WpfBrush themeBrush)
+            {
+                return themeBrush;
+            }
+
+            return FallbackDangerBrush;
+        }
+
         /// <summary>
         /// Validates a required text field and provides visual feedback
         /// </summary>
-        /// <param name="textBox">The TextBox to validate</param>
-        /// <param name="fieldName">The name of the field for error messages</param>
-        /// <returns>True if valid, false otherwise</returns>
         public static bool ValidateRequiredField(WpfTextBox textBox, string fieldName)
         {
             if (string.IsNullOrWhiteSpace(textBox.Text))
             {
-                textBox.BorderBrush = WpfBrushes.Red;
-                textBox.BorderThickness = new Thickness(2);
-                textBox.ToolTip = $"{fieldName} مطلوب";
-                textBox.Background = new SolidColorBrush(WpfColor.FromArgb(20, 231, 76, 60)); // Light red background
+                SetValidationError(textBox, $"{fieldName} مطلوب");
                 return false;
             }
-            
+
             ClearValidationError(textBox);
             return true;
         }
@@ -43,20 +66,14 @@ namespace CustomerIssuesManager
         /// <summary>
         /// Validates a required ComboBox field and provides visual feedback
         /// </summary>
-        /// <param name="comboBox">The ComboBox to validate</param>
-        /// <param name="fieldName">The name of the field for error messages</param>
-        /// <returns>True if valid, false otherwise</returns>
         public static bool ValidateRequiredComboBox(WpfComboBox comboBox, string fieldName)
         {
             if (comboBox.SelectedItem == null)
             {
-                comboBox.BorderBrush = WpfBrushes.Red;
-                comboBox.BorderThickness = new Thickness(2);
-                comboBox.ToolTip = $"{fieldName} مطلوب";
-                comboBox.Background = new SolidColorBrush(WpfColor.FromArgb(20, 231, 76, 60)); // Light red background
+                SetValidationError(comboBox, $"{fieldName} مطلوب");
                 return false;
             }
-            
+
             ClearValidationError(comboBox);
             return true;
         }
@@ -64,20 +81,14 @@ namespace CustomerIssuesManager
         /// <summary>
         /// Validates a required DatePicker field and provides visual feedback
         /// </summary>
-        /// <param name="datePicker">The DatePicker to validate</param>
-        /// <param name="fieldName">The name of the field for error messages</param>
-        /// <returns>True if valid, false otherwise</returns>
         public static bool ValidateRequiredDatePicker(WpfDatePicker datePicker, string fieldName)
         {
             if (datePicker.SelectedDate == null)
             {
-                datePicker.BorderBrush = WpfBrushes.Red;
-                datePicker.BorderThickness = new Thickness(2);
-                datePicker.ToolTip = $"{fieldName} مطلوب";
-                datePicker.Background = new SolidColorBrush(WpfColor.FromArgb(20, 231, 76, 60)); // Light red background
+                SetValidationError(datePicker, $"{fieldName} مطلوب");
                 return false;
             }
-            
+
             ClearValidationError(datePicker);
             return true;
         }
@@ -85,9 +96,6 @@ namespace CustomerIssuesManager
         /// <summary>
         /// Validates subscriber number format (7 two-digit groups joined by slashes)
         /// </summary>
-        /// <param name="textBox">The TextBox containing the subscriber number</param>
-        /// <param name="isRequired">Whether an empty value should fail validation</param>
-        /// <returns>True if valid, false otherwise</returns>
         public static bool ValidateSubscriberNumber(WpfTextBox textBox, bool isRequired = true)
         {
             string subscriberNumber = textBox.Text?.Trim() ?? "";
@@ -117,9 +125,6 @@ namespace CustomerIssuesManager
         /// <summary>
         /// Validates phone number format (supports ASCII and Arabic digits with standard separators)
         /// </summary>
-        /// <param name="textBox">The TextBox containing the phone number</param>
-        /// <param name="isRequired">Whether an empty value should fail validation</param>
-        /// <returns>True if valid, false otherwise</returns>
         public static bool ValidatePhoneNumber(WpfTextBox textBox, bool isRequired = false)
         {
             string phone = textBox.Text?.Trim() ?? string.Empty;
@@ -167,25 +172,22 @@ namespace CustomerIssuesManager
         /// <summary>
         /// Validates debt amount format
         /// </summary>
-        /// <param name="textBox">The TextBox containing the debt amount</param>
-        /// <returns>True if valid, false otherwise</returns>
         public static bool ValidateDebtAmount(WpfTextBox textBox)
         {
             string debtAmount = textBox.Text?.Trim() ?? "";
-            
+
             if (string.IsNullOrEmpty(debtAmount))
             {
                 SetValidationError(textBox, "المديونية مطلوبة");
                 return false;
             }
 
-            // Validate decimal format
             if (!decimal.TryParse(debtAmount, out decimal amount) || amount < 0)
             {
                 SetValidationError(textBox, "المديونية يجب أن تكون رقم موجب");
                 return false;
             }
-            
+
             ClearValidationError(textBox);
             return true;
         }
@@ -193,77 +195,94 @@ namespace CustomerIssuesManager
         /// <summary>
         /// Validates meter reading format
         /// </summary>
-        /// <param name="textBox">The TextBox containing the meter reading</param>
-        /// <returns>True if valid, false otherwise</returns>
         public static bool ValidateMeterReading(WpfTextBox textBox)
         {
             string meterReading = textBox.Text?.Trim() ?? "";
-            
+
             if (string.IsNullOrEmpty(meterReading))
             {
                 SetValidationError(textBox, "آخر قراءة عداد مطلوبة");
                 return false;
             }
 
-            // Validate numeric format
             if (!System.Text.RegularExpressions.Regex.IsMatch(meterReading, @"^\d+(\.\d+)?$"))
             {
                 SetValidationError(textBox, "قراءة العداد يجب أن تكون رقم");
                 return false;
             }
-            
+
             ClearValidationError(textBox);
             return true;
         }
 
         /// <summary>
-        /// Sets validation error styling on a control
+        /// Sets WCAG-compliant validation error styling on a control while preserving its original ToolTip.
         /// </summary>
-        /// <param name="control">The control to style</param>
-        /// <param name="errorMessage">The error message to display</param>
         private static void SetValidationError(WpfControl control, string errorMessage)
         {
-            control.BorderBrush = WpfBrushes.Red;
+            if (!ActiveValidationStates.TryGetValue(control, out _))
+            {
+                object localToolTip = control.ReadLocalValue(FrameworkElement.ToolTipProperty);
+                bool hasLocalToolTip = localToolTip != DependencyProperty.UnsetValue;
+                ActiveValidationStates.Add(control, new SavedToolTipState
+                {
+                    HasLocalToolTip = hasLocalToolTip,
+                    ToolTip = hasLocalToolTip ? localToolTip : null
+                });
+            }
+
+            control.BorderBrush = ResolveDangerBrush();
             control.BorderThickness = new Thickness(2);
+            control.Background = ErrorBackgroundBrush;
             control.ToolTip = errorMessage;
-            control.Background = new SolidColorBrush(WpfColor.FromArgb(20, 231, 76, 60)); // Light red background
-            
-            // Add subtle glow effect
             control.Effect = new DropShadowEffect
             {
-                Color = WpfColor.FromRgb(255, 0, 0), // Red color
+                Color = DangerGlowColor,
                 BlurRadius = 5,
                 ShadowDepth = 0,
-                Opacity = 0.3
+                Opacity = 0.25
             };
         }
 
         /// <summary>
-        /// Clears validation error styling from a control
+        /// Clears validation error styling from a control and restores its original style &amp; ToolTip.
+        /// No-op when the control is not currently in a validation error state.
         /// </summary>
-        /// <param name="control">The control to clear styling from</param>
         public static void ClearValidationError(WpfControl control)
         {
-            control.BorderBrush = WpfSystemColors.ControlBrush;
-            control.BorderThickness = new Thickness(1);
-            control.ToolTip = null;
-            control.Background = WpfSystemColors.WindowBrush;
-            control.Effect = null;
+            if (control == null || !ActiveValidationStates.TryGetValue(control, out var savedState))
+            {
+                return;
+            }
+
+            ActiveValidationStates.Remove(control);
+
+            control.ClearValue(WpfControl.BorderBrushProperty);
+            control.ClearValue(WpfControl.BorderThicknessProperty);
+            control.ClearValue(WpfControl.BackgroundProperty);
+            control.ClearValue(UIElement.EffectProperty);
+
+            if (savedState.HasLocalToolTip)
+            {
+                control.ToolTip = savedState.ToolTip;
+            }
+            else
+            {
+                control.ClearValue(FrameworkElement.ToolTipProperty);
+            }
         }
 
         /// <summary>
         /// Validates all required fields in a form
         /// </summary>
-        /// <param name="controls">Dictionary of controls and their field names</param>
-        /// <returns>True if all fields are valid, false otherwise</returns>
         public static bool ValidateAllRequiredFields(Dictionary<WpfControl, string> controls)
         {
             bool isValid = true;
-            
+
             foreach (var control in controls)
             {
                 bool fieldValid = false;
-                
+
                 switch (control.Key)
                 {
                     case WpfTextBox textBox:
@@ -276,20 +295,19 @@ namespace CustomerIssuesManager
                         fieldValid = ValidateRequiredDatePicker(datePicker, control.Value);
                         break;
                 }
-                
+
                 if (!fieldValid)
                 {
                     isValid = false;
                 }
             }
-            
+
             return isValid;
         }
 
         /// <summary>
         /// Shows a validation summary with all errors
         /// </summary>
-        /// <param name="errors">List of error messages</param>
         public static void ShowValidationSummary(List<string> errors)
         {
             if (errors.Count > 0)
@@ -299,4 +317,4 @@ namespace CustomerIssuesManager
             }
         }
     }
-} 
+}
