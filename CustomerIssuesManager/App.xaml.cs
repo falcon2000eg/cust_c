@@ -140,6 +140,7 @@ public partial class App : WpfApplication
                 provider
             ));
         services.AddTransient<AdvancedSearchWindow>();
+        services.AddTransient<PendingCorrespondencesWindow>();
         services.AddTransient<CorrespondenceDialog>();
         services.AddTransient<SplashScreen>();
         services.AddTransient<DiagnosticWindow>();
@@ -792,6 +793,9 @@ public partial class App : WpfApplication
                     break;
                 case AdvancedSearchWindow searchWindow:
                     await searchWindow.ReloadAfterDatabaseRestoreAsync();
+                    break;
+                case PendingCorrespondencesWindow pendingWindow:
+                    await pendingWindow.ReloadAfterDatabaseRestoreAsync();
                     break;
                 case CaseDetailWindow detailWindow:
                     await Dispatcher.InvokeAsync(() => detailWindow.Close());

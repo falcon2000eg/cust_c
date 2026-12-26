@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
 using WpfMessageBox = System.Windows.MessageBox;
@@ -11,12 +13,15 @@ namespace CustomerIssuesManager
 {
     public partial class CorrespondenceDialog : Window
     {
+        private const int MinAllowedSentYear = 1990;
+
         public string? ManualReferenceNumber { get; private set; }
         public int SelectedAuthorEmployeeId { get; private set; }
         public string Sender { get; private set; } = string.Empty;
         public string? Receiver { get; private set; }
         public string? Subject { get; private set; }
         public string MessageContent { get; private set; } = string.Empty;
+        public DateTime SentDate { get; private set; } = DateTime.Today;
         public DateTime? DateReceived { get; private set; }
         public string? ResponseContent { get; private set; }
         public DateTime? ResponseDate { get; private set; }
@@ -24,15 +29,29 @@ namespace CustomerIssuesManager
         private readonly ICaseService _caseService;
         private readonly IEmployeeService _employeeService;
         private bool _isEditMode;
+        private bool _isInitializing;
         private string _existingYearlyNumber = string.Empty;
+        private DateTime _existingSentDate = DateTime.Today;
         private int? _existingAuthorId;
         private Employee? _existingAuthor;
+        private int _yearlyNumberRequestVersion;
+        private int? _lastPreviewYear;
 
         public CorrespondenceDialog(ICaseService caseService, IEmployeeService employeeService)
         {
             InitializeComponent();
             _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
             _employeeService = employeeService ?? throw new ArgumentNullException(nameof(employeeService));
+
+            _isInitializing = true;
+            try
+            {
+                SentDatePicker.SelectedDate = DateTime.Today;
+            }
+            finally
+            {
+                _isInitializing = false;
+            }
 
             SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
             Loaded += CorrespondenceDialog_Loaded;
@@ -45,6 +64,9 @@ namespace CustomerIssuesManager
 
             _isEditMode = true;
             _existingYearlyNumber = correspondence.YearlySequenceNumber ?? string.Empty;
+            _existingSentDate = correspondence.SentDate != default && correspondence.SentDate.Year > 1
+                ? correspondence.SentDate
+                : DateTime.Today;
             _existingAuthorId = correspondence.CreatedById;
             _existingAuthor = correspondence.CreatedBy;
 
@@ -54,6 +76,18 @@ namespace CustomerIssuesManager
             NextYearlyNumberTextBlock.Text = string.IsNullOrWhiteSpace(_existingYearlyNumber)
                 ? "غير محدد"
                 : _existingYearlyNumber;
+
+            _isInitializing = true;
+            try
+            {
+                SentDatePicker.SelectedDate = _existingSentDate.Date;
+                SentDatePicker.IsEnabled = false;
+                SentDatePicker.ToolTip = "تاريخ الإرسال مقفول في وضع التعديل للحفاظ على سلامة الترقيم السنوي للمراسلة.";
+            }
+            finally
+            {
+                _isInitializing = false;
+            }
 
             ManualReferenceNumberTextBox.Text = correspondence.ManualReferenceNumber ?? string.Empty;
             SenderTextBox.Text = correspondence.Sender ?? string.Empty;
@@ -77,7 +111,10 @@ namespace CustomerIssuesManager
 
                 if (!_isEditMode)
                 {
-                    await LoadNextYearlyNumberAsync();
+                    int targetYear = GetSelectedSentYearOrCurrent();
+                    int requestVersion = Interlocked.Increment(ref _yearlyNumberRequestVersion);
+                    _lastPreviewYear = targetYear;
+                    await LoadNextYearlyNumberAsync(targetYear, requestVersion);
                 }
             }
             finally
@@ -94,6 +131,48 @@ namespace CustomerIssuesManager
             {
                 SenderTextBox.Focus();
             }
+        }
+
+        private async void SentDatePicker_SelectedDateChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            if (_isInitializing || _isEditMode || !IsLoaded)
+            {
+                return;
+            }
+
+            var selectedDate = SentDatePicker.SelectedDate;
+            if (!selectedDate.HasValue || !IsSentYearWithinBounds(selectedDate.Value.Year))
+            {
+                return;
+            }
+
+            int targetYear = selectedDate.Value.Year;
+            if (_lastPreviewYear == targetYear)
+            {
+                return;
+            }
+
+            _lastPreviewYear = targetYear;
+            int requestVersion = Interlocked.Increment(ref _yearlyNumberRequestVersion);
+            await LoadNextYearlyNumberAsync(targetYear, requestVersion);
+        }
+
+        private int GetSelectedSentYearOrCurrent()
+        {
+            var selected = SentDatePicker.SelectedDate;
+            if (selected.HasValue && IsSentYearWithinBounds(selected.Value.Year))
+            {
+                return selected.Value.Year;
+            }
+
+            return DateTime.Today.Year;
+        }
+
+        private static int MaxAllowedSentYear => DateTime.Today.Year + 2;
+
+        private static bool IsSentYearWithinBounds(int year)
+        {
+            return year >= MinAllowedSentYear && year <= MaxAllowedSentYear;
         }
 
         private async Task LoadAuthorEmployeesAsync()
@@ -140,21 +219,64 @@ namespace CustomerIssuesManager
             }
         }
 
-        private async Task LoadNextYearlyNumberAsync()
+        private async Task LoadNextYearlyNumberAsync(int year, int requestVersion)
         {
+            NextYearlyNumberTextBlock.Text = "جاري التحميل...";
             try
             {
-                var nextNumber = await _caseService.GetNextYearlySequenceNumberAsync(DateTime.Now.Year);
+                var nextNumber = await _caseService.GetNextYearlySequenceNumberAsync(year);
+                if (requestVersion != _yearlyNumberRequestVersion || _isEditMode)
+                {
+                    return;
+                }
+
                 NextYearlyNumberTextBlock.Text = nextNumber;
             }
             catch
             {
+                if (requestVersion != _yearlyNumberRequestVersion || _isEditMode)
+                {
+                    return;
+                }
+
                 NextYearlyNumberTextBlock.Text = "خطأ في التحميل";
             }
         }
 
         private void SaveButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!_isEditMode)
+            {
+                if (!SentDatePicker.SelectedDate.HasValue)
+                {
+                    WpfMessageBox.Show(
+                        "يرجى اختيار تاريخ الإرسال.",
+                        "بيانات ناقصة",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    SentDatePicker.Focus();
+                    return;
+                }
+
+                var pickedDate = SentDatePicker.SelectedDate.Value.Date;
+                if (!IsSentYearWithinBounds(pickedDate.Year))
+                {
+                    WpfMessageBox.Show(
+                        $"تاريخ الإرسال غير صالح. يرجى اختيار تاريخ بين سنة {MinAllowedSentYear} وسنة {MaxAllowedSentYear}.",
+                        "تاريخ غير صالح",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    SentDatePicker.Focus();
+                    return;
+                }
+
+                SentDate = pickedDate;
+            }
+            else
+            {
+                SentDate = _existingSentDate;
+            }
+
             if (AuthorEmployeeComboBox.SelectedItem is not EmployeePickerOption selectedAuthor ||
                 !selectedAuthor.Id.HasValue ||
                 selectedAuthor.Id.Value <= 0)

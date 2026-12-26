@@ -672,6 +672,7 @@ namespace CustomerIssuesManager
                     await LoadSearchTypeOptionsAsync();
                     await LoadEmployeesAsync();
                     await LoadAllCasesAsync();
+                    await LoadPendingCorrespondencesCountAsync();
                     
                     // إعداد placeholder text للبحث بالرقم السنوي (مرة واحدة فقط)
                     if (!_yearlySearchPlaceholderInitialized)
@@ -790,6 +791,7 @@ namespace CustomerIssuesManager
                     await LoadSearchTypeOptionsAsync();
                     await LoadEmployeesAsync();
                     await LoadAllCasesAsync();
+                    await LoadPendingCorrespondencesCountAsync();
                 }, "جاري تحديث البيانات بعد الاستعادة...");
 
                 // Clear restore flag BEFORE final filter/summary refresh so SearchResultsSummary & EmptyState update accurately
@@ -1457,7 +1459,7 @@ namespace CustomerIssuesManager
                         ? "لا توجد مرفقات لهذه المشكلة حالياً"
                         : "اختر مشكلة من القائمة لعرض مرفقاتها";
                     AttachmentsEmptyStateHintTextBlock.Text = hasCase
-                        ? "يمكنك إضافة ملف جديد من زر «📎 إضافة مرفق» بالأعلى."
+                        ? "يمكنك إضافة ملفات من زر «📎 إضافة مرفق» بالأعلى أو سحبها وإفلاتها هنا مباشرة."
                         : string.Empty;
                     AttachmentsEmptyStatePanel.Visibility = Visibility.Visible;
                 }
@@ -3517,9 +3519,111 @@ namespace CustomerIssuesManager
 
         private async void AttachButton_Click(object sender, RoutedEventArgs e)
         {
+            if (_loadingService.IsLoading || _isSaving || _isRestoringDatabase)
+            {
+                return;
+            }
+
             if (_selectedCase == null)
             {
                 _notificationService.ShowWarning("يرجى اختيار مشكلة لإضافة مرفق");
+                return;
+            }
+
+            try
+            {
+                var openFileDialog = new Microsoft.Win32.OpenFileDialog
+                {
+                    Title = "اختر ملفاً أو عدة ملفات للمرفقات",
+                    Filter = "جميع الملفات|*.*|مستندات|*.pdf;*.doc;*.docx|صور|*.jpg;*.jpeg;*.png;*.gif",
+                    Multiselect = true
+                };
+
+                if (openFileDialog.ShowDialog(this) != true)
+                    return;
+
+                var selectedPaths = openFileDialog.FileNames
+                    .Where(p => !string.IsNullOrWhiteSpace(p))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                await AttachFilesToSelectedCaseAsync(selectedPaths, skippedDirectories: 0);
+            }
+            catch (Exception ex)
+            {
+                WpfMessageBox.Show(
+                    $"حصل خطأ أثناء إضافة المرفقات:\n{ex.Message}",
+                    "خطأ في إضافة المرفقات",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+        }
+
+        private void AttachmentsDropTarget_PreviewDragOver(object sender, System.Windows.DragEventArgs e)
+        {
+            bool canAcceptDrop =
+                _selectedCase != null &&
+                !_loadingService.IsLoading &&
+                !_isSaving &&
+                !_isRestoringDatabase &&
+                e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop);
+
+            e.Effects = canAcceptDrop ? System.Windows.DragDropEffects.Copy : System.Windows.DragDropEffects.None;
+            e.Handled = true;
+        }
+
+        private async void AttachmentsDropTarget_Drop(object sender, System.Windows.DragEventArgs e)
+        {
+            e.Handled = true;
+            if (_loadingService.IsLoading || _isSaving || _isRestoringDatabase)
+            {
+                return;
+            }
+
+            if (_selectedCase == null)
+            {
+                _notificationService.ShowWarning("يرجى اختيار مشكلة من القائمة أولاً قبل إفلات المرفقات");
+                return;
+            }
+
+            try
+            {
+                var validFiles = AttachmentQuickActionHelper.ExtractDroppedFiles(e.Data, out int skippedDirectories);
+                if (validFiles.Count == 0)
+                {
+                    if (skippedDirectories > 0)
+                    {
+                        WpfMessageBox.Show(
+                            "لا يمكن إرفاق مجلدات مباشرة. يرجى سحب ملفات فقط وإفلاتها هنا.",
+                            "تم تخطي المجلدات",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Warning);
+                    }
+                    return;
+                }
+
+                if (skippedDirectories > 0)
+                {
+                    _notificationService.ShowWarning(
+                        $"تم تخطي {skippedDirectories} مجلد وسيتم إرفاق الملفات الصالحة فقط ({validFiles.Count} ملف).");
+                }
+
+                await AttachFilesToSelectedCaseAsync(validFiles, skippedDirectories);
+            }
+            catch (Exception ex)
+            {
+                WpfMessageBox.Show(
+                    $"حصل خطأ أثناء معالجة الملفات المسحوبة:\n{ex.Message}",
+                    "خطأ في إضافة المرفقات",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+        }
+
+        private async Task AttachFilesToSelectedCaseAsync(IReadOnlyList<string> rawPaths, int skippedDirectories)
+        {
+            if (_selectedCase == null || _loadingService.IsLoading || _isSaving || _isRestoringDatabase)
+            {
                 return;
             }
 
@@ -3528,170 +3632,138 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            try
-            {
-                var openFileDialog = new Microsoft.Win32.OpenFileDialog
-                {
-                    Title = "اختر ملف للمرفق",
-                    Filter = "جميع الملفات|*.*|مستندات|*.pdf;*.doc;*.docx|صور|*.jpg;*.jpeg;*.png;*.gif",
-                    Multiselect = false
-                };
+            var existingFiles = rawPaths
+                .Where(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
-                if (openFileDialog.ShowDialog(this) != true)
-                    return;
-
-                string selectedFilePath = openFileDialog.FileName;
-                if (string.IsNullOrWhiteSpace(selectedFilePath) || !File.Exists(selectedFilePath))
-                {
-                    WpfMessageBox.Show(
-                        "الملف اللي اخترته مش موجود أو مش ممكن الوصول ليه حالياً.",
-                        "الملف غير موجود",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
-                    return;
-                }
-
-                var fileManager = _serviceProvider.GetRequiredService<IFileManagerService>();
-                var settingsService = _serviceProvider.GetRequiredService<ISettingsService>();
-
-                var sourceFileInfo = fileManager.GetFileInfo(selectedFilePath);
-                string formattedSize = sourceFileInfo != null
-                    ? fileManager.FormatFileSize(sourceFileInfo.Length)
-                    : "غير معروف";
-
-                bool defaultIsCopy = fileManager.IsCopyMode(settingsService.GetAttachmentManagementMode());
-                var modeDialog = new AttachmentModeDialog(
-                    Path.GetFileName(selectedFilePath),
-                    formattedSize,
-                    defaultIsCopy)
-                {
-                    Owner = this
-                };
-
-                if (modeDialog.ShowDialog() != true)
-                    return;
-
-                bool useCopyMode = modeDialog.CopyToCaseFolder;
-                string description = string.IsNullOrWhiteSpace(modeDialog.AttachmentDescription)
-                    ? $"مرفق تم إضافته في {DateDisplayFormatter.FormatDateTime(DateTime.Now)}"
-                    : modeDialog.AttachmentDescription;
-
-                int selectedCaseId = _selectedCase.Id;
-                string? errorDialogTitle = null;
-                string? errorDialogMessage = null;
-                MessageBoxImage errorDialogIcon = MessageBoxImage.Error;
-                bool attachmentAdded = false;
-
-                using (BusyScope.Enter(AttachButton, DeleteAttachmentButton))
-                await _loadingService.ExecuteWithLoadingAsync(async () =>
-                {
-                    SetStatus(StatusSaving);
-                    try
-                    {
-                        string storedPath;
-                        string? copiedPathForRollback = null;
-
-                        if (useCopyMode)
-                        {
-                            try
-                            {
-                                storedPath = await Task.Run(() =>
-                                    fileManager.CopyFileToCaseFolder(selectedFilePath, selectedCaseId, description));
-                            }
-                            catch (Exception copyEx)
-                            {
-                                errorDialogTitle = "خطأ في نسخ المرفق";
-                                errorDialogMessage = $"فشل نسخ الملف لمجلد المشكلة، ولم يتم حفظ المرفق.\n\nالتفاصيل: {copyEx.Message}";
-                                return;
-                            }
-
-                            if (string.IsNullOrWhiteSpace(storedPath) || !File.Exists(storedPath))
-                            {
-                                errorDialogTitle = "خطأ في نسخ المرفق";
-                                errorDialogMessage = "فشل نسخ الملف لمجلد المشكلة (الملف المنسوخ غير متاح)، ولم يتم حفظ المرفق.";
-                                return;
-                            }
-
-                            copiedPathForRollback = storedPath;
-                        }
-                        else
-                        {
-                            storedPath = Path.GetFullPath(selectedFilePath);
-                            if (!File.Exists(storedPath))
-                            {
-                                errorDialogTitle = "الملف غير موجود";
-                                errorDialogMessage = "الملف الأصلي مش موجود حالياً، ولم يتم حفظ المرفق.";
-                                errorDialogIcon = MessageBoxImage.Warning;
-                                return;
-                            }
-                        }
-
-                        var storedFileInfo = fileManager.GetFileInfo(storedPath);
-                        long? fileSize = storedFileInfo?.Length;
-
-                        var attachment = new Attachment
-                        {
-                            CaseId = selectedCaseId,
-                            FileName = Path.GetFileName(storedPath),
-                            FilePath = storedPath,
-                            FileType = Path.GetExtension(storedPath),
-                            FileSize = fileSize,
-                            Description = description,
-                            UploadDate = DateTime.Now,
-                            UploadedById = currentUserId
-                        };
-
-                        try
-                        {
-                            await _caseService.AddAttachmentAsync(attachment);
-                        }
-                        catch (Exception dbEx)
-                        {
-                            if (!string.IsNullOrWhiteSpace(copiedPathForRollback))
-                            {
-                                try
-                                {
-                                    fileManager.DeleteManagedFile(copiedPathForRollback);
-                                }
-                                catch
-                                {
-                                    // Best-effort cleanup of copied file if DB save failed
-                                }
-                            }
-
-                            errorDialogTitle = "خطأ في حفظ المرفق";
-                            errorDialogMessage = $"حصل خطأ أثناء حفظ بيانات المرفق في قاعدة البيانات.\n\nالتفاصيل: {dbEx.Message}";
-                            return;
-                        }
-
-                        await RefreshCaseDataAsync();
-                        attachmentAdded = true;
-                    }
-                    finally
-                    {
-                        SetStatus(attachmentAdded ? StatusAdded : StatusReady);
-                    }
-                }, useCopyMode ? "جاري نسخ وإضافة المرفق..." : "جاري ربط وإضافة المرفق...");
-
-                UpdateOpenCaseFolderButtonState();
-
-                if (!string.IsNullOrEmpty(errorDialogMessage))
-                {
-                    WpfMessageBox.Show(errorDialogMessage, errorDialogTitle ?? "خطأ", MessageBoxButton.OK, errorDialogIcon);
-                }
-                else if (attachmentAdded)
-                {
-                    _notificationService.ShowSuccess(
-                        useCopyMode ? "تم نسخ وإضافة المرفق بنجاح" : "تم ربط وإضافة المرفق بنجاح");
-                }
-            }
-            catch (Exception ex)
+            if (existingFiles.Count == 0)
             {
                 WpfMessageBox.Show(
-                    $"حصل خطأ أثناء إضافة المرفق:\n{ex.Message}",
-                    "خطأ في إضافة المرفق",
+                    "الملفات اللي اخترتها مش موجودة أو مش ممكن الوصول ليها حالياً.",
+                    "الملفات غير موجودة",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            var fileManager = _serviceProvider.GetRequiredService<IFileManagerService>();
+            var settingsService = _serviceProvider.GetRequiredService<ISettingsService>();
+            bool defaultIsCopy = fileManager.IsCopyMode(settingsService.GetAttachmentManagementMode());
+
+            var modeDialog = new AttachmentModeDialog(existingFiles, defaultIsCopy, fileManager)
+            {
+                Owner = this
+            };
+
+            if (modeDialog.ShowDialog() != true)
+            {
+                return;
+            }
+
+            bool useCopyMode = modeDialog.CopyToCaseFolder;
+            string description = modeDialog.AttachmentDescription;
+            int selectedCaseId = _selectedCase.Id;
+            AttachmentBatchResult? batchResult = null;
+
+            string loadingText = existingFiles.Count == 1
+                ? (useCopyMode ? "جاري نسخ وإضافة المرفق..." : "جاري ربط وإضافة المرفق...")
+                : (useCopyMode ? $"جاري نسخ وإضافة {existingFiles.Count} مرفقات..." : $"جاري ربط وإضافة {existingFiles.Count} مرفقات...");
+
+            using (BusyScope.Enter(AttachButton, DeleteAttachmentButton))
+            await _loadingService.ExecuteWithLoadingAsync(async () =>
+            {
+                SetStatus(StatusSaving);
+                try
+                {
+                    batchResult = await AttachmentQuickActionHelper.AddFilesToCaseAsync(
+                        selectedCaseId,
+                        currentUserId,
+                        existingFiles,
+                        useCopyMode,
+                        description,
+                        _caseService,
+                        fileManager);
+
+                    if (batchResult.SucceededCount > 0)
+                    {
+                        await RefreshCaseDataAsync();
+                    }
+                }
+                finally
+                {
+                    SetStatus(batchResult?.SucceededCount > 0 ? StatusAdded : StatusReady);
+                }
+            }, loadingText);
+
+            UpdateOpenCaseFolderButtonState();
+
+            if (batchResult == null)
+            {
+                return;
+            }
+
+            var summary = AttachmentQuickActionHelper.BuildBatchSummaryMessage(batchResult, useCopyMode, skippedDirectories);
+
+            if (batchResult.Failures.Count == 0)
+            {
+                _notificationService.ShowSuccess(summary);
+            }
+            else if (batchResult.SucceededCount > 0)
+            {
+                _notificationService.ShowWarning(summary);
+                WpfMessageBox.Show(
+                    $"{summary}\n\nتفاصيل الملفات التي تعذر إضافتها:\n{AttachmentQuickActionHelper.BuildFailureDetailsMessage(batchResult.Failures)}",
+                    "إضافة جزئية للمرفقات",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+            else
+            {
+                WpfMessageBox.Show(
+                    $"تعذر إضافة المرفقات المحددة:\n\n{AttachmentQuickActionHelper.BuildFailureDetailsMessage(batchResult.Failures)}",
+                    "خطأ في إضافة المرفقات",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
+            }
+        }
+
+        private void OpenAttachmentFileButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (AttachmentsDataGrid.SelectedItem is not Attachment attachment)
+            {
+                WpfMessageBox.Show(
+                    "يرجى اختيار مرفق من الجدول أولاً لفتحه.",
+                    "تنبيه",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            AttachmentQuickActionHelper.OpenFile(attachment.FilePath, attachment.FileName);
+        }
+
+        private void OpenAttachmentLocationButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (AttachmentsDataGrid.SelectedItem is not Attachment attachment)
+            {
+                WpfMessageBox.Show(
+                    "يرجى اختيار مرفق من الجدول أولاً لفتح موقعه.",
+                    "تنبيه",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            AttachmentQuickActionHelper.OpenFileLocation(attachment.FilePath);
+        }
+
+        private void AttachmentsDataGrid_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter && AttachmentsDataGrid.SelectedItem is Attachment attachment)
+            {
+                e.Handled = true;
+                AttachmentQuickActionHelper.OpenFile(attachment.FilePath, attachment.FileName);
             }
         }
 
@@ -4036,7 +4108,7 @@ namespace CustomerIssuesManager
                                 Receiver = correspondenceDialog.Receiver,
                                 Subject = correspondenceDialog.Subject,
                                 MessageContent = correspondenceDialog.MessageContent,
-                                SentDate = DateTime.Now,
+                                SentDate = correspondenceDialog.SentDate,
                                 DateReceived = correspondenceDialog.DateReceived,
                                 ResponseContent = correspondenceDialog.ResponseContent,
                                 ResponseDate = correspondenceDialog.ResponseDate,
@@ -4051,6 +4123,7 @@ namespace CustomerIssuesManager
                             
                             // تحديث البيانات تلقائياً
                             await RefreshCaseDataAsync();
+                            await LoadPendingCorrespondencesCountAsync();
                             correspondenceAdded = true;
                             
                             _notificationService.ShowSuccess("تم إضافة المراسلة بنجاح");
@@ -4150,6 +4223,7 @@ namespace CustomerIssuesManager
 
                             // تحديث بيانات المراسلات وسجل التدقيق تلقائياً
                             await RefreshCaseDataAsync();
+                            await LoadPendingCorrespondencesCountAsync();
                             correspondenceSaved = true;
 
                             _notificationService.ShowSuccess("تم تعديل المراسلة بنجاح");
@@ -4207,6 +4281,7 @@ namespace CustomerIssuesManager
                                 
                                 // تحديث البيانات تلقائياً
                                 await RefreshCaseDataAsync();
+                                await LoadPendingCorrespondencesCountAsync();
                                 correspondenceDeleted = true;
                                 
                                 _notificationService.ShowSuccess("تم حذف المراسلة بنجاح");
@@ -4244,6 +4319,161 @@ namespace CustomerIssuesManager
             catch (Exception ex)
             {
                 _notificationService.ShowError("فشل في فتح نافذة جميع المشاكل", ex.Message, "تأكد من أن النافذة متاحة وحاول مرة أخرى");
+            }
+        }
+
+        private async Task LoadPendingCorrespondencesCountAsync()
+        {
+            try
+            {
+                var pending = await _caseService.GetPendingReplyCorrespondencesAsync();
+                int count = pending?.Count ?? 0;
+
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (PendingCorrespondencesButton != null)
+                    {
+                        PendingCorrespondencesButton.Content = count > 0
+                            ? $"⏳ مراسلات بانتظار الرد ({count})"
+                            : "⏳ مراسلات بانتظار الرد";
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"LoadPendingCorrespondencesCountAsync error: {ex.Message}");
+            }
+        }
+
+        private async void PendingCorrespondencesButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_loadingService.IsLoading || _isSaving || _isRestoringDatabase)
+            {
+                return;
+            }
+
+            try
+            {
+                var pendingWindow = _serviceProvider.GetRequiredService<PendingCorrespondencesWindow>();
+                pendingWindow.Owner = this;
+                var dialogResult = pendingWindow.ShowDialog();
+
+                if (pendingWindow.HasChanges)
+                {
+                    if (_selectedCase != null)
+                    {
+                        await RefreshCaseDataAsync();
+                    }
+                    await LoadPendingCorrespondencesCountAsync();
+                }
+                else
+                {
+                    await LoadPendingCorrespondencesCountAsync();
+                }
+
+                if (dialogResult == true && pendingWindow.SelectedCorrespondenceToOpen != null)
+                {
+                    await NavigateToCaseCorrespondenceAsync(
+                        pendingWindow.SelectedCorrespondenceToOpen.CaseId,
+                        pendingWindow.SelectedCorrespondenceToOpen.CorrespondenceId);
+                }
+            }
+            catch (Exception ex)
+            {
+                _notificationService.ShowError("فشل في فتح نافذة المراسلات بانتظار الرد", ex.Message);
+            }
+        }
+
+        private async Task NavigateToCaseCorrespondenceAsync(int caseId, int correspondenceId)
+        {
+            if (_isRestoringDatabase)
+            {
+                return;
+            }
+
+            if (_selectedCase?.Id != caseId)
+            {
+                if (!await ConfirmUnsavedChangesBeforeNavigationAsync())
+                {
+                    return;
+                }
+            }
+
+            // Ensure case exists in _allCases (e.g., created concurrently)
+            if (_allCases.All(c => c.Id != caseId))
+            {
+                var freshCases = (await _caseService.GetAllCasesAsync()).ToList();
+                _allCases = SortCaseList(freshCases, GetComboBoxSelectedText(SortComboBox));
+                RefreshResponsibleEmployeeFilterOptions();
+                UpdateQuickFilterChipCounts();
+                UpdateCasesList();
+            }
+
+            var targetCase = _allCases.FirstOrDefault(c => c.Id == caseId);
+            if (targetCase == null)
+            {
+                WpfMessageBox.Show(
+                    "الشكوى المرتبطة بهذه المراسلة غير موجودة حالياً في قاعدة البيانات.",
+                    "الشكوى غير موجودة",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            // If target case is currently hidden by sidebar filters, quick chips, or advanced search, reset filters so jump always succeeds
+            bool isVisibleInSidebar = CasesListBox.Items.OfType<Case>().Any(c => c.Id == caseId);
+            if (!isVisibleInSidebar)
+            {
+                _quickSearchDebounceTimer.Stop();
+                _isUpdatingFilters = true;
+                try
+                {
+                    if (QuickSearchBox != null) QuickSearchBox.Text = string.Empty;
+                    if (StatusFilterComboBox?.Items.Count > 0) StatusFilterComboBox.SelectedIndex = 0;
+                    if (CategoryFilterComboBox?.Items.Count > 0) CategoryFilterComboBox.SelectedIndex = 0;
+                    if (PriorityFilterComboBox?.Items.Count > 0) PriorityFilterComboBox.SelectedIndex = 0;
+                    if (YearComboBox?.Items.Count > 0) YearComboBox.SelectedIndex = 0;
+                    if (MonthComboBox?.Items.Count > 0) MonthComboBox.SelectedIndex = 0;
+                    if (SearchTypeComboBox?.Items.Count > 0) SearchTypeComboBox.SelectedIndex = 0;
+                    if (ResponsibleEmployeeFilterComboBox?.Items.Count > 0) ResponsibleEmployeeFilterComboBox.SelectedIndex = 0;
+                    _activeQuickFilterChip = QuickFilterChipMode.All;
+                    _advancedSearchResults = null;
+                }
+                finally
+                {
+                    _isUpdatingFilters = false;
+                }
+
+                UpdateQuickFilterChipStyles();
+                UpdateCasesList();
+                UpdateFilterIndicators();
+            }
+
+            await SwitchToCaseAsync(caseId);
+            if (_selectedCase?.Id != caseId)
+            {
+                return;
+            }
+
+            if (CasesListBox.Items.OfType<Case>().FirstOrDefault(c => c.Id == caseId) is Case visibleCase)
+            {
+                CasesListBox.ScrollIntoView(visibleCase);
+            }
+
+            if (CaseDetailsTabControl != null && CorrespondencesTabItem != null)
+            {
+                CaseDetailsTabControl.SelectedItem = CorrespondencesTabItem;
+            }
+
+            if (CorrespondencesDataGrid?.ItemsSource is IEnumerable<Correspondence> correspondences)
+            {
+                var targetCorrespondence = correspondences.FirstOrDefault(c => c.Id == correspondenceId);
+                if (targetCorrespondence != null)
+                {
+                    CorrespondencesDataGrid.SelectedItem = targetCorrespondence;
+                    CorrespondencesDataGrid.ScrollIntoView(targetCorrespondence);
+                    CorrespondencesDataGrid.Focus();
+                }
             }
         }
 
@@ -4844,9 +5074,11 @@ namespace CustomerIssuesManager
                     {
                         var employeeService = _serviceProvider.GetRequiredService<IEmployeeService>();
                         var fileManagerService = _serviceProvider.GetRequiredService<IFileManagerService>();
-                        var caseDetailWindow = new CaseDetailWindow(_caseService, employeeService, fileManagerService, selectedCase);
+                        var settingsService = _serviceProvider.GetService<ISettingsService>();
+                        var caseDetailWindow = new CaseDetailWindow(_caseService, employeeService, fileManagerService, selectedCase, settingsService);
                         caseDetailWindow.Owner = this;
-                        if (caseDetailWindow.ShowDialog() == true)
+                        var saved = caseDetailWindow.ShowDialog() == true;
+                        if (saved || caseDetailWindow.HasChildChanges)
                         {
                             // Refresh the list after editing
                             await LoadInitialDataAsync(StatusSaved);

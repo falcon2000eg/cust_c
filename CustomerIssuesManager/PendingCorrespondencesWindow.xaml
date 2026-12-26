@@ -1,0 +1,282 @@
+<Window x:Class="CustomerIssuesManager.PendingCorrespondencesWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="مراسلات بانتظار الرد"
+        Width="980"
+        Height="540"
+        MinWidth="720"
+        MinHeight="420"
+        WindowStartupLocation="CenterOwner"
+        FlowDirection="RightToLeft"
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="13"
+        Background="{StaticResource SurfaceMainBrush}">
+
+    <Window.Resources>
+        <Style x:Key="PendingFilterChipStyle" TargetType="Button">
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="Background" Value="{StaticResource SurfaceWhiteBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="Margin" Value="0,2,6,2"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ChipBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="12"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ChipBorder" Property="BorderBrush" Value="{StaticResource PrimaryBrush}"/>
+                                <Setter TargetName="ChipBorder" Property="Background" Value="{StaticResource SurfaceSelectedBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PendingFilterChipActiveStyle" TargetType="Button" BasedOn="{StaticResource PendingFilterChipStyle}">
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="Background" Value="{StaticResource PrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource PrimaryBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ChipBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="12"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ChipBorder" Property="Background" Value="{StaticResource PrimaryHoverBrush}"/>
+                                <Setter TargetName="ChipBorder" Property="BorderBrush" Value="{StaticResource PrimaryHoverBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="16,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <TextBlock Text="⏳ مراسلات بانتظار الرد"
+                               Style="{StaticResource PageHeaderTextStyle}"/>
+                    <TextBlock x:Name="HeaderSummaryTextBlock"
+                               Text="جاري تحميل المراسلات..."
+                               Style="{StaticResource HeaderSubtitleTextStyle}"
+                               Margin="0,3,0,0"/>
+                </StackPanel>
+
+                <Button Grid.Column="1"
+                        x:Name="RefreshButton"
+                        Content="🔄 تحديث"
+                        Style="{StaticResource SuccessButtonStyle}"
+                        VerticalAlignment="Center"
+                        ToolTip="تحديث قائمة المراسلات بانتظار الرد"
+                        Click="RefreshButton_Click"/>
+            </Grid>
+        </Border>
+
+        <!-- Search & Filter Bar -->
+        <Border Grid.Row="1"
+                Background="{StaticResource SurfaceWhiteBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="14,10">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0" Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBox Grid.Column="0"
+                             x:Name="SearchTextBox"
+                             Style="{StaticResource AppSearchBoxStyle}"
+                             ToolTip="بحث برقم الشكوى أو الرقم السنوي أو اسم العميل أو رقم المشترك أو المرسل أو المستلم أو الموضوع"
+                             TextChanged="SearchTextBox_TextChanged"/>
+
+                    <Button Grid.Column="1"
+                            x:Name="ClearSearchButton"
+                            Content="🧹 مسح"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Margin="8,0,0,0"
+                            IsEnabled="False"
+                            ToolTip="مسح نص البحث والفلاتر"
+                            Click="ClearSearchButton_Click"/>
+                </Grid>
+
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="FilterAllButton"
+                                Content="الكل (0)"
+                                Style="{StaticResource PendingFilterChipActiveStyle}"
+                                Click="FilterAllButton_Click"/>
+                        <Button x:Name="FilterOverdue7Button"
+                                Content="متأخرة 7+ أيام (0)"
+                                Style="{StaticResource PendingFilterChipStyle}"
+                                Click="FilterOverdue7Button_Click"/>
+                        <Button x:Name="FilterOverdue14Button"
+                                Content="حرجة 14+ يوم (0)"
+                                Style="{StaticResource PendingFilterChipStyle}"
+                                Click="FilterOverdue14Button_Click"/>
+                    </WrapPanel>
+
+                    <TextBlock Grid.Column="1"
+                               x:Name="ResultsCountTextBlock"
+                               Text=""
+                               Style="{StaticResource MutedTextStyle}"
+                               VerticalAlignment="Center"/>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- DataGrid + Empty State -->
+        <Grid Grid.Row="2" Margin="14,10,14,10">
+            <DataGrid x:Name="PendingDataGrid"
+                      Style="{StaticResource AppDataGridStyle}"
+                      HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollBarVisibility="Auto"
+                      SelectionChanged="PendingDataGrid_SelectionChanged"
+                      MouseDoubleClick="PendingDataGrid_MouseDoubleClick">
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="أيام الانتظار" SortMemberPath="WaitingDays" Width="102">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Border CornerRadius="10"
+                                        Padding="8,2"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="{StaticResource PrimaryBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding WaitingSeverity}" Value="Warning">
+                                                    <Setter Property="Background" Value="{StaticResource WarningBrush}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding WaitingSeverity}" Value="Critical">
+                                                    <Setter Property="Background" Value="{StaticResource DangerBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <TextBlock Text="{Binding WaitingDaysLabel}"
+                                               Style="{StaticResource LtrDataGridCellTextStyle}"
+                                               Foreground="#FFFFFF"
+                                               FontWeight="Bold"
+                                               FontSize="11.5"
+                                               TextAlignment="Center"/>
+                                </Border>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="رقم الشكوى" Binding="{Binding CaseNumber}" Width="112" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="الرقم السنوي" Binding="{Binding YearlySequenceNumber}" Width="102" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="1.1*" MinWidth="130"/>
+                    <DataGridTextColumn Header="رقم المشترك" Binding="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}" Width="148" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="المرسل" Binding="{Binding Sender, TargetNullValue='—'}" Width="105"/>
+                    <DataGridTextColumn Header="المستلم" Binding="{Binding Receiver, TargetNullValue='—'}" Width="105"/>
+                    <DataGridTextColumn Header="الموضوع" Binding="{Binding Subject, TargetNullValue='—'}" Width="1.2*" MinWidth="140"/>
+                    <DataGridTextColumn Header="الرقم المرجعي" Binding="{Binding ManualReferenceNumber, TargetNullValue='—'}" Width="105" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="تاريخ الإرسال" Binding="{Binding SentDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="98" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="حالة الشكوى" Binding="{Binding CaseStatus}" Width="88"/>
+                    <DataGridTextColumn Header="الأولوية" Binding="{Binding CasePriority}" Width="78"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <Border x:Name="EmptyStatePanel"
+                    Style="{StaticResource EmptyStateOverlayStyle}"
+                    Margin="1,28,1,1">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock x:Name="EmptyStateIconTextBlock" Text="✅" FontSize="30" HorizontalAlignment="Center" Margin="0,0,0,8"/>
+                    <TextBlock x:Name="EmptyStateTitleTextBlock"
+                               Text="لا توجد مراسلات بانتظار الرد حالياً"
+                               Style="{StaticResource EmptyStateTitleStyle}"/>
+                    <TextBlock x:Name="EmptyStateHintTextBlock"
+                               Text="جميع المراسلات المسجلة تم الرد عليها."
+                               Style="{StaticResource EmptyStateHintStyle}"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Sticky Footer -->
+        <Border Grid.Row="3"
+                Background="{StaticResource SurfaceWhiteBrush}"
+                BorderBrush="{StaticResource BorderGridBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="14,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="OpenCaseButton"
+                            Content="📂 فتح الشكوى"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            IsEnabled="False"
+                            Margin="0,2,8,2"
+                            ToolTip="الانتقال مباشرة للشكوى وتبويب المراسلات"
+                            Click="OpenCaseButton_Click"/>
+                    <Button x:Name="RecordReplyButton"
+                            Content="✏ تسجيل الرد"
+                            Style="{StaticResource SuccessButtonStyle}"
+                            IsEnabled="False"
+                            Margin="0,2,8,2"
+                            ToolTip="فتح نافذة المراسلة لتسجيل الرد وتحديث القائمة فوراً"
+                            Click="RecordReplyButton_Click"/>
+                </WrapPanel>
+
+                <Button Grid.Column="1"
+                        x:Name="CloseButton"
+                        Content="إغلاق"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        MinWidth="95"
+                        IsCancel="True"
+                        Click="CloseButton_Click"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

@@ -163,6 +163,7 @@ namespace CustomerIssuesManager
                 {
                     await LoadStatistics();
                     await LoadActiveCases();
+                    await LoadPendingCorrespondencesCountAsync();
                 }
 
                 System.Diagnostics.Debug.WriteLine("DashboardWindow_Loaded completed successfully");
@@ -330,6 +331,30 @@ namespace CustomerIssuesManager
         {
             await LoadStatistics();
             await LoadActiveCases();
+            await LoadPendingCorrespondencesCountAsync();
+        }
+
+        private async Task LoadPendingCorrespondencesCountAsync()
+        {
+            try
+            {
+                var pending = await _caseService.GetPendingReplyCorrespondencesAsync();
+                int count = pending?.Count ?? 0;
+
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (OpenPendingCorrespondencesButton != null)
+                    {
+                        OpenPendingCorrespondencesButton.Content = count > 0
+                            ? $"⏳ مراسلات بانتظار الرد ({count})"
+                            : "⏳ مراسلات بانتظار الرد";
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"LoadPendingCorrespondencesCountAsync error: {ex.Message}");
+            }
         }
 
         private void OpenMainWindowWithOptionalSearchResults(List<Case>? searchResults = null, int? selectedCaseId = null)
@@ -375,6 +400,41 @@ namespace CustomerIssuesManager
             OpenMainWindowWithOptionalSearchResults();
         }
 
+        private async void OpenPendingCorrespondences_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var pendingWindow = _serviceProvider.GetRequiredService<PendingCorrespondencesWindow>();
+                pendingWindow.Owner = this;
+                var dialogResult = pendingWindow.ShowDialog();
+
+                if (pendingWindow.HasChanges)
+                {
+                    using (BusyScope.Enter(RefreshButton))
+                    {
+                        await LoadStatistics();
+                        await LoadActiveCases();
+                        await LoadPendingCorrespondencesCountAsync();
+                    }
+                }
+                else
+                {
+                    await LoadPendingCorrespondencesCountAsync();
+                }
+
+                if (dialogResult == true && pendingWindow.SelectedCorrespondenceToOpen != null)
+                {
+                    await OpenCaseDetailFromDashboardAsync(
+                        pendingWindow.SelectedCorrespondenceToOpen.CaseId,
+                        pendingWindow.SelectedCorrespondenceToOpen.CorrespondenceId);
+                }
+            }
+            catch (Exception ex)
+            {
+                _notificationService?.ShowNotification($"خطأ في فتح نافذة المراسلات بانتظار الرد: {ex.Message}", NotificationType.Error);
+            }
+        }
+
         private async void OpenAdvancedSearch_Click(object sender, RoutedEventArgs e)
         {
             try
@@ -403,7 +463,7 @@ namespace CustomerIssuesManager
             }
         }
 
-        private async Task OpenCaseDetailFromDashboardAsync(int caseId)
+        private async Task OpenCaseDetailFromDashboardAsync(int caseId, int? focusCorrespondenceId = null)
         {
             if (_isOpeningCase)
             {
@@ -430,23 +490,32 @@ namespace CustomerIssuesManager
                     {
                         await LoadStatistics();
                         await LoadActiveCases();
+                        await LoadPendingCorrespondencesCountAsync();
                     }
                     return;
                 }
 
                 var employeeService = _serviceProvider.GetRequiredService<IEmployeeService>();
                 var fileManagerService = _serviceProvider.GetRequiredService<IFileManagerService>();
-                var detailWindow = new CaseDetailWindow(_caseService, employeeService, fileManagerService, fullCase)
+                var settingsService = _serviceProvider.GetService<ISettingsService>();
+                var detailWindow = new CaseDetailWindow(_caseService, employeeService, fileManagerService, fullCase, settingsService)
                 {
                     Owner = this
                 };
 
-                if (detailWindow.ShowDialog() == true)
+                if (focusCorrespondenceId.HasValue)
+                {
+                    detailWindow.FocusCorrespondenceOnLoad(focusCorrespondenceId.Value);
+                }
+
+                var saved = detailWindow.ShowDialog() == true;
+                if (saved || detailWindow.HasChildChanges)
                 {
                     using (BusyScope.Enter(RefreshButton))
                     {
                         await LoadStatistics();
                         await LoadActiveCases();
+                        await LoadPendingCorrespondencesCountAsync();
                     }
                     _notificationService?.ShowNotification("تم تحديث بيانات لوحة التحكم بعد تعديل المشكلة", NotificationType.Success);
                 }
@@ -555,6 +624,7 @@ namespace CustomerIssuesManager
                 {
                     await LoadStatistics();
                     await LoadActiveCases();
+                    await LoadPendingCorrespondencesCountAsync();
                 }
                 _notificationService?.ShowNotification("تم تحديث البيانات بنجاح", NotificationType.Success);
             }
@@ -632,17 +702,20 @@ namespace CustomerIssuesManager
 
                 var employeeService = _serviceProvider.GetRequiredService<IEmployeeService>();
                 var fileManagerService = _serviceProvider.GetRequiredService<IFileManagerService>();
-                var detailWindow = new CaseDetailWindow(_caseService, employeeService, fileManagerService, fullCase)
+                var settingsService = _serviceProvider.GetService<ISettingsService>();
+                var detailWindow = new CaseDetailWindow(_caseService, employeeService, fileManagerService, fullCase, settingsService)
                 {
                     Owner = this
                 };
 
-                if (detailWindow.ShowDialog() == true)
+                var saved = detailWindow.ShowDialog() == true;
+                if (saved || detailWindow.HasChildChanges)
                 {
                     using (BusyScope.Enter(RefreshButton))
                     {
                         await LoadStatistics();
                         await LoadActiveCases();
+                        await LoadPendingCorrespondencesCountAsync();
                     }
                     _notificationService?.ShowNotification("تم تحديث بيانات لوحة التحكم بعد تعديل المشكلة", NotificationType.Success);
                 }

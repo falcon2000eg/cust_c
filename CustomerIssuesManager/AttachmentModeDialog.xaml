@@ -23,9 +23,11 @@
         <!-- Header -->
         <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="18,14">
             <StackPanel>
-                <TextBlock Text="📎 اختار طريقة إضافة المرفق"
+                <TextBlock x:Name="HeaderTitleTextBlock"
+                           Text="📎 اختار طريقة إضافة المرفق"
                            Style="{StaticResource PageHeaderTextStyle}"/>
-                <TextBlock Text="حدد هل تريد حفظ نسخة من الملف داخل مجلد البرنامج أم ربطه بمساره الأصلي"
+                <TextBlock x:Name="HeaderSubtitleTextBlock"
+                           Text="حدد هل تريد حفظ نسخة من الملف داخل مجلد البرنامج أم ربطه بمساره الأصلي"
                            Style="{StaticResource HeaderSubtitleTextStyle}"
                            TextWrapping="Wrap"
                            Margin="0,3,0,0"/>
@@ -48,6 +50,16 @@
                         <TextBlock x:Name="FileSizeTextBlock"
                                    Style="{StaticResource MutedTextStyle}"
                                    Margin="0,4,0,0"/>
+                        <ListBox x:Name="BatchFilesListBox"
+                                 Visibility="Collapsed"
+                                 MaxHeight="105"
+                                 Margin="0,8,0,0"
+                                 Background="{StaticResource SurfaceMainBrush}"
+                                 BorderBrush="{StaticResource BorderGridBrush}"
+                                 BorderThickness="1"
+                                 FontSize="12"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
                     </StackPanel>
                 </Border>
 
@@ -95,7 +107,8 @@
 
                 <!-- Optional Description -->
                 <StackPanel>
-                    <TextBlock Text="وصف المرفق (اختياري):"
+                    <TextBlock x:Name="DescriptionLabelTextBlock"
+                               Text="وصف المرفق (اختياري):"
                                FontWeight="SemiBold"
                                Foreground="{StaticResource TextPrimaryBrush}"
                                Margin="0,0,0,6"/>

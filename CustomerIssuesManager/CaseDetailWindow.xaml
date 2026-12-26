@@ -5,8 +5,8 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         Title="تفاصيل المشكلة"
-        Height="620" Width="680"
-        MinHeight="440" MinWidth="460"
+        Height="620" Width="740"
+        MinHeight="440" MinWidth="480"
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
@@ -51,8 +51,8 @@
             </StackPanel>
         </Border>
 
-        <TabControl Grid.Row="1" Background="{StaticResource SurfaceWhiteBrush}">
-            <TabItem Header="تفاصيل المشكلة">
+        <TabControl x:Name="DetailTabControl" Grid.Row="1" Background="{StaticResource SurfaceWhiteBrush}">
+            <TabItem x:Name="DetailsTabItem" Header="تفاصيل المشكلة">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="12">
                         <TextBlock Text="بيانات العميل" Style="{StaticResource SectionHeaderTextStyle}" Margin="0,0,0,10"/>
@@ -146,7 +146,7 @@
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem Header="المرفقات">
+            <TabItem x:Name="AttachmentsTabItem" Header="المرفقات">
                 <Grid Margin="6">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -157,24 +157,69 @@
                                Orientation="Horizontal"
                                HorizontalAlignment="Right"
                                Margin="0,0,0,8">
+                        <Button x:Name="AddAttachmentButton"
+                                Content="📎 إضافة مرفق"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                ToolTip="اختيار ملف أو عدة ملفات لإرفاقها (أو اسحبها وأفلتها بالأسفل)"
+                                Margin="0,2,6,2"
+                                Click="AddAttachmentButton_Click"/>
+                        <Button x:Name="OpenAttachmentFileButton"
+                                Content="📄 فتح الملف"
+                                Style="{StaticResource SuccessButtonStyle}"
+                                ToolTip="فتح الملف المحدد مباشرة (Enter)"
+                                Margin="0,2,6,2"
+                                Click="OpenAttachmentFileButton_Click"/>
+                        <Button x:Name="OpenAttachmentLocationButton"
+                                Content="📂 فتح موقع الملف"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                ToolTip="فتح المجلد المحتوي على الملف وتحديده في المستكشف"
+                                Margin="0,2,6,2"
+                                Click="OpenAttachmentLocationButton_Click"/>
+                        <Button x:Name="AttachmentDetailsButton"
+                                Content="ℹ تفاصيل المرفق"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                IsEnabled="False"
+                                ToolTip="عرض بيانات ومسار المرفق المحدد"
+                                Margin="0,2,6,2"
+                                Click="AttachmentDetailsButton_Click"/>
                         <Button x:Name="BackupAttachmentsZipButton"
                                 Content="🗜 نسخ المرفقات (ZIP)"
                                 Style="{StaticResource AccentButtonStyle}"
                                 IsEnabled="False"
                                 ToolTip="حفظ جميع مرفقات هذه القضية في ملف مضغوط ZIP"
-                                Margin="0,2,0,2"
+                                Margin="0,2,6,2"
                                 Click="BackupAttachmentsZipButton_Click"/>
+                        <Button x:Name="RemoveAttachmentButton"
+                                Content="🗑 حذف مرفق"
+                                Style="{StaticResource DangerButtonStyle}"
+                                ToolTip="حذف أو إزالة المرفق المحدد"
+                                Margin="0,2,0,2"
+                                Click="RemoveAttachmentButton_Click"/>
                     </WrapPanel>
 
                     <Grid Grid.Row="1">
                         <DataGrid x:Name="AttachmentsDataGrid"
                                   Style="{StaticResource AppDataGridStyle}"
-                                  HorizontalScrollBarVisibility="Auto">
+                                  HorizontalScrollBarVisibility="Auto"
+                                  AllowDrop="True"
+                                  PreviewDragOver="AttachmentsDropTarget_PreviewDragOver"
+                                  Drop="AttachmentsDropTarget_Drop"
+                                  PreviewKeyDown="AttachmentsDataGrid_PreviewKeyDown"
+                                  MouseDoubleClick="AttachmentsDataGrid_MouseDoubleClick">
+                            <DataGrid.ContextMenu>
+                                <ContextMenu FlowDirection="RightToLeft">
+                                    <MenuItem Header="📄 فتح الملف" Click="OpenAttachmentFileButton_Click"/>
+                                    <MenuItem Header="📂 فتح موقع الملف" Click="OpenAttachmentLocationButton_Click"/>
+                                    <MenuItem x:Name="AttachmentDetailsContextMenuItem" Header="ℹ تفاصيل المرفق" Click="AttachmentDetailsButton_Click"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="RemoveAttachmentContextMenuItem" Header="🗑 حذف مرفق" Click="RemoveAttachmentButton_Click"/>
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="اسم الملف" Binding="{Binding FileName}" Width="*" MinWidth="150"/>
                                 <DataGridTextColumn Header="النوع" Binding="{Binding FileType}" Width="75"/>
                                 <DataGridTextColumn Header="الحجم" Binding="{Binding FormattedFileSize}" Width="90" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                                <DataGridTextColumn Header="الوصف" Binding="{Binding Description}" Width="110"/>
+                                <DataGridTextColumn Header="الوصف" Binding="{Binding Description}" Width="115"/>
                                 <DataGridTextColumn Header="تاريخ الرفع" Binding="{Binding UploadDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="95" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                                 <DataGridTextColumn Header="رفع بواسطة" Binding="{Binding UploadedBy.Name}" Width="105"/>
                             </DataGrid.Columns>
@@ -182,6 +227,9 @@
 
                         <Border x:Name="AttachmentsEmptyStatePanel"
                                 Style="{StaticResource EmptyStateOverlayStyle}"
+                                AllowDrop="True"
+                                PreviewDragOver="AttachmentsDropTarget_PreviewDragOver"
+                                Drop="AttachmentsDropTarget_Drop"
                                 Margin="1,28,1,1">
                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <TextBlock Text="📎" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
@@ -189,7 +237,7 @@
                                            Text="لا توجد مرفقات لهذه المشكلة"
                                            Style="{StaticResource EmptyStateTitleStyle}"/>
                                 <TextBlock x:Name="AttachmentsEmptyStateHintTextBlock"
-                                           Text="يمكنك إضافة مرفقات من الشاشة الرئيسية بعد حفظ المشكلة."
+                                           Text="يمكنك إضافة ملفات من زر «📎 إضافة مرفق» أو سحبها وإفلاتها هنا."
                                            Style="{StaticResource EmptyStateHintStyle}"/>
                             </StackPanel>
                         </Border>
@@ -197,37 +245,68 @@
                 </Grid>
             </TabItem>
 
-            <TabItem Header="المراسلات">
+            <TabItem x:Name="CorrespondencesTabItem" Header="المراسلات">
                 <Grid Margin="6">
-                    <DataGrid x:Name="CorrespondencesDataGrid"
-                              Style="{StaticResource AppDataGridStyle}"
-                              HorizontalScrollBarVisibility="Auto"
-                              VerticalScrollBarVisibility="Auto">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="الرقم السنوي" Binding="{Binding YearlySequenceNumber}" Width="105" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                            <DataGridTextColumn Header="الرقم المرجعي" Binding="{Binding ManualReferenceNumber, TargetNullValue='—'}" Width="115" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                            <DataGridTextColumn Header="الموضوع" Binding="{Binding Subject, TargetNullValue='—'}" Width="130"/>
-                            <DataGridTextColumn Header="المرسل" Binding="{Binding Sender, TargetNullValue='—'}" Width="110"/>
-                            <DataGridTextColumn Header="المستلم" Binding="{Binding Receiver, TargetNullValue='—'}" Width="110"/>
-                            <DataGridTextColumn Header="المحتوى" Binding="{Binding MessageContent}" Width="*" MinWidth="180"/>
-                            <DataGridTextColumn Header="تاريخ الإرسال" Binding="{Binding SentDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=DateTime}" Width="125" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                            <DataGridTextColumn Header="كاتب المراسلة" Binding="{Binding CreatedBy.Name, TargetNullValue='—'}" Width="115"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
 
-                    <Border x:Name="CorrespondencesEmptyStatePanel"
-                            Style="{StaticResource EmptyStateOverlayStyle}"
-                            Margin="1,28,1,1">
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock Text="✉" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
-                            <TextBlock x:Name="CorrespondencesEmptyStateTitleTextBlock"
-                                       Text="لا توجد مراسلات لهذه المشكلة"
-                                       Style="{StaticResource EmptyStateTitleStyle}"/>
-                            <TextBlock x:Name="CorrespondencesEmptyStateHintTextBlock"
-                                       Text="يمكنك إضافة أو تعديل المراسلات من الشاشة الرئيسية بعد حفظ المشكلة."
-                                       Style="{StaticResource EmptyStateHintStyle}"/>
-                        </StackPanel>
-                    </Border>
+                    <WrapPanel Grid.Row="0"
+                               Orientation="Horizontal"
+                               HorizontalAlignment="Right"
+                               Margin="0,0,0,8">
+                        <Button x:Name="AddCorrespondenceButton"
+                                Content="✉ إضافة مراسلة"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                IsEnabled="False"
+                                ToolTip="إضافة مراسلة جديدة برقم سنوي تلقائي"
+                                Margin="0,2,6,2"
+                                Click="AddCorrespondenceButton_Click"/>
+                        <Button x:Name="EditCorrespondenceButton"
+                                Content="✏ تعديل مراسلة"
+                                Style="{StaticResource WarningButtonStyle}"
+                                IsEnabled="False"
+                                ToolTip="تعديل المراسلة المحددة أو تسجيل الرد"
+                                Margin="0,2,0,2"
+                                Click="EditCorrespondenceButton_Click"/>
+                    </WrapPanel>
+
+                    <Grid Grid.Row="1">
+                        <DataGrid x:Name="CorrespondencesDataGrid"
+                                  Style="{StaticResource AppDataGridStyle}"
+                                  HorizontalScrollBarVisibility="Auto"
+                                  VerticalScrollBarVisibility="Auto"
+                                  MouseDoubleClick="CorrespondencesDataGrid_MouseDoubleClick">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="الرقم السنوي" Binding="{Binding YearlySequenceNumber}" Width="105" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                <DataGridTextColumn Header="الرقم المرجعي" Binding="{Binding ManualReferenceNumber, TargetNullValue='—'}" Width="115" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                <DataGridTextColumn Header="الموضوع" Binding="{Binding Subject, TargetNullValue='—'}" Width="130"/>
+                                <DataGridTextColumn Header="المرسل" Binding="{Binding Sender, TargetNullValue='—'}" Width="110"/>
+                                <DataGridTextColumn Header="المستلم" Binding="{Binding Receiver, TargetNullValue='—'}" Width="110"/>
+                                <DataGridTextColumn Header="المحتوى" Binding="{Binding MessageContent}" Width="*" MinWidth="180"/>
+                                <DataGridTextColumn Header="تاريخ الإرسال" Binding="{Binding SentDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=DateTime}" Width="125" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                <DataGridTextColumn Header="تاريخ الاستلام" Binding="{Binding DateReceived, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="105" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                <DataGridTextColumn Header="محتوى الرد" Binding="{Binding ResponseContent, TargetNullValue='—'}" Width="165"/>
+                                <DataGridTextColumn Header="تاريخ الرد" Binding="{Binding ResponseDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="105" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                <DataGridTextColumn Header="كاتب المراسلة" Binding="{Binding CreatedBy.Name, TargetNullValue='—'}" Width="115"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <Border x:Name="CorrespondencesEmptyStatePanel"
+                                Style="{StaticResource EmptyStateOverlayStyle}"
+                                Margin="1,28,1,1">
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <TextBlock Text="✉" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                                <TextBlock x:Name="CorrespondencesEmptyStateTitleTextBlock"
+                                           Text="لا توجد مراسلات لهذه المشكلة"
+                                           Style="{StaticResource EmptyStateTitleStyle}"/>
+                                <TextBlock x:Name="CorrespondencesEmptyStateHintTextBlock"
+                                           Text="يمكنك إضافة أو تعديل المراسلات بعد حفظ المشكلة."
+                                           Style="{StaticResource EmptyStateHintStyle}"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
                 </Grid>
             </TabItem>
 

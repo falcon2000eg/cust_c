@@ -161,6 +161,12 @@
                             Margin="0,2,8,2"
                             ToolTip="فتح نافذة البحث المتقدم بمعايير متعددة"
                             Click="AdvancedSearchButton_Click"/>
+                    <Button x:Name="PendingCorrespondencesButton"
+                            Content="⏳ مراسلات بانتظار الرد"
+                            Style="{StaticResource WarningButtonStyle}"
+                            Margin="0,2,8,2"
+                            ToolTip="متابعة المراسلات التي لم يُسجَّل لها رد بعد والانتقال لشكواها أو تسجيل الرد"
+                            Click="PendingCorrespondencesButton_Click"/>
 
                     <!-- Exit Button -->
                     <Button x:Name="ExitButton"
@@ -873,7 +879,8 @@
                     </Border>
 
                     <!-- Tab Control -->
-                    <TabControl Grid.Row="2"
+                    <TabControl x:Name="CaseDetailsTabControl"
+                                Grid.Row="2"
                                 Margin="10"
                                 Background="Transparent">
 
@@ -1110,8 +1117,22 @@
                                             Content="📎 إضافة مرفق"
                                             Style="{StaticResource PrimaryButtonStyle}"
                                             Margin="0,2,8,2"
-                                            ToolTip="إرفاق ملف جديد بالمشكلة المحددة (نسخ أو ربط)"
+                                            ToolTip="إرفاق ملف أو عدة ملفات بالمشكلة المحددة (أو اسحب الملفات وأفلتها بالأسفل)"
                                             Click="AttachButton_Click"/>
+
+                                    <Button x:Name="OpenAttachmentFileButton"
+                                            Content="📄 فتح الملف"
+                                            Style="{StaticResource SuccessButtonStyle}"
+                                            Margin="0,2,8,2"
+                                            ToolTip="فتح المرفق المحدد مباشرة (Enter)"
+                                            Click="OpenAttachmentFileButton_Click"/>
+
+                                    <Button x:Name="OpenAttachmentLocationButton"
+                                            Content="📂 فتح موقع الملف"
+                                            Style="{StaticResource SecondaryButtonStyle}"
+                                            Margin="0,2,8,2"
+                                            ToolTip="فتح المجلد المحتوي على الملف وتحديده في المستكشف"
+                                            Click="OpenAttachmentLocationButton_Click"/>
 
                                     <Button x:Name="AttachmentDetailsButton"
                                             Content="ℹ تفاصيل المرفق"
@@ -1156,9 +1177,15 @@
                                     <DataGrid x:Name="AttachmentsDataGrid"
                                               Style="{StaticResource AppDataGridStyle}"
                                               HorizontalScrollBarVisibility="Auto"
+                                              AllowDrop="True"
+                                              PreviewDragOver="AttachmentsDropTarget_PreviewDragOver"
+                                              Drop="AttachmentsDropTarget_Drop"
+                                              PreviewKeyDown="AttachmentsDataGrid_PreviewKeyDown"
                                               MouseDoubleClick="AttachmentsDataGrid_MouseDoubleClick">
                                         <DataGrid.ContextMenu>
                                             <ContextMenu FlowDirection="RightToLeft">
+                                                <MenuItem Header="📄 فتح الملف" Click="OpenAttachmentFileButton_Click"/>
+                                                <MenuItem Header="📂 فتح موقع الملف" Click="OpenAttachmentLocationButton_Click"/>
                                                 <MenuItem Header="ℹ تفاصيل المرفق" Click="AttachmentDetailsButton_Click"/>
                                                 <MenuItem Header="↪ نقل لقضية أخرى" Click="MoveAttachmentButton_Click"/>
                                                 <Separator/>
@@ -1177,6 +1204,9 @@
 
                                     <Border x:Name="AttachmentsEmptyStatePanel"
                                             Style="{StaticResource EmptyStateOverlayStyle}"
+                                            AllowDrop="True"
+                                            PreviewDragOver="AttachmentsDropTarget_PreviewDragOver"
+                                            Drop="AttachmentsDropTarget_Drop"
                                             Margin="1,28,1,1">
                                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <TextBlock Text="📎" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
@@ -1193,7 +1223,7 @@
                         </TabItem>
 
                         <!-- Correspondences Tab -->
-                        <TabItem Header="المراسلات">
+                        <TabItem x:Name="CorrespondencesTabItem" Header="المراسلات">
                             <Grid Margin="10">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/>
