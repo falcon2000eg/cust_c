@@ -13,7 +13,6 @@ namespace CustomerIssuesManager.Core.Services
         string GetManagedAttachmentsBasePath();
         string CreateCaseFolder(int caseId);
         string CopyFileToCaseFolder(string sourcePath, int caseId, string description = "");
-        void DeleteFile(string filePath);
         bool IsManagedAttachmentPath(string? filePath);
         bool DeleteManagedFile(string? filePath);
         bool IsCopyMode(string? attachmentManagementMode);

@@ -66,7 +66,6 @@ public sealed class LoginEmployeeOption
 
 public interface IAuthService
 {
-    Task<Employee?> LoginByPerformanceNumberAsync(string performanceNumber);
     Task<IReadOnlyList<LoginEmployeeOption>> GetActiveEmployeesForLoginAsync();
     Task<bool> HasActiveAdminAsync();
 

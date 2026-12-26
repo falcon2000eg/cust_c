@@ -687,14 +687,15 @@ public class AuthAndRbacTests : IDisposable
 
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
         services.AddSingleton<ICurrentUserSession, CurrentUserSession>();
-        services.AddSingleton<IConfigurationService, ConfigurationService>();
         services.AddSingleton<ILoggingService, LoggingService>();
         services.AddSingleton<ISettingsService>(sp =>
             new SettingsService(sp.GetRequiredService<ICurrentUserSession>()));
         services.AddDbContextFactory<AppDbContext>((_, options) =>
             options.UseSqlite(DatabasePathResolver.BuildConnectionString(dbPath)));
         services.AddSingleton<IFileManagerService>(sp =>
-            new FileManagerService(sp.GetRequiredService<ISettingsService>()));
+            new FileManagerService(
+                sp.GetRequiredService<ISettingsService>(),
+                sp.GetRequiredService<ICurrentUserSession>()));
         services.AddSingleton<ICaseService>(sp =>
             new CaseService(
                 sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
@@ -730,5 +731,110 @@ public class AuthAndRbacTests : IDisposable
 
         var authService = provider.GetRequiredService<IAuthService>();
         Assert.False(await authService.HasActiveAdminAsync());
+    }
+
+    [Fact]
+    public async Task LastAdminGuard_CaseInsensitiveRole_RecognizesLowercaseAndUppercaseAdminRows()
+    {
+        var (factory, _, _) = await CreateMigratedDatabaseAsync("last_admin_case_insensitive");
+        var session = new CurrentUserSession();
+        var authService = new AuthService(factory, new Pbkdf2PasswordHasher(), session);
+        var employeeService = new EmployeeService(factory, session);
+
+        var admin = await authService.CompleteInitialAdminSetupAsync(1, null, null, null, "CaseAdmin#123");
+        session.SetCurrentUser(admin);
+
+        // Simulate legacy or manually-edited lowercase/padded role in SQLite
+        await using (var ctx = factory.CreateDbContext())
+        {
+            await ctx.Database.ExecuteSqlRawAsync("UPDATE \"Employees\" SET \"Role\" = '  admin  ' WHERE \"Id\" = 1;");
+        }
+
+        Assert.True(await authService.HasActiveAdminAsync());
+
+        // Last-Admin Guard must still block demotion, deactivation, and deletion across both services
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            authService.UpdateEmployeeRoleAsync(1, EmployeeRoles.Employee));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            employeeService.UpdateEmployeeAsync(new Employee
+            {
+                Id = 1,
+                Name = admin.Name,
+                Position = admin.Position,
+                PerformanceNumber = admin.PerformanceNumber,
+                IsActive = false,
+                Role = EmployeeRoles.Admin
+            }));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            employeeService.DeleteEmployeeAsync(1));
+    }
+
+    [Fact]
+    public async Task LastAdminGuard_ConcurrentDemotionAndDeactivationAcrossServices_AlwaysPreservesAtLeastOneActiveAdmin()
+    {
+        var (factory, _, _) = await CreateMigratedDatabaseAsync("last_admin_concurrent");
+        var session = new CurrentUserSession();
+        var authService = new AuthService(factory, new Pbkdf2PasswordHasher(), session);
+        var employeeService = new EmployeeService(factory, session);
+
+        var admin1 = await authService.CompleteInitialAdminSetupAsync(1, null, null, null, "AdminOne#123");
+        session.SetCurrentUser(admin1);
+
+        var admin2 = await employeeService.CreateEmployeeAsync(new Employee
+        {
+            Name = "مدير متزامن 2",
+            Position = "مدير",
+            PerformanceNumber = "CONC-ADMIN-2",
+            IsActive = true,
+            Role = EmployeeRoles.Admin
+        });
+
+        // Race AuthService.UpdateEmployeeRoleAsync (demote admin1) vs EmployeeService.DeleteEmployeeAsync (deactivate admin2)
+        // using a barrier so both tasks start at the exact same instant
+        var startGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var task1 = Task.Run(async () =>
+        {
+            await startGate.Task;
+            await authService.UpdateEmployeeRoleAsync(admin1.Id, EmployeeRoles.Employee);
+        });
+
+        var task2 = Task.Run(async () =>
+        {
+            await startGate.Task;
+            await employeeService.DeleteEmployeeAsync(admin2.Id);
+        });
+
+        startGate.SetResult(true);
+
+        var outcomes = new List<Exception?>();
+        foreach (var task in new[] { task1, task2 })
+        {
+            try
+            {
+                await task;
+                outcomes.Add(null);
+            }
+            catch (Exception ex)
+            {
+                outcomes.Add(ex);
+            }
+        }
+
+        // Exactly one must succeed and the other must fail with LastAdminGuardMessage
+        Assert.Equal(1, outcomes.Count(ex => ex == null));
+        var failure = Assert.Single(outcomes, ex => ex != null);
+        var invalidOp = Assert.IsType<InvalidOperationException>(failure);
+        Assert.Equal(AuthService.LastAdminGuardMessage, invalidOp.Message);
+
+        // Database must still have at least 1 active Admin
+        Assert.True(await authService.HasActiveAdminAsync());
+        await using var verifyCtx = factory.CreateDbContext();
+        var remainingActiveAdmins = await verifyCtx.Employees
+            .AsNoTracking()
+            .CountAsync(e => e.IsActive && e.Role != null && e.Role.Trim().ToUpper() == "ADMIN");
+        Assert.Equal(1, remainingActiveAdmins);
     }
 }

@@ -817,7 +817,14 @@ namespace CustomerIssuesManager.Core.Services
                     {
                         if (transaction != null)
                         {
-                            await transaction.RollbackAsync();
+                            try
+                            {
+                                await transaction.RollbackAsync();
+                            }
+                            catch
+                            {
+                                // Preserve retry flow if rollback fails on a closed/aborted transaction
+                            }
                         }
 
                         // Reset tracking state if reusing a legacy shared context before retrying
@@ -837,7 +844,14 @@ namespace CustomerIssuesManager.Core.Services
                     {
                         if (transaction != null)
                         {
-                            await transaction.RollbackAsync();
+                            try
+                            {
+                                await transaction.RollbackAsync();
+                            }
+                            catch
+                            {
+                                // Preserve original exception
+                            }
                         }
 
                         throw;
@@ -1044,7 +1058,14 @@ namespace CustomerIssuesManager.Core.Services
             {
                 if (transaction != null)
                 {
-                    await transaction.RollbackAsync();
+                    try
+                    {
+                        await transaction.RollbackAsync();
+                    }
+                    catch
+                    {
+                        // Preserve original exception
+                    }
                 }
 
                 throw;
@@ -1112,7 +1133,13 @@ namespace CustomerIssuesManager.Core.Services
                 .Include(c => c.Category)
                 .Where(c =>
                     c.SubscriberNumber != null &&
-                    c.SubscriberNumber.Replace("/", "").Replace(" ", "") == normalized);
+                    c.SubscriberNumber
+                        .Replace("/", "").Replace(" ", "")
+                        .Replace("٠", "0").Replace("١", "1").Replace("٢", "2").Replace("٣", "3").Replace("٤", "4")
+                        .Replace("٥", "5").Replace("٦", "6").Replace("٧", "7").Replace("٨", "8").Replace("٩", "9")
+                        .Replace("۰", "0").Replace("۱", "1").Replace("۲", "2").Replace("۳", "3").Replace("۴", "4")
+                        .Replace("۵", "5").Replace("۶", "6").Replace("۷", "7").Replace("۸", "8").Replace("۹", "9")
+                    == normalized);
 
             if (excludeCaseId.HasValue)
             {
@@ -1149,7 +1176,13 @@ namespace CustomerIssuesManager.Core.Services
                     (c.SubscriberNumber != null && (
                         c.SubscriberNumber.ToLower().Contains(lowerCaseSearchTerm) ||
                         (hasNormalizedSubscriberSearch &&
-                         c.SubscriberNumber.Replace("/", "").Replace(" ", "").ToLower().Contains(normalizedSubscriberSearch)))) ||
+                         c.SubscriberNumber
+                             .Replace("/", "").Replace(" ", "")
+                             .Replace("٠", "0").Replace("١", "1").Replace("٢", "2").Replace("٣", "3").Replace("٤", "4")
+                             .Replace("٥", "5").Replace("٦", "6").Replace("٧", "7").Replace("٨", "8").Replace("٩", "9")
+                             .Replace("۰", "0").Replace("۱", "1").Replace("۲", "2").Replace("۳", "3").Replace("۴", "4")
+                             .Replace("۵", "5").Replace("۶", "6").Replace("۷", "7").Replace("۸", "8").Replace("۹", "9")
+                             .ToLower().Contains(normalizedSubscriberSearch)))) ||
                     (c.Phone != null && c.Phone.Contains(lowerCaseSearchTerm)) ||
                     c.Category.CategoryName.ToLower().Contains(lowerCaseSearchTerm) ||
                     c.Status.ToLower().Contains(lowerCaseSearchTerm) ||
@@ -1196,7 +1229,14 @@ namespace CustomerIssuesManager.Core.Services
                 query = query.Where(c =>
                     c.SubscriberNumber != null && (
                         c.SubscriberNumber.Contains(trimmedSub) ||
-                        (hasNormalizedSub && c.SubscriberNumber.Replace("/", "").Replace(" ", "").Contains(normalizedSub))));
+                        (hasNormalizedSub &&
+                         c.SubscriberNumber
+                             .Replace("/", "").Replace(" ", "")
+                             .Replace("٠", "0").Replace("١", "1").Replace("٢", "2").Replace("٣", "3").Replace("٤", "4")
+                             .Replace("٥", "5").Replace("٦", "6").Replace("٧", "7").Replace("٨", "8").Replace("٩", "9")
+                             .Replace("۰", "0").Replace("۱", "1").Replace("۲", "2").Replace("۳", "3").Replace("۴", "4")
+                             .Replace("۵", "5").Replace("۶", "6").Replace("۷", "7").Replace("۸", "8").Replace("۹", "9")
+                             .Contains(normalizedSub))));
             }
             if (!string.IsNullOrWhiteSpace(address))
                 query = query.Where(c => c.Address != null && c.Address.Contains(address));
@@ -1283,7 +1323,14 @@ namespace CustomerIssuesManager.Core.Services
                     (c.Title != null && c.Title.ToLower().Contains(searchValue)) ||
                     (c.SubscriberNumber != null && (
                         c.SubscriberNumber.ToLower().Contains(searchValue) ||
-                        (hasNormalizedSubSearch && c.SubscriberNumber.Replace("/", "").Replace(" ", "").ToLower().Contains(normalizedSubSearch)))) ||
+                        (hasNormalizedSubSearch &&
+                         c.SubscriberNumber
+                             .Replace("/", "").Replace(" ", "")
+                             .Replace("٠", "0").Replace("١", "1").Replace("٢", "2").Replace("٣", "3").Replace("٤", "4")
+                             .Replace("٥", "5").Replace("٦", "6").Replace("٧", "7").Replace("٨", "8").Replace("٩", "9")
+                             .Replace("۰", "0").Replace("۱", "1").Replace("۲", "2").Replace("۳", "3").Replace("۴", "4")
+                             .Replace("۵", "5").Replace("۶", "6").Replace("۷", "7").Replace("۸", "8").Replace("۹", "9")
+                             .ToLower().Contains(normalizedSubSearch)))) ||
                     (c.Address != null && c.Address.ToLower().Contains(searchValue)) ||
                     (c.ProblemDescription != null && c.ProblemDescription.ToLower().Contains(searchValue)) ||
                     (c.ActionsTaken != null && c.ActionsTaken.ToLower().Contains(searchValue)) ||
@@ -1315,7 +1362,14 @@ namespace CustomerIssuesManager.Core.Services
                     query = query.Where(c =>
                         c.SubscriberNumber != null && (
                             c.SubscriberNumber.Contains(trimmedSub) ||
-                            (hasNormalizedSub && c.SubscriberNumber.Replace("/", "").Replace(" ", "").Contains(normalizedSub))));
+                            (hasNormalizedSub &&
+                             c.SubscriberNumber
+                                 .Replace("/", "").Replace(" ", "")
+                                 .Replace("٠", "0").Replace("١", "1").Replace("٢", "2").Replace("٣", "3").Replace("٤", "4")
+                                 .Replace("٥", "5").Replace("٦", "6").Replace("٧", "7").Replace("٨", "8").Replace("٩", "9")
+                                 .Replace("۰", "0").Replace("۱", "1").Replace("۲", "2").Replace("۳", "3").Replace("۴", "4")
+                                 .Replace("۵", "5").Replace("۶", "6").Replace("۷", "7").Replace("۸", "8").Replace("۹", "9")
+                                 .Contains(normalizedSub))));
                 }
 
                 if (!string.IsNullOrWhiteSpace(criteria.Address))
@@ -1400,7 +1454,7 @@ namespace CustomerIssuesManager.Core.Services
             await using var lease = await AcquireContextAsync();
             return await lease.Context.Cases
                 .AsNoTracking()
-                .Where(c => c.CreatedDate.HasValue)
+                .Where(c => c.CreatedDate.HasValue && c.CreatedDate.Value.Year > 1)
                 .Select(c => c.CreatedDate!.Value.Year.ToString())
                 .Distinct()
                 .OrderByDescending(y => y)
@@ -1571,9 +1625,9 @@ namespace CustomerIssuesManager.Core.Services
             };
         }
 
-        private static string FormatExportDate(DateTime? date)
+        internal static string FormatExportDate(DateTime? date)
         {
-            if (!date.HasValue || date.Value == DateTime.MinValue)
+            if (!date.HasValue || date.Value == DateTime.MinValue || date.Value.Year <= 1)
             {
                 return string.Empty;
             }
@@ -1583,11 +1637,17 @@ namespace CustomerIssuesManager.Core.Services
                 : date.Value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
         }
 
-        private static bool StartsWithFormulaTrigger(string? value)
+        internal static bool StartsWithFormulaTrigger(string? value)
         {
             if (string.IsNullOrEmpty(value))
             {
                 return false;
+            }
+
+            // OWASP CSV/Excel formula injection check: raw leading tab/CR must be caught BEFORE TrimStart()
+            if (value[0] is '\t' or '\r')
+            {
+                return true;
             }
 
             var trimmedStart = value.TrimStart();
@@ -1597,6 +1657,31 @@ namespace CustomerIssuesManager.Core.Services
             }
 
             return trimmedStart[0] is '=' or '+' or '-' or '@';
+        }
+
+        internal static string SanitizeXmlString(string? value)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                return string.Empty;
+            }
+
+            StringBuilder? sb = null;
+            for (int i = 0; i < value.Length; i++)
+            {
+                char ch = value[i];
+                bool isInvalidXmlControl = ch <= 0x1F && ch is not ('\t' or '\n' or '\r');
+                if (isInvalidXmlControl)
+                {
+                    sb ??= new StringBuilder(value, 0, i, value.Length);
+                }
+                else
+                {
+                    sb?.Append(ch);
+                }
+            }
+
+            return sb?.ToString() ?? value;
         }
 
         private static string FormatCsvField(string? rawValue)
@@ -1718,12 +1803,13 @@ namespace CustomerIssuesManager.Core.Services
                     for (int col = 0; col < ExportHeaders.Length; col++)
                     {
                         var cell = worksheet.Cell(excelRow, col + 1);
-                        var text = rowValues[col];
+                        var rawText = rowValues[col];
+                        var text = SanitizeXmlString(rawText);
 
                         // Store exact literal string as text; never evaluate formulas
                         cell.Value = text;
                         cell.Style.NumberFormat.Format = "@";
-                        if (StartsWithFormulaTrigger(text))
+                        if (StartsWithFormulaTrigger(text) || StartsWithFormulaTrigger(rawText))
                         {
                             cell.Style.IncludeQuotePrefix = true;
                         }

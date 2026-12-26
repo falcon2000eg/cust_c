@@ -324,6 +324,14 @@ public partial class CaseDetailWindow : Window
             ClearAllValidationErrors();
             UpdateOpenCaseFolderButtonState();
         }
+        catch (Exception ex)
+        {
+            WpfMessageBox.Show(
+                $"حصل خطأ أثناء تحميل بيانات المشكلة:\n{ex.Message}",
+                "خطأ في التحميل",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
         finally
         {
             _isLoading = false;
@@ -557,6 +565,17 @@ public partial class CaseDetailWindow : Window
             if (!ValidationHelper.ValidateRequiredField(CustomerNameTextBox, "اسم العميل"))
             {
                 RecordInvalid(CustomerNameTextBox, "• اسم العميل مطلوب");
+            }
+
+            // 1b. Title (optional, max length)
+            var candidateTitle = TitleTextBox.Text?.Trim();
+            if (!string.IsNullOrEmpty(candidateTitle) && candidateTitle.Length > CaseService.MaxCaseTitleLength)
+            {
+                RecordInvalid(TitleTextBox, $"• عنوان القضية لا يمكن أن يزيد عن {CaseService.MaxCaseTitleLength} حرف");
+            }
+            else
+            {
+                ValidationHelper.ClearValidationError(TitleTextBox);
             }
 
             // 2. Category (required)

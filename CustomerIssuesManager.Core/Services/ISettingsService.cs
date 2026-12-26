@@ -15,8 +15,6 @@ namespace CustomerIssuesManager.Core.Services
         void SetOrganizeByDate(bool organizeByDate);
         
         // UI Settings
-        bool GetDarkMode();
-        void SetDarkMode(bool darkMode);
         bool GetShowNotifications();
         void SetShowNotifications(bool showNotifications);
         string GetLanguage();
@@ -40,9 +38,10 @@ namespace CustomerIssuesManager.Core.Services
         Task<string> GetSettingsAsJsonAsync();
         Task<bool> LoadSettingsFromJsonAsync(string json);
         
-        // Validation
+        // Validation & Reset
         bool ValidateSettings();
         List<string> GetValidationErrors();
+        void ResetToDefaults();
         
         // Events
         event EventHandler<SettingsChangedEventArgs> SettingsChanged;

@@ -26,6 +26,15 @@ public partial class InitialAdminSetupDialog : Window
 
         SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
         Loaded += InitialAdminSetupDialog_Loaded;
+        Closing += InitialAdminSetupDialog_Closing;
+    }
+
+    private void InitialAdminSetupDialog_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_isSubmitting)
+        {
+            e.Cancel = true;
+        }
     }
 
     private async void InitialAdminSetupDialog_Loaded(object sender, RoutedEventArgs e)
@@ -164,8 +173,19 @@ public partial class InitialAdminSetupDialog : Window
 
             PasswordBox.Clear();
             ConfirmPasswordBox.Clear();
-            DialogResult = true;
-            Close();
+            if (IsLoaded)
+            {
+                try
+                {
+                    DialogResult = true;
+                }
+                catch (InvalidOperationException)
+                {
+                    // Ignore if window is closing or non-modal
+                }
+
+                Close();
+            }
         }
         catch (Exception ex)
         {
@@ -179,7 +199,23 @@ public partial class InitialAdminSetupDialog : Window
 
     private void CancelButton_Click(object sender, RoutedEventArgs e)
     {
-        DialogResult = false;
-        Close();
+        if (_isSubmitting)
+        {
+            return;
+        }
+
+        if (IsLoaded)
+        {
+            try
+            {
+                DialogResult = false;
+            }
+            catch (InvalidOperationException)
+            {
+                // Ignore if already closing
+            }
+
+            Close();
+        }
     }
 }

@@ -42,6 +42,15 @@ public partial class ChangePasswordDialog : Window
 
         SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
         Loaded += ChangePasswordDialog_Loaded;
+        Closing += ChangePasswordDialog_Closing;
+    }
+
+    private void ChangePasswordDialog_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_isSubmitting)
+        {
+            e.Cancel = true;
+        }
     }
 
     private void ConfigureModeUi()
@@ -164,8 +173,19 @@ public partial class ChangePasswordDialog : Window
             CurrentPasswordBox.Clear();
             NewPasswordBox.Clear();
             ConfirmPasswordBox.Clear();
-            DialogResult = true;
-            Close();
+            if (IsLoaded)
+            {
+                try
+                {
+                    DialogResult = true;
+                }
+                catch (InvalidOperationException)
+                {
+                    // Ignore if window is closing or non-modal
+                }
+
+                Close();
+            }
         }
         catch (Exception ex)
         {
@@ -179,7 +199,23 @@ public partial class ChangePasswordDialog : Window
 
     private void CancelButton_Click(object sender, RoutedEventArgs e)
     {
-        DialogResult = false;
-        Close();
+        if (_isSubmitting)
+        {
+            return;
+        }
+
+        if (IsLoaded)
+        {
+            try
+            {
+                DialogResult = false;
+            }
+            catch (InvalidOperationException)
+            {
+                // Ignore if already closing
+            }
+
+            Close();
+        }
     }
 }

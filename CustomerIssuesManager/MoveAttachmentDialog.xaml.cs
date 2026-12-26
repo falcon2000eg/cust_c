@@ -51,6 +51,15 @@ public partial class MoveAttachmentDialog : Window
 
         SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
         Loaded += MoveAttachmentDialog_Loaded;
+        Closing += MoveAttachmentDialog_Closing;
+    }
+
+    private void MoveAttachmentDialog_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_isMoving)
+        {
+            e.Cancel = true;
+        }
     }
 
     private async void MoveAttachmentDialog_Loaded(object sender, RoutedEventArgs e)
@@ -281,14 +290,41 @@ public partial class MoveAttachmentDialog : Window
 
         SelectedTargetCase = targetCase;
         MovedAttachment = movedAttachment;
-        DialogResult = true;
-        Close();
+        if (IsLoaded)
+        {
+            try
+            {
+                DialogResult = true;
+            }
+            catch (InvalidOperationException)
+            {
+                // Window is not open modally or already closing
+            }
+
+            Close();
+        }
     }
 
     private void CancelButton_Click(object sender, RoutedEventArgs e)
     {
-        DialogResult = false;
-        Close();
+        if (_isMoving)
+        {
+            return;
+        }
+
+        if (IsLoaded)
+        {
+            try
+            {
+                DialogResult = false;
+            }
+            catch (InvalidOperationException)
+            {
+                // Ignore if already closing
+            }
+
+            Close();
+        }
     }
 
     private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject

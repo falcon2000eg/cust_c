@@ -111,7 +111,8 @@
                             <MenuItem Header="❓ مساعدة" Foreground="{StaticResource TextPrimaryBrush}" Click="HelpGuide_Click"/>
                             <MenuItem Header="ℹ️ حول" Foreground="{StaticResource TextPrimaryBrush}" Click="About_Click"/>
                             <Separator/>
-                            <MenuItem Header="🗑️ حذف الحالة"
+                            <MenuItem x:Name="DeleteCaseMenuItem"
+                                      Header="🗑️ حذف الحالة"
                                       InputGestureText="Ctrl+Delete"
                                       Foreground="{StaticResource DangerBrush}"
                                       FontWeight="Bold"

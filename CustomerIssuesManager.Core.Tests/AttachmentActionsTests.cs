@@ -63,8 +63,6 @@ public class AttachmentActionsTests : IDisposable
         public void SetCustomAttachmentsFolder(string folderPath) => CustomAttachmentsFolder = folderPath;
         public bool GetOrganizeByDate() => true;
         public void SetOrganizeByDate(bool organizeByDate) { }
-        public bool GetDarkMode() => false;
-        public void SetDarkMode(bool darkMode) { }
         public bool GetShowNotifications() => true;
         public void SetShowNotifications(bool showNotifications) { }
         public string GetLanguage() => "ar";
@@ -83,6 +81,7 @@ public class AttachmentActionsTests : IDisposable
         public Task<bool> LoadSettingsFromJsonAsync(string json) => Task.FromResult(true);
         public bool ValidateSettings() => true;
         public List<string> GetValidationErrors() => new();
+        public void ResetToDefaults() { }
     }
 
     private async Task<(TestAppDbContextFactory Factory, CaseService CaseService, FileManagerService FileManager, string DbPath, string AttachmentsDir, Case SourceCase, Case TargetCase)>

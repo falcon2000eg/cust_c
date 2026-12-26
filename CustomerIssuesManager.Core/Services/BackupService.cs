@@ -1204,6 +1204,10 @@ public class BackupService : IBackupService
                 {
                     ReleasePendingSqliteHandles(attempt);
                 }
+                catch (UnauthorizedAccessException) when (attempt < MaxFileOperationRetries)
+                {
+                    ReleasePendingSqliteHandles(attempt);
+                }
             }
         }
         catch (Exception rollbackEx)

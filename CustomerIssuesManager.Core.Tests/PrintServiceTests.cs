@@ -459,6 +459,38 @@ public sealed class PrintServiceTests : IDisposable
         });
     }
 
+    [Fact]
+    public void PrintCasesAsync_RequestsLandscapeOrientation_WhileSingleCaseAndStatisticsUsePortrait()
+    {
+        RunOnStaThread(() =>
+        {
+            using var context = CreateInitializedContext();
+            var capturedOrientations = new List<(string Job, bool PreferLandscape)>();
+
+            var stubPrinter = new StubDocumentPrinter((factory, job, preferLandscape) =>
+            {
+                capturedOrientations.Add((job, preferLandscape));
+                _ = factory(preferLandscape ? PrintService.DefaultPageHeight : PrintService.DefaultPageWidth,
+                    preferLandscape ? PrintService.DefaultPageWidth : PrintService.DefaultPageHeight);
+                return PrintResult.Success();
+            });
+
+            var printService = new PrintService(new CaseService(context), stubPrinter);
+            var sampleCase = CreateSampleCase("01091515010100");
+
+            Assert.True(printService.PrintCasesAsync(new[] { sampleCase }).GetAwaiter().GetResult().IsSuccess);
+            Assert.True(printService.PrintCasesListAsync().GetAwaiter().GetResult().IsSuccess);
+            Assert.True(printService.PrintCaseAsync(sampleCase).GetAwaiter().GetResult().IsSuccess);
+            Assert.True(printService.PrintStatisticsAsync(new CaseStatistics()).GetAwaiter().GetResult().IsSuccess);
+
+            Assert.Equal(4, capturedOrientations.Count);
+            Assert.True(capturedOrientations[0].PreferLandscape);
+            Assert.True(capturedOrientations[1].PreferLandscape);
+            Assert.False(capturedOrientations[2].PreferLandscape);
+            Assert.False(capturedOrientations[3].PreferLandscape);
+        });
+    }
+
     private AppDbContext CreateInitializedContext()
     {
         var dbPath = Path.Combine(_tempDir, $"print_{Guid.NewGuid():N}.db");
@@ -644,21 +676,29 @@ public sealed class PrintServiceTests : IDisposable
 
     private sealed class StubDocumentPrinter : IDocumentPrinter
     {
-        private readonly Func<Func<double, double, FlowDocument>, string, PrintResult> _handler;
+        private readonly Func<Func<double, double, FlowDocument>, string, bool, PrintResult> _handler;
 
         public StubDocumentPrinter(Func<string, PrintResult> simpleHandler)
-            : this((_, job) => simpleHandler(job))
+            : this((_, job, _) => simpleHandler(job))
         {
         }
 
         public StubDocumentPrinter(Func<Func<double, double, FlowDocument>, string, PrintResult> handler)
+            : this((factory, job, _) => handler(factory, job))
+        {
+        }
+
+        public StubDocumentPrinter(Func<Func<double, double, FlowDocument>, string, bool, PrintResult> handler)
         {
             _handler = handler;
         }
 
-        public PrintResult PrintDocument(Func<double, double, FlowDocument> documentFactory, string jobDescription)
+        public PrintResult PrintDocument(
+            Func<double, double, FlowDocument> documentFactory,
+            string jobDescription,
+            bool preferLandscape = false)
         {
-            return _handler(documentFactory, jobDescription);
+            return _handler(documentFactory, jobDescription, preferLandscape);
         }
     }
 }

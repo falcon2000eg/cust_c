@@ -193,14 +193,23 @@ public class DatabaseMaintenanceService : IDatabaseMaintenanceService
             var reclaimed = Math.Max(0L, sizeBeforeBytes - totalAfter);
 
             // Log a single compact flat JSON AuditLog entry recording the maintenance outcome
-            WriteMaintenanceAuditLog(
-                dbPath,
-                sizeBeforeBytes,
-                totalAfter,
-                reclaimed,
-                sanitizedCount,
-                didVacuum,
-                preMaintenanceBackupPath);
+            // Never fail an already-completed compaction if audit log writing hits a transient error
+            try
+            {
+                WriteMaintenanceAuditLog(
+                    dbPath,
+                    sizeBeforeBytes,
+                    totalAfter,
+                    reclaimed,
+                    sanitizedCount,
+                    didVacuum,
+                    preMaintenanceBackupPath);
+            }
+            catch (Exception auditEx)
+            {
+                _loggingService?.LogWarning(
+                    $"Database maintenance succeeded, but writing the maintenance audit log failed: {auditEx.Message}");
+            }
 
             return (sanitizedCount, didVacuum, totalAfter, reclaimed);
         }, cancellationToken);

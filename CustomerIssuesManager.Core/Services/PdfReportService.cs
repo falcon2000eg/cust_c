@@ -40,10 +40,17 @@ namespace CustomerIssuesManager.Core.Services
 
         private static readonly object InitLock = new();
         private static bool _isInitialized;
+        private readonly string? _customFontsDirectory;
 
         public PdfReportService()
         {
-            EnsureInitialized();
+            // Lazy initialization: never load/validate font files in the constructor so a missing
+            // font asset cannot crash startup, login, or DashboardWindow construction.
+        }
+
+        internal PdfReportService(string customFontsDirectory)
+        {
+            _customFontsDirectory = customFontsDirectory;
         }
 
         public static string ResolveFontsDirectory()
@@ -53,6 +60,12 @@ namespace CustomerIssuesManager.Core.Services
 
         public void EnsureInitialized()
         {
+            if (_customFontsDirectory != null)
+            {
+                InitializeFromDirectory(_customFontsDirectory);
+                return;
+            }
+
             if (_isInitialized)
             {
                 return;
@@ -65,25 +78,61 @@ namespace CustomerIssuesManager.Core.Services
                     return;
                 }
 
-                QuestPDF.Settings.License = LicenseType.Community;
-                QuestPDF.Settings.ThrowOnMissingTextGlyphs = false;
+                InitializeFromDirectory(ResolveFontsDirectory());
+                _isInitialized = true;
+            }
+        }
 
-                var fontsDir = ResolveFontsDirectory();
-                foreach (var fontFileName in RequiredFontFileNames)
+        private static void InitializeFromDirectory(string fontsDir)
+        {
+            QuestPDF.Settings.License = LicenseType.Community;
+            QuestPDF.Settings.ThrowOnMissingTextGlyphs = false;
+
+            foreach (var fontFileName in RequiredFontFileNames)
+            {
+                var fontPath = Path.Combine(fontsDir, fontFileName);
+                if (!File.Exists(fontPath))
                 {
-                    var fontPath = Path.Combine(fontsDir, fontFileName);
-                    if (!File.Exists(fontPath))
-                    {
-                        throw new FileNotFoundException(
-                            $"تعذر العثور على ملف الخط العربي المطلوب لإنشاء تقارير PDF: {fontFileName}. تأكد من وجود مجلد Assets\\Fonts بجانب ملف التشغيل.",
-                            fontPath);
-                    }
-
-                    using var fontStream = File.OpenRead(fontPath);
-                    FontManager.RegisterFontFromStream(fontStream);
+                    throw new FileNotFoundException(
+                        $"تعذر العثور على ملف الخط العربي المطلوب لإنشاء تقارير PDF: {fontFileName}. تأكد من وجود مجلد Assets\\Fonts بجانب ملف التشغيل.",
+                        fontPath);
                 }
 
-                _isInitialized = true;
+                using var fontStream = File.OpenRead(fontPath);
+                FontManager.RegisterFontFromStream(fontStream);
+            }
+        }
+
+        private static void WriteDocumentAtomically(IDocument document, string filePath)
+        {
+            var fullPath = Path.GetFullPath(filePath);
+            EnsureParentDirectoryExists(fullPath);
+            var tempPath = $"{fullPath}.{Guid.NewGuid():N}.tmp";
+
+            try
+            {
+                using (var fileStream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    document.GeneratePdf(fileStream);
+                }
+
+                File.Move(tempPath, fullPath, overwrite: true);
+            }
+            catch
+            {
+                try
+                {
+                    if (File.Exists(tempPath))
+                    {
+                        File.Delete(tempPath);
+                    }
+                }
+                catch
+                {
+                    // Best-effort temp cleanup
+                }
+
+                throw;
             }
         }
 
@@ -99,14 +148,12 @@ namespace CustomerIssuesManager.Core.Services
             }
 
             ValidateFilePath(filePath);
-            EnsureInitialized();
 
             return Task.Run(() =>
             {
-                EnsureParentDirectoryExists(filePath);
+                EnsureInitialized();
                 var document = BuildSingleCaseDocument(caseData);
-                using var fileStream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None);
-                document.GeneratePdf(fileStream);
+                WriteDocumentAtomically(document, filePath);
             });
         }
 
@@ -122,7 +169,6 @@ namespace CustomerIssuesManager.Core.Services
                 throw new ArgumentNullException(nameof(outputStream));
             }
 
-            EnsureInitialized();
             return Task.Run(() => GenerateSingleCaseReport(caseData, outputStream));
         }
 
@@ -159,15 +205,13 @@ namespace CustomerIssuesManager.Core.Services
             }
 
             ValidateFilePath(filePath);
-            EnsureInitialized();
 
             var snapshot = cases.ToList();
             return Task.Run(() =>
             {
-                EnsureParentDirectoryExists(filePath);
+                EnsureInitialized();
                 var document = BuildFilteredCasesSummaryDocument(snapshot, reportTitle, filterSummary);
-                using var fileStream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None);
-                document.GeneratePdf(fileStream);
+                WriteDocumentAtomically(document, filePath);
             });
         }
 
@@ -187,7 +231,6 @@ namespace CustomerIssuesManager.Core.Services
                 throw new ArgumentNullException(nameof(outputStream));
             }
 
-            EnsureInitialized();
             var snapshot = cases.ToList();
             return Task.Run(() => GenerateFilteredCasesSummaryReport(snapshot, outputStream, reportTitle, filterSummary));
         }
@@ -230,15 +273,13 @@ namespace CustomerIssuesManager.Core.Services
             }
 
             ValidateFilePath(filePath);
-            EnsureInitialized();
 
             var snapshot = correspondences.ToList();
             return Task.Run(() =>
             {
-                EnsureParentDirectoryExists(filePath);
+                EnsureInitialized();
                 var document = BuildCorrespondenceDocument(snapshot, reportTitle, singleCaseContext);
-                using var fileStream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None);
-                document.GeneratePdf(fileStream);
+                WriteDocumentAtomically(document, filePath);
             });
         }
 
@@ -258,7 +299,6 @@ namespace CustomerIssuesManager.Core.Services
                 throw new ArgumentNullException(nameof(outputStream));
             }
 
-            EnsureInitialized();
             var snapshot = correspondences.ToList();
             return Task.Run(() => GenerateCorrespondenceReport(snapshot, outputStream, reportTitle, singleCaseContext));
         }
@@ -300,14 +340,12 @@ namespace CustomerIssuesManager.Core.Services
             }
 
             ValidateFilePath(filePath);
-            EnsureInitialized();
 
             return Task.Run(() =>
             {
-                EnsureParentDirectoryExists(filePath);
+                EnsureInitialized();
                 var document = BuildStatisticsDocument(statistics, reportTitle);
-                using var fileStream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None);
-                document.GeneratePdf(fileStream);
+                WriteDocumentAtomically(document, filePath);
             });
         }
 
@@ -326,7 +364,6 @@ namespace CustomerIssuesManager.Core.Services
                 throw new ArgumentNullException(nameof(outputStream));
             }
 
-            EnsureInitialized();
             return Task.Run(() => GenerateStatisticsReport(statistics, outputStream, reportTitle));
         }
 

@@ -362,6 +362,53 @@ public class FileManagerServiceTests : IDisposable
         Assert.False(notified);
     }
 
+    [Fact]
+    public void CleanupOldBackups_EnforcesAdminRbac_BlocksNonAdminAndAllowsAdmin()
+    {
+        string managedBase = Path.Combine(_tempRoot, "Attachments_RbacCleanup");
+        string backupsDir = Path.Combine(managedBase, "Backups");
+        string oldBackupDir = Path.Combine(backupsDir, "Case_1_Backup_20200101_000000");
+        Directory.CreateDirectory(oldBackupDir);
+        File.WriteAllText(Path.Combine(oldBackupDir, "old.txt"), "old-backup");
+        Directory.SetCreationTime(oldBackupDir, DateTime.Now.AddDays(-60));
+
+        var settingsStub = new StubSettingsService { CustomAttachmentsFolder = managedBase };
+        var session = new CurrentUserSession();
+
+        // Production constructor must reject null session
+        Assert.Throws<ArgumentNullException>(() => new FileManagerService(settingsStub, (ICurrentUserSession)null!));
+
+        var service = new FileManagerService(settingsStub, session);
+
+        // Unauthenticated session is blocked
+        Assert.Throws<UnauthorizedAccessException>(() => service.CleanupOldBackups(daysToKeep: 30));
+        Assert.True(Directory.Exists(oldBackupDir));
+
+        // Regular Employee session is blocked
+        session.SetCurrentUser(new Employee
+        {
+            Id = 2,
+            Name = "موظف عادي",
+            PerformanceNumber = "EMP-2",
+            IsActive = true,
+            Role = EmployeeRoles.Employee
+        });
+        Assert.Throws<UnauthorizedAccessException>(() => service.CleanupOldBackups(daysToKeep: 30));
+        Assert.True(Directory.Exists(oldBackupDir));
+
+        // Admin session is allowed and removes old backup folder
+        session.SetCurrentUser(new Employee
+        {
+            Id = 1,
+            Name = "مدير النظام",
+            PerformanceNumber = "ADMIN-1",
+            IsActive = true,
+            Role = EmployeeRoles.Admin
+        });
+        service.CleanupOldBackups(daysToKeep: 30);
+        Assert.False(Directory.Exists(oldBackupDir));
+    }
+
     private sealed class StubSettingsService : ISettingsService
     {
         public string AttachmentManagementMode { get; set; } = "MoveToFolder";
@@ -377,8 +424,6 @@ public class FileManagerServiceTests : IDisposable
         public bool GetOrganizeByDate() => OrganizeByDate;
         public void SetOrganizeByDate(bool organizeByDate) => OrganizeByDate = organizeByDate;
 
-        public bool GetDarkMode() => false;
-        public void SetDarkMode(bool darkMode) { }
         public bool GetShowNotifications() => true;
         public void SetShowNotifications(bool showNotifications) { }
         public string GetLanguage() => "ar";
@@ -397,5 +442,6 @@ public class FileManagerServiceTests : IDisposable
         public Task<bool> LoadSettingsFromJsonAsync(string json) => Task.FromResult(false);
         public bool ValidateSettings() => true;
         public List<string> GetValidationErrors() => new();
+        public void ResetToDefaults() { }
     }
 }

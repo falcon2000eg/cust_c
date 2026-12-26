@@ -695,4 +695,96 @@ public class CaseExportTests : IDisposable
         Assert.Equal("متوسطة", csvRows[1][4]);
         Assert.Equal("دينا سامي", csvRows[1][8]);
     }
+
+    [Theory]
+    [InlineData("\tplain_text", true)]
+    [InlineData("\rplain_text", true)]
+    [InlineData("\t=CMD|' /C calc'!A0", true)]
+    [InlineData("\r+1+1", true)]
+    [InlineData("  =SUM(A1)", true)]
+    [InlineData("  plain_text", false)]
+    [InlineData("عميل عادي", false)]
+    public void StartsWithFormulaTrigger_DetectsRawLeadingTabAndCarriageReturnBeforeTrimStart(string input, bool expected)
+    {
+        Assert.Equal(expected, CaseService.StartsWithFormulaTrigger(input));
+    }
+
+    [Fact]
+    public async Task ExportCasesToExcelAsync_WithXmlInvalidControlCharacters_StripsInvalidCharsAndProducesReadableWorkbook()
+    {
+        var (context, service, connection) = CreateSqliteService();
+        using var _ = connection;
+        using var __ = context;
+
+        var dirtyCase = CreateSampleCase(
+            customerName: "أحمد\u0000محمد\u000Bعلي\u001F",
+            title: "عنوان\u0001تجريبي\u000C\u0008",
+            phone: "010\u00021234567");
+
+        var xlsxPath = Path.Combine(_tempRoot, "xml_control_chars.xlsx");
+        await service.ExportCasesToExcelAsync(new[] { dirtyCase }, xlsxPath);
+
+        Assert.True(File.Exists(xlsxPath));
+        using var workbook = new XLWorkbook(xlsxPath);
+        var ws = workbook.Worksheets.First();
+        Assert.Equal("أحمدمحمدعلي", ws.Cell(2, 1).GetString());
+        Assert.Equal("0101234567", ws.Cell(2, 11).GetString());
+        Assert.Equal("عنوانتجريبي", ws.Cell(2, 14).GetString());
+    }
+
+    [Fact]
+    public async Task GetAvailableYearsAsync_AndFormatExportDate_ExcludeYearOneAndMinValue()
+    {
+        var (context, service, connection) = CreateSqliteService();
+        using var _ = connection;
+        using var __ = context;
+
+        var emp = new Employee { Name = "موظف", PerformanceNumber = "YR-1", IsActive = true };
+        var cat = new IssueCategory { CategoryName = "تصنيف" };
+        context.Employees.Add(emp);
+        context.IssueCategories.Add(cat);
+        await context.SaveChangesAsync();
+
+        context.Cases.AddRange(
+            new Case
+            {
+                CustomerName = "تاريخ MinValue",
+                CategoryId = cat.Id,
+                Category = cat,
+                Status = "جديدة",
+                CreatedDate = DateTime.MinValue,
+                CreatedById = emp.Id,
+                CreatedBy = emp
+            },
+            new Case
+            {
+                CustomerName = "سنة 1",
+                CategoryId = cat.Id,
+                Category = cat,
+                Status = "جديدة",
+                CreatedDate = new DateTime(1, 6, 15, 10, 0, 0),
+                CreatedById = emp.Id,
+                CreatedBy = emp
+            },
+            new Case
+            {
+                CustomerName = "سنة صالحة",
+                CategoryId = cat.Id,
+                Category = cat,
+                Status = "جديدة",
+                CreatedDate = new DateTime(2025, 8, 20, 9, 0, 0),
+                CreatedById = emp.Id,
+                CreatedBy = emp
+            });
+        await context.SaveChangesAsync();
+
+        var years = (await service.GetAvailableYearsAsync()).ToList();
+        Assert.Equal(new[] { "2025" }, years);
+        Assert.DoesNotContain("1", years);
+
+        Assert.Equal(string.Empty, CaseService.FormatExportDate(null));
+        Assert.Equal(string.Empty, CaseService.FormatExportDate(DateTime.MinValue));
+        Assert.Equal(string.Empty, CaseService.FormatExportDate(new DateTime(1, 12, 31, 23, 59, 0)));
+        Assert.Equal("2025-08-20", CaseService.FormatExportDate(new DateTime(2025, 8, 20)));
+    }
 }

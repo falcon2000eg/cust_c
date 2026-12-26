@@ -4,6 +4,7 @@ using CustomerIssuesManager.Services;
 using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -336,9 +337,10 @@ namespace CustomerIssuesManager
 
         private void OpenCasesManagement_Click(object sender, RoutedEventArgs e)
         {
+            var app = System.Windows.Application.Current;
+            var openedMainWindow = false;
             try
             {
-                var app = System.Windows.Application.Current;
                 if (app != null)
                 {
                     app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -346,18 +348,24 @@ namespace CustomerIssuesManager
 
                 var mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
                 mainWindow.Show();
-
-                if (app != null)
-                {
-                    app.ShutdownMode = ShutdownMode.OnLastWindowClose;
-                }
-
-                _forceClosing = true;
-                this.Close();
+                openedMainWindow = true;
             }
             catch (Exception ex)
             {
                 _notificationService?.ShowNotification($"خطأ في فتح إدارة المشاكل: {ex.Message}", NotificationType.Error);
+            }
+            finally
+            {
+                if (app != null)
+                {
+                    app.ShutdownMode = ShutdownMode.OnLastWindowClose;
+                }
+            }
+
+            if (openedMainWindow)
+            {
+                _forceClosing = true;
+                this.Close();
             }
         }
 
@@ -437,6 +445,10 @@ namespace CustomerIssuesManager
 
                 if (dialog.ShowDialog() == true)
                 {
+                    if (dialog.UpdatedEmployee != null)
+                    {
+                        App.SetCurrentUser(dialog.UpdatedEmployee);
+                    }
                     _notificationService?.ShowNotification("تم تغيير كلمة المرور بنجاح", NotificationType.Success);
                 }
             }
@@ -463,12 +475,19 @@ namespace CustomerIssuesManager
 
         private async void RefreshStatistics_Click(object sender, RoutedEventArgs e)
         {
-            using (BusyScope.Enter(RefreshButton))
+            try
             {
-                await LoadStatistics();
-                await LoadActiveCases();
+                using (BusyScope.Enter(RefreshButton))
+                {
+                    await LoadStatistics();
+                    await LoadActiveCases();
+                }
+                _notificationService?.ShowNotification("تم تحديث البيانات بنجاح", NotificationType.Success);
             }
-            _notificationService?.ShowNotification("تم تحديث البيانات بنجاح", NotificationType.Success);
+            catch (Exception ex)
+            {
+                _notificationService?.ShowNotification($"حدث خطأ أثناء تحديث البيانات: {ex.Message}", NotificationType.Error);
+            }
         }
 
         private static string EnsurePdfExtension(string filePath)
@@ -858,10 +877,11 @@ namespace CustomerIssuesManager
 
         private void About_Click(object sender, RoutedEventArgs e)
         {
-            var aboutMessage = @"نظام إدارة مشاكل العملاء
+            var currentYear = DateTime.Now.Year.ToString(CultureInfo.InvariantCulture);
+            var aboutMessage = $@"نظام إدارة مشاكل العملاء
 الإصدار: 5.0.0
 المطور: مصطفى اسماعيل
-التاريخ: 2024
+التاريخ: {currentYear}
 
 هذا النظام مصمم لإدارة مشاكل العملاء وتتبعها بكفاءة.";
 
