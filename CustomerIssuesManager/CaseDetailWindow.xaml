@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         Title="تفاصيل المشكلة"
-        Height="620" Width="600"
+        Height="620" Width="680"
         MinHeight="440" MinWidth="460"
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
@@ -48,7 +48,7 @@
                                      Margin="5"/>
 
                             <TextBlock Grid.Row="2" Grid.Column="0" Text="رقم الهاتف:" Foreground="{StaticResource TextMutedBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBox Grid.Row="2" Grid.Column="1" x:Name="PhoneTextBox" Padding="6,4" Margin="5"/>
+                            <TextBox Grid.Row="2" Grid.Column="1" x:Name="PhoneTextBox" FlowDirection="LeftToRight" TextAlignment="Right" Padding="6,4" Margin="5"/>
 
                             <TextBlock Grid.Row="3" Grid.Column="0" Text="العنوان:" Foreground="{StaticResource TextMutedBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <TextBox Grid.Row="3" Grid.Column="1" x:Name="AddressTextBox" Padding="6,4" Margin="5"/>
@@ -101,13 +101,13 @@
                             <TextBox Grid.Row="7" Grid.Column="1" x:Name="ActionsTakenTextBox" Padding="6,4" Margin="5" Height="80" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
 
                             <TextBlock Grid.Row="8" Grid.Column="0" Text="آخر قراءة للعداد:" Foreground="{StaticResource TextMutedBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBox Grid.Row="8" Grid.Column="1" x:Name="LastMeterReadingTextBox" Padding="6,4" Margin="5"/>
+                            <TextBox Grid.Row="8" Grid.Column="1" x:Name="LastMeterReadingTextBox" FlowDirection="LeftToRight" TextAlignment="Right" Padding="6,4" Margin="5"/>
 
                             <TextBlock Grid.Row="9" Grid.Column="0" Text="تاريخ آخر قراءة:" Foreground="{StaticResource TextMutedBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <DatePicker Grid.Row="9" Grid.Column="1" x:Name="LastReadingDatePicker" Margin="5"/>
 
                             <TextBlock Grid.Row="10" Grid.Column="0" Text="مبلغ المديونية:" Foreground="{StaticResource TextMutedBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBox Grid.Row="10" Grid.Column="1" x:Name="DebtAmountTextBox" Padding="6,4" Margin="5"/>
+                            <TextBox Grid.Row="10" Grid.Column="1" x:Name="DebtAmountTextBox" FlowDirection="LeftToRight" TextAlignment="Right" Padding="6,4" Margin="5"/>
                         </Grid>
                     </StackPanel>
                 </ScrollViewer>
@@ -125,7 +125,7 @@
                                HorizontalAlignment="Right"
                                Margin="0,0,0,8">
                         <Button x:Name="BackupAttachmentsZipButton"
-                                Content="🗜️ نسخ المرفقات (ZIP)"
+                                Content="🗜 نسخ المرفقات (ZIP)"
                                 Style="{StaticResource AccentButtonStyle}"
                                 IsEnabled="False"
                                 ToolTip="حفظ جميع مرفقات هذه القضية في ملف مضغوط ZIP"
@@ -134,13 +134,15 @@
                     </WrapPanel>
 
                     <Grid Grid.Row="1">
-                        <DataGrid x:Name="AttachmentsDataGrid" Style="{StaticResource AppDataGridStyle}">
+                        <DataGrid x:Name="AttachmentsDataGrid"
+                                  Style="{StaticResource AppDataGridStyle}"
+                                  HorizontalScrollBarVisibility="Auto">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="اسم الملف" Binding="{Binding FileName}" Width="*"/>
+                                <DataGridTextColumn Header="اسم الملف" Binding="{Binding FileName}" Width="*" MinWidth="150"/>
                                 <DataGridTextColumn Header="النوع" Binding="{Binding FileType}" Width="75"/>
-                                <DataGridTextColumn Header="الحجم" Binding="{Binding FormattedFileSize}" Width="90"/>
-                                <DataGridTextColumn Header="الوصف" Binding="{Binding Description}" Width="140"/>
-                                <DataGridTextColumn Header="تاريخ الرفع" Binding="{Binding UploadDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="95"/>
+                                <DataGridTextColumn Header="الحجم" Binding="{Binding FormattedFileSize}" Width="90" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                <DataGridTextColumn Header="الوصف" Binding="{Binding Description}" Width="110"/>
+                                <DataGridTextColumn Header="تاريخ الرفع" Binding="{Binding UploadDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="95" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                                 <DataGridTextColumn Header="رفع بواسطة" Binding="{Binding UploadedBy.Name}" Width="105"/>
                             </DataGrid.Columns>
                         </DataGrid>
@@ -169,13 +171,13 @@
                               HorizontalScrollBarVisibility="Auto"
                               VerticalScrollBarVisibility="Auto">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="الرقم السنوي" Binding="{Binding YearlySequenceNumber}" Width="105"/>
-                            <DataGridTextColumn Header="الرقم المرجعي" Binding="{Binding ManualReferenceNumber, TargetNullValue='—'}" Width="115"/>
+                            <DataGridTextColumn Header="الرقم السنوي" Binding="{Binding YearlySequenceNumber}" Width="105" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                            <DataGridTextColumn Header="الرقم المرجعي" Binding="{Binding ManualReferenceNumber, TargetNullValue='—'}" Width="115" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                             <DataGridTextColumn Header="الموضوع" Binding="{Binding Subject, TargetNullValue='—'}" Width="130"/>
                             <DataGridTextColumn Header="المرسل" Binding="{Binding Sender, TargetNullValue='—'}" Width="110"/>
                             <DataGridTextColumn Header="المستلم" Binding="{Binding Receiver, TargetNullValue='—'}" Width="110"/>
                             <DataGridTextColumn Header="المحتوى" Binding="{Binding MessageContent}" Width="*" MinWidth="180"/>
-                            <DataGridTextColumn Header="تاريخ الإرسال" Binding="{Binding SentDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=DateTime}" Width="125"/>
+                            <DataGridTextColumn Header="تاريخ الإرسال" Binding="{Binding SentDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=DateTime}" Width="125" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                             <DataGridTextColumn Header="كاتب المراسلة" Binding="{Binding CreatedBy.Name, TargetNullValue='—'}" Width="115"/>
                         </DataGrid.Columns>
                     </DataGrid>
@@ -184,7 +186,7 @@
                             Style="{StaticResource EmptyStateOverlayStyle}"
                             Margin="1,28,1,1">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock Text="✉️" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                            <TextBlock Text="✉" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
                             <TextBlock x:Name="CorrespondencesEmptyStateTitleTextBlock"
                                        Text="لا توجد مراسلات لهذه المشكلة"
                                        Style="{StaticResource EmptyStateTitleStyle}"/>
@@ -198,12 +200,14 @@
 
             <TabItem Header="سجل التدقيق">
                 <Grid Margin="6">
-                    <DataGrid x:Name="AuditLogDataGrid" Style="{StaticResource AppDataGridStyle}">
+                    <DataGrid x:Name="AuditLogDataGrid"
+                              Style="{StaticResource AppDataGridStyle}"
+                              HorizontalScrollBarVisibility="Auto">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="التاريخ" Binding="{Binding Timestamp, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=DateTime}" Width="135"/>
+                            <DataGridTextColumn Header="التاريخ" Binding="{Binding Timestamp, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=DateTime}" Width="135" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                             <DataGridTextColumn Header="الإجراء" Binding="{Binding ActionType}" Width="90"/>
                             <DataGridTextColumn Header="الموظف" Binding="{Binding PerformedByName}" Width="120"/>
-                            <DataGridTextColumn Header="الوصف" Binding="{Binding ActionDescription}" Width="*"/>
+                            <DataGridTextColumn Header="الوصف" Binding="{Binding ActionDescription}" Width="*" MinWidth="180"/>
                         </DataGrid.Columns>
                     </DataGrid>
 

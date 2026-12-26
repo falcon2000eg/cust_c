@@ -5,12 +5,12 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
-using System.Windows.Threading;
 using WpfColor = System.Windows.Media.Color;
-using WpfHorizontalAlignment = System.Windows.HorizontalAlignment;
-using WpfVerticalAlignment = System.Windows.VerticalAlignment;
-using WpfTextAlignment = System.Windows.TextAlignment;
 using WpfFontWeights = System.Windows.FontWeights;
+using WpfHorizontalAlignment = System.Windows.HorizontalAlignment;
+using WpfPoint = System.Windows.Point;
+using WpfTextAlignment = System.Windows.TextAlignment;
+using WpfVerticalAlignment = System.Windows.VerticalAlignment;
 
 namespace CustomerIssuesManager.Services
 {
@@ -20,13 +20,21 @@ namespace CustomerIssuesManager.Services
         private Grid? _loadingOverlay;
         private TextBlock? _loadingText;
         private System.Windows.Controls.ProgressBar? _progressBar;
+        private int _activeCount;
 
         public LoadingService(Window parentWindow)
         {
             _parentWindow = parentWindow;
+            _parentWindow.Closed += ParentWindow_Closed;
         }
 
-        // Simple methods for compatibility with task specification
+        private void ParentWindow_Closed(object? sender, EventArgs e)
+        {
+            _parentWindow.Closed -= ParentWindow_Closed;
+            _activeCount = 0;
+            RemoveOverlayImmediate();
+        }
+
         public void ShowLoading(string message = "جاري التحميل...")
         {
             ShowLoadingOverlay(message);
@@ -39,19 +47,21 @@ namespace CustomerIssuesManager.Services
 
         public void ShowLoadingOverlay(string message = "جاري التحميل...", bool showProgress = false)
         {
-            // Hide any existing overlay
-            HideLoadingOverlay();
+            _activeCount++;
 
-            // Create overlay grid
+            if (_loadingOverlay != null)
+            {
+                UpdateLoadingMessage(message);
+                return;
+            }
+
             _loadingOverlay = new Grid
             {
                 Background = new SolidColorBrush(WpfColor.FromArgb(180, 0, 0, 0)),
                 HorizontalAlignment = WpfHorizontalAlignment.Stretch,
                 VerticalAlignment = WpfVerticalAlignment.Stretch
             };
-            Grid.SetZIndex(_loadingOverlay, 1000);
 
-            // Create content panel
             var contentPanel = new Border
             {
                 HorizontalAlignment = WpfHorizontalAlignment.Center,
@@ -59,28 +69,25 @@ namespace CustomerIssuesManager.Services
                 Background = new SolidColorBrush(WpfColor.FromRgb(255, 255, 255)),
                 CornerRadius = new CornerRadius(12),
                 Padding = new Thickness(30),
-                MinWidth = 300
+                MinWidth = 300,
+                Effect = new DropShadowEffect
+                {
+                    Color = WpfColor.FromArgb(100, 0, 0, 0),
+                    Direction = 270,
+                    ShadowDepth = 8,
+                    BlurRadius = 16
+                }
             };
 
-            // Add shadow effect
-            contentPanel.Effect = new DropShadowEffect
-            {
-                Color = WpfColor.FromArgb(100, 0, 0, 0),
-                Direction = 270,
-                ShadowDepth = 8,
-                BlurRadius = 16
-            };
-
-            // Loading icon (spinning)
             var iconText = new TextBlock
             {
                 Text = "⏳",
                 FontSize = 32,
                 HorizontalAlignment = WpfHorizontalAlignment.Center,
-                Margin = new Thickness(0, 0, 0, 16)
+                Margin = new Thickness(0, 0, 0, 16),
+                RenderTransformOrigin = new WpfPoint(0.5, 0.5)
             };
 
-            // Animate the icon
             var rotationAnimation = new DoubleAnimation
             {
                 From = 0,
@@ -94,7 +101,6 @@ namespace CustomerIssuesManager.Services
             var stackPanel = new StackPanel();
             stackPanel.Children.Add(iconText);
 
-            // Loading text
             _loadingText = new TextBlock
             {
                 Text = message,
@@ -103,12 +109,12 @@ namespace CustomerIssuesManager.Services
                 FontWeight = WpfFontWeights.SemiBold,
                 HorizontalAlignment = WpfHorizontalAlignment.Center,
                 TextAlignment = WpfTextAlignment.Center,
+                TextWrapping = TextWrapping.Wrap,
                 Foreground = new SolidColorBrush(WpfColor.FromRgb(15, 23, 42)),
                 Margin = new Thickness(0, 0, 0, 16)
             };
             stackPanel.Children.Add(_loadingText);
 
-            // Progress bar (optional)
             if (showProgress)
             {
                 _progressBar = new System.Windows.Controls.ProgressBar
@@ -123,16 +129,23 @@ namespace CustomerIssuesManager.Services
             }
 
             contentPanel.Child = stackPanel;
-
             _loadingOverlay.Children.Add(contentPanel);
 
-            // Add to parent window
             if (_parentWindow.Content is Grid mainGrid)
             {
+                Grid.SetRow(_loadingOverlay, 0);
+                Grid.SetColumn(_loadingOverlay, 0);
+                Grid.SetRowSpan(_loadingOverlay, Math.Max(1, mainGrid.RowDefinitions.Count));
+                Grid.SetColumnSpan(_loadingOverlay, Math.Max(1, mainGrid.ColumnDefinitions.Count));
+                Panel.SetZIndex(_loadingOverlay, 1000);
                 mainGrid.Children.Add(_loadingOverlay);
             }
+            else if (_parentWindow.Content is Panel panel)
+            {
+                Panel.SetZIndex(_loadingOverlay, 1000);
+                panel.Children.Add(_loadingOverlay);
+            }
 
-            // Animate in
             AnimateIn(_loadingOverlay);
         }
 
@@ -160,17 +173,26 @@ namespace CustomerIssuesManager.Services
 
         public void HideLoadingOverlay()
         {
+            _activeCount = Math.Max(0, _activeCount - 1);
+            if (_activeCount > 0)
+            {
+                return;
+            }
+
+            RemoveOverlayImmediate();
+        }
+
+        private void RemoveOverlayImmediate()
+        {
             if (_loadingOverlay != null)
             {
                 try
                 {
-                    // Remove from parent
-                    if (_loadingOverlay.Parent is Grid parentGrid)
+                    if (_loadingOverlay.Parent is Panel parentPanel)
                     {
-                        parentGrid.Children.Remove(_loadingOverlay);
+                        parentPanel.Children.Remove(_loadingOverlay);
                     }
-                    
-                    // Dispose resources
+
                     _loadingOverlay.Children.Clear();
                     _loadingOverlay = null;
                     _loadingText = null;
@@ -186,7 +208,8 @@ namespace CustomerIssuesManager.Services
         private void AnimateIn(Grid overlay)
         {
             overlay.Opacity = 0;
-            overlay.RenderTransform = new ScaleTransform(0.8, 0.8);
+            overlay.RenderTransformOrigin = new WpfPoint(0.5, 0.5);
+            overlay.RenderTransform = new ScaleTransform(0.95, 0.95);
 
             var opacityAnimation = new DoubleAnimation
             {
@@ -198,7 +221,7 @@ namespace CustomerIssuesManager.Services
 
             var scaleAnimation = new DoubleAnimation
             {
-                From = 0.8,
+                From = 0.95,
                 To = 1.0,
                 Duration = TimeSpan.FromMilliseconds(200),
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
@@ -209,40 +232,14 @@ namespace CustomerIssuesManager.Services
             overlay.RenderTransform.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnimation);
         }
 
-        private void AnimateOut(Grid overlay, Action onComplete)
-        {
-            var opacityAnimation = new DoubleAnimation
-            {
-                From = 1,
-                To = 0,
-                Duration = TimeSpan.FromMilliseconds(150),
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
-            };
-
-            var scaleAnimation = new DoubleAnimation
-            {
-                From = 1.0,
-                To = 0.8,
-                Duration = TimeSpan.FromMilliseconds(150),
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
-            };
-
-            opacityAnimation.Completed += (s, e) => onComplete?.Invoke();
-
-            overlay.BeginAnimation(UIElement.OpacityProperty, opacityAnimation);
-            overlay.RenderTransform.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnimation);
-            overlay.RenderTransform.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnimation);
-        }
-
         public async Task<T> ExecuteWithLoadingAsync<T>(Func<Task<T>> operation, string loadingMessage = "جاري التحميل...")
         {
             using var _ = BusyScope.Enter();
             ShowLoadingOverlay(loadingMessage);
-            
+
             try
             {
-                var result = await operation();
-                return result;
+                return await operation();
             }
             finally
             {
@@ -254,7 +251,7 @@ namespace CustomerIssuesManager.Services
         {
             using var _ = BusyScope.Enter();
             ShowLoadingOverlay(loadingMessage);
-            
+
             try
             {
                 await operation();
@@ -265,4 +262,4 @@ namespace CustomerIssuesManager.Services
             }
         }
     }
-} 
+}

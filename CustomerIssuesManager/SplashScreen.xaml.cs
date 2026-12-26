@@ -7,6 +7,8 @@ namespace CustomerIssuesManager
         public SplashScreen()
         {
             InitializeComponent();
+            SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
+            Loaded += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
         }
 
         public void SetStatus(string status)

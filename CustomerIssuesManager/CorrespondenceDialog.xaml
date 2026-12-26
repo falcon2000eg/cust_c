@@ -49,6 +49,8 @@
                                    FontSize="14"
                                    FontWeight="Bold"
                                    Foreground="{StaticResource SuccessBrush}"
+                                   FlowDirection="LeftToRight"
+                                   TextAlignment="Right"
                                    VerticalAlignment="Center"/>
                     </StackPanel>
                 </Border>
@@ -62,7 +64,9 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0">
-                        <Label Content="رقم المراسلة الورقي / المرجعي (اختياري):" Style="{StaticResource MutedFieldLabelStyle}"/>
+                        <Label Style="{StaticResource MutedFieldLabelStyle}">
+                            <TextBlock Text="رقم المراسلة الورقي / المرجعي (اختياري):" TextWrapping="Wrap"/>
+                        </Label>
                         <TextBox x:Name="ManualReferenceNumberTextBox"
                                  Text=""
                                  MaxLength="100"
@@ -75,7 +79,9 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="2">
-                        <Label Content="كاتب المراسلة: *" Style="{StaticResource FieldLabelStyle}"/>
+                        <Label Style="{StaticResource FieldLabelStyle}">
+                            <TextBlock Text="كاتب المراسلة: *" TextWrapping="Wrap"/>
+                        </Label>
                         <ComboBox x:Name="AuthorEmployeeComboBox"
                                   Height="34"
                                   VerticalContentAlignment="Center"
@@ -93,7 +99,9 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0">
-                        <Label Content="المرسل: *" Style="{StaticResource FieldLabelStyle}"/>
+                        <Label Style="{StaticResource FieldLabelStyle}">
+                            <TextBlock Text="المرسل: *" TextWrapping="Wrap"/>
+                        </Label>
                         <TextBox x:Name="SenderTextBox"
                                  Text=""
                                  Height="34"
@@ -102,7 +110,9 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="2">
-                        <Label Content="المستلم (اختياري):" Style="{StaticResource MutedFieldLabelStyle}"/>
+                        <Label Style="{StaticResource MutedFieldLabelStyle}">
+                            <TextBlock Text="المستلم (اختياري):" TextWrapping="Wrap"/>
+                        </Label>
                         <TextBox x:Name="ReceiverTextBox"
                                  Text=""
                                  Height="34"

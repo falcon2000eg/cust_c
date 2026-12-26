@@ -115,18 +115,31 @@ public partial class LoginWindow : Window
             PasswordInputPanel.Visibility = Visibility.Visible;
             LoginButton.Content = "دخول";
         }
+
+        if (IsLoaded)
+        {
+            WindowBoundsHelper.ClampToWorkArea(this);
+        }
     }
 
     private void ShowError(string message)
     {
         ErrorTextBlock.Text = message;
         ErrorTextBlock.Visibility = Visibility.Visible;
+        if (IsLoaded)
+        {
+            WindowBoundsHelper.ClampToWorkArea(this);
+        }
     }
 
     private void ClearError()
     {
         ErrorTextBlock.Text = string.Empty;
         ErrorTextBlock.Visibility = Visibility.Collapsed;
+        if (IsLoaded)
+        {
+            WindowBoundsHelper.ClampToWorkArea(this);
+        }
     }
 
     private void LoginWindow_PreviewKeyDown(object sender, WpfKeyEventArgs e)

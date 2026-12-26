@@ -23,16 +23,17 @@
                 <TextBlock Text="🔍 البحث المتقدم في المشاكل" Style="{StaticResource PageHeaderTextStyle}"/>
                 <TextBlock Text="حدد معايير البحث ثم اضغط على «بحث» لاستعراض النتائج أو تطبيقها في القائمة الرئيسية"
                            Style="{StaticResource HeaderSubtitleTextStyle}"
+                           TextWrapping="Wrap"
                            Margin="0,2,0,0"/>
             </StackPanel>
         </Border>
 
-        <!-- Body: Scrollable Criteria (top) + Inline Results Grid (bottom) -->
+        <!-- Body: Scrollable Criteria (top) + Resizable Splitter + Inline Results Grid (bottom) -->
         <Grid Grid.Row="1" Margin="14,10,14,10">
             <Grid.RowDefinitions>
-                <RowDefinition Height="1.15*" MinHeight="180"/>
-                <RowDefinition Height="10"/>
-                <RowDefinition Height="*" MinHeight="145"/>
+                <RowDefinition Height="1.15*" MinHeight="130"/>
+                <RowDefinition Height="8"/>
+                <RowDefinition Height="*" MinHeight="120"/>
             </Grid.RowDefinitions>
 
             <!-- Search Criteria -->
@@ -68,17 +69,23 @@
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="0" Grid.Row="1" Margin="0,0,8,0">
-                                    <Label Content="حالة المشكلة:" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                    <Label Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
+                                        <TextBlock Text="حالة المشكلة:" TextWrapping="Wrap"/>
+                                    </Label>
                                     <ComboBox x:Name="StatusComboBox" FontWeight="Normal" SelectionChanged="StatusComboBox_SelectionChanged"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="1" Grid.Row="1" Margin="4,0,4,0">
-                                    <Label Content="تصنيف المشكلة:" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                    <Label Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
+                                        <TextBlock Text="تصنيف المشكلة:" TextWrapping="Wrap"/>
+                                    </Label>
                                     <ComboBox x:Name="CategoryComboBox" FontWeight="Normal"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="2" Grid.Row="1" Margin="8,0,0,0">
-                                    <Label Content="اسم الموظف:" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                    <Label Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
+                                        <TextBlock Text="اسم الموظف:" TextWrapping="Wrap"/>
+                                    </Label>
                                     <ComboBox x:Name="EmployeeComboBox" FontWeight="Normal"/>
                                 </StackPanel>
                             </Grid>
@@ -95,12 +102,16 @@
                                 </Grid.ColumnDefinitions>
 
                                 <StackPanel Grid.Column="0" Margin="0,0,6,0">
-                                    <Label Content="السنة:" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                    <Label Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
+                                        <TextBlock Text="السنة:" TextWrapping="Wrap"/>
+                                    </Label>
                                     <ComboBox x:Name="YearComboBox" FontWeight="Normal"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="1" Margin="4,0,4,0">
-                                    <Label Content="نوع التاريخ:" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                    <Label Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
+                                        <TextBlock Text="نوع التاريخ:" TextWrapping="Wrap"/>
+                                    </Label>
                                     <ComboBox x:Name="DateFieldComboBox" FontWeight="Normal">
                                         <ComboBoxItem Content="تاريخ الإنشاء" Tag="CreatedDate"/>
                                         <ComboBoxItem Content="تاريخ الاستلام" Tag="ReceivedDate"/>
@@ -110,12 +121,16 @@
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="2" Margin="4,0,4,0">
-                                    <Label Content="البحث في المراسلات:" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                    <Label Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
+                                        <TextBlock Text="البحث في المراسلات:" TextWrapping="Wrap"/>
+                                    </Label>
                                     <TextBox x:Name="CorrespondenceTextBox" FontWeight="Normal" Padding="6,4"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="3" Margin="6,0,0,0">
-                                    <Label Content="البحث في المرفقات:" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                    <Label Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
+                                        <TextBlock Text="البحث في المرفقات:" TextWrapping="Wrap"/>
+                                    </Label>
                                     <TextBox x:Name="AttachmentTextBox" FontWeight="Normal" Padding="6,4"/>
                                 </StackPanel>
                             </Grid>
@@ -163,6 +178,11 @@
                 </ScrollViewer>
             </Border>
 
+            <!-- Horizontal Resizable Splitter -->
+            <GridSplitter Grid.Row="1"
+                          Style="{StaticResource AppHorizontalGridSplitterStyle}"
+                          ToolTip="اسحب لتغيير ارتفاع معايير البحث ونتائج البحث"/>
+
             <!-- Inline Search Results Grid + Empty State (UI #9) -->
             <Border Grid.Row="2" Style="{StaticResource AppCardStyle}" Padding="10">
                 <Grid>
@@ -191,17 +211,18 @@
                     <Grid Grid.Row="1">
                         <DataGrid x:Name="ResultsDataGrid"
                                   Style="{StaticResource AppDataGridStyle}"
+                                  HorizontalScrollBarVisibility="Auto"
                                   MouseDoubleClick="ResultsDataGrid_MouseDoubleClick">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="رقم" Binding="{Binding Id}" Width="65"/>
-                                <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="140"/>
-                                <DataGridTextColumn Header="عنوان القضية" Binding="{Binding Title, TargetNullValue='—'}" Width="155"/>
-                                <DataGridTextColumn Header="رقم المشترك" Binding="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}" Width="150"/>
-                                <DataGridTextColumn Header="التصنيف" Binding="{Binding Category.CategoryName}" Width="125"/>
-                                <DataGridTextColumn Header="الحالة" Binding="{Binding Status}" Width="100"/>
-                                <DataGridTextColumn Header="الأولوية" Binding="{Binding Priority}" Width="80"/>
-                                <DataGridTextColumn Header="تاريخ الإنشاء" Binding="{Binding CreatedDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="105"/>
-                                <DataGridTextColumn Header="وصف المشكلة" Binding="{Binding ProblemDescription}" Width="*" MinWidth="140"/>
+                                <DataGridTextColumn Header="رقم" Binding="{Binding Id}" Width="52" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="115"/>
+                                <DataGridTextColumn Header="عنوان القضية" Binding="{Binding Title, TargetNullValue='—'}" Width="120"/>
+                                <DataGridTextColumn Header="رقم المشترك" Binding="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}" Width="140" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                <DataGridTextColumn Header="التصنيف" Binding="{Binding Category.CategoryName}" Width="95"/>
+                                <DataGridTextColumn Header="الحالة" Binding="{Binding Status}" Width="80"/>
+                                <DataGridTextColumn Header="الأولوية" Binding="{Binding Priority}" Width="68"/>
+                                <DataGridTextColumn Header="تاريخ الإنشاء" Binding="{Binding CreatedDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="88" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                <DataGridTextColumn Header="وصف المشكلة" Binding="{Binding ProblemDescription}" Width="*" MinWidth="115"/>
                             </DataGrid.Columns>
                         </DataGrid>
 
@@ -262,6 +283,7 @@
                         MinWidth="100"
                         Margin="0,2,0,2"
                         Style="{StaticResource DangerButtonStyle}"
+                        IsCancel="True"
                         ToolTip="إغلاق نافذة البحث المتقدم (Esc)"
                         Click="CancelButton_Click"/>
             </WrapPanel>

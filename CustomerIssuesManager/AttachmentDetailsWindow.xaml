@@ -43,7 +43,7 @@
                         CornerRadius="6"
                         Padding="12,10"
                         Margin="0,0,0,14">
-                    <TextBlock Text="⚠️ تنبيه: الملف مش موجود حالياً في المسار المحفوظ على الجهاز (ممكن يكون اتمسح أو اتنقل أو موجود على قرص خارجي غير متصل)."
+                    <TextBlock Text="⚠ تنبيه: الملف مش موجود حالياً في المسار المحفوظ على الجهاز (ممكن يكون اتمسح أو اتنقل أو موجود على قرص خارجي غير متصل)."
                                Foreground="{StaticResource WarningBannerTextBrush}"
                                FontSize="12.5"
                                FontWeight="SemiBold"
@@ -127,7 +127,7 @@
                         Margin="0,2,8,2"
                         Click="OpenFolderButton_Click"/>
                 <Button x:Name="MoveAttachmentButton"
-                        Content="↪️ نقل لقضية أخرى"
+                        Content="↪ نقل لقضية أخرى"
                         Style="{StaticResource WarningButtonStyle}"
                         ToolTip="نقل هذا المرفق إلى قضية أخرى"
                         Margin="0,2,8,2"

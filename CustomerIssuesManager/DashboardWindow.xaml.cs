@@ -669,7 +669,7 @@ namespace CustomerIssuesManager
                     FileName = $"تقرير_إحصائيات_لوحة_التحكم_{DateTime.Now:yyyyMMdd_HHmmss}"
                 };
 
-                if (saveFileDialog.ShowDialog() != true)
+                if (saveFileDialog.ShowDialog(this) != true)
                 {
                     return;
                 }
@@ -725,7 +725,7 @@ namespace CustomerIssuesManager
                     FileName = $"تقرير_حالة_{fullCase.Id}_{DateTime.Now:yyyyMMdd_HHmmss}"
                 };
 
-                if (saveFileDialog.ShowDialog() != true)
+                if (saveFileDialog.ShowDialog(this) != true)
                 {
                     return;
                 }
@@ -772,7 +772,7 @@ namespace CustomerIssuesManager
                 FileName = $"تقرير_المشاكل_النشطة_{DateTime.Now:yyyyMMdd_HHmmss}"
             };
 
-            if (saveFileDialog.ShowDialog() != true)
+            if (saveFileDialog.ShowDialog(this) != true)
             {
                 return;
             }
@@ -830,7 +830,7 @@ namespace CustomerIssuesManager
                     FileName = $"تقرير_المراسلات_{DateTime.Now:yyyyMMdd_HHmmss}"
                 };
 
-                if (saveFileDialog.ShowDialog() != true)
+                if (saveFileDialog.ShowDialog(this) != true)
                 {
                     return;
                 }

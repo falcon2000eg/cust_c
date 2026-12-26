@@ -1292,7 +1292,7 @@ namespace CustomerIssuesManager
                         ? "لا توجد مراسلات لهذه المشكلة حالياً"
                         : "اختر مشكلة من القائمة لعرض مراسلاتها";
                     CorrespondencesEmptyStateHintTextBlock.Text = hasCase
-                        ? "يمكنك إضافة مراسلة جديدة برقم سنوي تلقائي من زر «✉️ إضافة مراسلة» بالأعلى."
+                        ? "يمكنك إضافة مراسلة جديدة برقم سنوي تلقائي من زر «✉ إضافة مراسلة» بالأعلى."
                         : string.Empty;
                     CorrespondencesEmptyStatePanel.Visibility = Visibility.Visible;
                 }
@@ -2541,7 +2541,7 @@ namespace CustomerIssuesManager
 🔍 البحث والفلترة:
 • استخدم حقل البحث السريع للبحث باسم العميل أو رقم المشترك (بشرطات أو بدون)
 • افتح «فلاتر متقدمة» لتصفية القائمة حسب الحالة والتصنيف والأولوية والسنة والموظف المسؤول
-• يمكنك فتح «⚙️ المزيد ← ⌨️ اختصارات لوحة المفاتيح» في أي وقت لعرض كل الاختصارات الفعّالة.
+• يمكنك فتح «⚙ المزيد ← ⌨ اختصارات لوحة المفاتيح» في أي وقت لعرض كل الاختصارات الفعّالة.
 
 هل تريد فتح نافذة اختصارات لوحة المفاتيح الآن؟";
 
@@ -2930,7 +2930,7 @@ namespace CustomerIssuesManager
                     Multiselect = false
                 };
 
-                if (openFileDialog.ShowDialog() != true)
+                if (openFileDialog.ShowDialog(this) != true)
                     return;
 
                 string selectedFilePath = openFileDialog.FileName;
@@ -3718,7 +3718,7 @@ namespace CustomerIssuesManager
                     FileName = $"customer_issues_export_{DateTime.Now:yyyyMMdd_HHmmss}"
                 };
 
-                if (saveFileDialog.ShowDialog() == true)
+                if (saveFileDialog.ShowDialog(this) == true)
                 {
                     var filePath = saveFileDialog.FileName;
                     var extension = Path.GetExtension(filePath);
@@ -3860,7 +3860,7 @@ namespace CustomerIssuesManager
                     FileName = $"تقرير_حالة_{fullCase.Id}_{DateTime.Now:yyyyMMdd_HHmmss}"
                 };
 
-                if (saveFileDialog.ShowDialog() != true)
+                if (saveFileDialog.ShowDialog(this) != true)
                 {
                     return;
                 }
@@ -3921,7 +3921,7 @@ namespace CustomerIssuesManager
                     FileName = $"تقرير_ملخص_المشاكل_{DateTime.Now:yyyyMMdd_HHmmss}"
                 };
 
-                if (saveFileDialog.ShowDialog() != true)
+                if (saveFileDialog.ShowDialog(this) != true)
                 {
                     return;
                 }
@@ -4004,7 +4004,7 @@ namespace CustomerIssuesManager
                     FileName = $"تقرير_مراسلات_حالة_{fullCase!.Id}_{DateTime.Now:yyyyMMdd_HHmmss}"
                 };
 
-                if (saveFileDialog.ShowDialog() != true)
+                if (saveFileDialog.ShowDialog(this) != true)
                 {
                     return;
                 }
@@ -4081,7 +4081,7 @@ namespace CustomerIssuesManager
                     FileName = $"تقرير_المراسلات_{DateTime.Now:yyyyMMdd_HHmmss}"
                 };
 
-                if (saveFileDialog.ShowDialog() != true)
+                if (saveFileDialog.ShowDialog(this) != true)
                 {
                     return;
                 }
@@ -4166,49 +4166,6 @@ namespace CustomerIssuesManager
             }
         }
 
-        private async void ShowPrintPreview_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                var printService = _serviceProvider.GetRequiredService<IPrintService>();
-
-                if (_selectedCase != null)
-                {
-                    var fullCase = await LoadFullCaseForPrintAsync(_selectedCase.Id, _selectedCase);
-                    if (fullCase == null)
-                    {
-                        _notificationService.ShowWarning("تعذر تحميل بيانات المشكلة المحددة للمعاينة");
-                        return;
-                    }
-
-                    var printPreviewWindow = new PrintPreviewWindow(printService, fullCase)
-                    {
-                        Owner = this
-                    };
-                    printPreviewWindow.ShowDialog();
-                }
-                else
-                {
-                    var displayedCases = GetCurrentlyDisplayedCases();
-                    if (displayedCases.Count == 0)
-                    {
-                        _notificationService.ShowWarning("لا توجد مشاكل معروضة حالياً للمعاينة");
-                        return;
-                    }
-
-                    var printPreviewWindow = new PrintPreviewWindow(printService, displayedCases)
-                    {
-                        Owner = this
-                    };
-                    printPreviewWindow.ShowDialog();
-                }
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowError("فشل في معاينة الطباعة", ex.Message, "تأكد من إعدادات الطباعة وحاول مرة أخرى");
-            }
-        }
-
         // Case Card and Quick Action Event Handlers
         private async void CaseCard_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
         {
@@ -4284,8 +4241,7 @@ namespace CustomerIssuesManager
         protected override void OnSourceInitialized(EventArgs e)
         {
             base.OnSourceInitialized(e);
-            WindowBoundsHelper.ClampToWorkArea(this);
-            
+
             // Add window closing event handler
             this.Closing += MainWindow_Closing;
         }

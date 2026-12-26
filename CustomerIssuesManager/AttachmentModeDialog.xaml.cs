@@ -13,6 +13,7 @@ namespace CustomerIssuesManager
         public AttachmentModeDialog(string fileName, string formattedFileSize, bool defaultIsCopy)
         {
             InitializeComponent();
+            SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
             Loaded += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
 
             FileNameTextBlock.Text = $"الملف: {fileName}";
@@ -20,12 +21,12 @@ namespace CustomerIssuesManager
 
             if (defaultIsCopy)
             {
-                CopyRadioButton.Content = "نسخ الملف لمجلد المشكلة (الافتراضي حسب الإعدادات)";
+                CopyRadioLabel.Text = "نسخ الملف لمجلد المشكلة (الافتراضي حسب الإعدادات)";
                 CopyRadioButton.IsChecked = true;
             }
             else
             {
-                LinkRadioButton.Content = "ربط بالملف الأصلي في مكانه (الافتراضي حسب الإعدادات)";
+                LinkRadioLabel.Text = "ربط بالملف الأصلي في مكانه (الافتراضي حسب الإعدادات)";
                 LinkRadioButton.IsChecked = true;
             }
 

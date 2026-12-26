@@ -3,10 +3,10 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="الإعداد الأولي لمدير النظام"
         Width="520"
+        Height="520"
         MinWidth="420"
         MinHeight="380"
-        SizeToContent="Height"
-        ResizeMode="CanMinimize"
+        ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
@@ -16,14 +16,14 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- Header -->
         <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="18,14">
             <StackPanel>
-                <TextBlock Text="🛡️ الإعداد الأولي لمدير النظام" Style="{StaticResource PageHeaderTextStyle}"/>
+                <TextBlock Text="🛡 الإعداد الأولي لمدير النظام" Style="{StaticResource PageHeaderTextStyle}"/>
                 <TextBlock Text="خطوة لمرة واحدة لتحديد مدير النظام وتعيين كلمة مرور آمنة قبل البدء"
                            Style="{StaticResource HeaderSubtitleTextStyle}"
                            TextWrapping="Wrap"
@@ -32,7 +32,8 @@
         </Border>
 
         <!-- Body -->
-        <StackPanel Grid.Row="1" Margin="18,14,18,14">
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="18,14,18,14">
             <!-- Info Banner -->
             <Border Background="{StaticResource WarningBannerBgBrush}"
                     BorderBrush="{StaticResource WarningBannerBorderBrush}"
@@ -113,7 +114,8 @@
                        TextWrapping="Wrap"
                        Visibility="Collapsed"
                        Margin="0,10,0,0"/>
-        </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
 
         <!-- Footer -->
         <Border Grid.Row="2"
@@ -127,6 +129,7 @@
                         Style="{StaticResource SuccessButtonStyle}"
                         MinWidth="150"
                         IsDefault="True"
+                        ToolTip="حفظ بيانات مدير النظام وكلمة المرور والمتابعة (Enter)"
                         Margin="0,2,10,2"
                         Click="ConfirmButton_Click"/>
 
@@ -135,6 +138,7 @@
                         Style="{StaticResource DangerButtonStyle}"
                         MinWidth="135"
                         IsCancel="True"
+                        ToolTip="إلغاء الإعداد الأولي والخروج من البرنامج (Esc)"
                         Margin="0,2,0,2"
                         Click="CancelButton_Click"/>
             </WrapPanel>

@@ -30,6 +30,9 @@
                         <TextBlock x:Name="CurrentUserNameLabel"
                                    Text="نظام إدارة مشاكل العملاء"
                                    Style="{StaticResource HeaderSubtitleTextStyle}"
+                                   MaxWidth="220"
+                                   TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
                                    VerticalAlignment="Center"/>
                         <Border x:Name="CurrentUserRoleBadgeBorder"
                                 Background="{StaticResource PrimaryBrush}"
@@ -64,7 +67,7 @@
                             ToolTip="إضافة وتعديل وحذف الموظفين"
                             Margin="4"/>
                     <Button x:Name="OpenSettingsButton"
-                            Content="⚙️ الإعدادات"
+                            Content="⚙ الإعدادات"
                             Click="OpenSettings_Click"
                             Style="{StaticResource SecondaryButtonStyle}"
                             ToolTip="فتح إعدادات النظام والنسخ الاحتياطي"
@@ -94,7 +97,7 @@
                             ToolTip="عرض دليل استخدام النظام"
                             Margin="4"/>
                     <Button x:Name="AboutButton"
-                            Content="ℹ️ حول"
+                            Content="ℹ حول"
                             Click="About_Click"
                             Style="{StaticResource CompactDarkHeaderButtonStyle}"
                             ToolTip="عرض معلومات عن البرنامج"
@@ -109,18 +112,19 @@
                 <!-- Statistics Cards Header -->
                 <Grid Margin="0,0,0,16">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
                     <TextBlock Grid.Column="0"
                                Text="📊 الإحصائيات العامة"
                                Style="{StaticResource PageHeaderDarkTextStyle}"
+                               Margin="0,0,12,0"
                                VerticalAlignment="Center"/>
 
                     <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button x:Name="PrintStatisticsButton"
-                                Content="🖨️ طباعة الإحصائيات"
+                                Content="🖨 طباعة الإحصائيات"
                                 Click="PrintStatistics_Click"
                                 Style="{StaticResource PrimaryButtonStyle}"
                                 ToolTip="معاينة وطباعة تقرير الإحصائيات العامة"
@@ -145,16 +149,16 @@
                     <!-- Total Cases -->
                     <Border Grid.Column="0" Style="{StaticResource AppStatCardStyle}">
                         <StackPanel>
-                            <TextBlock Text="إجمالي المشاكل" Style="{StaticResource SectionHeaderTextStyle}"/>
-                            <TextBlock x:Name="TotalCasesLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" Margin="0,4,0,0"/>
+                            <TextBlock Text="إجمالي المشاكل" Style="{StaticResource SectionHeaderTextStyle}" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="TotalCasesLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                         </StackPanel>
                     </Border>
 
                     <!-- New Cases -->
                     <Border Grid.Column="1" Style="{StaticResource AppStatCardStyle}">
                         <StackPanel>
-                            <TextBlock Text="المشاكل الجديدة" Style="{StaticResource SectionHeaderTextStyle}"/>
-                            <TextBlock x:Name="NewCasesLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" Margin="0,4,0,0"/>
+                            <TextBlock Text="المشاكل الجديدة" Style="{StaticResource SectionHeaderTextStyle}" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="NewCasesLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                             <ProgressBar x:Name="NewCasesProgressBar" Height="5" Foreground="{StaticResource PrimaryBrush}" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Border>
@@ -162,8 +166,8 @@
                     <!-- In Progress -->
                     <Border Grid.Column="2" Style="{StaticResource AppStatCardStyle}">
                         <StackPanel>
-                            <TextBlock Text="قيد التنفيذ" Style="{StaticResource SectionHeaderTextStyle}"/>
-                            <TextBlock x:Name="InProgressLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0"/>
+                            <TextBlock Text="قيد التنفيذ" Style="{StaticResource SectionHeaderTextStyle}" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="InProgressLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                             <ProgressBar x:Name="InProgressProgressBar" Height="5" Foreground="{StaticResource WarningBrush}" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Border>
@@ -171,8 +175,8 @@
                     <!-- Solved -->
                     <Border Grid.Column="3" Style="{StaticResource AppStatCardStyle}">
                         <StackPanel>
-                            <TextBlock Text="تم حلها" Style="{StaticResource SectionHeaderTextStyle}"/>
-                            <TextBlock x:Name="SolvedLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" Margin="0,4,0,0"/>
+                            <TextBlock Text="تم حلها" Style="{StaticResource SectionHeaderTextStyle}" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="SolvedLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                             <ProgressBar x:Name="SolvedProgressBar" Height="5" Foreground="{StaticResource SuccessBrush}" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Border>
@@ -190,8 +194,8 @@
                     <!-- Closed Cases -->
                     <Border Grid.Column="0" Style="{StaticResource AppStatCardStyle}">
                         <StackPanel>
-                            <TextBlock Text="مغلقة" Style="{StaticResource SectionHeaderTextStyle}"/>
-                            <TextBlock x:Name="ClosedLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource SecondaryBrush}" Margin="0,4,0,0"/>
+                            <TextBlock Text="مغلقة" Style="{StaticResource SectionHeaderTextStyle}" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="ClosedLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource SecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                             <ProgressBar x:Name="ClosedProgressBar" Height="5" Foreground="{StaticResource SecondaryBrush}" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Border>
@@ -199,24 +203,24 @@
                     <!-- Active Cases -->
                     <Border Grid.Column="1" Style="{StaticResource AppStatCardStyle}">
                         <StackPanel>
-                            <TextBlock Text="المشاكل النشطة" Style="{StaticResource SectionHeaderTextStyle}"/>
-                            <TextBlock x:Name="ActiveCasesLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0"/>
+                            <TextBlock Text="المشاكل النشطة" Style="{StaticResource SectionHeaderTextStyle}" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="ActiveCasesLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                         </StackPanel>
                     </Border>
 
                     <!-- This Month -->
                     <Border Grid.Column="2" Style="{StaticResource AppStatCardStyle}">
                         <StackPanel>
-                            <TextBlock Text="هذا الشهر" Style="{StaticResource SectionHeaderTextStyle}"/>
-                            <TextBlock x:Name="CasesThisMonthLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" Margin="0,4,0,0"/>
+                            <TextBlock Text="هذا الشهر" Style="{StaticResource SectionHeaderTextStyle}" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="CasesThisMonthLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                         </StackPanel>
                     </Border>
 
                     <!-- This Year -->
                     <Border Grid.Column="3" Style="{StaticResource AppStatCardStyle}">
                         <StackPanel>
-                            <TextBlock Text="هذا العام" Style="{StaticResource SectionHeaderTextStyle}"/>
-                            <TextBlock x:Name="CasesThisYearLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" Margin="0,4,0,0"/>
+                            <TextBlock Text="هذا العام" Style="{StaticResource SectionHeaderTextStyle}" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="CasesThisYearLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -239,12 +243,12 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock Text="إجمالي المرفقات" Style="{StaticResource MutedTextStyle}" FontSize="13"/>
-                                    <TextBlock x:Name="TotalAttachmentsLabel" Text="0" FontSize="22" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" Margin="0,4,0,0"/>
+                                    <TextBlock Text="إجمالي المرفقات" Style="{StaticResource MutedTextStyle}" FontSize="13" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="TotalAttachmentsLabel" Text="0" FontSize="22" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1">
-                                    <TextBlock Text="إجمالي المراسلات" Style="{StaticResource MutedTextStyle}" FontSize="13"/>
-                                    <TextBlock x:Name="TotalCorrespondencesLabel" Text="0" FontSize="22" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" Margin="0,4,0,0"/>
+                                    <TextBlock Text="إجمالي المراسلات" Style="{StaticResource MutedTextStyle}" FontSize="13" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="TotalCorrespondencesLabel" Text="0" FontSize="22" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                                 </StackPanel>
                             </Grid>
                         </StackPanel>
@@ -254,20 +258,20 @@
                         <StackPanel>
                             <TextBlock Text="المؤشرات" Style="{StaticResource SectionHeaderTextStyle}" Margin="0,0,0,12"/>
                             <StackPanel>
-                                <TextBlock Text="متوسط وقت الحل:" Style="{StaticResource MutedTextStyle}" FontSize="13"/>
-                                <TextBlock x:Name="AverageResolutionTimeLabel" Text="غير متوفر" FontSize="15" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}"/>
+                                <TextBlock Text="متوسط وقت الحل:" Style="{StaticResource MutedTextStyle}" FontSize="13" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="AverageResolutionTimeLabel" Text="غير متوفر" FontSize="15" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" TextWrapping="Wrap"/>
                             </StackPanel>
                             <StackPanel Margin="0,8,0,0">
-                                <TextBlock Text="التصنيف الأكثر شيوعاً:" Style="{StaticResource MutedTextStyle}" FontSize="13"/>
-                                <TextBlock x:Name="MostCommonCategoryLabel" Text="غير متوفر" FontSize="15" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}"/>
+                                <TextBlock Text="التصنيف الأكثر شيوعاً:" Style="{StaticResource MutedTextStyle}" FontSize="13" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="MostCommonCategoryLabel" Text="غير متوفر" FontSize="15" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" TextWrapping="Wrap"/>
                             </StackPanel>
                             <StackPanel Margin="0,8,0,0">
-                                <TextBlock Text="الموظف الأكثر نشاطاً:" Style="{StaticResource MutedTextStyle}" FontSize="13"/>
-                                <TextBlock x:Name="MostActiveEmployeeLabel" Text="غير متوفر" FontSize="15" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}"/>
+                                <TextBlock Text="الموظف الأكثر نشاطاً:" Style="{StaticResource MutedTextStyle}" FontSize="13" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="MostActiveEmployeeLabel" Text="غير متوفر" FontSize="15" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" TextWrapping="Wrap"/>
                             </StackPanel>
                             <StackPanel Margin="0,8,0,0">
-                                <TextBlock Text="آخر مشكلة:" Style="{StaticResource MutedTextStyle}" FontSize="13"/>
-                                <TextBlock x:Name="LastCaseDateLabel" Text="غير متوفر" FontSize="15" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <TextBlock Text="آخر مشكلة:" Style="{StaticResource MutedTextStyle}" FontSize="13" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="LastCaseDateLabel" Text="غير متوفر" FontSize="15" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                             </StackPanel>
                         </StackPanel>
                     </Border>
@@ -279,18 +283,19 @@
                 <Border Style="{StaticResource AppCardStyle}" Margin="5">
                     <StackPanel>
                         <Grid Margin="0,0,0,12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
 
-                            <TextBlock Grid.Column="0"
+                            <TextBlock Grid.Row="0"
                                        Text="المشاكل التي لم يتم حلها أو إغلاقها (انقر مرتين على أي صف لفتح التفاصيل)"
                                        Style="{StaticResource MutedTextStyle}"
                                        FontSize="13"
-                                       VerticalAlignment="Center"/>
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,8"/>
 
-                            <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                            <WrapPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right">
                                 <Button x:Name="ExportSelectedCasePdfButton"
                                         Content="📄 تصدير الحالة المحددة PDF"
                                         Click="ExportSelectedCasePdf_Click"
@@ -304,7 +309,7 @@
                                         ToolTip="تصدير جميع المشاكل النشطة المعروضة بصيغة PDF"
                                         Margin="0,2,8,2"/>
                                 <Button x:Name="ExportCorrespondencesPdfButton"
-                                        Content="✉️ تقرير المراسلات PDF"
+                                        Content="✉ تقرير المراسلات PDF"
                                         Click="ExportCorrespondencesPdf_Click"
                                         Style="{StaticResource SecondaryButtonStyle}"
                                         ToolTip="تصدير تقرير جميع المراسلات المسجلة بصيغة PDF"
@@ -315,15 +320,16 @@
                         <Grid Height="300">
                             <DataGrid x:Name="ActiveCasesDataGrid"
                                       Style="{StaticResource AppDataGridStyle}"
+                                      HorizontalScrollBarVisibility="Auto"
                                       MouseDoubleClick="ActiveCasesDataGrid_MouseDoubleClick">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="200"/>
-                                    <DataGridTextColumn Header="رقم المشترك" Binding="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}" Width="160"/>
-                                    <DataGridTextColumn Header="تصنيف المشكلة" Binding="{Binding Category.CategoryName}" Width="150"/>
-                                    <DataGridTextColumn Header="حالة المشكلة" Binding="{Binding Status}" Width="120"/>
-                                    <DataGridTextColumn Header="تاريخ الإضافة" Binding="{Binding CreatedDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="115"/>
-                                    <DataGridTextColumn Header="أنشئ بواسطة" Binding="{Binding CreatedBy.Name}" Width="150"/>
-                                    <DataGridTextColumn Header="الموظف المسؤول" Binding="{Binding ResponsibleEmployee.Name, TargetNullValue='غير محدد'}" Width="140"/>
+                                    <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="1.4*" MinWidth="150"/>
+                                    <DataGridTextColumn Header="رقم المشترك" Binding="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}" Width="155" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                    <DataGridTextColumn Header="تصنيف المشكلة" Binding="{Binding Category.CategoryName}" Width="*" MinWidth="115"/>
+                                    <DataGridTextColumn Header="حالة المشكلة" Binding="{Binding Status}" Width="100"/>
+                                    <DataGridTextColumn Header="تاريخ الإضافة" Binding="{Binding CreatedDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="105" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                    <DataGridTextColumn Header="أنشئ بواسطة" Binding="{Binding CreatedBy.Name}" Width="*" MinWidth="115"/>
+                                    <DataGridTextColumn Header="الموظف المسؤول" Binding="{Binding ResponsibleEmployee.Name, TargetNullValue='غير محدد'}" Width="*" MinWidth="115"/>
                                 </DataGrid.Columns>
                             </DataGrid>
 

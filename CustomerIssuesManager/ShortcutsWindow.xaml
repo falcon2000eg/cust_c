@@ -56,9 +56,10 @@
         <!-- Header -->
         <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="18,14">
             <StackPanel>
-                <TextBlock Text="⌨️ اختصارات لوحة المفاتيح" Style="{StaticResource PageHeaderTextStyle}"/>
+                <TextBlock Text="⌨ اختصارات لوحة المفاتيح" Style="{StaticResource PageHeaderTextStyle}"/>
                 <TextBlock Text="الاختصارات الفعّالة والمربوطة داخل البرنامج لتسريع الشغل اليومي"
                            Style="{StaticResource HeaderSubtitleTextStyle}"
+                           TextWrapping="Wrap"
                            Margin="0,3,0,0"/>
             </StackPanel>
         </Border>
@@ -81,7 +82,7 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="التركيز على مربع البحث السريع" Style="{StaticResource DescTextStyle}"/>
-                                <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}">
+                                <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}" Margin="10,0,0,0">
                                     <TextBlock Text="Ctrl + F" Style="{StaticResource KeyTextStyle}"/>
                                 </Border>
                             </Grid>
@@ -94,7 +95,7 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="إضافة حالة / مشكلة جديدة" Style="{StaticResource DescTextStyle}"/>
-                                <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}">
+                                <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}" Margin="10,0,0,0">
                                     <TextBlock Text="Ctrl + N" Style="{StaticResource KeyTextStyle}"/>
                                 </Border>
                             </Grid>
@@ -107,7 +108,7 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="حفظ التغييرات على الحالة المحددة" Style="{StaticResource DescTextStyle}"/>
-                                <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}">
+                                <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}" Margin="10,0,0,0">
                                     <TextBlock Text="Ctrl + S" Style="{StaticResource KeyTextStyle}"/>
                                 </Border>
                             </Grid>
@@ -120,7 +121,7 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="حذف الحالة المحددة نهائياً (يعمل خارج حقول الكتابة فقط)" Style="{StaticResource DescTextStyle}"/>
-                                <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}">
+                                <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}" Margin="10,0,0,0">
                                     <TextBlock Text="Ctrl + Delete" Style="{StaticResource KeyTextStyle}"/>
                                 </Border>
                             </Grid>
@@ -133,7 +134,7 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="تحديث البيانات وإعادة تحميل قائمة المشاكل" Style="{StaticResource DescTextStyle}"/>
-                                <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}">
+                                <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}" Margin="10,0,0,0">
                                     <TextBlock Text="F5" Style="{StaticResource KeyTextStyle}"/>
                                 </Border>
                             </Grid>
@@ -146,7 +147,7 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="الانتقال إلى الحالة السابقة في القائمة" Style="{StaticResource DescTextStyle}"/>
-                                <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}">
+                                <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}" Margin="10,0,0,0">
                                     <TextBlock Text="Ctrl + ↑" Style="{StaticResource KeyTextStyle}"/>
                                 </Border>
                             </Grid>
@@ -159,7 +160,7 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="الانتقال إلى الحالة التالية في القائمة" Style="{StaticResource DescTextStyle}"/>
-                                <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}">
+                                <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}" Margin="10,0,0,0">
                                     <TextBlock Text="Ctrl + ↓" Style="{StaticResource KeyTextStyle}"/>
                                 </Border>
                             </Grid>
@@ -172,7 +173,7 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="مسح التحديد الحالي للحالة" Style="{StaticResource DescTextStyle}"/>
-                                <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}">
+                                <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}" Margin="10,0,0,0">
                                     <TextBlock Text="Esc" Style="{StaticResource KeyTextStyle}"/>
                                 </Border>
                             </Grid>

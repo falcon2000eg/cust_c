@@ -53,23 +53,22 @@
         <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" MinHeight="48" Padding="10,6">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
                     <!-- Primary Actions -->
                     <Button x:Name="AddButton"
                             Content="➕ إضافة حالة جديدة"
                             Style="{StaticResource SuccessButtonStyle}"
-                            Margin="0,0,8,0"
+                            Margin="0,2,8,2"
                             ToolTip="إضافة حالة جديدة (Ctrl+N)"
                             Click="AddButton_Click"/>
                     <Button x:Name="AdvancedSearchButton"
                             Content="🔍 البحث المتقدم"
                             Style="{StaticResource PrimaryButtonStyle}"
-                            Margin="0,0,8,0"
+                            Margin="0,2,8,2"
                             ToolTip="فتح نافذة البحث المتقدم بمعايير متعددة"
                             Click="AdvancedSearchButton_Click"/>
 
@@ -77,16 +76,17 @@
                     <Button x:Name="ExitButton"
                             Content="🚪 خروج"
                             Style="{StaticResource DangerButtonStyle}"
-                            Margin="0,0,8,0"
+                            Margin="0,2,8,2"
                             ToolTip="إغلاق البرنامج"
                             Click="Exit_Click"/>
 
                     <!-- Secondary Actions Menu -->
                     <Menu VerticalAlignment="Center"
                           Background="Transparent"
+                          Margin="0,2,0,2"
                           FontFamily="{StaticResource AppFontFamily}"
                           FontSize="13">
-                        <MenuItem Header="⚙️ المزيد"
+                        <MenuItem Header="⚙ المزيد"
                                   Foreground="{StaticResource HeaderTextBrush}"
                                   Background="{StaticResource DarkControlBrush}"
                                   Padding="10,6"
@@ -95,24 +95,24 @@
                             <MenuItem Header="📋 عرض جميع المشاكل" Foreground="{StaticResource TextPrimaryBrush}" Click="ShowAllCases_Click"/>
                             <MenuItem Header="🏠 العودة للوحة التحكم" Foreground="{StaticResource TextPrimaryBrush}" Click="BackToDashboard_Click"/>
                             <Separator/>
-                            <MenuItem Header="🖨️ طباعة / معاينة الحالة" Foreground="{StaticResource TextPrimaryBrush}" Click="PrintButton_Click"/>
+                            <MenuItem Header="🖨 طباعة / معاينة الحالة" Foreground="{StaticResource TextPrimaryBrush}" Click="PrintButton_Click"/>
                             <MenuItem Header="📋 طباعة المشاكل المعروضة" Foreground="{StaticResource TextPrimaryBrush}" Click="PrintAllCasesButton_Click"/>
                             <MenuItem Header="📊 تصدير البيانات" Foreground="{StaticResource TextPrimaryBrush}" Click="ExportButton_Click"/>
                             <MenuItem Header="📄 تصدير الحالة PDF" Foreground="{StaticResource TextPrimaryBrush}" Click="ExportSingleCasePdf_Click"/>
                             <MenuItem Header="📑 تقرير المشاكل المعروضة PDF" Foreground="{StaticResource TextPrimaryBrush}" Click="ExportFilteredCasesPdf_Click"/>
-                            <MenuItem Header="✉️ تقرير المراسلات PDF" Foreground="{StaticResource TextPrimaryBrush}" Click="ExportAllCorrespondencesPdf_Click"/>
+                            <MenuItem Header="✉ تقرير المراسلات PDF" Foreground="{StaticResource TextPrimaryBrush}" Click="ExportAllCorrespondencesPdf_Click"/>
                             <MenuItem x:Name="BackupMenuItem" Header="💾 نسخة احتياطية" Foreground="{StaticResource TextPrimaryBrush}" Click="BackupButton_Click"/>
                             <Separator/>
-                            <MenuItem x:Name="SettingsMenuItem" Header="⚙️ الإعدادات" Foreground="{StaticResource TextPrimaryBrush}" Click="SettingsButton_Click"/>
+                            <MenuItem x:Name="SettingsMenuItem" Header="⚙ الإعدادات" Foreground="{StaticResource TextPrimaryBrush}" Click="SettingsButton_Click"/>
                             <MenuItem x:Name="ChangePasswordMenuItem" Header="🔑 تغيير كلمة المرور" Foreground="{StaticResource TextPrimaryBrush}" Click="ChangePassword_Click"/>
                             <MenuItem x:Name="SwitchUserMenuItem" Header="🔄 تبديل المستخدم" Foreground="{StaticResource TextPrimaryBrush}" Click="SwitchUser_Click"/>
                             <Separator/>
-                            <MenuItem Header="⌨️ اختصارات لوحة المفاتيح" Foreground="{StaticResource TextPrimaryBrush}" Click="ShortcutsButton_Click"/>
+                            <MenuItem Header="⌨ اختصارات لوحة المفاتيح" Foreground="{StaticResource TextPrimaryBrush}" Click="ShortcutsButton_Click"/>
                             <MenuItem Header="❓ مساعدة" Foreground="{StaticResource TextPrimaryBrush}" Click="HelpGuide_Click"/>
-                            <MenuItem Header="ℹ️ حول" Foreground="{StaticResource TextPrimaryBrush}" Click="About_Click"/>
+                            <MenuItem Header="ℹ حول" Foreground="{StaticResource TextPrimaryBrush}" Click="About_Click"/>
                             <Separator/>
                             <MenuItem x:Name="DeleteCaseMenuItem"
-                                      Header="🗑️ حذف الحالة"
+                                      Header="🗑 حذف الحالة"
                                       InputGestureText="Ctrl+Delete"
                                       Foreground="{StaticResource DangerBrush}"
                                       FontWeight="Bold"
@@ -121,9 +121,9 @@
                             <MenuItem Header="🚪 خروج" Foreground="{StaticResource TextPrimaryBrush}" Click="Exit_Click"/>
                         </MenuItem>
                     </Menu>
-                </StackPanel>
+                </WrapPanel>
 
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Background="{StaticResource DarkControlBrush}"
                             CornerRadius="6"
                             Padding="10,4"
@@ -135,6 +135,9 @@
                                        Foreground="{StaticResource HeaderTextBrush}"
                                        FontSize="12.5"
                                        FontWeight="SemiBold"
+                                       MaxWidth="180"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
                                        VerticalAlignment="Center"/>
                             <Border x:Name="CurrentUserRoleBadgeBorder"
                                     Background="{StaticResource SecondaryBrush}"
@@ -164,7 +167,7 @@
         <!-- Main Content -->
         <Grid Grid.Row="1" Margin="6">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="335" MinWidth="250" MaxWidth="480"/>
+                <ColumnDefinition Width="335" MinWidth="280" MaxWidth="480"/>
                 <ColumnDefinition Width="8"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
@@ -245,8 +248,10 @@
                                                            TextTrimming="CharacterEllipsis"
                                                            Foreground="{StaticResource TextMutedBrush}"
                                                            FontSize="12"
+                                                           LineHeight="19"
+                                                           LineStackingStrategy="BlockLineHeight"
                                                            Margin="0,4,0,0"
-                                                           MaxHeight="36"
+                                                           MaxHeight="38"
                                                            TextWrapping="Wrap"/>
                                                 <WrapPanel Orientation="Horizontal"
                                                            Margin="0,6,0,0">
@@ -297,12 +302,12 @@
                                             <StackPanel Grid.Column="2"
                                                         Orientation="Horizontal"
                                                         VerticalAlignment="Center">
-                                                <Button Content="👁️"
+                                                <Button Content="👁"
                                                         Style="{StaticResource QuickIconButtonStyle}"
                                                         Click="QuickView_Click"
                                                         Tag="{Binding Id}"
                                                         ToolTip="عرض تفاصيل المشكلة"/>
-                                                <Button Content="✏️"
+                                                <Button Content="✏"
                                                         Style="{StaticResource QuickIconButtonStyle}"
                                                         Click="QuickEdit_Click"
                                                         Tag="{Binding Id}"
@@ -365,106 +370,115 @@
                                       Foreground="{StaticResource TextPrimaryBrush}"
                                       FontWeight="SemiBold"
                                       FontSize="13">
-                                <StackPanel Margin="0,8,0,0">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-
-                                        <StackPanel Grid.Column="0" Margin="0,0,4,0">
-                                            <Label Content="حالة المشكلة" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
-                                            <ComboBox x:Name="StatusFilterComboBox"
-                                                      FontSize="12.5"
-                                                      SelectionChanged="StatusFilterComboBox_SelectionChanged"/>
-                                        </StackPanel>
-
-                                        <StackPanel Grid.Column="1" Margin="4,0,4,0">
-                                            <Label Content="التصنيف" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
-                                            <ComboBox x:Name="CategoryFilterComboBox"
-                                                      FontSize="12.5"
-                                                      SelectionChanged="CategoryFilterComboBox_SelectionChanged"/>
-                                        </StackPanel>
-
-                                        <StackPanel Grid.Column="2" Margin="4,0,0,0">
-                                            <Label Content="الأولوية" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
-                                            <ComboBox x:Name="PriorityFilterComboBox"
-                                                      FontSize="12.5"
-                                                      SelectionChanged="PriorityFilterComboBox_SelectionChanged"/>
-                                        </StackPanel>
-                                    </Grid>
-
-                                    <Grid Margin="0,8,0,0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-
-                                        <StackPanel Grid.Column="0" Margin="0,0,6,0">
-                                            <Label Content="السنة" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
-                                            <ComboBox x:Name="YearComboBox"
-                                                      FontSize="12.5"
-                                                      SelectionChanged="YearComboBox_SelectionChanged"/>
-                                        </StackPanel>
-
-                                        <StackPanel Grid.Column="1" Margin="6,0,0,0">
-                                            <Label Content="نوع البحث" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
-                                            <ComboBox x:Name="SearchTypeComboBox"
-                                                      FontSize="12.5"
-                                                      SelectionChanged="SearchTypeComboBox_SelectionChanged"/>
-                                        </StackPanel>
-                                    </Grid>
-
+                                <ScrollViewer MaxHeight="210"
+                                              VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Disabled">
                                     <StackPanel Margin="0,8,0,0">
-                                        <Label Content="الموظف المسؤول" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
-                                        <ComboBox x:Name="ResponsibleEmployeeFilterComboBox"
-                                                  FontSize="12.5"
-                                                  SelectionChanged="ResponsibleEmployeeFilterComboBox_SelectionChanged"/>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+
+                                            <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,6,6">
+                                                <Label Content="حالة المشكلة" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                                <ComboBox x:Name="StatusFilterComboBox"
+                                                          FontSize="12.5"
+                                                          SelectionChanged="StatusFilterComboBox_SelectionChanged"/>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="0" Grid.Column="1" Margin="6,0,0,6">
+                                                <Label Content="التصنيف" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                                <ComboBox x:Name="CategoryFilterComboBox"
+                                                          FontSize="12.5"
+                                                          SelectionChanged="CategoryFilterComboBox_SelectionChanged"/>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,6,0">
+                                                <Label Content="الأولوية" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                                <ComboBox x:Name="PriorityFilterComboBox"
+                                                          FontSize="12.5"
+                                                          SelectionChanged="PriorityFilterComboBox_SelectionChanged"/>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="1" Grid.Column="1" Margin="6,0,0,0">
+                                                <Label Content="السنة" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                                <ComboBox x:Name="YearComboBox"
+                                                          FontSize="12.5"
+                                                          SelectionChanged="YearComboBox_SelectionChanged"/>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Grid Margin="0,8,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                                                <Label Content="نوع البحث" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                                <ComboBox x:Name="SearchTypeComboBox"
+                                                          FontSize="12.5"
+                                                          SelectionChanged="SearchTypeComboBox_SelectionChanged"/>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                                                <Label Content="الموظف المسؤول" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                                <ComboBox x:Name="ResponsibleEmployeeFilterComboBox"
+                                                          FontSize="12.5"
+                                                          SelectionChanged="ResponsibleEmployeeFilterComboBox_SelectionChanged"/>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Grid Margin="0,8,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                                                <Label Content="البحث بالرقم السنوي" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                                <TextBox x:Name="YearlyNumberSearchBox"
+                                                         Style="{StaticResource AppSearchBoxStyle}"
+                                                         FlowDirection="LeftToRight"
+                                                         TextAlignment="Right"
+                                                         ToolTip="أدخل الرقم السنوي للمراسلة مثل 2026-0001"/>
+                                            </StackPanel>
+
+                                            <Button Grid.Column="1"
+                                                    x:Name="YearlyNumberSearchButton"
+                                                    Content="🔍"
+                                                    Style="{StaticResource PrimaryButtonStyle}"
+                                                    Padding="12,6"
+                                                    VerticalAlignment="Bottom"
+                                                    ToolTip="البحث عن المراسلات بالرقم السنوي"
+                                                    Click="YearlyNumberSearch_Click"/>
+                                        </Grid>
+
+                                        <Grid Margin="0,8,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <Label Grid.Column="0"
+                                                   Content="ترتيب:"
+                                                   Style="{StaticResource MutedFieldLabelStyle}"
+                                                   FontSize="12"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,8,0"/>
+
+                                            <ComboBox Grid.Column="1"
+                                                      x:Name="SortComboBox"
+                                                      FontSize="12.5"
+                                                      SelectionChanged="SortComboBox_SelectionChanged"/>
+                                        </Grid>
                                     </StackPanel>
-
-                                    <Grid Margin="0,8,0,0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-
-                                        <StackPanel Grid.Column="0" Margin="0,0,6,0">
-                                            <Label Content="البحث بالرقم السنوي" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
-                                            <TextBox x:Name="YearlyNumberSearchBox"
-                                                     Style="{StaticResource AppSearchBoxStyle}"
-                                                     ToolTip="أدخل الرقم السنوي للمراسلة مثل 2026-0001"/>
-                                        </StackPanel>
-
-                                        <Button Grid.Column="1"
-                                                x:Name="YearlyNumberSearchButton"
-                                                Content="🔍"
-                                                Style="{StaticResource PrimaryButtonStyle}"
-                                                Padding="12,6"
-                                                VerticalAlignment="Bottom"
-                                                ToolTip="البحث عن المراسلات بالرقم السنوي"
-                                                Click="YearlyNumberSearch_Click"/>
-                                    </Grid>
-
-                                    <Grid Margin="0,8,0,0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-
-                                        <Label Grid.Column="0"
-                                               Content="ترتيب:"
-                                               Style="{StaticResource MutedFieldLabelStyle}"
-                                               FontSize="12"
-                                               VerticalAlignment="Center"
-                                               Margin="0,0,8,0"/>
-
-                                        <ComboBox Grid.Column="1"
-                                                  x:Name="SortComboBox"
-                                                  FontSize="12.5"
-                                                  SelectionChanged="SortComboBox_SelectionChanged"/>
-                                    </Grid>
-                                </StackPanel>
+                                </ScrollViewer>
                             </Expander>
 
                             <!-- Search Results Summary -->
@@ -502,16 +516,19 @@
                             MinHeight="60"
                             Padding="16,10"
                             CornerRadius="8,8,0,0">
-                        <StackPanel VerticalAlignment="Center"
-                                    HorizontalAlignment="Center">
+                        <StackPanel VerticalAlignment="Center">
                             <TextBlock x:Name="CustomerNameLabel"
                                        Text="اختر حالة من القائمة"
                                        Style="{StaticResource PageHeaderTextStyle}"
-                                       HorizontalAlignment="Center"/>
+                                       TextAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                             <TextBlock x:Name="SolvedByLabel"
                                        Text=""
                                        Style="{StaticResource HeaderSubtitleTextStyle}"
-                                       HorizontalAlignment="Center"
+                                       TextAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
                                        Margin="0,3,0,0"/>
                         </StackPanel>
                     </Border>
@@ -535,7 +552,7 @@
                                     Click="SaveButton_Click"/>
 
                             <Button x:Name="PrintButton"
-                                    Content="🖨️ طباعة"
+                                    Content="🖨 طباعة"
                                     Style="{StaticResource PrimaryButtonStyle}"
                                     Margin="0,2,8,2"
                                     ToolTip="معاينة وطباعة تقرير المشكلة المحددة"
@@ -556,7 +573,7 @@
                                     Click="RefreshButton_Click"/>
 
                             <Button x:Name="SettingsButton"
-                                    Content="⚙️ الإعدادات"
+                                    Content="⚙ الإعدادات"
                                     Style="{StaticResource SecondaryButtonStyle}"
                                     Margin="0,2,0,2"
                                     ToolTip="فتح إعدادات النظام والنسخ الاحتياطي"
@@ -615,7 +632,7 @@
 
                                             <StackPanel Grid.Column="0" Grid.Row="1" Margin="0,0,10,0">
                                                 <Label Content="رقم الهاتف:" Style="{StaticResource MutedFieldLabelStyle}"/>
-                                                <TextBox x:Name="PhoneTextBox" FontWeight="Normal" Padding="6,4" Margin="0,0,0,10"/>
+                                                <TextBox x:Name="PhoneTextBox" FontWeight="Normal" FlowDirection="LeftToRight" TextAlignment="Right" Padding="6,4" Margin="0,0,0,10"/>
                                             </StackPanel>
 
                                             <StackPanel Grid.Column="1" Grid.Row="1" Margin="10,0,0,0">
@@ -692,7 +709,7 @@
 
                                                 <StackPanel Grid.Column="0" Margin="0,0,10,0">
                                                     <Label Content="آخر قراءة عداد:" Style="{StaticResource MutedFieldLabelStyle}"/>
-                                                    <TextBox x:Name="LastMeterReadingTextBox" FontWeight="Normal" Padding="6,4" Margin="0,0,0,10"/>
+                                                    <TextBox x:Name="LastMeterReadingTextBox" FontWeight="Normal" FlowDirection="LeftToRight" TextAlignment="Right" Padding="6,4" Margin="0,0,0,10"/>
                                                 </StackPanel>
 
                                                 <StackPanel Grid.Column="1" Margin="10,0,0,0">
@@ -716,7 +733,7 @@
 
                                             <StackPanel Grid.Column="0" Margin="0,0,10,0">
                                                 <Label Content="المديونية:" Style="{StaticResource MutedFieldLabelStyle}"/>
-                                                <TextBox x:Name="DebtAmountTextBox" FontWeight="Normal" Padding="6,4" Margin="0,0,0,10"/>
+                                                <TextBox x:Name="DebtAmountTextBox" FontWeight="Normal" FlowDirection="LeftToRight" TextAlignment="Right" Padding="6,4" Margin="0,0,0,10"/>
                                             </StackPanel>
 
                                             <StackPanel Grid.Column="1" Margin="10,0,0,0">
@@ -790,14 +807,14 @@
                                             Click="AttachButton_Click"/>
 
                                     <Button x:Name="AttachmentDetailsButton"
-                                            Content="ℹ️ تفاصيل المرفق"
+                                            Content="ℹ تفاصيل المرفق"
                                             Style="{StaticResource SecondaryButtonStyle}"
                                             Margin="0,2,8,2"
                                             ToolTip="عرض بيانات ومسار المرفق المحدد أو فتحه"
                                             Click="AttachmentDetailsButton_Click"/>
 
                                     <Button x:Name="MoveAttachmentButton"
-                                            Content="↪️ نقل لقضية أخرى"
+                                            Content="↪ نقل لقضية أخرى"
                                             Style="{StaticResource WarningButtonStyle}"
                                             Margin="0,2,8,2"
                                             IsEnabled="False"
@@ -813,7 +830,7 @@
                                             Click="OpenCaseFolderButton_Click"/>
 
                                     <Button x:Name="BackupAttachmentsZipButton"
-                                            Content="🗜️ نسخ المرفقات (ZIP)"
+                                            Content="🗜 نسخ المرفقات (ZIP)"
                                             Style="{StaticResource AccentButtonStyle}"
                                             Margin="0,2,8,2"
                                             IsEnabled="False"
@@ -821,7 +838,7 @@
                                             Click="BackupAttachmentsZipButton_Click"/>
 
                                     <Button x:Name="DeleteAttachmentButton"
-                                            Content="🗑️ حذف مرفق"
+                                            Content="🗑 حذف مرفق"
                                             Style="{StaticResource DangerButtonStyle}"
                                             Margin="0,2,0,2"
                                             ToolTip="حذف المرفق المحدد من المشكلة"
@@ -831,21 +848,22 @@
                                 <Grid Grid.Row="1">
                                     <DataGrid x:Name="AttachmentsDataGrid"
                                               Style="{StaticResource AppDataGridStyle}"
+                                              HorizontalScrollBarVisibility="Auto"
                                               MouseDoubleClick="AttachmentsDataGrid_MouseDoubleClick">
                                         <DataGrid.ContextMenu>
                                             <ContextMenu FlowDirection="RightToLeft">
-                                                <MenuItem Header="ℹ️ تفاصيل المرفق" Click="AttachmentDetailsButton_Click"/>
-                                                <MenuItem Header="↪️ نقل لقضية أخرى" Click="MoveAttachmentButton_Click"/>
+                                                <MenuItem Header="ℹ تفاصيل المرفق" Click="AttachmentDetailsButton_Click"/>
+                                                <MenuItem Header="↪ نقل لقضية أخرى" Click="MoveAttachmentButton_Click"/>
                                                 <Separator/>
-                                                <MenuItem Header="🗑️ حذف مرفق" Click="DeleteAttachmentButton_Click"/>
+                                                <MenuItem Header="🗑 حذف مرفق" Click="DeleteAttachmentButton_Click"/>
                                             </ContextMenu>
                                         </DataGrid.ContextMenu>
                                         <DataGrid.Columns>
-                                            <DataGridTextColumn Header="اسم الملف" Binding="{Binding FileName}" Width="*"/>
+                                            <DataGridTextColumn Header="اسم الملف" Binding="{Binding FileName}" Width="*" MinWidth="160"/>
                                             <DataGridTextColumn Header="النوع" Binding="{Binding FileType}" Width="90"/>
-                                            <DataGridTextColumn Header="الحجم" Binding="{Binding FormattedFileSize}" Width="100"/>
-                                            <DataGridTextColumn Header="الوصف" Binding="{Binding Description}" Width="200"/>
-                                            <DataGridTextColumn Header="تاريخ الرفع" Binding="{Binding UploadDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="115"/>
+                                            <DataGridTextColumn Header="الحجم" Binding="{Binding FormattedFileSize}" Width="100" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                            <DataGridTextColumn Header="الوصف" Binding="{Binding Description}" Width="0.8*" MinWidth="120"/>
+                                            <DataGridTextColumn Header="تاريخ الرفع" Binding="{Binding UploadDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="115" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                                             <DataGridTextColumn Header="رفع بواسطة" Binding="{Binding UploadedBy.Name}" Width="120"/>
                                         </DataGrid.Columns>
                                     </DataGrid>
@@ -881,21 +899,21 @@
                                            Margin="0,0,0,10">
 
                                     <Button x:Name="AddCorrespondenceButton"
-                                            Content="✉️ إضافة مراسلة"
+                                            Content="✉ إضافة مراسلة"
                                             Style="{StaticResource PrimaryButtonStyle}"
                                             Margin="0,2,8,2"
                                             ToolTip="إضافة مراسلة جديدة برقم سنوي تلقائي"
                                             Click="CorrespondenceButton_Click"/>
 
                                     <Button x:Name="EditCorrespondenceButton"
-                                            Content="✏️ تعديل مراسلة"
+                                            Content="✏ تعديل مراسلة"
                                             Style="{StaticResource WarningButtonStyle}"
                                             Margin="0,2,8,2"
                                             ToolTip="تعديل بيانات المراسلة المحددة أو تسجيل الرد"
                                             Click="EditCorrespondenceButton_Click"/>
 
                                     <Button x:Name="DeleteCorrespondenceButton"
-                                            Content="🗑️ حذف مراسلة"
+                                            Content="🗑 حذف مراسلة"
                                             Style="{StaticResource DangerButtonStyle}"
                                             Margin="0,2,8,2"
                                             ToolTip="حذف المراسلة المحددة"
@@ -916,16 +934,16 @@
                                               VerticalScrollBarVisibility="Auto"
                                               MouseDoubleClick="CorrespondencesDataGrid_MouseDoubleClick">
                                         <DataGrid.Columns>
-                                            <DataGridTextColumn Header="الرقم السنوي" Binding="{Binding YearlySequenceNumber}" Width="115"/>
-                                            <DataGridTextColumn Header="الرقم المرجعي" Binding="{Binding ManualReferenceNumber, TargetNullValue='—'}" Width="125"/>
+                                            <DataGridTextColumn Header="الرقم السنوي" Binding="{Binding YearlySequenceNumber}" Width="115" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                            <DataGridTextColumn Header="الرقم المرجعي" Binding="{Binding ManualReferenceNumber, TargetNullValue='—'}" Width="125" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                                             <DataGridTextColumn Header="الموضوع" Binding="{Binding Subject, TargetNullValue=''}" Width="150"/>
                                             <DataGridTextColumn Header="المرسل" Binding="{Binding Sender, TargetNullValue=''}" Width="120"/>
                                             <DataGridTextColumn Header="المستلم" Binding="{Binding Receiver, TargetNullValue=''}" Width="120"/>
                                             <DataGridTextColumn Header="المحتوى" Binding="{Binding MessageContent}" Width="*" MinWidth="220"/>
-                                            <DataGridTextColumn Header="تاريخ الإرسال" Binding="{Binding SentDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=DateTime}" Width="135"/>
-                                            <DataGridTextColumn Header="تاريخ الاستلام" Binding="{Binding DateReceived, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="110"/>
+                                            <DataGridTextColumn Header="تاريخ الإرسال" Binding="{Binding SentDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=DateTime}" Width="135" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                            <DataGridTextColumn Header="تاريخ الاستلام" Binding="{Binding DateReceived, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="110" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                                             <DataGridTextColumn Header="محتوى الرد" Binding="{Binding ResponseContent, TargetNullValue=''}" Width="180"/>
-                                            <DataGridTextColumn Header="تاريخ الرد" Binding="{Binding ResponseDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="110"/>
+                                            <DataGridTextColumn Header="تاريخ الرد" Binding="{Binding ResponseDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="110" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                                             <DataGridTextColumn Header="كاتب المراسلة" Binding="{Binding CreatedBy.Name, TargetNullValue='—'}" Width="120"/>
                                         </DataGrid.Columns>
                                     </DataGrid>
@@ -934,7 +952,7 @@
                                             Style="{StaticResource EmptyStateOverlayStyle}"
                                             Margin="1,28,1,1">
                                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <TextBlock Text="✉️" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                                            <TextBlock Text="✉" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
                                             <TextBlock x:Name="CorrespondencesEmptyStateTitleTextBlock"
                                                        Text="اختر مشكلة من القائمة لعرض مراسلاتها"
                                                        Style="{StaticResource EmptyStateTitleStyle}"/>
@@ -951,12 +969,13 @@
                         <TabItem Header="سجل التدقيق">
                             <Grid Margin="10">
                                 <DataGrid x:Name="AuditLogDataGrid"
-                                          Style="{StaticResource AppDataGridStyle}">
+                                          Style="{StaticResource AppDataGridStyle}"
+                                          HorizontalScrollBarVisibility="Auto">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="نوع الإجراء" Binding="{Binding ActionType}" Width="120"/>
-                                        <DataGridTextColumn Header="الوصف" Binding="{Binding ActionDescription}" Width="*"/>
+                                        <DataGridTextColumn Header="الوصف" Binding="{Binding ActionDescription}" Width="*" MinWidth="180"/>
                                         <DataGridTextColumn Header="نفذ بواسطة" Binding="{Binding PerformedBy.Name}" Width="120"/>
-                                        <DataGridTextColumn Header="التاريخ" Binding="{Binding Timestamp, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=DateTime}" Width="145"/>
+                                        <DataGridTextColumn Header="التاريخ" Binding="{Binding Timestamp, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=DateTime}" Width="145" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
 

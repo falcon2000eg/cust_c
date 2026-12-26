@@ -74,6 +74,8 @@ public partial class InitialAdminSetupDialog : Window
                 NewAdminNameTextBox.Focus();
                 Keyboard.Focus(NewAdminNameTextBox);
             }
+
+            WindowBoundsHelper.ClampToWorkArea(this);
         }
         catch (Exception ex)
         {
@@ -85,12 +87,20 @@ public partial class InitialAdminSetupDialog : Window
     {
         ErrorTextBlock.Text = message;
         ErrorTextBlock.Visibility = Visibility.Visible;
+        if (IsLoaded)
+        {
+            WindowBoundsHelper.ClampToWorkArea(this);
+        }
     }
 
     private void ClearError()
     {
         ErrorTextBlock.Text = string.Empty;
         ErrorTextBlock.Visibility = Visibility.Collapsed;
+        if (IsLoaded)
+        {
+            WindowBoundsHelper.ClampToWorkArea(this);
+        }
     }
 
     private async void ConfirmButton_Click(object sender, RoutedEventArgs e)
