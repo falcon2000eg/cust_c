@@ -493,23 +493,6 @@ public partial class CaseDetailWindow : Window
         return string.IsNullOrWhiteSpace(trimmed) ? "جديدة" : trimmed;
     }
 
-    private static bool TryParseNonNegativeDecimal(string? text, out decimal parsedValue)
-    {
-        var trimmed = text?.Trim() ?? string.Empty;
-        if (decimal.TryParse(trimmed, NumberStyles.Number, CultureInfo.InvariantCulture, out parsedValue) && parsedValue >= 0)
-        {
-            return true;
-        }
-
-        if (decimal.TryParse(trimmed, NumberStyles.Number, CultureInfo.CurrentCulture, out parsedValue) && parsedValue >= 0)
-        {
-            return true;
-        }
-
-        parsedValue = 0;
-        return false;
-    }
-
     private void AuditLogDataGrid_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         if (AuditLogDataGrid.SelectedItem is AuditLog log)
@@ -668,7 +651,7 @@ public partial class CaseDetailWindow : Window
                 ValidationHelper.ClearValidationError(LastMeterReadingTextBox);
             }
             else if (ValidationHelper.ValidateMeterReading(LastMeterReadingTextBox) &&
-                     TryParseNonNegativeDecimal(LastMeterReadingTextBox.Text, out var lastMeter))
+                     ValidationHelper.TryParseNonNegativeDecimal(LastMeterReadingTextBox.Text, out var lastMeter))
             {
                 parsedLastMeterReading = lastMeter;
             }
@@ -684,7 +667,7 @@ public partial class CaseDetailWindow : Window
                 ValidationHelper.ClearValidationError(DebtAmountTextBox);
             }
             else if (ValidationHelper.ValidateDebtAmount(DebtAmountTextBox) &&
-                     TryParseNonNegativeDecimal(DebtAmountTextBox.Text, out var debt))
+                     ValidationHelper.TryParseNonNegativeDecimal(DebtAmountTextBox.Text, out var debt))
             {
                 parsedDebtAmount = debt;
             }

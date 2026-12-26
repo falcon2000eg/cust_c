@@ -170,6 +170,15 @@ namespace CustomerIssuesManager
         }
 
         /// <summary>
+        /// Parses a non-negative decimal value supporting ASCII, Arabic-Indic (٠-٩),
+        /// Persian (۰-۹) digits, and Arabic decimal separator (٫ -> .).
+        /// </summary>
+        public static bool TryParseNonNegativeDecimal(string? input, out decimal value)
+        {
+            return ArabicTextNormalizer.TryParseNonNegativeDecimal(input, out value);
+        }
+
+        /// <summary>
         /// Validates debt amount format
         /// </summary>
         public static bool ValidateDebtAmount(WpfTextBox textBox)
@@ -182,7 +191,7 @@ namespace CustomerIssuesManager
                 return false;
             }
 
-            if (!decimal.TryParse(debtAmount, out decimal amount) || amount < 0)
+            if (!TryParseNonNegativeDecimal(debtAmount, out _))
             {
                 SetValidationError(textBox, "المديونية يجب أن تكون رقم موجب");
                 return false;
@@ -205,9 +214,9 @@ namespace CustomerIssuesManager
                 return false;
             }
 
-            if (!System.Text.RegularExpressions.Regex.IsMatch(meterReading, @"^\d+(\.\d+)?$"))
+            if (!TryParseNonNegativeDecimal(meterReading, out _))
             {
-                SetValidationError(textBox, "قراءة العداد يجب أن تكون رقم");
+                SetValidationError(textBox, "قراءة العداد يجب أن تكون رقم غير سالب");
                 return false;
             }
 

@@ -152,11 +152,6 @@
                                         Click="SelectCustomFolder_Click"/>
                             </Grid>
                         </StackPanel>
-
-                        <CheckBox x:Name="OrganizeByDateCheckBox"
-                                  Content="تنظيم المرفقات حسب التاريخ"
-                                  FontWeight="Normal"
-                                  Margin="0,8,0,0"/>
                     </StackPanel>
                 </GroupBox>
 

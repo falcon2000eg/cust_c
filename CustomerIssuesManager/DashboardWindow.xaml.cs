@@ -274,11 +274,8 @@ namespace CustomerIssuesManager
         {
             try
             {
-                // Get all cases and filter for active ones (not solved or closed)
-                var allCases = await _caseService.GetAllCasesAsync();
-                var activeCases = allCases.Where(c => c.Status != "تم حلها" && c.Status != "مغلقة")
-                                        .OrderByDescending(c => c.CreatedDate)
-                                        .ToList();
+                // Query active cases directly in SQLite (Status != "تم حلها" && Status != "مغلقة")
+                var activeCases = (await _caseService.GetActiveCasesAsync()).ToList();
 
                 await Dispatcher.InvokeAsync(() =>
                 {
@@ -335,7 +332,7 @@ namespace CustomerIssuesManager
             await LoadActiveCases();
         }
 
-        private void OpenCasesManagement_Click(object sender, RoutedEventArgs e)
+        private void OpenMainWindowWithOptionalSearchResults(List<Case>? searchResults = null, int? selectedCaseId = null)
         {
             var app = System.Windows.Application.Current;
             var openedMainWindow = false;
@@ -347,6 +344,10 @@ namespace CustomerIssuesManager
                 }
 
                 var mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
+                if (searchResults != null)
+                {
+                    mainWindow.SetInitialSearchResults(searchResults, selectedCaseId);
+                }
                 mainWindow.Show();
                 openedMainWindow = true;
             }
@@ -369,17 +370,90 @@ namespace CustomerIssuesManager
             }
         }
 
-        private void OpenAdvancedSearch_Click(object sender, RoutedEventArgs e)
+        private void OpenCasesManagement_Click(object sender, RoutedEventArgs e)
+        {
+            OpenMainWindowWithOptionalSearchResults();
+        }
+
+        private async void OpenAdvancedSearch_Click(object sender, RoutedEventArgs e)
         {
             try
             {
                 var advancedSearchWindow = _serviceProvider.GetRequiredService<AdvancedSearchWindow>();
                 advancedSearchWindow.Owner = this;
-                advancedSearchWindow.ShowDialog();
+                if (advancedSearchWindow.ShowDialog() != true)
+                {
+                    return;
+                }
+
+                if (advancedSearchWindow.SelectedCase != null)
+                {
+                    await OpenCaseDetailFromDashboardAsync(advancedSearchWindow.SelectedCase.Id);
+                    return;
+                }
+
+                if (advancedSearchWindow.SearchResults.Count > 0)
+                {
+                    OpenMainWindowWithOptionalSearchResults(advancedSearchWindow.SearchResults);
+                }
             }
             catch (Exception ex)
             {
                 _notificationService?.ShowNotification($"خطأ في فتح البحث المتقدم: {ex.Message}", NotificationType.Error);
+            }
+        }
+
+        private async Task OpenCaseDetailFromDashboardAsync(int caseId)
+        {
+            if (_isOpeningCase)
+            {
+                return;
+            }
+
+            _isOpeningCase = true;
+            try
+            {
+                Case? fullCase;
+                using (BusyScope.Enter())
+                {
+                    fullCase = await _caseService.GetCaseByIdAsync(caseId);
+                }
+
+                if (fullCase == null)
+                {
+                    WpfMessageBox.Show(
+                        "المشكلة دي مش موجودة حالياً في قاعدة البيانات، ممكن تكون اتحذفت.",
+                        "المشكلة غير موجودة",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    using (BusyScope.Enter(RefreshButton))
+                    {
+                        await LoadStatistics();
+                        await LoadActiveCases();
+                    }
+                    return;
+                }
+
+                var employeeService = _serviceProvider.GetRequiredService<IEmployeeService>();
+                var fileManagerService = _serviceProvider.GetRequiredService<IFileManagerService>();
+                var detailWindow = new CaseDetailWindow(_caseService, employeeService, fileManagerService, fullCase)
+                {
+                    Owner = this
+                };
+
+                if (detailWindow.ShowDialog() == true)
+                {
+                    using (BusyScope.Enter(RefreshButton))
+                    {
+                        await LoadStatistics();
+                        await LoadActiveCases();
+                    }
+                    _notificationService?.ShowNotification("تم تحديث بيانات لوحة التحكم بعد تعديل المشكلة", NotificationType.Success);
+                }
+            }
+            finally
+            {
+                _isOpeningCase = false;
             }
         }
 
@@ -878,8 +952,9 @@ namespace CustomerIssuesManager
         private void About_Click(object sender, RoutedEventArgs e)
         {
             var currentYear = DateTime.Now.Year.ToString(CultureInfo.InvariantCulture);
+            var version = AppVersionHelper.GetDisplayVersion();
             var aboutMessage = $@"نظام إدارة مشاكل العملاء
-الإصدار: 5.0.0
+الإصدار: {version}
 المطور: مصطفى اسماعيل
 التاريخ: {currentYear}
 

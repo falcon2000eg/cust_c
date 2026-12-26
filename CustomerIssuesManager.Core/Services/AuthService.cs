@@ -147,9 +147,10 @@ public class AuthService : IAuthService
                         throw new ArgumentException("يرجى إدخال رقم الأداء لمدير النظام.", nameof(newAdminPerformanceNumber));
                     }
 
+                    var normalizedPerfUpper = trimmedPerf.ToUpper();
                     var perfExists = await context.Employees
                         .AsNoTracking()
-                        .AnyAsync(e => e.PerformanceNumber == trimmedPerf);
+                        .AnyAsync(e => e.PerformanceNumber != null && e.PerformanceNumber.ToUpper() == normalizedPerfUpper);
 
                     if (perfExists)
                     {

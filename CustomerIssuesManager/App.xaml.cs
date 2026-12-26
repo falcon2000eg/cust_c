@@ -29,6 +29,8 @@ public partial class App : WpfApplication
     private readonly ICurrentUserSession _currentUserSession;
     private int _handlingUnhandledException;
     private bool _isSwitchingUser;
+    private bool _isRestoringDatabase;
+    private bool _isHandlingForcedLogout;
     private bool _databaseInitialized;
     private bool _hasAuthenticatedSession;
 
@@ -148,7 +150,92 @@ public partial class App : WpfApplication
             ValidateOnBuild = true
         });
         _currentUserSession = _serviceProvider.GetRequiredService<ICurrentUserSession>();
-        _currentUserSession.SessionChanged += (_, _) => CurrentUser = _currentUserSession.CurrentUser;
+        _currentUserSession.SessionChanged += CurrentUserSession_SessionChanged;
+    }
+
+    private void CurrentUserSession_SessionChanged(object? sender, EventArgs e)
+    {
+        var previousUser = CurrentUser;
+        var updatedUser = _currentUserSession.CurrentUser;
+        CurrentUser = updatedUser;
+
+        if (previousUser != null &&
+            updatedUser == null &&
+            !_isSwitchingUser &&
+            !_isRestoringDatabase &&
+            !_isHandlingForcedLogout)
+        {
+            _ = Dispatcher.InvokeAsync(HandleUnexpectedSessionClearedAsync);
+        }
+    }
+
+    private async Task HandleUnexpectedSessionClearedAsync()
+    {
+        if (_isHandlingForcedLogout || _isSwitchingUser || _isRestoringDatabase || _currentUserSession.CurrentUser != null)
+        {
+            return;
+        }
+
+        _isHandlingForcedLogout = true;
+        try
+        {
+            this.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+            System.Windows.MessageBox.Show(
+                "تم إيقاف حسابك الحالي أو إنهاء الجلسة. سيتم توجيهك إلى شاشة تسجيل الدخول.",
+                "انتهاء الجلسة",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+
+            var openWindows = Windows.OfType<Window>().ToList();
+            foreach (var window in openWindows)
+            {
+                switch (window)
+                {
+                    case MainWindow mainWindow:
+                        mainWindow.PrepareForForceCloseWithoutShutdown();
+                        break;
+                    case DashboardWindow dashboardWindow:
+                        dashboardWindow.PrepareForForceCloseWithoutShutdown();
+                        break;
+                    case SettingsWindow settingsWindow:
+                        settingsWindow.PrepareForForceCloseWithoutShutdown();
+                        break;
+                }
+
+                try
+                {
+                    window.Close();
+                }
+                catch
+                {
+                    // Best-effort close if already closing
+                }
+            }
+
+            var authFlowShown = await ShowAuthFlowAsync();
+            if (!authFlowShown || Windows.Count == 0)
+            {
+                this.ShutdownMode = ShutdownMode.OnLastWindowClose;
+                Shutdown();
+            }
+        }
+        catch
+        {
+            this.ShutdownMode = ShutdownMode.OnLastWindowClose;
+            if (Windows.Count == 0)
+            {
+                Shutdown();
+            }
+        }
+        finally
+        {
+            _isHandlingForcedLogout = false;
+            if (Windows.Count > 0)
+            {
+                this.ShutdownMode = ShutdownMode.OnLastWindowClose;
+            }
+        }
     }
 
     private void App_DispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
@@ -289,7 +376,7 @@ public partial class App : WpfApplication
         }
     }
 
-    public async Task ShowAuthFlowAsync()
+    public async Task<bool> ShowAuthFlowAsync()
     {
         this.ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
@@ -300,13 +387,16 @@ public partial class App : WpfApplication
             var setupResult = setupDialog.ShowDialog();
             if (setupResult != true)
             {
+                this.ShutdownMode = ShutdownMode.OnLastWindowClose;
                 Shutdown();
-                return;
+                return false;
             }
         }
 
         var loginWindow = _serviceProvider.GetRequiredService<LoginWindow>();
         loginWindow.Show();
+        this.ShutdownMode = ShutdownMode.OnLastWindowClose;
+        return true;
     }
 
     public void CompleteLoginAndOpenDashboard(Employee employee, Window loginWindow)
@@ -439,6 +529,7 @@ public partial class App : WpfApplication
         // Capture pre-restore auth fingerprint safely in memory (never logged) before replacing DB
         var preRestoreFingerprint = await CapturePreRestoreAuthFingerprintAsync();
 
+        _isRestoringDatabase = true;
         try
         {
             var result = await backupService.RestoreBackupAsync(
@@ -498,6 +589,10 @@ public partial class App : WpfApplication
             }
 
             throw;
+        }
+        finally
+        {
+            _isRestoringDatabase = false;
         }
     }
 

@@ -7,6 +7,7 @@ namespace CustomerIssuesManager.Core.Services
     public interface ICaseService
     {
         Task<IEnumerable<Case>> GetAllCasesAsync();
+        Task<IEnumerable<Case>> GetActiveCasesAsync();
         Task<Case> GetCaseByIdAsync(int caseId);
         Task<Case> CreateCaseAsync(Case newCase, int creatorId);
         Task UpdateCaseAsync(Case caseToUpdate, int modifierId);
