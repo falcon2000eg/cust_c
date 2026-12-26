@@ -321,8 +321,8 @@ public class CasePriorityTests : IDisposable
         using (var workbook = new XLWorkbook(xlsxPath))
         {
             var ws = workbook.Worksheets.First();
-            Assert.Equal("الأولوية", ws.Cell(1, 5).GetString());
-            Assert.Equal("عاجلة", ws.Cell(2, 5).GetString());
+            Assert.Equal("الأولوية", ws.Cell(1, 6).GetString());
+            Assert.Equal("عاجلة", ws.Cell(2, 6).GetString());
         }
 
         // PDF single-case & filtered summary reports succeed with priority

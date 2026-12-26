@@ -45,6 +45,7 @@ namespace CustomerIssuesManager.Core.Services
             var snapshot = new
             {
                 caseEntity.Id,
+                caseEntity.CaseNumber,
                 caseEntity.CustomerName,
                 caseEntity.Title,
                 caseEntity.SubscriberNumber,
@@ -72,7 +73,10 @@ namespace CustomerIssuesManager.Core.Services
         }
 
         private const int MaxCorrespondenceSequenceRetries = 5;
+        private const int MaxCaseNumberRetries = 5;
         private static readonly ConcurrentDictionary<string, SemaphoreSlim> CorrespondenceSequenceLocks =
+            new(StringComparer.OrdinalIgnoreCase);
+        private static readonly ConcurrentDictionary<string, SemaphoreSlim> CaseNumberSequenceLocks =
             new(StringComparer.OrdinalIgnoreCase);
 
         private readonly IDbContextFactory<AppDbContext>? _contextFactory;
@@ -146,6 +150,43 @@ namespace CustomerIssuesManager.Core.Services
             }
 
             return $"connection:{context.Database.GetDbConnection().GetHashCode()}";
+        }
+
+        private static async Task<string> ComputeNextCaseNumberAsync(AppDbContext context, int year, int month)
+        {
+            var prefix = CaseNumberHelper.FormatPrefix(year, month);
+            var existingNumbers = await context.Cases
+                .AsNoTracking()
+                .Where(c => c.CaseNumber != null && c.CaseNumber.StartsWith(prefix))
+                .Select(c => c.CaseNumber!)
+                .ToListAsync();
+
+            var existingSet = new HashSet<string>(existingNumbers, StringComparer.Ordinal);
+            var maxSequence = 0;
+
+            foreach (var existingNumber in existingNumbers)
+            {
+                if (!string.IsNullOrWhiteSpace(existingNumber) &&
+                    existingNumber.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    var suffix = existingNumber[prefix.Length..];
+                    if (int.TryParse(suffix, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) &&
+                        parsed > maxSequence)
+                    {
+                        maxSequence = parsed;
+                    }
+                }
+            }
+
+            var nextSequence = maxSequence + 1;
+            var candidate = CaseNumberHelper.Format(year, month, nextSequence);
+            while (existingSet.Contains(candidate))
+            {
+                nextSequence++;
+                candidate = CaseNumberHelper.Format(year, month, nextSequence);
+            }
+
+            return candidate;
         }
 
         private static async Task<string> ComputeNextYearlySequenceNumberAsync(AppDbContext context, int year)
@@ -254,95 +295,182 @@ namespace CustomerIssuesManager.Core.Services
             if (newCase == null)
                 throw new ArgumentNullException(nameof(newCase));
 
-            await using var lease = await AcquireContextAsync();
-            var context = lease.Context;
+            var normalizedTitle = NormalizeOptionalTextWithMaxLength(newCase.Title, MaxCaseTitleLength, "عنوان القضية");
+            var normalizedPriority = CasePriorities.Normalize(newCase.Priority);
+            var suppliedSolvedDate = newCase.SolvedDate;
+            var suppliedSolvedById = newCase.SolvedById;
 
-            var creator = await context.Employees.FindAsync(creatorId);
-            if (creator == null)
-                throw new ArgumentException($"Employee with ID {creatorId} not found", nameof(creatorId));
-
-            var category = await context.IssueCategories.FindAsync(newCase.CategoryId);
-            if (category == null)
-                throw new ArgumentException($"Category with ID {newCase.CategoryId} not found", nameof(newCase));
-
-            Employee? responsibleEmployee = null;
-            if (newCase.ResponsibleEmployeeId.HasValue)
+            string lockKey;
+            await using (var probeLease = await AcquireContextAsync())
             {
-                responsibleEmployee = await context.Employees.FindAsync(newCase.ResponsibleEmployeeId.Value);
-                if (responsibleEmployee == null)
-                    throw new ArgumentException($"Employee with ID {newCase.ResponsibleEmployeeId.Value} not found", nameof(newCase));
+                lockKey = GetCorrespondenceLockKey(probeLease.Context);
             }
 
-            var now = System.DateTime.Now;
-            newCase.Title = NormalizeOptionalTextWithMaxLength(newCase.Title, MaxCaseTitleLength, "عنوان القضية");
-            newCase.Priority = CasePriorities.Normalize(newCase.Priority);
-            newCase.CreatedById = creatorId;
-            newCase.CreatedBy = creator;
-            newCase.Category = category;
-            newCase.ModifiedBy = null;
-            newCase.ResponsibleEmployee = responsibleEmployee;
-
-            if (IsSolvedStatus(newCase.Status))
+            var dbLock = CaseNumberSequenceLocks.GetOrAdd(lockKey, _ => new SemaphoreSlim(1, 1));
+            await dbLock.WaitAsync();
+            try
             {
-                if (!IsValidDate(newCase.SolvedDate))
+                for (int attempt = 1; attempt <= MaxCaseNumberRetries; attempt++)
                 {
-                    newCase.SolvedDate = now;
+                    await using var lease = await AcquireContextAsync();
+                    var context = lease.Context;
+
+                    var creator = await context.Employees.FindAsync(creatorId);
+                    if (creator == null)
+                        throw new ArgumentException($"Employee with ID {creatorId} not found", nameof(creatorId));
+
+                    var category = await context.IssueCategories.FindAsync(newCase.CategoryId);
+                    if (category == null)
+                        throw new ArgumentException($"Category with ID {newCase.CategoryId} not found", nameof(newCase));
+
+                    Employee? responsibleEmployee = null;
+                    if (newCase.ResponsibleEmployeeId.HasValue)
+                    {
+                        responsibleEmployee = await context.Employees.FindAsync(newCase.ResponsibleEmployeeId.Value);
+                        if (responsibleEmployee == null)
+                            throw new ArgumentException($"Employee with ID {newCase.ResponsibleEmployeeId.Value} not found", nameof(newCase));
+                    }
+
+                    var startedTransaction = context.Database.CurrentTransaction == null;
+                    await using var transaction = startedTransaction
+                        ? await context.Database.BeginTransactionAsync()
+                        : null;
+
+                    AuditLog? auditLog = null;
+                    try
+                    {
+                        var now = System.DateTime.Now;
+                        if (!newCase.CreatedDate.HasValue)
+                        {
+                            newCase.CreatedDate = now;
+                        }
+
+                        var (caseYear, caseMonth) = CaseNumberHelper.ResolveYearMonth(newCase.CreatedDate, now);
+                        newCase.CaseNumber = await ComputeNextCaseNumberAsync(context, caseYear, caseMonth);
+                        newCase.Title = normalizedTitle;
+                        newCase.Priority = normalizedPriority;
+                        newCase.CreatedById = creatorId;
+                        newCase.CreatedBy = creator;
+                        newCase.Category = category;
+                        newCase.ModifiedBy = null;
+                        newCase.ResponsibleEmployee = responsibleEmployee;
+
+                        if (IsSolvedStatus(newCase.Status))
+                        {
+                            newCase.SolvedDate = IsValidDate(suppliedSolvedDate) ? suppliedSolvedDate : now;
+
+                            int resolvedSolvedById = suppliedSolvedById is int providedSolvedById && providedSolvedById > 0
+                                ? providedSolvedById
+                                : creatorId;
+                            var solvedBy = resolvedSolvedById == creatorId
+                                ? creator
+                                : await context.Employees.FindAsync(resolvedSolvedById) ?? creator;
+                            newCase.SolvedById = solvedBy.Id;
+                            newCase.SolvedBy = solvedBy;
+                        }
+                        else if (IsClosedStatus(newCase.Status))
+                        {
+                            newCase.SolvedDate = IsValidDate(suppliedSolvedDate) ? suppliedSolvedDate : null;
+                            if (suppliedSolvedById is int providedSolvedById && providedSolvedById > 0)
+                            {
+                                var solvedBy = providedSolvedById == creatorId
+                                    ? creator
+                                    : await context.Employees.FindAsync(providedSolvedById);
+                                newCase.SolvedById = solvedBy?.Id;
+                                newCase.SolvedBy = solvedBy;
+                            }
+                            else
+                            {
+                                newCase.SolvedById = null;
+                                newCase.SolvedBy = null;
+                            }
+                        }
+                        else
+                        {
+                            newCase.SolvedDate = null;
+                            newCase.SolvedById = null;
+                            newCase.SolvedBy = null;
+                        }
+
+                        context.Cases.Add(newCase);
+
+                        // Save the case first to get the ID
+                        await context.SaveChangesAsync();
+
+                        auditLog = new AuditLog
+                        {
+                            Case = newCase,
+                            CaseId = newCase.Id,
+                            ActionType = "إنشاء",
+                            ActionDescription = $"تم إنشاء مشكلة جديدة رقم {newCase.CaseNumber} للعميل: {newCase.CustomerName}",
+                            PerformedById = creatorId,
+                            PerformedBy = creator,
+                            PerformedByName = creator.Name,
+                            Timestamp = System.DateTime.Now,
+                            NewValues = SerializeCaseAuditSnapshot(newCase)
+                        };
+                        context.AuditLogs.Add(auditLog);
+
+                        await context.SaveChangesAsync();
+
+                        if (transaction != null)
+                        {
+                            await transaction.CommitAsync();
+                        }
+
+                        return newCase;
+                    }
+                    catch (Exception ex) when (attempt < MaxCaseNumberRetries && IsTransientSqliteConcurrencyException(ex))
+                    {
+                        if (transaction != null)
+                        {
+                            try
+                            {
+                                await transaction.RollbackAsync();
+                            }
+                            catch
+                            {
+                                // Preserve retry flow if rollback fails on a closed/aborted transaction
+                            }
+                        }
+
+                        if (_contextFactory == null)
+                        {
+                            context.Entry(newCase).State = EntityState.Detached;
+                            if (auditLog != null)
+                            {
+                                context.Entry(auditLog).State = EntityState.Detached;
+                            }
+                        }
+
+                        newCase.Id = 0;
+                        newCase.CaseNumber = null;
+                        await Task.Delay(attempt * 25);
+                    }
+                    catch
+                    {
+                        if (transaction != null)
+                        {
+                            try
+                            {
+                                await transaction.RollbackAsync();
+                            }
+                            catch
+                            {
+                                // Preserve original exception
+                            }
+                        }
+
+                        throw;
+                    }
                 }
 
-                int resolvedSolvedById = newCase.SolvedById is int suppliedSolvedById && suppliedSolvedById > 0
-                    ? suppliedSolvedById
-                    : creatorId;
-                var solvedBy = resolvedSolvedById == creatorId
-                    ? creator
-                    : await context.Employees.FindAsync(resolvedSolvedById) ?? creator;
-                newCase.SolvedById = solvedBy.Id;
-                newCase.SolvedBy = solvedBy;
+                throw new InvalidOperationException("تعذر حفظ المشكلة وتوليد رقم شكوى فريد بعد عدة محاولات.");
             }
-            else if (IsClosedStatus(newCase.Status))
+            finally
             {
-                newCase.SolvedDate = IsValidDate(newCase.SolvedDate) ? newCase.SolvedDate : null;
-                if (newCase.SolvedById is int suppliedSolvedById && suppliedSolvedById > 0)
-                {
-                    var solvedBy = suppliedSolvedById == creatorId
-                        ? creator
-                        : await context.Employees.FindAsync(suppliedSolvedById);
-                    newCase.SolvedById = solvedBy?.Id;
-                    newCase.SolvedBy = solvedBy;
-                }
-                else
-                {
-                    newCase.SolvedById = null;
-                    newCase.SolvedBy = null;
-                }
+                dbLock.Release();
             }
-            else
-            {
-                newCase.SolvedDate = null;
-                newCase.SolvedById = null;
-                newCase.SolvedBy = null;
-            }
-
-            context.Cases.Add(newCase);
-
-            // Save the case first to get the ID
-            await context.SaveChangesAsync();
-
-            var auditLog = new AuditLog
-            {
-                Case = newCase,
-                CaseId = newCase.Id,
-                ActionType = "إنشاء",
-                ActionDescription = $"تم إنشاء مشكلة جديدة للعميل: {newCase.CustomerName}",
-                PerformedById = creatorId,
-                PerformedBy = creator,
-                PerformedByName = creator.Name,
-                Timestamp = System.DateTime.Now,
-                NewValues = SerializeCaseAuditSnapshot(newCase)
-            };
-            context.AuditLogs.Add(auditLog);
-
-            await context.SaveChangesAsync();
-            return newCase;
         }
 
         public async Task UpdateCaseAsync(Case caseToUpdate, int modifierId)
@@ -458,10 +586,12 @@ namespace CustomerIssuesManager.Core.Services
             existing.ResponsibleEmployeeId = caseToUpdate.ResponsibleEmployeeId;
             existing.ResponsibleEmployee = newResponsibleEmployee;
 
-            // Unconditionally protect immutable creation metadata
+            // Unconditionally protect immutable creation metadata & official CaseNumber
+            existing.CaseNumber = originalCase.CaseNumber;
             existing.CreatedDate = originalCase.CreatedDate;
             existing.CreatedById = originalCase.CreatedById;
             var entry = context.Entry(existing);
+            entry.Property(c => c.CaseNumber).IsModified = false;
             entry.Property(c => c.CreatedDate).IsModified = false;
             entry.Property(c => c.CreatedById).IsModified = false;
 
@@ -470,6 +600,7 @@ namespace CustomerIssuesManager.Core.Services
             existing.ModifiedDate = now;
 
             // Sync caller reference with saved immutable/service-managed metadata
+            caseToUpdate.CaseNumber = originalCase.CaseNumber;
             caseToUpdate.Title = normalizedTitle;
             caseToUpdate.CreatedDate = originalCase.CreatedDate;
             caseToUpdate.CreatedById = originalCase.CreatedById;
@@ -1443,6 +1574,7 @@ namespace CustomerIssuesManager.Core.Services
                 .Select(c => new
                 {
                     c.Id,
+                    c.CaseNumber,
                     c.CustomerName,
                     c.Title,
                     c.SubscriberNumber,
@@ -1456,7 +1588,8 @@ namespace CustomerIssuesManager.Core.Services
             var matchedIds = new List<int>();
             foreach (var c in candidates)
             {
-                if (ArabicTextNormalizer.ContainsPreNormalized(c.CustomerName, normalizedQuery) ||
+                if (CaseNumberHelper.MatchesSearch(c.CaseNumber, searchTerm) ||
+                    ArabicTextNormalizer.ContainsPreNormalized(c.CustomerName, normalizedQuery) ||
                     ArabicTextNormalizer.ContainsPreNormalized(c.Title, normalizedQuery) ||
                     SubscriberNumberFormatter.MatchesSearch(c.SubscriberNumber, searchTerm) ||
                     ArabicTextNormalizer.ContainsPreNormalized(c.Phone, normalizedQuery) ||
@@ -1484,7 +1617,9 @@ namespace CustomerIssuesManager.Core.Services
             string? category,
             string? correspondenceText,
             string? attachmentText,
-            string? title = null)
+            string? title = null,
+            int? month = null,
+            string? caseNumber = null)
         {
             await using var lease = await AcquireContextAsync();
             var context = lease.Context;
@@ -1498,15 +1633,25 @@ namespace CustomerIssuesManager.Core.Services
             if (!string.IsNullOrWhiteSpace(category))
                 query = query.Where(c => c.Category.CategoryName == category);
 
-            // فلترة بالسنة حسب الحقل المختار
-            if (year.HasValue && !string.IsNullOrWhiteSpace(dateField))
+            // فلترة بالسنة والشهر حسب الحقل المختار
+            var effectiveDateField = string.IsNullOrWhiteSpace(dateField) ? "CreatedDate" : dateField;
+            if (year.HasValue)
             {
-                if (dateField == "CreatedDate")
+                if (effectiveDateField == "CreatedDate")
                     query = query.Where(c => c.CreatedDate.HasValue && c.CreatedDate.Value.Year == year.Value);
-                else if (dateField == "ReceivedDate")
+                else if (effectiveDateField == "ReceivedDate")
                     query = query.Where(c => c.ReceivedDate.HasValue && c.ReceivedDate.Value.Year == year.Value);
             }
 
+            if (month.HasValue && month.Value >= 1 && month.Value <= 12)
+            {
+                if (effectiveDateField == "CreatedDate")
+                    query = query.Where(c => c.CreatedDate.HasValue && c.CreatedDate.Value.Year > 1900 && c.CreatedDate.Value.Month == month.Value);
+                else if (effectiveDateField == "ReceivedDate")
+                    query = query.Where(c => c.ReceivedDate.HasValue && c.ReceivedDate.Value.Year > 1900 && c.ReceivedDate.Value.Month == month.Value);
+            }
+
+            var trimmedCaseNumber = caseNumber?.Trim();
             var normCustomer = ArabicTextNormalizer.Normalize(customerName);
             var normTitle = ArabicTextNormalizer.Normalize(title);
             var normAddress = ArabicTextNormalizer.Normalize(address);
@@ -1514,6 +1659,7 @@ namespace CustomerIssuesManager.Core.Services
             var normAttachment = ArabicTextNormalizer.Normalize(attachmentText);
 
             bool hasTextFilters =
+                !string.IsNullOrEmpty(trimmedCaseNumber) ||
                 !string.IsNullOrEmpty(normCustomer) ||
                 !string.IsNullOrEmpty(normTitle) ||
                 !string.IsNullOrEmpty(normAddress) ||
@@ -1532,6 +1678,7 @@ namespace CustomerIssuesManager.Core.Services
                 .Select(c => new
                 {
                     c.Id,
+                    c.CaseNumber,
                     c.CustomerName,
                     c.Title,
                     c.Address
@@ -1541,6 +1688,9 @@ namespace CustomerIssuesManager.Core.Services
             var matchedIds = new List<int>(candidates.Count);
             foreach (var c in candidates)
             {
+                if (!string.IsNullOrEmpty(trimmedCaseNumber) &&
+                    !CaseNumberHelper.MatchesSearch(c.CaseNumber, trimmedCaseNumber))
+                    continue;
                 if (!string.IsNullOrEmpty(normCustomer) &&
                     !ArabicTextNormalizer.ContainsPreNormalized(c.CustomerName, normCustomer))
                     continue;
@@ -1607,9 +1757,13 @@ namespace CustomerIssuesManager.Core.Services
             var query = context.Cases.AsNoTracking().AsQueryable();
 
             // Stage 1: Push structured/exact SQL filters first
+            var effectiveDateField = string.IsNullOrWhiteSpace(criteria.DateField)
+                ? DateFieldTypes.CreatedDate
+                : criteria.DateField;
+
             if (criteria.Year.HasValue)
             {
-                switch (criteria.DateField)
+                switch (effectiveDateField)
                 {
                     case DateFieldTypes.CreatedDate:
                         query = query.Where(c => c.CreatedDate.HasValue && c.CreatedDate.Value.Year == criteria.Year.Value);
@@ -1622,6 +1776,25 @@ namespace CustomerIssuesManager.Core.Services
                         break;
                     case DateFieldTypes.SolvedDate:
                         query = query.Where(c => c.SolvedDate.HasValue && c.SolvedDate.Value.Year == criteria.Year.Value);
+                        break;
+                }
+            }
+
+            if (criteria.Month.HasValue && criteria.Month.Value >= 1 && criteria.Month.Value <= 12)
+            {
+                switch (effectiveDateField)
+                {
+                    case DateFieldTypes.CreatedDate:
+                        query = query.Where(c => c.CreatedDate.HasValue && c.CreatedDate.Value.Year > 1900 && c.CreatedDate.Value.Month == criteria.Month.Value);
+                        break;
+                    case DateFieldTypes.ReceivedDate:
+                        query = query.Where(c => c.ReceivedDate.HasValue && c.ReceivedDate.Value.Year > 1900 && c.ReceivedDate.Value.Month == criteria.Month.Value);
+                        break;
+                    case DateFieldTypes.ModifiedDate:
+                        query = query.Where(c => c.ModifiedDate.HasValue && c.ModifiedDate.Value.Year > 1900 && c.ModifiedDate.Value.Month == criteria.Month.Value);
+                        break;
+                    case DateFieldTypes.SolvedDate:
+                        query = query.Where(c => c.SolvedDate.HasValue && c.SolvedDate.Value.Year > 1900 && c.SolvedDate.Value.Month == criteria.Month.Value);
                         break;
                 }
             }
@@ -1663,6 +1836,7 @@ namespace CustomerIssuesManager.Core.Services
                     .Select(c => new
                     {
                         c.Id,
+                        c.CaseNumber,
                         c.CustomerName,
                         c.Title,
                         c.SubscriberNumber,
@@ -1677,7 +1851,8 @@ namespace CustomerIssuesManager.Core.Services
                 var remainingIds = new List<int>();
                 foreach (var c in candidates)
                 {
-                    if (ArabicTextNormalizer.ContainsPreNormalized(c.CustomerName, normSearch) ||
+                    if (CaseNumberHelper.MatchesSearch(c.CaseNumber, rawSearchValue) ||
+                        ArabicTextNormalizer.ContainsPreNormalized(c.CustomerName, normSearch) ||
                         ArabicTextNormalizer.ContainsPreNormalized(c.Title, normSearch) ||
                         SubscriberNumberFormatter.MatchesSearch(c.SubscriberNumber, rawSearchValue) ||
                         ArabicTextNormalizer.ContainsPreNormalized(c.Address, normSearch) ||
@@ -1719,6 +1894,7 @@ namespace CustomerIssuesManager.Core.Services
                     .ToList();
             }
 
+            var trimmedCaseNumber = criteria.CaseNumber?.Trim();
             var normCustomer = ArabicTextNormalizer.Normalize(criteria.CustomerName);
             var normTitle = ArabicTextNormalizer.Normalize(criteria.Title);
             var normAddress = ArabicTextNormalizer.Normalize(criteria.Address);
@@ -1728,6 +1904,7 @@ namespace CustomerIssuesManager.Core.Services
             var normAttachment = ArabicTextNormalizer.Normalize(criteria.AttachmentText);
 
             bool hasTextFilters =
+                !string.IsNullOrEmpty(trimmedCaseNumber) ||
                 !string.IsNullOrEmpty(normCustomer) ||
                 !string.IsNullOrEmpty(normTitle) ||
                 !string.IsNullOrEmpty(normAddress) ||
@@ -1748,6 +1925,7 @@ namespace CustomerIssuesManager.Core.Services
                 .Select(c => new
                 {
                     c.Id,
+                    c.CaseNumber,
                     c.CustomerName,
                     c.Title,
                     c.Address,
@@ -1759,6 +1937,9 @@ namespace CustomerIssuesManager.Core.Services
             var matchedIds = new List<int>(specificCandidates.Count);
             foreach (var c in specificCandidates)
             {
+                if (!string.IsNullOrEmpty(trimmedCaseNumber) &&
+                    !CaseNumberHelper.MatchesSearch(c.CaseNumber, trimmedCaseNumber))
+                    continue;
                 if (!string.IsNullOrEmpty(normCustomer) &&
                     !ArabicTextNormalizer.ContainsPreNormalized(c.CustomerName, normCustomer))
                     continue;
@@ -1871,6 +2052,7 @@ namespace CustomerIssuesManager.Core.Services
             report.AppendLine("========== تقرير حالة عميل ==========");
             report.AppendLine();
             report.AppendLine("--- بيانات المشكلة ---");
+            report.AppendLine($"رقم الشكوى: {CaseNumberHelper.GetDisplayNumber(caseData)}");
             report.AppendLine($"اسم العميل: {caseData.CustomerName}");
             report.AppendLine($"عنوان القضية: {(string.IsNullOrWhiteSpace(caseData.Title) ? "—" : caseData.Title.Trim())}");
             report.AppendLine($"رقم المشترك: {SubscriberNumberFormatter.FormatForDisplay(caseData.SubscriberNumber)}");
@@ -1956,6 +2138,7 @@ namespace CustomerIssuesManager.Core.Services
 
         private static readonly string[] ExportHeaders =
         {
+            "رقم الشكوى",
             "اسم العميل",
             "رقم المشترك",
             "تصنيف المشكلة",
@@ -1976,6 +2159,7 @@ namespace CustomerIssuesManager.Core.Services
         {
             return new[]
             {
+                caseItem.CaseNumber?.Trim() ?? string.Empty,
                 caseItem.CustomerName ?? string.Empty,
                 SubscriberNumberFormatter.FormatForDisplay(caseItem.SubscriberNumber),
                 caseItem.Category?.CategoryName ?? string.Empty,
@@ -2183,7 +2367,7 @@ namespace CustomerIssuesManager.Core.Services
                         }
 
                         cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-                        cell.Style.Alignment.Horizontal = col is 1 or 3 or 4 or 5 or 6 or 10 or 11 or 12
+                        cell.Style.Alignment.Horizontal = col is 0 or 2 or 4 or 5 or 6 or 7 or 11 or 12 or 13
                             ? XLAlignmentHorizontalValues.Center
                             : XLAlignmentHorizontalValues.Right;
 

@@ -595,9 +595,9 @@ public class ResponsibleEmployeeTests : IDisposable
         using (var workbook = new XLWorkbook(xlsxPath))
         {
             var ws = workbook.Worksheets.First();
-            Assert.Equal("الموظف المسؤول", ws.Cell(1, 10).GetString());
-            Assert.Equal("سلمى طارق", ws.Cell(2, 10).GetString());
-            Assert.Equal(string.Empty, ws.Cell(3, 10).GetString());
+            Assert.Equal("الموظف المسؤول", ws.Cell(1, 11).GetString());
+            Assert.Equal("سلمى طارق", ws.Cell(2, 11).GetString());
+            Assert.Equal(string.Empty, ws.Cell(3, 11).GetString());
         }
 
         // PDF Single Case & Filtered Summary reports

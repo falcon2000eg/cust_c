@@ -73,6 +73,7 @@ namespace CustomerIssuesManager
         {
             return (StatusFilterComboBox?.IsDropDownOpen ?? false)
                 || (YearFilterComboBox?.IsDropDownOpen ?? false)
+                || (MonthFilterComboBox?.IsDropDownOpen ?? false)
                 || (PriorityFilterComboBox?.IsDropDownOpen ?? false);
         }
 
@@ -107,6 +108,7 @@ namespace CustomerIssuesManager
         {
             var previousStatus = StatusFilterComboBox.SelectedItem as string;
             var previousYear = YearFilterComboBox.SelectedItem as string;
+            var previousMonth = MonthFilterComboBox.SelectedItem as string;
             var previousPriority = PriorityFilterComboBox.SelectedItem as string;
 
             var statuses = new List<string> { CaseFilterHelper.AllSentinel };
@@ -131,6 +133,8 @@ namespace CustomerIssuesManager
                 .OrderByDescending(y => y)
                 .Select(y => y.ToString()));
 
+            var months = CaseNumberHelper.GetMonthFilterOptions().ToList();
+
             var priorities = new List<string> { CaseFilterHelper.AllSentinel };
             priorities.AddRange(CasePriorities.All);
 
@@ -147,6 +151,12 @@ namespace CustomerIssuesManager
                 YearFilterComboBox.SelectedItem =
                     !string.IsNullOrWhiteSpace(previousYear) && years.Contains(previousYear)
                         ? previousYear
+                        : CaseFilterHelper.AllSentinel;
+
+                MonthFilterComboBox.ItemsSource = months;
+                MonthFilterComboBox.SelectedItem =
+                    !string.IsNullOrWhiteSpace(previousMonth) && months.Contains(previousMonth)
+                        ? previousMonth
                         : CaseFilterHelper.AllSentinel;
 
                 PriorityFilterComboBox.ItemsSource = priorities;
@@ -171,10 +181,11 @@ namespace CustomerIssuesManager
             var searchTerm = SearchTextBox?.Text?.Trim() ?? string.Empty;
             var statusFilter = StatusFilterComboBox?.SelectedItem as string;
             var yearFilter = YearFilterComboBox?.SelectedItem as string;
+            var monthFilter = MonthFilterComboBox?.SelectedItem as string;
             var priorityFilter = PriorityFilterComboBox?.SelectedItem as string;
 
             _filteredCases = _allCases
-                .Where(c => MatchesAllCasesFilter(c, searchTerm, statusFilter, yearFilter, priorityFilter))
+                .Where(c => MatchesAllCasesFilter(c, searchTerm, statusFilter, yearFilter, monthFilter, priorityFilter))
                 .ToList();
 
             CasesDataGrid.ItemsSource = null;
@@ -188,11 +199,13 @@ namespace CustomerIssuesManager
             string searchTerm,
             string? statusFilter,
             string? yearFilter,
+            string? monthFilter,
             string? priorityFilter)
         {
             if (!string.IsNullOrWhiteSpace(searchTerm))
             {
                 var normalizedSearch = ArabicTextNormalizer.Normalize(searchTerm);
+                bool matchesCaseNumber = CaseNumberHelper.MatchesSearch(caseItem.CaseNumber, searchTerm);
                 bool matchesCustomer = ArabicTextNormalizer.ContainsPreNormalized(caseItem.CustomerName, normalizedSearch);
                 bool matchesTitle = ArabicTextNormalizer.ContainsPreNormalized(caseItem.Title, normalizedSearch);
                 bool matchesSubscriber = SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, searchTerm);
@@ -200,7 +213,7 @@ namespace CustomerIssuesManager
                 bool matchesCategory = ArabicTextNormalizer.ContainsPreNormalized(caseItem.Category?.CategoryName, normalizedSearch);
                 bool matchesResponsible = ArabicTextNormalizer.ContainsPreNormalized(caseItem.ResponsibleEmployee?.Name, normalizedSearch);
 
-                if (!matchesCustomer && !matchesTitle && !matchesSubscriber && !matchesDescription && !matchesCategory && !matchesResponsible)
+                if (!matchesCaseNumber && !matchesCustomer && !matchesTitle && !matchesSubscriber && !matchesDescription && !matchesCategory && !matchesResponsible)
                 {
                     return false;
                 }
@@ -218,7 +231,19 @@ namespace CustomerIssuesManager
             {
                 if (!caseItem.CreatedDate.HasValue ||
                     caseItem.CreatedDate.Value == DateTime.MinValue ||
+                    caseItem.CreatedDate.Value.Year <= 1900 ||
                     caseItem.CreatedDate.Value.Year.ToString() != yearFilter)
+                {
+                    return false;
+                }
+            }
+
+            if (CaseNumberHelper.TryParseMonthFilter(monthFilter, out int targetMonth))
+            {
+                if (!caseItem.CreatedDate.HasValue ||
+                    caseItem.CreatedDate.Value == DateTime.MinValue ||
+                    caseItem.CreatedDate.Value.Year <= 1900 ||
+                    caseItem.CreatedDate.Value.Month != targetMonth)
                 {
                     return false;
                 }
@@ -283,6 +308,7 @@ namespace CustomerIssuesManager
                 SearchTextBox.Text = string.Empty;
                 if (StatusFilterComboBox.Items.Count > 0) StatusFilterComboBox.SelectedIndex = 0;
                 if (YearFilterComboBox.Items.Count > 0) YearFilterComboBox.SelectedIndex = 0;
+                if (MonthFilterComboBox.Items.Count > 0) MonthFilterComboBox.SelectedIndex = 0;
                 if (PriorityFilterComboBox.Items.Count > 0) PriorityFilterComboBox.SelectedIndex = 0;
             }
             finally

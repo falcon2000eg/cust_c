@@ -323,13 +323,14 @@
                                       HorizontalScrollBarVisibility="Auto"
                                       MouseDoubleClick="ActiveCasesDataGrid_MouseDoubleClick">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="1.4*" MinWidth="150"/>
-                                    <DataGridTextColumn Header="رقم المشترك" Binding="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}" Width="155" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                                    <DataGridTextColumn Header="تصنيف المشكلة" Binding="{Binding Category.CategoryName}" Width="*" MinWidth="115"/>
-                                    <DataGridTextColumn Header="حالة المشكلة" Binding="{Binding Status}" Width="100"/>
-                                    <DataGridTextColumn Header="تاريخ الإضافة" Binding="{Binding CreatedDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="105" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                                    <DataGridTextColumn Header="أنشئ بواسطة" Binding="{Binding CreatedBy.Name}" Width="*" MinWidth="115"/>
-                                    <DataGridTextColumn Header="الموظف المسؤول" Binding="{Binding ResponsibleEmployee.Name, TargetNullValue='غير محدد'}" Width="*" MinWidth="115"/>
+                                    <DataGridTextColumn Header="رقم الشكوى" Binding="{Binding CaseNumber, TargetNullValue='—'}" Width="112" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                    <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="1.2*" MinWidth="120"/>
+                                    <DataGridTextColumn Header="رقم المشترك" Binding="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}" Width="148" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                    <DataGridTextColumn Header="تصنيف المشكلة" Binding="{Binding Category.CategoryName}" Width="0.95*" MinWidth="100"/>
+                                    <DataGridTextColumn Header="حالة المشكلة" Binding="{Binding Status}" Width="88"/>
+                                    <DataGridTextColumn Header="تاريخ الإضافة" Binding="{Binding CreatedDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="96" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                    <DataGridTextColumn Header="أنشئ بواسطة" Binding="{Binding CreatedBy.Name}" Width="0.9*" MinWidth="100"/>
+                                    <DataGridTextColumn Header="الموظف المسؤول" Binding="{Binding ResponsibleEmployee.Name, TargetNullValue='غير محدد'}" Width="0.9*" MinWidth="100"/>
                                 </DataGrid.Columns>
                             </DataGrid>
 

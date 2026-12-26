@@ -70,18 +70,18 @@
                 <StackPanel Margin="0,3,10,3">
                     <TextBlock Text="بحث شامل:" Style="{StaticResource MutedTextStyle}" FontWeight="SemiBold" Margin="0,0,0,3"/>
                     <TextBox x:Name="SearchTextBox"
-                             Width="250"
+                             Width="225"
                              Height="32"
                              Padding="8,4"
                              VerticalContentAlignment="Center"
-                             ToolTip="ابحث باسم العميل أو عنوان القضية أو رقم المشترك (بشرطات أو بدون) أو وصف المشكلة أو التصنيف أو الموظف المسؤول"
+                             ToolTip="ابحث برقم الشكوى أو اسم العميل أو عنوان القضية أو رقم المشترك (بشرطات أو بدون) أو وصف المشكلة أو التصنيف أو الموظف المسؤول"
                              TextChanged="SearchTextBox_TextChanged"/>
                 </StackPanel>
 
                 <StackPanel Margin="0,3,10,3">
                     <TextBlock Text="الحالة:" Style="{StaticResource MutedTextStyle}" FontWeight="SemiBold" Margin="0,0,0,3"/>
                     <ComboBox x:Name="StatusFilterComboBox"
-                              Width="135"
+                              Width="125"
                               Height="32"
                               VerticalContentAlignment="Center"
                               SelectionChanged="FilterComboBox_SelectionChanged"/>
@@ -90,7 +90,16 @@
                 <StackPanel Margin="0,3,10,3">
                     <TextBlock Text="السنة:" Style="{StaticResource MutedTextStyle}" FontWeight="SemiBold" Margin="0,0,0,3"/>
                     <ComboBox x:Name="YearFilterComboBox"
-                              Width="105"
+                              Width="95"
+                              Height="32"
+                              VerticalContentAlignment="Center"
+                              SelectionChanged="FilterComboBox_SelectionChanged"/>
+                </StackPanel>
+
+                <StackPanel Margin="0,3,10,3">
+                    <TextBlock Text="الشهر:" Style="{StaticResource MutedTextStyle}" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                    <ComboBox x:Name="MonthFilterComboBox"
+                              Width="125"
                               Height="32"
                               VerticalContentAlignment="Center"
                               SelectionChanged="FilterComboBox_SelectionChanged"/>
@@ -99,7 +108,7 @@
                 <StackPanel Margin="0,3,10,3">
                     <TextBlock Text="الأولوية:" Style="{StaticResource MutedTextStyle}" FontWeight="SemiBold" Margin="0,0,0,3"/>
                     <ComboBox x:Name="PriorityFilterComboBox"
-                              Width="115"
+                              Width="105"
                               Height="32"
                               VerticalContentAlignment="Center"
                               SelectionChanged="FilterComboBox_SelectionChanged"/>
@@ -124,16 +133,16 @@
                       HorizontalScrollBarVisibility="Auto"
                       MouseDoubleClick="CasesDataGrid_MouseDoubleClick">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="رقم المشكلة" Binding="{Binding Id}" Width="62" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                    <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="1.1*" MinWidth="115"/>
-                    <DataGridTextColumn Header="عنوان القضية" Binding="{Binding Title, TargetNullValue='—'}" Width="1.1*" MinWidth="115"/>
-                    <DataGridTextColumn Header="رقم المشترك" Binding="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}" Width="142" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                    <DataGridTextColumn Header="التصنيف" Binding="{Binding Category.CategoryName}" Width="95"/>
-                    <DataGridTextColumn Header="حالة المشكلة" Binding="{Binding Status}" Width="85"/>
-                    <DataGridTextColumn Header="الأولوية" Binding="{Binding Priority}" Width="68"/>
-                    <DataGridTextColumn Header="الموظف المسؤول" Binding="{Binding ResponsibleEmployee.Name, TargetNullValue='غير محدد'}" Width="105"/>
-                    <DataGridTextColumn Header="تاريخ الإنشاء" Binding="{Binding CreatedDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="90" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                    <DataGridTextColumn Header="وصف المشكلة" Binding="{Binding ProblemDescription}" Width="1.3*" MinWidth="135"/>
+                    <DataGridTextColumn Header="رقم الشكوى" Binding="{Binding CaseNumber, TargetNullValue='—'}" Width="112" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="1.05*" MinWidth="105"/>
+                    <DataGridTextColumn Header="عنوان القضية" Binding="{Binding Title, TargetNullValue='—'}" Width="1.0*" MinWidth="105"/>
+                    <DataGridTextColumn Header="رقم المشترك" Binding="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}" Width="140" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="التصنيف" Binding="{Binding Category.CategoryName}" Width="90"/>
+                    <DataGridTextColumn Header="حالة المشكلة" Binding="{Binding Status}" Width="80"/>
+                    <DataGridTextColumn Header="الأولوية" Binding="{Binding Priority}" Width="64"/>
+                    <DataGridTextColumn Header="الموظف المسؤول" Binding="{Binding ResponsibleEmployee.Name, TargetNullValue='غير محدد'}" Width="98"/>
+                    <DataGridTextColumn Header="تاريخ الإنشاء" Binding="{Binding CreatedDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="88" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="وصف المشكلة" Binding="{Binding ProblemDescription}" Width="1.15*" MinWidth="115"/>
                 </DataGrid.Columns>
             </DataGrid>
 

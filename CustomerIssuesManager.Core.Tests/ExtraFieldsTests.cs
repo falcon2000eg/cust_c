@@ -251,22 +251,22 @@ public sealed class ExtraFieldsTests : IDisposable
         await caseService.ExportCasesToExcelAsync(exportCases, xlsxPath);
 
         var csvRows = ReadCsvRows(csvPath);
-        Assert.Equal("عنوان القضية", csvRows[0][13]);
-        var updatedRow = Assert.Single(csvRows.Skip(1), r => r[0] == "محمود عبد الفتاح");
-        Assert.Equal("تعديل عنوان الشكوى المالية", updatedRow[13]);
-        var nullTitleRow = Assert.Single(csvRows.Skip(1), r => r[0] == "هالة سمير");
-        Assert.Equal(string.Empty, nullTitleRow[13]);
-        var formulaRow = Assert.Single(csvRows.Skip(1), r => r[0] == "عميل اختبار معادلة");
-        Assert.Equal("'=SUM(A1:A5)", formulaRow[13]);
+        Assert.Equal("عنوان القضية", csvRows[0][14]);
+        var updatedRow = Assert.Single(csvRows.Skip(1), r => r[1] == "محمود عبد الفتاح");
+        Assert.Equal("تعديل عنوان الشكوى المالية", updatedRow[14]);
+        var nullTitleRow = Assert.Single(csvRows.Skip(1), r => r[1] == "هالة سمير");
+        Assert.Equal(string.Empty, nullTitleRow[14]);
+        var formulaRow = Assert.Single(csvRows.Skip(1), r => r[1] == "عميل اختبار معادلة");
+        Assert.Equal("'=SUM(A1:A5)", formulaRow[14]);
 
         using (var wb = new XLWorkbook(xlsxPath))
         {
             var ws = wb.Worksheets.First();
-            Assert.Equal("عنوان القضية", ws.Cell(1, 14).GetString());
+            Assert.Equal("عنوان القضية", ws.Cell(1, 15).GetString());
 
             int formulaExcelRow = Enumerable.Range(2, exportCases.Count)
-                .Single(r => ws.Cell(r, 1).GetString() == "عميل اختبار معادلة");
-            var formulaCell = ws.Cell(formulaExcelRow, 14);
+                .Single(r => ws.Cell(r, 2).GetString() == "عميل اختبار معادلة");
+            var formulaCell = ws.Cell(formulaExcelRow, 15);
             Assert.False(formulaCell.HasFormula);
             Assert.Equal(XLDataType.Text, formulaCell.DataType);
             Assert.Equal("=SUM(A1:A5)", formulaCell.GetString());
@@ -301,7 +301,7 @@ public sealed class ExtraFieldsTests : IDisposable
             Assert.Contains("عنوان القضية", listText);
             Assert.Contains("تعديل عنوان الشكوى المالية", listText);
             var table = Assert.Single(listDoc.Blocks.OfType<Table>());
-            Assert.Equal(10, table.Columns.Count);
+            Assert.Equal(11, table.Columns.Count);
             Assert.All(table.Columns, col => Assert.Equal(GridUnitType.Star, col.Width.GridUnitType));
         });
 

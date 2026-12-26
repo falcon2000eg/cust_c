@@ -27,6 +27,10 @@ public class AppDbContext : DbContext
             .Property(c => c.Priority)
             .HasDefaultValue(CasePriorities.Default);
 
+        modelBuilder.Entity<Case>()
+            .Property(c => c.CaseNumber)
+            .HasMaxLength(20);
+
         // إعدادات المصادقة والصلاحيات للموظفين
         modelBuilder.Entity<Employee>()
             .Property(e => e.PasswordHash)
@@ -93,6 +97,11 @@ public class AppDbContext : DbContext
             .OnDelete(DeleteBehavior.SetNull); // الاحتفاظ بسجل التدقيق عند حذف المشكلة
             
         // --- القيود الفريدة ---
+        modelBuilder.Entity<Case>()
+            .HasIndex(c => c.CaseNumber)
+            .IsUnique()
+            .HasFilter("\"CaseNumber\" IS NOT NULL");
+
         modelBuilder.Entity<Employee>()
             .HasIndex(e => e.PerformanceNumber)
             .IsUnique();

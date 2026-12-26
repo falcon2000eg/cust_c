@@ -112,8 +112,6 @@ public partial class MoveAttachmentDialog : Window
     {
         string rawQuery = SearchTextBox.Text?.Trim() ?? string.Empty;
         string normalizedQuery = ArabicTextNormalizer.Normalize(rawQuery);
-        string normalizedSubQuery = SubscriberNumberFormatter.StripSlashes(rawQuery);
-        bool hasSubDigits = !string.IsNullOrWhiteSpace(normalizedSubQuery);
 
         List<Case> filtered;
         if (string.IsNullOrEmpty(normalizedQuery))
@@ -123,14 +121,11 @@ public partial class MoveAttachmentDialog : Window
         else
         {
             filtered = _candidateCases.Where(c =>
+                CaseNumberHelper.MatchesSearch(c.CaseNumber, rawQuery) ||
                 c.Id.ToString().Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase) ||
                 ArabicTextNormalizer.ContainsPreNormalized(c.CustomerName, normalizedQuery) ||
                 ArabicTextNormalizer.ContainsPreNormalized(c.Title, normalizedQuery) ||
-                (!string.IsNullOrWhiteSpace(c.SubscriberNumber) && (
-                    c.SubscriberNumber.Contains(rawQuery, StringComparison.OrdinalIgnoreCase) ||
-                    (hasSubDigits &&
-                     SubscriberNumberFormatter.StripSlashes(c.SubscriberNumber)
-                         .Contains(normalizedSubQuery, StringComparison.OrdinalIgnoreCase)))))
+                SubscriberNumberFormatter.MatchesSearch(c.SubscriberNumber, rawQuery))
                 .ToList();
         }
 
@@ -227,10 +222,11 @@ public partial class MoveAttachmentDialog : Window
             ? "سيتم نقل الملف فعلياً إلى مجلد القضية المستهدفة وتحديث سجل التدقيق للقضيتين."
             : "هذا المرفق مرتبط بملف خارجي؛ سيتم نقل الربط فقط دون نقل أو تعديل الملف الأصلي على الجهاز.";
 
+        var targetCaseDisplay = CaseNumberHelper.GetDisplayNumber(targetCase);
         var confirmResult = WpfMessageBox.Show(
             $"هل أنت متأكد من نقل المرفق '{fileName}'؟\n\n" +
             $"من القضية رقم: {_sourceCaseId} ({_sourceCaseCustomerName})\n" +
-            $"إلى القضية رقم: {targetCase.Id} ({targetCase.CustomerName})\n\n" +
+            $"إلى الشكوى رقم: {targetCaseDisplay} ({targetCase.CustomerName})\n\n" +
             modeNote,
             "تأكيد نقل المرفق",
             MessageBoxButton.YesNo,
