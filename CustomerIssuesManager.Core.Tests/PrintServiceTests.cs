@@ -436,8 +436,10 @@ public sealed class PrintServiceTests : IDisposable
             Assert.Contains("2026", allText);
             Assert.Contains("2025", allText);
 
+            Assert.Contains("توزيع عمر الحالات النشطة", allText);
+
             var tables = doc.Blocks.OfType<Table>().ToList();
-            Assert.Equal(4, tables.Count);
+            Assert.Equal(5, tables.Count);
             foreach (var table in tables)
             {
                 Assert.All(table.Columns, col => Assert.Equal(GridUnitType.Star, col.Width.GridUnitType));

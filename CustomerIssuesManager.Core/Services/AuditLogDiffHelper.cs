@@ -92,6 +92,9 @@ public static class AuditLogDiffHelper
         ["CaseId"] = "رقم القضية",
         ["CaseNumber"] = "رقم الشكوى",
         ["CustomerName"] = "اسم العميل",
+        ["CustomerId"] = "رقم ملف المشترك",
+        ["NormalizedSubscriberNumber"] = "رقم المشترك الموحّد",
+        ["Notes"] = "ملاحظات",
         ["Title"] = "عنوان القضية",
         ["SubscriberNumber"] = "رقم المشترك",
         ["Phone"] = "رقم الهاتف",
@@ -127,6 +130,8 @@ public static class AuditLogDiffHelper
         ["DateReceived"] = "تاريخ الاستلام",
         ["ResponseContent"] = "محتوى الرد",
         ["ResponseDate"] = "تاريخ الرد",
+        ["RequiresReply"] = "تحتاج رد",
+        ["ExpectedReplyDate"] = "موعد الرد المتوقع",
         ["AuthorName"] = "كاتب المراسلة",
 
         // Attachment fields

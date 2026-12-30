@@ -37,6 +37,14 @@
                 </StackPanel>
 
                 <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button x:Name="OpenSubscriberProfileButton"
+                            Content="👤 ملف المشترك"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            IsEnabled="False"
+                            ToolTipService.ShowOnDisabled="True"
+                            ToolTip="اختر مشكلة تحتوي على رقم مشترك لعرض ملف المشترك وتاريخ شكاواه"
+                            Margin="0,2,8,2"
+                            Click="OpenSubscriberProfileButton_Click"/>
                     <Button x:Name="ExportButton"
                             Content="📊 تصدير Excel / CSV"
                             Style="{StaticResource SuccessButtonStyle}"
@@ -114,6 +122,16 @@
                               SelectionChanged="FilterComboBox_SelectionChanged"/>
                 </StackPanel>
 
+                <StackPanel Margin="0,3,10,3">
+                    <TextBlock Text="عمر النشطة:" Style="{StaticResource MutedTextStyle}" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                    <ComboBox x:Name="AgingFilterComboBox"
+                              Width="125"
+                              Height="32"
+                              VerticalContentAlignment="Center"
+                              ToolTip="تصفية الحالات النشطة حسب شريحة العمر"
+                              SelectionChanged="FilterComboBox_SelectionChanged"/>
+                </StackPanel>
+
                 <Button x:Name="ClearFiltersButton"
                         Content="🧹 مسح الفلاتر"
                         Style="{StaticResource SecondaryButtonStyle}"
@@ -131,6 +149,7 @@
             <DataGrid x:Name="CasesDataGrid"
                       Style="{StaticResource AppDataGridStyle}"
                       HorizontalScrollBarVisibility="Auto"
+                      SelectionChanged="CasesDataGrid_SelectionChanged"
                       MouseDoubleClick="CasesDataGrid_MouseDoubleClick">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="رقم الشكوى" Binding="{Binding CaseNumber, TargetNullValue='—'}" Width="112" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>

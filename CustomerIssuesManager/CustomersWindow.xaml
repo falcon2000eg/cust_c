@@ -1,0 +1,253 @@
+<Window x:Class="CustomerIssuesManager.CustomersWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="سجل المشتركين"
+        Width="1060"
+        Height="640"
+        MinWidth="760"
+        MinHeight="480"
+        WindowStartupLocation="CenterOwner"
+        FlowDirection="RightToLeft"
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="13"
+        Background="{StaticResource SurfaceMainBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="16,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <TextBlock Text="👤 سجل المشتركين" Style="{StaticResource PageHeaderTextStyle}"/>
+                    <TextBlock x:Name="HeaderSubtitleTextBlock"
+                               Text="إدارة بيانات المشتركين وعرض سجل جميع شكاوى كل مشترك (انقر مرتين لفتح ملف المشترك)"
+                               Style="{StaticResource HeaderSubtitleTextStyle}"
+                               Margin="0,2,0,0"/>
+                </StackPanel>
+
+                <Button Grid.Column="1"
+                        x:Name="RefreshButton"
+                        Content="🔄 تحديث"
+                        Style="{StaticResource SuccessButtonStyle}"
+                        VerticalAlignment="Center"
+                        ToolTip="تحديث قائمة المشتركين"
+                        Click="RefreshButton_Click"/>
+            </Grid>
+        </Border>
+
+        <!-- Search Bar -->
+        <Border Grid.Row="1"
+                Background="{StaticResource SurfaceWhiteBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="14,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBox Grid.Column="0"
+                         x:Name="SearchTextBox"
+                         Style="{StaticResource AppSearchBoxStyle}"
+                         ToolTip="ابحث باسم المشترك أو رقم المشترك (بشرطات أو بدون) أو رقم الهاتف أو العنوان أو الملاحظات"
+                         TextChanged="SearchTextBox_TextChanged"/>
+
+                <Button Grid.Column="1"
+                        x:Name="ClearSearchButton"
+                        Content="🧹 مسح"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Margin="8,0,0,0"
+                        IsEnabled="False"
+                        ToolTipService.ShowOnDisabled="True"
+                        ToolTip="مسح نص البحث"
+                        Click="ClearSearchButton_Click"/>
+
+                <TextBlock Grid.Column="2"
+                           x:Name="CountTextBlock"
+                           Text="إجمالي: 0 مشترك"
+                           Style="{StaticResource MutedTextStyle}"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center"
+                           Margin="12,0,0,0"/>
+            </Grid>
+        </Border>
+
+        <!-- Body: Customers DataGrid + Add/Edit Form Panel -->
+        <Grid Grid.Row="2" Margin="14,10,14,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.65*" MinWidth="420"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="*" MinWidth="290"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Customers List -->
+            <Grid Grid.Column="0">
+                <DataGrid x:Name="CustomersDataGrid"
+                          Style="{StaticResource AppDataGridStyle}"
+                          HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Auto"
+                          SelectionChanged="CustomersDataGrid_SelectionChanged"
+                          MouseDoubleClick="CustomersDataGrid_MouseDoubleClick">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="اسم المشترك" Binding="{Binding CustomerName}" Width="1.25*" MinWidth="130"/>
+                        <DataGridTextColumn Header="رقم المشترك" Binding="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}" Width="152" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="رقم الهاتف" Binding="{Binding Phone, TargetNullValue='—'}" Width="112" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="إجمالي الشكاوى" Binding="{Binding TotalCasesCount}" Width="92" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="مفتوحة" Binding="{Binding OpenCasesCount}" Width="68" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="آخر شكوى" Binding="{Binding LastCaseDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="96" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <Border x:Name="EmptyStatePanel"
+                        Style="{StaticResource EmptyStateOverlayStyle}"
+                        Margin="1,28,1,1">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock Text="👤" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                        <TextBlock x:Name="EmptyStateTitleTextBlock"
+                                   Text="لا يوجد مشتركون مسجلون حالياً"
+                                   Style="{StaticResource EmptyStateTitleStyle}"/>
+                        <TextBlock x:Name="EmptyStateHintTextBlock"
+                                   Text="يمكنك إضافة مشترك جديد من النموذج الجانبي، كما يتم ربط المشتركين تلقائياً عند تسجيل أي شكوى."
+                                   Style="{StaticResource EmptyStateHintStyle}"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Add / Edit Customer Form -->
+            <Border Grid.Column="2" Style="{StaticResource AppCardStyle}" Padding="14">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       x:Name="FormHeaderTextBlock"
+                                       Text="➕ إضافة مشترك جديد"
+                                       Style="{StaticResource SectionHeaderTextStyle}"
+                                       VerticalAlignment="Center"/>
+                            <Button Grid.Column="1"
+                                    x:Name="NewCustomerModeButton"
+                                    Content="جديد"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Padding="10,4"
+                                    FontSize="12"
+                                    ToolTip="تفريغ النموذج لإضافة مشترك جديد"
+                                    Click="NewCustomerModeButton_Click"/>
+                        </Grid>
+
+                        <Label Content="اسم المشترك: *" Style="{StaticResource FieldLabelStyle}"/>
+                        <TextBox x:Name="CustomerNameTextBox" Height="32" Padding="6,4" MaxLength="200" Margin="0,0,0,8"/>
+
+                        <Label Content="رقم المشترك: *" Style="{StaticResource FieldLabelStyle}"/>
+                        <TextBox x:Name="SubscriberNumberTextBox"
+                                 Height="32"
+                                 Padding="6,4"
+                                 MaxLength="64"
+                                 FlowDirection="LeftToRight"
+                                 TextAlignment="Right"
+                                 ToolTip="الصيغة القياسية: 01/09/15/15/01/01/00"
+                                 Margin="0,0,0,8"/>
+
+                        <Label Content="رقم الهاتف:" Style="{StaticResource MutedFieldLabelStyle}"/>
+                        <TextBox x:Name="PhoneTextBox"
+                                 Height="32"
+                                 Padding="6,4"
+                                 MaxLength="50"
+                                 FlowDirection="LeftToRight"
+                                 TextAlignment="Right"
+                                 Margin="0,0,0,8"/>
+
+                        <Label Content="العنوان:" Style="{StaticResource MutedFieldLabelStyle}"/>
+                        <TextBox x:Name="AddressTextBox"
+                                 Height="56"
+                                 Padding="6,4"
+                                 MaxLength="500"
+                                 TextWrapping="Wrap"
+                                 AcceptsReturn="True"
+                                 VerticalScrollBarVisibility="Auto"
+                                 Margin="0,0,0,8"/>
+
+                        <Label Content="ملاحظات:" Style="{StaticResource MutedFieldLabelStyle}"/>
+                        <TextBox x:Name="NotesTextBox"
+                                 Height="64"
+                                 Padding="6,4"
+                                 MaxLength="1000"
+                                 TextWrapping="Wrap"
+                                 AcceptsReturn="True"
+                                 VerticalScrollBarVisibility="Auto"
+                                 Margin="0,0,0,12"/>
+
+                        <Button x:Name="SaveCustomerButton"
+                                Content="💾 حفظ المشترك"
+                                Style="{StaticResource SuccessButtonStyle}"
+                                Height="36"
+                                Margin="0,0,0,8"
+                                ToolTip="حفظ بيانات المشترك"
+                                Click="SaveCustomerButton_Click"/>
+
+                        <TextBlock Text="ملاحظة: الإضافة والتعديل متاحة لجميع الموظفين، بينما الحذف متاح لمدير النظام فقط دون المساس بسجل الشكاوى."
+                                   Style="{StaticResource MutedTextStyle}"
+                                   FontSize="11.5"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <!-- Footer -->
+        <Border Grid.Row="3"
+                Background="{StaticResource SurfaceWhiteBrush}"
+                BorderBrush="{StaticResource BorderGridBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="14,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="OpenProfileButton"
+                            Content="👤 عرض ملف المشترك"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            IsEnabled="False"
+                            ToolTipService.ShowOnDisabled="True"
+                            ToolTip="اختر مشتركاً من الجدول لعرض ملفه وتاريخ شكاواه"
+                            Margin="0,2,8,2"
+                            Click="OpenProfileButton_Click"/>
+                    <Button x:Name="DeleteCustomerButton"
+                            Content="🗑 حذف المشترك (مدير فقط)"
+                            Style="{StaticResource DangerButtonStyle}"
+                            IsEnabled="False"
+                            ToolTipService.ShowOnDisabled="True"
+                            ToolTip="حذف ملف المشترك من السجل مع الإبقاء على جميع شكاواه (لمدير النظام فقط)"
+                            Margin="0,2,0,2"
+                            Click="DeleteCustomerButton_Click"/>
+                </WrapPanel>
+
+                <Button Grid.Column="1"
+                        x:Name="CloseButton"
+                        Content="إغلاق"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        MinWidth="95"
+                        IsCancel="True"
+                        Click="CloseButton_Click"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

@@ -42,6 +42,30 @@ public class Correspondence
 
     public DateTime? ResponseDate { get; set; }
 
+    /// <summary>
+    /// هل المراسلة تحتاج رد وتدخل في متابعة المراسلات بانتظار الرد (الافتراضي: نعم).
+    /// </summary>
+    public bool RequiresReply { get; set; } = true;
+
+    /// <summary>
+    /// موعد الرد المتوقع (اختياري — يجوز أن يكون في المستقبل).
+    /// </summary>
+    public DateTime? ExpectedReplyDate { get; set; }
+
+    [NotMapped]
+    public string RequiresReplyDisplay => RequiresReply ? "نعم" : "لا";
+
+    [NotMapped]
+    public bool IsReplyRecorded => ResponseDate.HasValue || !string.IsNullOrWhiteSpace(ResponseContent);
+
+    [NotMapped]
+    public bool IsExpectedReplyOverdue =>
+        RequiresReply &&
+        !IsReplyRecorded &&
+        ExpectedReplyDate.HasValue &&
+        ExpectedReplyDate.Value.Year > 1900 &&
+        ExpectedReplyDate.Value.Date < DateTime.Today;
+
     [Required]
     public int CreatedById { get; set; }
     [ForeignKey("CreatedById")]

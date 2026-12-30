@@ -61,6 +61,7 @@ namespace CustomerIssuesManager
                 || (EmployeeComboBox?.IsDropDownOpen ?? false)
                 || (YearComboBox?.IsDropDownOpen ?? false)
                 || (MonthComboBox?.IsDropDownOpen ?? false)
+                || (AgingBucketComboBox?.IsDropDownOpen ?? false)
                 || (DateFieldComboBox?.IsDropDownOpen ?? false);
         }
 
@@ -112,6 +113,9 @@ namespace CustomerIssuesManager
 
                 MonthComboBox.ItemsSource = CaseNumberHelper.GetMonthFilterOptions().ToList();
                 MonthComboBox.SelectedIndex = 0;
+
+                AgingBucketComboBox.ItemsSource = CaseAgingHelper.FilterOptions.ToList();
+                AgingBucketComboBox.SelectedIndex = 0;
 
                 var categories = (await _caseService.GetAvailableCategoriesAsync()).ToList();
                 categories.Insert(0, "الكل");
@@ -186,6 +190,7 @@ namespace CustomerIssuesManager
                     CustomerName = CustomerNameTextBox.Text.Trim(),
                     Title = TitleTextBox.Text.Trim(),
                     SubscriberNumber = SubscriberNumberFormatter.StripSlashes(SubscriberNumberTextBox.Text),
+                    Phone = PhoneTextBox.Text.Trim(),
                     Address = AddressTextBox.Text.Trim(),
                     ProblemDescription = ProblemDescriptionTextBox.Text.Trim(),
                     ActionsTaken = ActionsTakenTextBox.Text.Trim(),
@@ -220,6 +225,12 @@ namespace CustomerIssuesManager
                     CaseNumberHelper.TryParseMonthFilter(selectedMonth, out int month))
                 {
                     criteria.Month = month;
+                }
+
+                if (AgingBucketComboBox.SelectedItem is string selectedAging &&
+                    CaseAgingHelper.IsSpecificAgingFilter(selectedAging))
+                {
+                    criteria.AgingBucket = selectedAging;
                 }
 
                 if (DateFieldComboBox.SelectedItem is ComboBoxItem selectedDateField)
@@ -286,6 +297,7 @@ namespace CustomerIssuesManager
             CustomerNameTextBox.Clear();
             TitleTextBox.Clear();
             SubscriberNumberTextBox.Clear();
+            PhoneTextBox.Clear();
             AddressTextBox.Clear();
             ProblemDescriptionTextBox.Clear();
             ActionsTakenTextBox.Clear();
@@ -294,6 +306,7 @@ namespace CustomerIssuesManager
 
             if (YearComboBox.Items.Count > 0) YearComboBox.SelectedIndex = 0;
             if (MonthComboBox.Items.Count > 0) MonthComboBox.SelectedIndex = 0;
+            if (AgingBucketComboBox.Items.Count > 0) AgingBucketComboBox.SelectedIndex = 0;
             if (CategoryComboBox.Items.Count > 0) CategoryComboBox.SelectedIndex = 0;
             if (StatusComboBox.Items.Count > 0) StatusComboBox.SelectedIndex = 0;
             if (EmployeeComboBox.Items.Count > 0) EmployeeComboBox.SelectedIndex = 0;

@@ -14,9 +14,11 @@ public class SearchCriteria
     public string? CustomerName { get; set; }
     public string? Title { get; set; }
     public string? SubscriberNumber { get; set; }
+    public string? Phone { get; set; }
     public string? Address { get; set; }
     public string? Status { get; set; }
     public string? Category { get; set; }
+    public string? AgingBucket { get; set; }
     public string? CorrespondenceText { get; set; }
     public string? AttachmentText { get; set; }
     public string? EmployeeName { get; set; }
@@ -34,6 +36,7 @@ public static class SearchFieldTypes
     public const string CustomerName = "اسم العميل";
     public const string Title = "عنوان القضية";
     public const string SubscriberNumber = "رقم المشترك";
+    public const string Phone = "رقم الهاتف";
     public const string Address = "العنوان";
     public const string Category = "تصنيف المشكلة";
     public const string Status = "حالة المشكلة";

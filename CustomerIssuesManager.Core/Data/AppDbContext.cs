@@ -9,6 +9,7 @@ public class AppDbContext : DbContext
 
     public DbSet<Employee> Employees { get; set; }
     public DbSet<IssueCategory> IssueCategories { get; set; }
+    public DbSet<Customer> Customers { get; set; }
     public DbSet<Case> Cases { get; set; }
     public DbSet<Correspondence> Correspondences { get; set; }
     public DbSet<Attachment> Attachments { get; set; }
@@ -58,6 +59,55 @@ public class AppDbContext : DbContext
             .Property(co => co.IsDeleted)
             .IsRequired()
             .HasDefaultValue(false);
+
+        modelBuilder.Entity<Correspondence>()
+            .Property(co => co.RequiresReply)
+            .IsRequired()
+            .HasDefaultValue(true);
+
+        modelBuilder.Entity<Customer>()
+            .Property(cu => cu.CustomerName)
+            .IsRequired()
+            .HasMaxLength(200);
+
+        modelBuilder.Entity<Customer>()
+            .Property(cu => cu.SubscriberNumber)
+            .IsRequired()
+            .HasMaxLength(64);
+
+        modelBuilder.Entity<Customer>()
+            .Property(cu => cu.NormalizedSubscriberNumber)
+            .IsRequired()
+            .HasMaxLength(64);
+
+        modelBuilder.Entity<Customer>()
+            .HasOne(cu => cu.CreatedBy)
+            .WithMany()
+            .HasForeignKey(cu => cu.CreatedById)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<Customer>()
+            .HasOne(cu => cu.ModifiedBy)
+            .WithMany()
+            .HasForeignKey(cu => cu.ModifiedById)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<Customer>()
+            .HasIndex(cu => cu.NormalizedSubscriberNumber)
+            .IsUnique()
+            .HasFilter("\"NormalizedSubscriberNumber\" IS NOT NULL AND trim(\"NormalizedSubscriberNumber\") <> ''");
+
+        modelBuilder.Entity<Customer>()
+            .HasIndex(cu => cu.CustomerName);
+
+        modelBuilder.Entity<Customer>()
+            .HasIndex(cu => cu.Phone);
+
+        modelBuilder.Entity<Case>()
+            .HasOne(c => c.Customer)
+            .WithMany(cu => cu.Cases)
+            .HasForeignKey(c => c.CustomerId)
+            .OnDelete(DeleteBehavior.SetNull);
 
         modelBuilder.Entity<Correspondence>()
             .HasOne(co => co.DeletedBy)
@@ -180,6 +230,15 @@ public class AppDbContext : DbContext
             .HasIndex(c => c.SubscriberNumber);
 
         modelBuilder.Entity<Case>()
+            .HasIndex(c => c.CustomerId);
+
+        modelBuilder.Entity<Case>()
+            .HasIndex(c => c.ReceivedDate);
+
+        modelBuilder.Entity<Case>()
+            .HasIndex(c => c.Phone);
+
+        modelBuilder.Entity<Case>()
             .HasIndex(c => c.Status);
 
         modelBuilder.Entity<Case>()
@@ -210,6 +269,9 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<Correspondence>()
             .HasIndex(c => c.ManualReferenceNumber);
+
+        modelBuilder.Entity<Correspondence>()
+            .HasIndex(c => new { c.RequiresReply, c.ExpectedReplyDate });
 
         modelBuilder.Entity<Attachment>()
             .HasIndex(a => a.CaseId);

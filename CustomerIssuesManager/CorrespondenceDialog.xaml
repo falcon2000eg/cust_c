@@ -168,10 +168,53 @@
                 <!-- Optional Tracking & Reply Section -->
                 <Separator Margin="0,2,0,10"/>
 
-                <TextBlock Text="بيانات الاستلام والرد (اختياري)"
+                <TextBlock Text="متابعة الرد المتوقع والاستلام (اختياري)"
                            Style="{StaticResource SectionHeaderTextStyle}"
                            Foreground="{StaticResource PrimaryBrush}"
-                           Margin="0,0,0,10"/>
+                           Margin="0,0,0,8"/>
+
+                <!-- RequiresReply & ExpectedReplyDate with Quick Presets -->
+                <Border Style="{StaticResource AppSubtleCardStyle}" Margin="0,0,0,12" Padding="10,8">
+                    <StackPanel>
+                        <CheckBox x:Name="RequiresReplyCheckBox"
+                                  Content="تحتاج رد (إظهارها في قائمة المراسلات بانتظار الرد)"
+                                  IsChecked="True"
+                                  FontWeight="SemiBold"
+                                  Foreground="{StaticResource TextPrimaryBrush}"
+                                  VerticalContentAlignment="Center"
+                                  Margin="0,0,0,8"
+                                  Checked="RequiresReplyCheckBox_Changed"
+                                  Unchecked="RequiresReplyCheckBox_Changed"/>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                <Label Content="موعد الرد المتوقع (اختياري — يقبل التواريخ المستقبلية):"
+                                       Style="{StaticResource MutedFieldLabelStyle}"/>
+                                <DatePicker x:Name="ExpectedReplyDatePicker"
+                                            Height="34"
+                                            VerticalContentAlignment="Center"
+                                            ToolTipService.ShowOnDisabled="True"
+                                            ToolTip="حدد موعد الرد المتوقع (اختياري، ويمكن أن يكون تاريخاً مستقبلياً)"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Bottom">
+                                <TextBlock Text="اختيار سريع:" Style="{StaticResource MutedTextStyle}" FontSize="11.5" Margin="0,0,0,3"/>
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button x:Name="Preset3DaysButton" Content="+3 أيام" Style="{StaticResource SecondaryButtonStyle}" Padding="7,4" FontSize="11.5" Margin="0,0,4,0" ToolTipService.ShowOnDisabled="True" Click="ExpectedReplyPreset_Click" Tag="3"/>
+                                    <Button x:Name="Preset7DaysButton" Content="+7 أيام" Style="{StaticResource SecondaryButtonStyle}" Padding="7,4" FontSize="11.5" Margin="0,0,4,0" ToolTipService.ShowOnDisabled="True" Click="ExpectedReplyPreset_Click" Tag="7"/>
+                                    <Button x:Name="Preset14DaysButton" Content="+14 يوم" Style="{StaticResource SecondaryButtonStyle}" Padding="7,4" FontSize="11.5" Margin="0,0,4,0" ToolTipService.ShowOnDisabled="True" Click="ExpectedReplyPreset_Click" Tag="14"/>
+                                    <Button x:Name="Preset30DaysButton" Content="+30 يوم" Style="{StaticResource SecondaryButtonStyle}" Padding="7,4" FontSize="11.5" Margin="0,0,4,0" ToolTipService.ShowOnDisabled="True" Click="ExpectedReplyPreset_Click" Tag="30"/>
+                                    <Button x:Name="ClearExpectedReplyButton" Content="مسح" Style="{StaticResource SecondaryButtonStyle}" Padding="7,4" FontSize="11.5" ToolTipService.ShowOnDisabled="True" Click="ClearExpectedReplyButton_Click"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
 
                 <!-- DateReceived & ResponseDate -->
                 <Grid Margin="0,0,0,12">

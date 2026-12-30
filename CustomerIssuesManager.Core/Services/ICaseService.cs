@@ -1,5 +1,7 @@
 using CustomerIssuesManager.Core.Models;
+using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace CustomerIssuesManager.Core.Services
@@ -57,9 +59,35 @@ namespace CustomerIssuesManager.Core.Services
         // New methods for print and export functionality
         Task<string> GenerateCaseReportAsync(int caseId);
         Task<string> ExportCasesToCsvAsync(IEnumerable<Case> cases, string filePath);
+        Task<string> ExportCasesToCsvAsync(
+            IEnumerable<Case> cases,
+            string filePath,
+            IProgress<ExportProgressInfo>? progress = null,
+            CancellationToken cancellationToken = default);
         Task<string> ExportCasesToExcelAsync(IEnumerable<Case> cases, string filePath);
+        Task<string> ExportCasesToExcelAsync(
+            IEnumerable<Case> cases,
+            string filePath,
+            IProgress<ExportProgressInfo>? progress = null,
+            CancellationToken cancellationToken = default);
+        Task<string> ExportAgingReportToExcelAsync(
+            CaseStatistics statistics,
+            IEnumerable<Case> activeCases,
+            string filePath,
+            IProgress<ExportProgressInfo>? progress = null,
+            CancellationToken cancellationToken = default);
         Task<IEnumerable<Case>> GetCasesForExportAsync();
         Task<CaseStatistics> GetCaseStatisticsAsync();
+
+        // Standalone Subscriber Registry & Profile (Customers)
+        Task<List<CustomerListItem>> GetCustomersAsync(string? searchTerm = null);
+        Task<Customer?> GetCustomerByIdAsync(int customerId);
+        Task<Customer?> GetCustomerBySubscriberNumberAsync(string subscriberNumber);
+        Task<Customer> CreateCustomerAsync(Customer customer, int actorId);
+        Task<Customer> UpdateCustomerAsync(Customer customer, int actorId);
+        Task DeleteCustomerAsync(int customerId, int? actorId = null);
+        Task<SubscriberProfileSummary?> GetSubscriberProfileAsync(string subscriberNumber);
+        Task<SubscriberProfileSummary?> GetSubscriberProfileByCustomerIdAsync(int customerId);
         
         // New methods for yearly numbering and search
         Task<string> GetNextYearlySequenceNumberAsync(int year);

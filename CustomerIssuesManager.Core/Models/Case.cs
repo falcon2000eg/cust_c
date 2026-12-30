@@ -62,6 +62,9 @@ public class Case
     public string? Title { get; set; }
 
     public string? SubscriberNumber { get; set; }
+    public int? CustomerId { get; set; }
+    [ForeignKey("CustomerId")]
+    public virtual Customer? Customer { get; set; }
     public string? Phone { get; set; }
     public string? Address { get; set; }
 

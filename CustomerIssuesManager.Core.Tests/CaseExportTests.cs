@@ -30,7 +30,13 @@ public class CaseExportTests : IDisposable
         "رقم الهاتف",
         "تاريخ الاستلام",
         "تاريخ الحل",
-        "عنوان القضية"
+        "عنوان القضية",
+        "العنوان",
+        "وصف المشكلة",
+        "الإجراءات المتخذة",
+        "آخر قراءة عداد",
+        "تاريخ آخر قراءة",
+        "مبلغ المديونية"
     };
 
     private readonly string _tempRoot;
@@ -86,7 +92,13 @@ public class CaseExportTests : IDisposable
         DateTime? receivedDate = null,
         DateTime? solvedDate = null,
         string? title = null,
-        string? caseNumber = "2025-03-0001")
+        string? caseNumber = "2025-03-0001",
+        string? address = null,
+        string? problemDescription = null,
+        string? actionsTaken = null,
+        decimal? lastMeterReading = null,
+        DateTime? lastReadingDate = null,
+        decimal? debtAmount = null)
     {
         var category = new IssueCategory { Id = 1, CategoryName = categoryName };
         var creator = new Employee { Id = 1, Name = createdByName, PerformanceNumber = "EMP-001", IsActive = true };
@@ -117,6 +129,12 @@ public class CaseExportTests : IDisposable
             ResponsibleEmployeeId = responsible?.Id,
             ResponsibleEmployee = responsible,
             Phone = phone,
+            Address = address,
+            ProblemDescription = problemDescription,
+            ActionsTaken = actionsTaken,
+            LastMeterReading = lastMeterReading,
+            LastReadingDate = lastReadingDate,
+            DebtAmount = debtAmount,
             ReceivedDate = receivedDate,
             SolvedDate = solvedDate
         };
@@ -165,7 +183,13 @@ public class CaseExportTests : IDisposable
             phone: "01098765432",
             receivedDate: new DateTime(2025, 3, 14),
             solvedDate: new DateTime(2025, 3, 16, 15, 0, 0),
-            title: "شكوى انقطاع غاز متكرر");
+            title: "شكوى انقطاع غاز متكرر",
+            address: "شارع التحرير - الدقي",
+            problemDescription: "انقطاع الغاز منذ يومين",
+            actionsTaken: "تم إرسال فني الصيانة",
+            lastMeterReading: 1450.5m,
+            lastReadingDate: new DateTime(2025, 3, 10),
+            debtAmount: 320.75m);
 
         var filePath = Path.Combine(_tempRoot, "cases.csv");
         await service.ExportCasesToCsvAsync(new[] { caseItem }, filePath);
@@ -196,7 +220,13 @@ public class CaseExportTests : IDisposable
             "01098765432",
             "2025-03-14",
             "2025-03-16 15:00",
-            "شكوى انقطاع غاز متكرر"
+            "شكوى انقطاع غاز متكرر",
+            "شارع التحرير - الدقي",
+            "انقطاع الغاز منذ يومين",
+            "تم إرسال فني الصيانة",
+            "1450.5",
+            "2025-03-10",
+            "320.75"
         }, rows[1]);
     }
 
@@ -221,7 +251,13 @@ public class CaseExportTests : IDisposable
             phone: "01098765432",
             receivedDate: new DateTime(2025, 3, 14),
             solvedDate: new DateTime(2025, 3, 16, 15, 0, 0),
-            title: "شكوى انقطاع غاز متكرر");
+            title: "شكوى انقطاع غاز متكرر",
+            address: "شارع التحرير - الدقي",
+            problemDescription: "انقطاع الغاز منذ يومين",
+            actionsTaken: "تم إرسال فني الصيانة",
+            lastMeterReading: 1450.5m,
+            lastReadingDate: new DateTime(2025, 3, 10),
+            debtAmount: 320.75m);
 
         var filePath = Path.Combine(_tempRoot, "cases.xlsx");
         await service.ExportCasesToExcelAsync(new[] { caseItem }, filePath);
@@ -260,7 +296,13 @@ public class CaseExportTests : IDisposable
             "01098765432",
             "2025-03-14",
             "2025-03-16 15:00",
-            "شكوى انقطاع غاز متكرر"
+            "شكوى انقطاع غاز متكرر",
+            "شارع التحرير - الدقي",
+            "انقطاع الغاز منذ يومين",
+            "تم إرسال فني الصيانة",
+            "1450.5",
+            "2025-03-10",
+            "320.75"
         };
 
         for (int col = 1; col <= expectedValues.Length; col++)

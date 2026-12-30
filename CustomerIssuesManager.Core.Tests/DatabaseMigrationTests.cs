@@ -47,10 +47,10 @@ public class DatabaseMigrationTests : IDisposable
         Assert.True(File.Exists(dbPath));
         Assert.False(result.WasLegacyBootstrapped);
         Assert.False(result.BackupCreated);
-        Assert.Equal(15, result.AppliedMigrations.Count);
+        Assert.Equal(16, result.AppliedMigrations.Count);
 
         var appliedHistory = await GetMigrationHistoryAsync(dbPath);
-        Assert.Equal(15, appliedHistory.Count);
+        Assert.Equal(16, appliedHistory.Count);
         Assert.Contains(DatabaseMigrationService.InitialCreateMigrationId, appliedHistory.Keys);
         Assert.Contains(DatabaseMigrationService.AddEnhancedCategoriesMigrationId, appliedHistory.Keys);
         Assert.Contains(appliedHistory.Keys, id => id.EndsWith("_SyncExistingSchema", StringComparison.Ordinal));
@@ -66,6 +66,7 @@ public class DatabaseMigrationTests : IDisposable
         Assert.Contains(appliedHistory.Keys, id => id.EndsWith("_MigrateAttachmentPathsToRelative", StringComparison.Ordinal));
         Assert.Contains(appliedHistory.Keys, id => id.EndsWith("_AddCaseConcurrencyVersion", StringComparison.Ordinal));
         Assert.Contains(appliedHistory.Keys, id => id.EndsWith("_AddSoftDeleteAndSequenceCounters", StringComparison.Ordinal));
+        Assert.Contains(appliedHistory.Keys, id => id.EndsWith("_AddCustomersRegistryAndReplyTracking", StringComparison.Ordinal));
         Assert.All(appliedHistory.Values, v => Assert.Equal("8.0.0", v));
 
         var admin = await context.Employees.SingleAsync(e => e.Id == 1);
@@ -111,6 +112,14 @@ public class DatabaseMigrationTests : IDisposable
         Assert.True(await ColumnExistsAsync(dbPath, "Correspondences", "DeletedById"));
         Assert.True(await IsColumnNullableAsync(dbPath, "Correspondences", "DeletedById"));
         Assert.True(await TableExistsAsync(dbPath, "SequenceCounters"));
+        Assert.True(await TableExistsAsync(dbPath, "Customers"));
+        Assert.True(await ColumnExistsAsync(dbPath, "Cases", "CustomerId"));
+        Assert.True(await IsColumnNullableAsync(dbPath, "Cases", "CustomerId"));
+        Assert.True(await ColumnExistsAsync(dbPath, "Correspondences", "RequiresReply"));
+        Assert.False(await IsColumnNullableAsync(dbPath, "Correspondences", "RequiresReply"));
+        Assert.True(await ColumnExistsAsync(dbPath, "Correspondences", "ExpectedReplyDate"));
+        Assert.True(await IsColumnNullableAsync(dbPath, "Correspondences", "ExpectedReplyDate"));
+        Assert.Equal("SET NULL", await GetForeignKeyOnDeleteAsync(dbPath, "Cases", "CustomerId"));
         Assert.Equal("SET NULL", await GetForeignKeyOnDeleteAsync(dbPath, "Cases", "ResponsibleEmployeeId"));
         Assert.Equal("SET NULL", await GetForeignKeyOnDeleteAsync(dbPath, "Cases", "DeletedById"));
         Assert.Equal("SET NULL", await GetForeignKeyOnDeleteAsync(dbPath, "Correspondences", "DeletedById"));
@@ -145,7 +154,7 @@ public class DatabaseMigrationTests : IDisposable
         Assert.True(File.Exists(result.BackupFilePath));
         Assert.True(new FileInfo(result.BackupFilePath!).Length > 0);
 
-        Assert.Equal(12, result.AppliedMigrations.Count);
+        Assert.Equal(13, result.AppliedMigrations.Count);
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_PreserveAuditLogsOnCaseDelete", StringComparison.Ordinal));
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddCorrespondenceReplyFields", StringComparison.Ordinal));
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddCasePriority", StringComparison.Ordinal));
@@ -158,9 +167,10 @@ public class DatabaseMigrationTests : IDisposable
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_MigrateAttachmentPathsToRelative", StringComparison.Ordinal));
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddCaseConcurrencyVersion", StringComparison.Ordinal));
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddSoftDeleteAndSequenceCounters", StringComparison.Ordinal));
+        Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddCustomersRegistryAndReplyTracking", StringComparison.Ordinal));
 
         var appliedHistory = await GetMigrationHistoryAsync(dbPath);
-        Assert.Equal(15, appliedHistory.Count);
+        Assert.Equal(16, appliedHistory.Count);
         Assert.All(appliedHistory.Values, v => Assert.Equal("8.0.0", v));
 
         Assert.True(await ColumnExistsAsync(dbPath, "Attachments", "FileSize"));
@@ -184,6 +194,9 @@ public class DatabaseMigrationTests : IDisposable
 
         var savedCase = await verifyContext.Cases.SingleAsync(c => c.Id == 10);
         Assert.Equal("أحمد محمود", savedCase.CustomerName);
+        Assert.NotNull(savedCase.CustomerId);
+        var backfilledCustomer = await verifyContext.Customers.SingleAsync(cu => cu.Id == savedCase.CustomerId);
+        Assert.Equal("01/09/15/15/01/01/00", backfilledCustomer.NormalizedSubscriberNumber);
         Assert.Null(savedCase.Title);
         Assert.Equal("متوسطة", savedCase.Priority);
         Assert.Null(savedCase.ResponsibleEmployeeId);
@@ -212,6 +225,8 @@ public class DatabaseMigrationTests : IDisposable
         Assert.Null(savedCorr.DateReceived);
         Assert.Null(savedCorr.ResponseContent);
         Assert.Null(savedCorr.ResponseDate);
+        Assert.True(savedCorr.RequiresReply);
+        Assert.Null(savedCorr.ExpectedReplyDate);
     }
 
     [Fact]
@@ -233,7 +248,7 @@ public class DatabaseMigrationTests : IDisposable
         Assert.NotNull(result.BackupFilePath);
         Assert.True(File.Exists(result.BackupFilePath));
 
-        Assert.Equal(13, result.AppliedMigrations.Count);
+        Assert.Equal(14, result.AppliedMigrations.Count);
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_SyncExistingSchema", StringComparison.Ordinal));
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_PreserveAuditLogsOnCaseDelete", StringComparison.Ordinal));
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddCorrespondenceReplyFields", StringComparison.Ordinal));
@@ -247,6 +262,7 @@ public class DatabaseMigrationTests : IDisposable
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_MigrateAttachmentPathsToRelative", StringComparison.Ordinal));
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddCaseConcurrencyVersion", StringComparison.Ordinal));
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddSoftDeleteAndSequenceCounters", StringComparison.Ordinal));
+        Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddCustomersRegistryAndReplyTracking", StringComparison.Ordinal));
 
         Assert.True(await ColumnExistsAsync(dbPath, "Attachments", "FileSize"));
         Assert.True(await IsColumnNullableAsync(dbPath, "AuditLogs", "CaseId"));
@@ -269,6 +285,9 @@ public class DatabaseMigrationTests : IDisposable
 
         var savedCase = await verifyContext.Cases.SingleAsync(c => c.Id == 10);
         Assert.Equal("أحمد محمود", savedCase.CustomerName);
+        Assert.NotNull(savedCase.CustomerId);
+        var backfilledCustomer = await verifyContext.Customers.SingleAsync(cu => cu.Id == savedCase.CustomerId);
+        Assert.Equal("01/09/15/15/01/01/00", backfilledCustomer.NormalizedSubscriberNumber);
         Assert.Null(savedCase.Title);
         Assert.Equal("متوسطة", savedCase.Priority);
         Assert.Null(savedCase.ResponsibleEmployeeId);
@@ -295,6 +314,108 @@ public class DatabaseMigrationTests : IDisposable
         Assert.Null(savedCorr.DateReceived);
         Assert.Null(savedCorr.ResponseContent);
         Assert.Null(savedCorr.ResponseDate);
+        Assert.True(savedCorr.RequiresReply);
+        Assert.Null(savedCorr.ExpectedReplyDate);
+    }
+
+    [Fact]
+    public async Task Migration16_BackfillsMergesCanonicalAndArabicDigitSubscribers_PreservesLegacyAndConstraints()
+    {
+        var dbPath = Path.Combine(_tempRoot, "migration16_parity.db");
+        var backupDir = Path.Combine(_tempRoot, "backups_m16");
+
+        // Step 1: Migrate a fresh DB ONLY up to Migration #15 (before AddCustomersRegistryAndReplyTracking)
+        await using (var setupContext = CreateContext(dbPath))
+        {
+            var migrator = Microsoft.EntityFrameworkCore.Infrastructure.AccessorExtensions
+                .GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>(setupContext.Database);
+            await migrator.MigrateAsync("20261230181712_AddSoftDeleteAndSequenceCounters");
+        }
+
+        // Step 2: Seed pre-Migration-16 cases with canonical, Arabic-digit unslashed, empty/null, legacy, and soft-deleted subscribers
+        var cs = new SqliteConnectionStringBuilder(DatabasePathResolver.BuildConnectionString(dbPath))
+        {
+            Pooling = false
+        }.ToString();
+        await using (var conn = new SqliteConnection(cs))
+        {
+            await conn.OpenAsync();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO "Cases" ("Id", "CaseNumber", "CustomerName", "SubscriberNumber", "Phone", "Address", "CategoryId", "Status", "Priority", "CreatedDate", "CreatedById", "RowVersion", "IsDeleted")
+                VALUES
+                    (101, '2025-01-0001', 'عميل صيغة قياسية', '01/09/15/15/01/01/00', '01001112222', 'القاهرة', 1, 'جديدة', 'متوسطة', '2025-01-10 09:00:00', 1, 1, 0),
+                    (102, '2025-02-0001', 'عميل أرقام عربية', '٠١٠٩١٥١٥٠١٠١٠٠', '01009998888', 'الجيزة', 1, 'قيد التنفيذ', 'متوسطة', '2025-02-10 09:00:00', 1, 1, 0),
+                    (103, '2025-03-0001', 'عميل بدون رقم مشترك', NULL, NULL, NULL, 1, 'جديدة', 'متوسطة', '2025-03-10 09:00:00', 1, 1, 0),
+                    (104, '2025-04-0001', 'عميل رقم فارغ', '   ', NULL, NULL, 1, 'جديدة', 'متوسطة', '2025-04-10 09:00:00', 1, 1, 0),
+                    (105, '2025-05-0001', 'عميل قديم غير قياسي', '  legacy-abc 42  ', '01220001111', 'الإسكندرية', 1, 'جديدة', 'متوسطة', '2025-05-10 09:00:00', 1, 1, 0),
+                    (106, '2025-06-0001', 'عميل محذوف مؤقتاً', '99/88/77/66/55/44/33', NULL, NULL, 1, 'جديدة', 'متوسطة', '2025-06-10 09:00:00', 1, 1, 1);
+
+                INSERT INTO "AuditLogs" ("Id", "CaseId", "ActionType", "ActionDescription", "PerformedById", "PerformedByName", "Timestamp")
+                VALUES (501, 101, 'إنشاء', 'اختبار سجل التدقيق', 1, 'مدير النظام', '2025-01-10 09:00:00');
+                """;
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        // Step 3: Run Migration #16 via DatabaseMigrationService
+        var backupService = new BackupService(dbPath, backupDir);
+        var migrationService = new DatabaseMigrationService(backupService);
+        await using (var migrateContext = CreateContext(dbPath))
+        {
+            var result = await migrationService.InitializeDatabaseAsync(migrateContext, backupDir);
+            Assert.Single(result.AppliedMigrations);
+            Assert.EndsWith("_AddCustomersRegistryAndReplyTracking", result.AppliedMigrations[0], StringComparison.Ordinal);
+        }
+
+        // Step 4: Verify exact SQL <-> C# normalization parity, single merged Customer, legacy handling, soft-delete exclusion, and preserved constraints
+        await using var verifyContext = CreateContext(dbPath);
+        var customers = await verifyContext.Customers.AsNoTracking().OrderBy(c => c.Id).ToListAsync();
+        Assert.Equal(2, customers.Count); // Only canonical merged subscriber + legacy subscriber (NOT null/empty, NOT soft-deleted)
+
+        var expectedCanonicalNorm = SubscriberNumberFormatter.NormalizeForLookup("٠١٠٩١٥١٥٠١٠١٠٠");
+        Assert.Equal("01/09/15/15/01/01/00", expectedCanonicalNorm);
+        var mergedCustomer = Assert.Single(customers, c => c.NormalizedSubscriberNumber == expectedCanonicalNorm);
+        Assert.Equal("01/09/15/15/01/01/00", mergedCustomer.SubscriberNumber);
+        Assert.Equal("عميل أرقام عربية", mergedCustomer.CustomerName); // Latest Id (102) wins
+
+        var expectedLegacyNorm = SubscriberNumberFormatter.NormalizeForLookup("  legacy-abc 42  ");
+        Assert.Equal("LEGACY-ABC 42", expectedLegacyNorm);
+        var legacyCustomer = Assert.Single(customers, c => c.NormalizedSubscriberNumber == expectedLegacyNorm);
+        Assert.Equal("legacy-abc 42", legacyCustomer.SubscriberNumber);
+
+        var case101 = await verifyContext.Cases.SingleAsync(c => c.Id == 101);
+        var case102 = await verifyContext.Cases.SingleAsync(c => c.Id == 102);
+        var case103 = await verifyContext.Cases.SingleAsync(c => c.Id == 103);
+        var case104 = await verifyContext.Cases.SingleAsync(c => c.Id == 104);
+        var case105 = await verifyContext.Cases.SingleAsync(c => c.Id == 105);
+
+        Assert.Equal(mergedCustomer.Id, case101.CustomerId);
+        Assert.Equal(mergedCustomer.Id, case102.CustomerId);
+        Assert.Null(case103.CustomerId);
+        Assert.Null(case104.CustomerId);
+        Assert.Equal(legacyCustomer.Id, case105.CustomerId);
+
+        // Lookup parity via CaseService.GetCustomerBySubscriberNumberAsync
+        var caseService = new CaseService(verifyContext);
+        var lookup1 = await caseService.GetCustomerBySubscriberNumberAsync("01091515010100");
+        var lookup2 = await caseService.GetCustomerBySubscriberNumberAsync("٠١/٠٩/١٥/١٥/٠١/٠١/٠٠");
+        var lookup3 = await caseService.GetCustomerBySubscriberNumberAsync("01-09-15-15-01-01-00");
+        var lookupLegacy = await caseService.GetCustomerBySubscriberNumberAsync("legacy-abc 42");
+        var lookupDeleted = await caseService.GetCustomerBySubscriberNumberAsync("99/88/77/66/55/44/33");
+
+        Assert.NotNull(lookup1);
+        Assert.Equal(mergedCustomer.Id, lookup1!.Id);
+        Assert.Equal(mergedCustomer.Id, lookup2!.Id);
+        Assert.Equal(mergedCustomer.Id, lookup3!.Id);
+        Assert.NotNull(lookupLegacy);
+        Assert.Equal(legacyCustomer.Id, lookupLegacy!.Id);
+        Assert.Null(lookupDeleted);
+
+        // Verify SQLite Cases table rebuild preserved IX_Cases_CaseNumber, AuditLogs ON DELETE SET NULL, and zero FK violations
+        Assert.True(await IndexExistsAsync(dbPath, "IX_Cases_CaseNumber"));
+        Assert.Equal("SET NULL", await GetForeignKeyOnDeleteAsync(dbPath, "AuditLogs", "CaseId"));
+        Assert.Equal("SET NULL", await GetForeignKeyOnDeleteAsync(dbPath, "Cases", "CustomerId"));
+        Assert.Empty(await GetForeignKeyViolationsAsync(dbPath));
     }
 
     [Fact]
@@ -531,6 +652,25 @@ public class DatabaseMigrationTests : IDisposable
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = $name LIMIT 1;";
         cmd.Parameters.AddWithValue("$name", tableName);
+        var exists = await cmd.ExecuteScalarAsync() != null;
+        SqliteConnection.ClearAllPools();
+        return exists;
+    }
+
+    private static async Task<bool> IndexExistsAsync(string dbPath, string indexName)
+    {
+        var cs = new SqliteConnectionStringBuilder
+        {
+            DataSource = dbPath,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false
+        }.ToString();
+
+        await using var connection = new SqliteConnection(cs);
+        await connection.OpenAsync();
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = $name LIMIT 1;";
+        cmd.Parameters.AddWithValue("$name", indexName);
         var exists = await cmd.ExecuteScalarAsync() != null;
         SqliteConnection.ClearAllPools();
         return exists;

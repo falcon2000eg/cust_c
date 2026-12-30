@@ -980,6 +980,46 @@ namespace CustomerIssuesManager.Core.Services
                             AddKeyValueRow(table,
                                 "إجمالي المرفقات", statistics.TotalAttachments.ToString(CultureInfo.InvariantCulture), true,
                                 "إجمالي المراسلات", statistics.TotalCorrespondences.ToString(CultureInfo.InvariantCulture), true);
+
+                            AddKeyValueRow(table,
+                                "مراسلات بانتظار الرد", statistics.PendingReplyCorrespondencesCount.ToString(CultureInfo.InvariantCulture), true,
+                                "متأخرة عن الموعد المتوقع", statistics.OverdueExpectedReplyCorrespondencesCount.ToString(CultureInfo.InvariantCulture), true);
+                        });
+
+                        // Active Case Aging Breakdown (UI-P1-7)
+                        col.Item().Element(e => ComposeSectionHeading(e, "توزيع عمر الحالات النشطة (Aging)"));
+                        col.Item().Table(table =>
+                        {
+                            table.ColumnsDefinition(columns =>
+                            {
+                                columns.RelativeColumn(3.2f);
+                                columns.RelativeColumn(1.4f);
+                                columns.RelativeColumn(1.4f);
+                            });
+
+                            table.Header(header =>
+                            {
+                                AddTableHeaderCell(header, "الشريحة العمرية");
+                                AddTableHeaderCell(header, "عدد الحالات النشطة");
+                                AddTableHeaderCell(header, "النسبة من النشطة");
+                            });
+
+                            var agingItems = new (string Label, int Count)[]
+                            {
+                                (CaseAgingHelper.UnderOneYear, statistics.ActiveCasesUnderOneYear),
+                                (CaseAgingHelper.OneToThreeYears, statistics.ActiveCasesOneToThreeYears),
+                                (CaseAgingHelper.ThreeToFiveYears, statistics.ActiveCasesThreeToFiveYears),
+                                (CaseAgingHelper.OverFiveYears, statistics.ActiveCasesOverFiveYears)
+                            };
+
+                            for (int i = 0; i < agingItems.Length; i++)
+                            {
+                                var (label, count) = agingItems[i];
+                                var bg = i % 2 == 1 ? AlternatingRowHex : WhiteHex;
+                                AddTableBodyCell(table, label, bg);
+                                AddTableBodyCell(table, count.ToString(CultureInfo.InvariantCulture), bg, isLtr: true);
+                                AddTableBodyCell(table, FormatPercentage(count, statistics.ActiveCases), bg, isLtr: true);
+                            }
                         });
 
                         // Breakdown by Category

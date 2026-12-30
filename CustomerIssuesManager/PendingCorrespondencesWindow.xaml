@@ -161,6 +161,10 @@
                                 Content="حرجة 14+ يوم (0)"
                                 Style="{StaticResource PendingFilterChipStyle}"
                                 Click="FilterOverdue14Button_Click"/>
+                        <Button x:Name="FilterOverdueExpectedButton"
+                                Content="تجاوزت الموعد المتوقع (0)"
+                                Style="{StaticResource PendingFilterChipStyle}"
+                                Click="FilterOverdueExpectedButton_Click"/>
                     </WrapPanel>
 
                     <TextBlock Grid.Column="1"
@@ -220,6 +224,8 @@
                     <DataGridTextColumn Header="الموضوع" Binding="{Binding Subject, TargetNullValue='—'}" Width="1.2*" MinWidth="140"/>
                     <DataGridTextColumn Header="الرقم المرجعي" Binding="{Binding ManualReferenceNumber, TargetNullValue='—'}" Width="105" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                     <DataGridTextColumn Header="تاريخ الإرسال" Binding="{Binding SentDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="98" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="الرد المتوقع" Binding="{Binding ExpectedReplyDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="98" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="حالة الموعد" Binding="{Binding ExpectedReplyStatusLabel}" Width="105"/>
                     <DataGridTextColumn Header="حالة الشكوى" Binding="{Binding CaseStatus}" Width="88"/>
                     <DataGridTextColumn Header="الأولوية" Binding="{Binding CasePriority}" Width="78"/>
                 </DataGrid.Columns>

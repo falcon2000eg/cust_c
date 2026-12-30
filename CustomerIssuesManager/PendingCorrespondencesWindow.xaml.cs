@@ -19,7 +19,8 @@ public partial class PendingCorrespondencesWindow : Window
     {
         All,
         Overdue7Days,
-        Overdue14Days
+        Overdue14Days,
+        OverdueExpectedReply
     }
 
     private readonly ICaseService _caseService;
@@ -51,6 +52,11 @@ public partial class PendingCorrespondencesWindow : Window
     {
         WindowBoundsHelper.ClampToWorkArea(this);
         await LoadPendingCorrespondencesAsync();
+    }
+
+    public void StartWithOverdueExpectedReplyFilter()
+    {
+        _overdueFilter = OverdueFilterMode.OverdueExpectedReply;
     }
 
     public async Task ReloadAfterDatabaseRestoreAsync()
@@ -96,14 +102,16 @@ public partial class PendingCorrespondencesWindow : Window
         int totalCount = _allPendingItems.Count;
         int overdue7Count = _allPendingItems.Count(x => x.WaitingDays >= 7);
         int overdue14Count = _allPendingItems.Count(x => x.WaitingDays >= 14);
+        int overdueExpectedCount = _allPendingItems.Count(x => x.IsOverdueExpectedReply);
 
         FilterAllButton.Content = $"الكل ({totalCount})";
         FilterOverdue7Button.Content = $"متأخرة 7+ أيام ({overdue7Count})";
         FilterOverdue14Button.Content = $"حرجة 14+ يوم ({overdue14Count})";
+        FilterOverdueExpectedButton.Content = $"تجاوزت الموعد المتوقع ({overdueExpectedCount})";
 
         HeaderSummaryTextBlock.Text = totalCount == 0
             ? "لا توجد مراسلات بانتظار الرد حالياً"
-            : $"إجمالي المراسلات بانتظار الرد: {totalCount} | متأخرة (7+ أيام): {overdue7Count} | حرجة (14+ يوم): {overdue14Count}";
+            : $"إجمالي بانتظار الرد: {totalCount} | تجاوزت الموعد المتوقع: {overdueExpectedCount} | متأخرة 7+ أيام: {overdue7Count} | حرجة 14+ يوم: {overdue14Count}";
 
         UpdateFilterChipStyles();
     }
@@ -119,6 +127,7 @@ public partial class PendingCorrespondencesWindow : Window
         FilterAllButton.Style = _overdueFilter == OverdueFilterMode.All ? activeStyle : normalStyle;
         FilterOverdue7Button.Style = _overdueFilter == OverdueFilterMode.Overdue7Days ? activeStyle : normalStyle;
         FilterOverdue14Button.Style = _overdueFilter == OverdueFilterMode.Overdue14Days ? activeStyle : normalStyle;
+        FilterOverdueExpectedButton.Style = _overdueFilter == OverdueFilterMode.OverdueExpectedReply ? activeStyle : normalStyle;
     }
 
     private void ApplyFilter()
@@ -135,6 +144,11 @@ public partial class PendingCorrespondencesWindow : Window
             }
 
             if (_overdueFilter == OverdueFilterMode.Overdue14Days && item.WaitingDays < 14)
+            {
+                return false;
+            }
+
+            if (_overdueFilter == OverdueFilterMode.OverdueExpectedReply && !item.IsOverdueExpectedReply)
             {
                 return false;
             }
@@ -236,6 +250,15 @@ public partial class PendingCorrespondencesWindow : Window
         _overdueFilter = _overdueFilter == OverdueFilterMode.Overdue14Days
             ? OverdueFilterMode.All
             : OverdueFilterMode.Overdue14Days;
+        UpdateFilterChipStyles();
+        ApplyFilter();
+    }
+
+    private void FilterOverdueExpectedButton_Click(object sender, RoutedEventArgs e)
+    {
+        _overdueFilter = _overdueFilter == OverdueFilterMode.OverdueExpectedReply
+            ? OverdueFilterMode.All
+            : OverdueFilterMode.OverdueExpectedReply;
         UpdateFilterChipStyles();
         ApplyFilter();
     }
@@ -347,7 +370,9 @@ public partial class PendingCorrespondencesWindow : Window
                     MessageContent = dialog.MessageContent,
                     DateReceived = dialog.DateReceived,
                     ResponseContent = dialog.ResponseContent,
-                    ResponseDate = dialog.ResponseDate
+                    ResponseDate = dialog.ResponseDate,
+                    RequiresReply = dialog.RequiresReply,
+                    ExpectedReplyDate = dialog.ExpectedReplyDate
                 };
 
                 using (BusyScope.Enter(RefreshButton, OpenCaseButton, RecordReplyButton))

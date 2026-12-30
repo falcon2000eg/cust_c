@@ -129,6 +129,11 @@ namespace CustomerIssuesManager
             }
 
             var adminVisibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
+            if (AdminActionsGroupBorder != null)
+            {
+                AdminActionsGroupBorder.Visibility = adminVisibility;
+            }
+
             if (OpenEmployeesButton != null)
             {
                 OpenEmployeesButton.Visibility = adminVisibility;
@@ -243,6 +248,26 @@ namespace CustomerIssuesManager
                         if (CasesThisYearLabel != null) CasesThisYearLabel.Text = statistics.CasesThisYear.ToString();
                         if (TotalAttachmentsLabel != null) TotalAttachmentsLabel.Text = statistics.TotalAttachments.ToString();
                         if (TotalCorrespondencesLabel != null) TotalCorrespondencesLabel.Text = statistics.TotalCorrespondences.ToString();
+                        if (TotalCustomersLabel != null) TotalCustomersLabel.Text = statistics.TotalCustomers.ToString();
+
+                        // Update Aging distribution cards (UI-P1-7)
+                        if (AgingUnderOneYearLabel != null) AgingUnderOneYearLabel.Text = statistics.ActiveCasesUnderOneYear.ToString();
+                        if (AgingOneToThreeYearsLabel != null) AgingOneToThreeYearsLabel.Text = statistics.ActiveCasesOneToThreeYears.ToString();
+                        if (AgingThreeToFiveYearsLabel != null) AgingThreeToFiveYearsLabel.Text = statistics.ActiveCasesThreeToFiveYears.ToString();
+                        if (AgingOverFiveYearsLabel != null) AgingOverFiveYearsLabel.Text = statistics.ActiveCasesOverFiveYears.ToString();
+
+                        if (PendingRepliesSummaryLabel != null)
+                        {
+                            PendingRepliesSummaryLabel.Text =
+                                $"مراسلات بانتظار الرد: {statistics.PendingReplyCorrespondencesCount} | تجاوزت الموعد المتوقع: {statistics.OverdueExpectedReplyCorrespondencesCount}";
+                        }
+
+                        if (OpenOverdueRepliesButton != null)
+                        {
+                            OpenOverdueRepliesButton.Content = statistics.OverdueExpectedReplyCorrespondencesCount > 0
+                                ? $"⏳ المتأخرة ({statistics.OverdueExpectedReplyCorrespondencesCount})"
+                                : "⏳ عرض المتأخرة";
+                        }
 
                         // Update detailed information
                         if (AverageResolutionTimeLabel != null)
@@ -350,6 +375,25 @@ namespace CustomerIssuesManager
                 SolvedProgressBar.Value = 0;
                 ClosedProgressBar.Value = 0;
             }
+
+            if (statistics.ActiveCases > 0)
+            {
+                if (AgingUnderOneYearProgressBar != null)
+                    AgingUnderOneYearProgressBar.Value = (double)statistics.ActiveCasesUnderOneYear / statistics.ActiveCases * 100;
+                if (AgingOneToThreeYearsProgressBar != null)
+                    AgingOneToThreeYearsProgressBar.Value = (double)statistics.ActiveCasesOneToThreeYears / statistics.ActiveCases * 100;
+                if (AgingThreeToFiveYearsProgressBar != null)
+                    AgingThreeToFiveYearsProgressBar.Value = (double)statistics.ActiveCasesThreeToFiveYears / statistics.ActiveCases * 100;
+                if (AgingOverFiveYearsProgressBar != null)
+                    AgingOverFiveYearsProgressBar.Value = (double)statistics.ActiveCasesOverFiveYears / statistics.ActiveCases * 100;
+            }
+            else
+            {
+                if (AgingUnderOneYearProgressBar != null) AgingUnderOneYearProgressBar.Value = 0;
+                if (AgingOneToThreeYearsProgressBar != null) AgingOneToThreeYearsProgressBar.Value = 0;
+                if (AgingThreeToFiveYearsProgressBar != null) AgingThreeToFiveYearsProgressBar.Value = 0;
+                if (AgingOverFiveYearsProgressBar != null) AgingOverFiveYearsProgressBar.Value = 0;
+            }
         }
 
         public async Task ReloadAfterDatabaseRestoreAsync()
@@ -422,7 +466,10 @@ namespace CustomerIssuesManager
             }
         }
 
-        private void OpenMainWindowWithOptionalSearchResults(List<Case>? searchResults = null, int? selectedCaseId = null)
+        private void OpenMainWindowWithOptionalSearchResults(
+            List<Case>? searchResults = null,
+            int? selectedCaseId = null,
+            MainWindowInitialFilter? initialFilter = null)
         {
             var app = System.Windows.Application.Current;
             var openedMainWindow = false;
@@ -437,6 +484,10 @@ namespace CustomerIssuesManager
                 if (searchResults != null)
                 {
                     mainWindow.SetInitialSearchResults(searchResults, selectedCaseId);
+                }
+                else if (initialFilter != null)
+                {
+                    mainWindow.SetInitialFilter(initialFilter);
                 }
                 mainWindow.Show();
                 openedMainWindow = true;
@@ -465,11 +516,93 @@ namespace CustomerIssuesManager
             OpenMainWindowWithOptionalSearchResults();
         }
 
+        private void DrillDownTotalCases_Click(object sender, RoutedEventArgs e) =>
+            OpenMainWindowWithOptionalSearchResults();
+
+        private void DrillDownNewCases_Click(object sender, RoutedEventArgs e) =>
+            OpenMainWindowWithOptionalSearchResults(initialFilter: new MainWindowInitialFilter { StatusFilter = "جديدة" });
+
+        private void DrillDownInProgressCases_Click(object sender, RoutedEventArgs e) =>
+            OpenMainWindowWithOptionalSearchResults(initialFilter: new MainWindowInitialFilter { StatusFilter = "قيد التنفيذ" });
+
+        private void DrillDownSolvedCases_Click(object sender, RoutedEventArgs e) =>
+            OpenMainWindowWithOptionalSearchResults(initialFilter: new MainWindowInitialFilter { StatusFilter = "تم حلها" });
+
+        private void DrillDownClosedCases_Click(object sender, RoutedEventArgs e) =>
+            OpenMainWindowWithOptionalSearchResults(initialFilter: new MainWindowInitialFilter { StatusFilter = "مغلقة" });
+
+        private void DrillDownActiveCases_Click(object sender, RoutedEventArgs e) =>
+            OpenMainWindowWithOptionalSearchResults(initialFilter: new MainWindowInitialFilter { ActiveOnly = true });
+
+        private void DrillDownThisMonthCases_Click(object sender, RoutedEventArgs e)
+        {
+            var today = DateTime.Today;
+            OpenMainWindowWithOptionalSearchResults(initialFilter: new MainWindowInitialFilter
+            {
+                YearFilter = today.Year,
+                MonthFilter = today.Month
+            });
+        }
+
+        private void DrillDownThisYearCases_Click(object sender, RoutedEventArgs e) =>
+            OpenMainWindowWithOptionalSearchResults(initialFilter: new MainWindowInitialFilter { YearFilter = DateTime.Today.Year });
+
+        private void DrillDownAgingUnder1Year_Click(object sender, RoutedEventArgs e) =>
+            OpenMainWindowWithOptionalSearchResults(initialFilter: new MainWindowInitialFilter { AgingBucketFilter = CaseAgingHelper.UnderOneYear });
+
+        private void DrillDownAging1To3Years_Click(object sender, RoutedEventArgs e) =>
+            OpenMainWindowWithOptionalSearchResults(initialFilter: new MainWindowInitialFilter { AgingBucketFilter = CaseAgingHelper.OneToThreeYears });
+
+        private void DrillDownAging3To5Years_Click(object sender, RoutedEventArgs e) =>
+            OpenMainWindowWithOptionalSearchResults(initialFilter: new MainWindowInitialFilter { AgingBucketFilter = CaseAgingHelper.ThreeToFiveYears });
+
+        private void DrillDownAgingOver5Years_Click(object sender, RoutedEventArgs e) =>
+            OpenMainWindowWithOptionalSearchResults(initialFilter: new MainWindowInitialFilter { AgingBucketFilter = CaseAgingHelper.OverFiveYears });
+
+        private async void OpenCustomers_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var customersWindow = _serviceProvider.GetRequiredService<CustomersWindow>();
+                customersWindow.Owner = this;
+                customersWindow.ShowDialog();
+
+                if (customersWindow.HasChanges)
+                {
+                    using (BusyScope.Enter(RefreshButton))
+                    {
+                        await LoadStatistics();
+                        await LoadActiveCases();
+                        await LoadPendingCorrespondencesCountAsync();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _notificationService?.ShowNotification($"خطأ في فتح سجل المشتركين: {ex.Message}", NotificationType.Error);
+            }
+        }
+
+        private async void OpenOverdueRepliesButton_Click(object sender, RoutedEventArgs e)
+        {
+            await OpenPendingCorrespondencesInternalAsync(startWithOverdueExpectedReply: true);
+        }
+
         private async void OpenPendingCorrespondences_Click(object sender, RoutedEventArgs e)
+        {
+            await OpenPendingCorrespondencesInternalAsync(startWithOverdueExpectedReply: false);
+        }
+
+        private async Task OpenPendingCorrespondencesInternalAsync(bool startWithOverdueExpectedReply)
         {
             try
             {
                 var pendingWindow = _serviceProvider.GetRequiredService<PendingCorrespondencesWindow>();
+                if (startWithOverdueExpectedReply)
+                {
+                    pendingWindow.StartWithOverdueExpectedReplyFilter();
+                }
+
                 pendingWindow.Owner = this;
                 var dialogResult = pendingWindow.ShowDialog();
 
@@ -497,6 +630,141 @@ namespace CustomerIssuesManager
             catch (Exception ex)
             {
                 _notificationService?.ShowNotification($"خطأ في فتح نافذة المراسلات بانتظار الرد: {ex.Message}", NotificationType.Error);
+            }
+        }
+
+        private void ActiveCasesDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (OpenActiveCaseSubscriberProfileButton == null)
+            {
+                return;
+            }
+
+            bool hasSubscriber = ActiveCasesDataGrid?.SelectedItem is Case selected &&
+                                 !string.IsNullOrWhiteSpace(selected.SubscriberNumber);
+            OpenActiveCaseSubscriberProfileButton.IsEnabled = hasSubscriber;
+            OpenActiveCaseSubscriberProfileButton.ToolTip = hasSubscriber
+                ? "عرض ملف المشترك وتاريخ جميع شكاواه"
+                : "اختر مشكلة تحتوي على رقم مشترك لعرض ملف المشترك وسجل شكاواه";
+        }
+
+        private async void OpenActiveCaseSubscriberProfile_Click(object sender, RoutedEventArgs e)
+        {
+            if (ActiveCasesDataGrid?.SelectedItem is not Case selected ||
+                string.IsNullOrWhiteSpace(selected.SubscriberNumber))
+            {
+                return;
+            }
+
+            try
+            {
+                var profileWindow = _serviceProvider.GetRequiredService<SubscriberProfileWindow>();
+                profileWindow.Owner = this;
+                if (selected.CustomerId.HasValue && selected.CustomerId.Value > 0)
+                {
+                    profileWindow.InitializeForCustomerId(selected.CustomerId.Value, selected.SubscriberNumber);
+                }
+                else
+                {
+                    profileWindow.InitializeForSubscriberNumber(selected.SubscriberNumber);
+                }
+
+                profileWindow.ShowDialog();
+                if (profileWindow.HasChanges)
+                {
+                    using (BusyScope.Enter(RefreshButton))
+                    {
+                        await LoadStatistics();
+                        await LoadActiveCases();
+                        await LoadPendingCorrespondencesCountAsync();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _notificationService?.ShowNotification($"خطأ في فتح ملف المشترك: {ex.Message}", NotificationType.Error);
+            }
+        }
+
+        private async void ExportAgingExcelButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                CaseStatistics? stats;
+                List<Case> activeCases;
+                using (BusyScope.Enter(ExportAgingExcelButton))
+                {
+                    stats = await EnsureStatisticsLoadedAsync();
+                    activeCases = (await _caseService.GetActiveCasesAsync()).ToList();
+                }
+
+                if (stats == null)
+                {
+                    WpfMessageBox.Show(
+                        "بيانات الإحصائيات غير جاهزة حالياً. يرجى الضغط على تحديث والمحاولة مرة أخرى.",
+                        "تنبيه",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                    return;
+                }
+
+                var saveFileDialog = new Microsoft.Win32.SaveFileDialog
+                {
+                    Title = "تصدير تقرير عمر الحالات النشطة (Excel)",
+                    Filter = "ملف Excel (*.xlsx)|*.xlsx",
+                    DefaultExt = ".xlsx",
+                    AddExtension = true,
+                    FileName = $"cases_aging_report_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx"
+                };
+
+                if (saveFileDialog.ShowDialog(this) != true)
+                {
+                    return;
+                }
+
+                var filePath = saveFileDialog.FileName;
+                if (!string.Equals(Path.GetExtension(filePath), ".xlsx", StringComparison.OrdinalIgnoreCase))
+                {
+                    filePath += ".xlsx";
+                }
+
+                var progressDialog = new ExportProgressDialog(
+                    "📊 تصدير تقرير عمر الحالات النشطة",
+                    (progress, token) => _caseService.ExportAgingReportToExcelAsync(stats, activeCases, filePath, progress, token))
+                {
+                    Owner = this
+                };
+
+                progressDialog.ShowDialog();
+
+                if (progressDialog.WasCancelled)
+                {
+                    _notificationService?.ShowNotification("تم إلغاء عملية التصدير ولم يتم حفظ أي ملف.", NotificationType.Warning);
+                    return;
+                }
+
+                if (progressDialog.ExportException != null)
+                {
+                    WpfMessageBox.Show(
+                        $"تعذر تصدير تقرير عمر الحالات:\n{progressDialog.ExportException.Message}",
+                        "خطأ في التصدير",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Error);
+                    return;
+                }
+
+                if (progressDialog.IsCompleted)
+                {
+                    _notificationService?.ShowNotification($"تم تصدير تقرير عمر الحالات ({activeCases.Count} حالة نشطة) بنجاح", NotificationType.Success);
+                }
+            }
+            catch (Exception ex)
+            {
+                WpfMessageBox.Show(
+                    $"تعذر تصدير تقرير عمر الحالات:\n{ex.Message}",
+                    "خطأ في التصدير",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
             }
         }
 

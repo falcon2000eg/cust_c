@@ -74,7 +74,8 @@ namespace CustomerIssuesManager
             return (StatusFilterComboBox?.IsDropDownOpen ?? false)
                 || (YearFilterComboBox?.IsDropDownOpen ?? false)
                 || (MonthFilterComboBox?.IsDropDownOpen ?? false)
-                || (PriorityFilterComboBox?.IsDropDownOpen ?? false);
+                || (PriorityFilterComboBox?.IsDropDownOpen ?? false)
+                || (AgingFilterComboBox?.IsDropDownOpen ?? false);
         }
 
         public async Task ReloadAfterDatabaseRestoreAsync()
@@ -110,6 +111,7 @@ namespace CustomerIssuesManager
             var previousYear = YearFilterComboBox.SelectedItem as string;
             var previousMonth = MonthFilterComboBox.SelectedItem as string;
             var previousPriority = PriorityFilterComboBox.SelectedItem as string;
+            var previousAging = AgingFilterComboBox.SelectedItem as string;
 
             var statuses = new List<string> { CaseFilterHelper.AllSentinel };
             statuses.AddRange(DefaultStatuses);
@@ -137,6 +139,7 @@ namespace CustomerIssuesManager
 
             var priorities = new List<string> { CaseFilterHelper.AllSentinel };
             priorities.AddRange(CasePriorities.All);
+            var agingOptions = CaseAgingHelper.FilterOptions.ToList();
 
             _isUpdatingFilters = true;
             try
@@ -164,6 +167,12 @@ namespace CustomerIssuesManager
                     !string.IsNullOrWhiteSpace(previousPriority) && priorities.Contains(previousPriority)
                         ? previousPriority
                         : CaseFilterHelper.AllSentinel;
+
+                AgingFilterComboBox.ItemsSource = agingOptions;
+                AgingFilterComboBox.SelectedItem =
+                    !string.IsNullOrWhiteSpace(previousAging) && agingOptions.Contains(previousAging)
+                        ? previousAging
+                        : CaseFilterHelper.AllSentinel;
             }
             finally
             {
@@ -183,15 +192,17 @@ namespace CustomerIssuesManager
             var yearFilter = YearFilterComboBox?.SelectedItem as string;
             var monthFilter = MonthFilterComboBox?.SelectedItem as string;
             var priorityFilter = PriorityFilterComboBox?.SelectedItem as string;
+            var agingFilter = AgingFilterComboBox?.SelectedItem as string;
 
             _filteredCases = _allCases
-                .Where(c => MatchesAllCasesFilter(c, searchTerm, statusFilter, yearFilter, monthFilter, priorityFilter))
+                .Where(c => MatchesAllCasesFilter(c, searchTerm, statusFilter, yearFilter, monthFilter, priorityFilter, agingFilter))
                 .ToList();
 
             CasesDataGrid.ItemsSource = null;
             CasesDataGrid.ItemsSource = _filteredCases;
 
             UpdateCountAndEmptyState();
+            UpdateSubscriberProfileButtonState();
         }
 
         private static bool MatchesAllCasesFilter(
@@ -200,7 +211,8 @@ namespace CustomerIssuesManager
             string? statusFilter,
             string? yearFilter,
             string? monthFilter,
-            string? priorityFilter)
+            string? priorityFilter,
+            string? agingFilter)
         {
             if (!string.IsNullOrWhiteSpace(searchTerm))
             {
@@ -209,11 +221,16 @@ namespace CustomerIssuesManager
                 bool matchesCustomer = ArabicTextNormalizer.ContainsPreNormalized(caseItem.CustomerName, normalizedSearch);
                 bool matchesTitle = ArabicTextNormalizer.ContainsPreNormalized(caseItem.Title, normalizedSearch);
                 bool matchesSubscriber = SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, searchTerm);
+                bool matchesPhone = CaseFilterHelper.MatchesPhone(caseItem.Phone, searchTerm);
+                bool matchesAddress = ArabicTextNormalizer.ContainsPreNormalized(caseItem.Address, normalizedSearch);
                 bool matchesDescription = ArabicTextNormalizer.ContainsPreNormalized(caseItem.ProblemDescription, normalizedSearch);
+                bool matchesActions = ArabicTextNormalizer.ContainsPreNormalized(caseItem.ActionsTaken, normalizedSearch);
                 bool matchesCategory = ArabicTextNormalizer.ContainsPreNormalized(caseItem.Category?.CategoryName, normalizedSearch);
                 bool matchesResponsible = ArabicTextNormalizer.ContainsPreNormalized(caseItem.ResponsibleEmployee?.Name, normalizedSearch);
 
-                if (!matchesCaseNumber && !matchesCustomer && !matchesTitle && !matchesSubscriber && !matchesDescription && !matchesCategory && !matchesResponsible)
+                if (!matchesCaseNumber && !matchesCustomer && !matchesTitle && !matchesSubscriber &&
+                    !matchesPhone && !matchesAddress && !matchesDescription && !matchesActions &&
+                    !matchesCategory && !matchesResponsible)
                 {
                     return false;
                 }
@@ -226,13 +243,11 @@ namespace CustomerIssuesManager
                 return false;
             }
 
+            var effectiveDate = CaseAgingHelper.GetEffectiveCaseDate(caseItem);
             if (!string.IsNullOrWhiteSpace(yearFilter) &&
                 !string.Equals(yearFilter, CaseFilterHelper.AllSentinel, StringComparison.Ordinal))
             {
-                if (!caseItem.CreatedDate.HasValue ||
-                    caseItem.CreatedDate.Value == DateTime.MinValue ||
-                    caseItem.CreatedDate.Value.Year <= 1900 ||
-                    caseItem.CreatedDate.Value.Year.ToString() != yearFilter)
+                if (!effectiveDate.HasValue || effectiveDate.Value.Year.ToString() != yearFilter)
                 {
                     return false;
                 }
@@ -240,10 +255,7 @@ namespace CustomerIssuesManager
 
             if (CaseNumberHelper.TryParseMonthFilter(monthFilter, out int targetMonth))
             {
-                if (!caseItem.CreatedDate.HasValue ||
-                    caseItem.CreatedDate.Value == DateTime.MinValue ||
-                    caseItem.CreatedDate.Value.Year <= 1900 ||
-                    caseItem.CreatedDate.Value.Month != targetMonth)
+                if (!effectiveDate.HasValue || effectiveDate.Value.Month != targetMonth)
                 {
                     return false;
                 }
@@ -259,7 +271,61 @@ namespace CustomerIssuesManager
                 }
             }
 
+            if (!CaseAgingHelper.MatchesAgingFilter(caseItem, agingFilter))
+            {
+                return false;
+            }
+
             return true;
+        }
+
+        private void UpdateSubscriberProfileButtonState()
+        {
+            if (OpenSubscriberProfileButton == null)
+            {
+                return;
+            }
+
+            bool hasSubscriber = CasesDataGrid?.SelectedItem is Case selected &&
+                                 !string.IsNullOrWhiteSpace(selected.SubscriberNumber);
+            OpenSubscriberProfileButton.IsEnabled = hasSubscriber;
+            OpenSubscriberProfileButton.ToolTip = hasSubscriber
+                ? "عرض ملف المشترك وتاريخ جميع شكاواه"
+                : "اختر مشكلة تحتوي على رقم مشترك لعرض ملف المشترك وتاريخ شكاواه";
+        }
+
+        private void CasesDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            UpdateSubscriberProfileButtonState();
+        }
+
+        private async void OpenSubscriberProfileButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (CasesDataGrid.SelectedItem is not Case selected ||
+                string.IsNullOrWhiteSpace(selected.SubscriberNumber))
+            {
+                return;
+            }
+
+            var profileWindow = new SubscriberProfileWindow(_caseService, _employeeService, _fileManagerService)
+            {
+                Owner = this
+            };
+            if (selected.CustomerId.HasValue && selected.CustomerId.Value > 0)
+            {
+                profileWindow.InitializeForCustomerId(selected.CustomerId.Value, selected.SubscriberNumber);
+            }
+            else
+            {
+                profileWindow.InitializeForSubscriberNumber(selected.SubscriberNumber);
+            }
+
+            profileWindow.ShowDialog();
+            if (profileWindow.HasChanges)
+            {
+                HasChanges = true;
+                await ReloadAfterDatabaseRestoreAsync();
+            }
         }
 
         private void UpdateCountAndEmptyState()
@@ -310,6 +376,7 @@ namespace CustomerIssuesManager
                 if (YearFilterComboBox.Items.Count > 0) YearFilterComboBox.SelectedIndex = 0;
                 if (MonthFilterComboBox.Items.Count > 0) MonthFilterComboBox.SelectedIndex = 0;
                 if (PriorityFilterComboBox.Items.Count > 0) PriorityFilterComboBox.SelectedIndex = 0;
+                if (AgingFilterComboBox.Items.Count > 0) AgingFilterComboBox.SelectedIndex = 0;
             }
             finally
             {
@@ -381,7 +448,7 @@ namespace CustomerIssuesManager
             }
         }
 
-        private async void ExportButton_Click(object sender, RoutedEventArgs e)
+        private void ExportButton_Click(object sender, RoutedEventArgs e)
         {
             var rowsToExport = _filteredCases.ToList();
             if (rowsToExport.Count == 0)
@@ -429,31 +496,55 @@ namespace CustomerIssuesManager
 
             try
             {
-                using (BusyScope.Enter(ExportButton, PrintButton))
+                var progressDialog = new ExportProgressDialog(
+                    exportAsCsv ? "📊 تصدير المشاكل إلى CSV" : "📊 تصدير المشاكل إلى Excel",
+                    (progress, token) => exportAsCsv
+                        ? _caseService.ExportCasesToCsvAsync(rowsToExport, filePath, progress, token)
+                        : _caseService.ExportCasesToExcelAsync(rowsToExport, filePath, progress, token))
                 {
-                    if (exportAsCsv)
-                    {
-                        await _caseService.ExportCasesToCsvAsync(rowsToExport, filePath);
-                    }
-                    else
-                    {
-                        await _caseService.ExportCasesToExcelAsync(rowsToExport, filePath);
-                    }
+                    Owner = this
+                };
+
+                progressDialog.ShowDialog();
+
+                if (progressDialog.WasCancelled)
+                {
+                    WpfMessageBox.Show(
+                        "تم إلغاء عملية التصدير ولم يتم حفظ أي ملف.",
+                        "تم إلغاء التصدير",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                    return;
                 }
 
-                WpfMessageBox.Show(
-                    $"تم تصدير {rowsToExport.Count} مشكلة بنجاح إلى:\n{filePath}",
-                    "تم التصدير بنجاح",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
-            }
-            catch (IOException)
-            {
-                WpfMessageBox.Show(
-                    "تعذر حفظ ملف التصدير لأن الملف مفتوح حالياً في برنامج آخر (مثل Excel). برجاء إغلاقه أو اختيار اسم مختلف والمحاولة مرة أخرى.",
-                    "تعذر حفظ الملف",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error);
+                if (progressDialog.ExportException != null)
+                {
+                    if (progressDialog.ExportException is IOException)
+                    {
+                        WpfMessageBox.Show(
+                            "تعذر حفظ ملف التصدير لأن الملف مفتوح حالياً في برنامج آخر (مثل Excel). برجاء إغلاقه أو اختيار اسم مختلف والمحاولة مرة أخرى.",
+                            "تعذر حفظ الملف",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Error);
+                        return;
+                    }
+
+                    WpfMessageBox.Show(
+                        $"حصل خطأ أثناء تصدير البيانات:\n{progressDialog.ExportException.Message}",
+                        "خطأ في التصدير",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Error);
+                    return;
+                }
+
+                if (progressDialog.IsCompleted)
+                {
+                    WpfMessageBox.Show(
+                        $"تم تصدير {rowsToExport.Count} مشكلة بنجاح إلى:\n{filePath}",
+                        "تم التصدير بنجاح",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }
             }
             catch (Exception ex)
             {

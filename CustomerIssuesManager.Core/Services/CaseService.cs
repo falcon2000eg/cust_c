@@ -49,6 +49,7 @@ namespace CustomerIssuesManager.Core.Services
                 caseEntity.CustomerName,
                 caseEntity.Title,
                 caseEntity.SubscriberNumber,
+                caseEntity.CustomerId,
                 caseEntity.Phone,
                 caseEntity.Address,
                 caseEntity.CategoryId,
@@ -554,6 +555,7 @@ namespace CustomerIssuesManager.Core.Services
 
                     AuditLog? auditLog = null;
                     SequenceCounter? allocatedCounter = null;
+                    Customer? createdCustomer = null;
                     try
                     {
                         var now = System.DateTime.Now;
@@ -561,6 +563,18 @@ namespace CustomerIssuesManager.Core.Services
                         {
                             newCase.CreatedDate = now;
                         }
+
+                        var (resolvedCustomerId, newlyAddedCustomer) = await ResolveOrCreateCustomerForCaseAsync(
+                            context,
+                            newCase.SubscriberNumber,
+                            newCase.CustomerName,
+                            newCase.Phone,
+                            newCase.Address,
+                            creatorId,
+                            now);
+                        createdCustomer = newlyAddedCustomer;
+                        newCase.CustomerId = resolvedCustomerId;
+                        newCase.Customer = null;
 
                         var (caseYear, caseMonth) = CaseNumberHelper.ResolveYearMonth(newCase.CreatedDate, now);
                         var (allocatedCaseNumber, counter) = await AllocateNextCaseNumberAsync(context, caseYear, caseMonth, now);
@@ -668,6 +682,10 @@ namespace CustomerIssuesManager.Core.Services
                             if (allocatedCounter != null)
                             {
                                 context.Entry(allocatedCounter).State = EntityState.Detached;
+                            }
+                            if (createdCustomer != null)
+                            {
+                                context.Entry(createdCustomer).State = EntityState.Detached;
                             }
                         }
 
@@ -825,6 +843,15 @@ namespace CustomerIssuesManager.Core.Services
             existing.CustomerName = caseToUpdate.CustomerName;
             existing.Title = normalizedTitle;
             existing.SubscriberNumber = caseToUpdate.SubscriberNumber;
+            var (resolvedUpdatedCustomerId, _) = await ResolveOrCreateCustomerForCaseAsync(
+                context,
+                caseToUpdate.SubscriberNumber,
+                caseToUpdate.CustomerName,
+                caseToUpdate.Phone,
+                caseToUpdate.Address,
+                modifierId,
+                now);
+            existing.CustomerId = resolvedUpdatedCustomerId;
             existing.Phone = caseToUpdate.Phone;
             existing.Address = caseToUpdate.Address;
             existing.CategoryId = category.Id;
@@ -939,6 +966,7 @@ namespace CustomerIssuesManager.Core.Services
 
             // Sync caller reference ONLY after database commit succeeds
             caseToUpdate.CaseNumber = originalCase.CaseNumber;
+            caseToUpdate.CustomerId = existing.CustomerId;
             caseToUpdate.Title = normalizedTitle;
             caseToUpdate.CreatedDate = originalCase.CreatedDate;
             caseToUpdate.CreatedById = originalCase.CreatedById;
@@ -1392,6 +1420,21 @@ namespace CustomerIssuesManager.Core.Services
             correspondence.DateReceived = NormalizeOptionalDate(correspondence.DateReceived);
             correspondence.ResponseContent = NormalizeOptionalText(correspondence.ResponseContent);
             correspondence.ResponseDate = NormalizeOptionalDate(correspondence.ResponseDate);
+            correspondence.ExpectedReplyDate = correspondence.RequiresReply
+                ? NormalizeOptionalDate(correspondence.ExpectedReplyDate)
+                : null;
+
+            var effectiveSentDateForValidation = correspondence.SentDate != default && correspondence.SentDate.Year > 1900
+                ? correspondence.SentDate.Date
+                : DateTime.Today;
+            if (correspondence.RequiresReply &&
+                correspondence.ExpectedReplyDate.HasValue &&
+                correspondence.ExpectedReplyDate.Value.Date < effectiveSentDateForValidation)
+            {
+                throw new ArgumentException(
+                    "موعد الرد المتوقع لا يمكن أن يكون أقدم من تاريخ الإرسال.",
+                    nameof(correspondence));
+            }
 
             string lockKey;
             await using (var probeLease = await AcquireContextAsync())
@@ -1486,6 +1529,8 @@ namespace CustomerIssuesManager.Core.Services
                             correspondence.DateReceived,
                             correspondence.ResponseContent,
                             correspondence.ResponseDate,
+                            correspondence.RequiresReply,
+                            correspondence.ExpectedReplyDate,
                             CreatedById = resolvedAuthorId,
                             AuthorName = author.Name
                         };
@@ -1641,6 +1686,23 @@ namespace CustomerIssuesManager.Core.Services
             var newDateReceived = NormalizeOptionalDate(correspondenceToUpdate.DateReceived);
             var newResponseContent = NormalizeOptionalText(correspondenceToUpdate.ResponseContent);
             var newResponseDate = NormalizeOptionalDate(correspondenceToUpdate.ResponseDate);
+            var newRequiresReply = correspondenceToUpdate.RequiresReply;
+            var newExpectedReplyDate = newRequiresReply
+                ? NormalizeOptionalDate(correspondenceToUpdate.ExpectedReplyDate)
+                : null;
+            var oldExpectedReplyDateNormalized = NormalizeOptionalDate(original.ExpectedReplyDate);
+
+            if (newRequiresReply &&
+                newExpectedReplyDate.HasValue &&
+                original.SentDate != default &&
+                original.SentDate.Year > 1900 &&
+                !Nullable.Equals(oldExpectedReplyDateNormalized, newExpectedReplyDate) &&
+                newExpectedReplyDate.Value.Date < original.SentDate.Date)
+            {
+                throw new ArgumentException(
+                    "موعد الرد المتوقع لا يمكن أن يكون أقدم من تاريخ الإرسال.",
+                    nameof(correspondenceToUpdate));
+            }
 
             var existing = await context.Correspondences
                 .FirstAsync(c => c.Id == correspondenceToUpdate.Id);
@@ -1670,6 +1732,8 @@ namespace CustomerIssuesManager.Core.Services
                 Nullable.Equals(oldDateReceivedNormalized, newDateReceived) &&
                 string.Equals(oldResponseContentNormalized, newResponseContent, StringComparison.Ordinal) &&
                 Nullable.Equals(oldResponseDateNormalized, newResponseDate) &&
+                original.RequiresReply == newRequiresReply &&
+                Nullable.Equals(oldExpectedReplyDateNormalized, newExpectedReplyDate) &&
                 original.CreatedById == targetAuthorId)
             {
                 existing.ManualReferenceNumber = original.ManualReferenceNumber;
@@ -1680,6 +1744,8 @@ namespace CustomerIssuesManager.Core.Services
                 existing.DateReceived = original.DateReceived;
                 existing.ResponseContent = original.ResponseContent;
                 existing.ResponseDate = original.ResponseDate;
+                existing.RequiresReply = original.RequiresReply;
+                existing.ExpectedReplyDate = original.ExpectedReplyDate;
                 context.Entry(existing).State = EntityState.Unchanged;
                 return existing;
             }
@@ -1699,6 +1765,8 @@ namespace CustomerIssuesManager.Core.Services
                 DateReceived = oldDateReceivedNormalized,
                 original.ResponseContent,
                 ResponseDate = oldResponseDateNormalized,
+                original.RequiresReply,
+                ExpectedReplyDate = oldExpectedReplyDateNormalized,
                 original.CreatedById,
                 AuthorName = original.CreatedBy?.Name
             };
@@ -1718,6 +1786,8 @@ namespace CustomerIssuesManager.Core.Services
                 DateReceived = newDateReceived,
                 ResponseContent = newResponseContent,
                 ResponseDate = newResponseDate,
+                RequiresReply = newRequiresReply,
+                ExpectedReplyDate = newExpectedReplyDate,
                 CreatedById = targetAuthorId,
                 AuthorName = targetAuthorName
             };
@@ -1737,6 +1807,8 @@ namespace CustomerIssuesManager.Core.Services
                 existing.DateReceived = newDateReceived;
                 existing.ResponseContent = newResponseContent;
                 existing.ResponseDate = newResponseDate;
+                existing.RequiresReply = newRequiresReply;
+                existing.ExpectedReplyDate = newExpectedReplyDate;
                 existing.CreatedById = targetAuthorId;
 
                 var auditLog = new AuditLog
@@ -1827,7 +1899,7 @@ namespace CustomerIssuesManager.Core.Services
             await using var lease = await AcquireContextAsync();
             var candidates = await lease.Context.Correspondences
                 .AsNoTracking()
-                .Where(co => co.ResponseDate == null)
+                .Where(co => co.RequiresReply && co.ResponseDate == null)
                 .OrderBy(co => co.SentDate)
                 .ThenBy(co => co.Id)
                 .Select(co => new
@@ -1843,6 +1915,8 @@ namespace CustomerIssuesManager.Core.Services
                     co.Receiver,
                     co.Subject,
                     co.SentDate,
+                    co.RequiresReply,
+                    co.ExpectedReplyDate,
                     co.ResponseContent,
                     CaseStatus = co.Case != null ? co.Case.Status : string.Empty,
                     CasePriority = co.Case != null ? co.Case.Priority : null
@@ -1863,6 +1937,9 @@ namespace CustomerIssuesManager.Core.Services
                     ? row.CaseNumber.Trim()
                     : string.Create(CultureInfo.InvariantCulture, $"#{row.CaseId}");
 
+                var (isOverdueExpected, daysPastExpected) =
+                    PendingCorrespondenceItem.ComputeExpectedReplyStatus(row.ExpectedReplyDate, today);
+
                 results.Add(new PendingCorrespondenceItem
                 {
                     CorrespondenceId = row.Id,
@@ -1876,6 +1953,10 @@ namespace CustomerIssuesManager.Core.Services
                     Receiver = row.Receiver,
                     Subject = row.Subject,
                     SentDate = row.SentDate,
+                    RequiresReply = row.RequiresReply,
+                    ExpectedReplyDate = row.ExpectedReplyDate,
+                    IsOverdueExpectedReply = isOverdueExpected,
+                    DaysPastExpectedReply = daysPastExpected,
                     WaitingDays = PendingCorrespondenceItem.ComputeWaitingDays(row.SentDate, today),
                     CaseStatus = row.CaseStatus ?? string.Empty,
                     CasePriority = CasePriorities.Normalize(row.CasePriority)
@@ -2436,7 +2517,7 @@ namespace CustomerIssuesManager.Core.Services
 
         public async Task<List<Case>> FindCasesBySubscriberNumberAsync(string subscriberNumber, int? excludeCaseId = null)
         {
-            var normalized = SubscriberNumberFormatter.StripSlashes(subscriberNumber);
+            var normalized = SubscriberNumberFormatter.StripSlashes(subscriberNumber).Replace("-", "");
             if (string.IsNullOrWhiteSpace(normalized))
             {
                 return new List<Case>();
@@ -2449,7 +2530,7 @@ namespace CustomerIssuesManager.Core.Services
                 .Where(c =>
                     c.SubscriberNumber != null &&
                     c.SubscriberNumber
-                        .Replace("/", "").Replace(" ", "")
+                        .Replace("/", "").Replace("-", "").Replace(" ", "")
                         .Replace("٠", "0").Replace("١", "1").Replace("٢", "2").Replace("٣", "3").Replace("٤", "4")
                         .Replace("٥", "5").Replace("٦", "6").Replace("٧", "7").Replace("٨", "8").Replace("٩", "9")
                         .Replace("۰", "0").Replace("۱", "1").Replace("۲", "2").Replace("۳", "3").Replace("۴", "4")
@@ -2479,20 +2560,64 @@ namespace CustomerIssuesManager.Core.Services
 
         private static IQueryable<Case> ApplySubscriberNumberSqlFilter(IQueryable<Case> query, string subscriberNumber)
         {
-            var trimmedSub = subscriberNumber.Trim();
-            var normalizedSub = SubscriberNumberFormatter.StripSlashes(subscriberNumber);
-            var hasNormalizedSub = !string.IsNullOrEmpty(normalizedSub);
+            var trimmedSubUpper = subscriberNumber.Trim().ToUpper();
+            var normalizedSubUpper = SubscriberNumberFormatter.StripSlashes(subscriberNumber).Replace("-", "").ToUpper();
+            var hasNormalizedSub = !string.IsNullOrEmpty(normalizedSubUpper);
             return query.Where(c =>
                 c.SubscriberNumber != null && (
-                    c.SubscriberNumber.Contains(trimmedSub) ||
+                    c.SubscriberNumber.ToUpper().Contains(trimmedSubUpper) ||
                     (hasNormalizedSub &&
                      c.SubscriberNumber
-                         .Replace("/", "").Replace(" ", "")
+                         .Replace("/", "").Replace("-", "").Replace(" ", "")
                          .Replace("٠", "0").Replace("١", "1").Replace("٢", "2").Replace("٣", "3").Replace("٤", "4")
                          .Replace("٥", "5").Replace("٦", "6").Replace("٧", "7").Replace("٨", "8").Replace("٩", "9")
                          .Replace("۰", "0").Replace("۱", "1").Replace("۲", "2").Replace("۳", "3").Replace("۴", "4")
                          .Replace("۵", "5").Replace("۶", "6").Replace("۷", "7").Replace("۸", "8").Replace("۹", "9")
-                         .Contains(normalizedSub))));
+                         .ToUpper()
+                         .Contains(normalizedSubUpper))));
+        }
+
+        private static IQueryable<Case> ApplyAgingBucketSqlFilter(
+            IQueryable<Case> query,
+            string agingBucket,
+            DateTime referenceToday)
+        {
+            var minValidDate = new DateTime(1901, 1, 1);
+            var (cutoff1, cutoff3, cutoff5) = CaseAgingHelper.GetBucketCutoffs(referenceToday);
+            var cutoff1Exclusive = cutoff1.AddDays(1);
+            var cutoff3Exclusive = cutoff3.AddDays(1);
+            var cutoff5Exclusive = cutoff5.AddDays(1);
+
+            query = query.Where(c => c.Status != SolvedStatus && c.Status != ClosedStatus);
+
+            return agingBucket switch
+            {
+                CaseAgingHelper.UnderOneYear => query.Where(c =>
+                    (c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate && c.ReceivedDate.Value >= cutoff1Exclusive) ||
+                    ((!c.ReceivedDate.HasValue || c.ReceivedDate.Value < minValidDate) &&
+                     c.CreatedDate.HasValue && c.CreatedDate.Value >= minValidDate && c.CreatedDate.Value >= cutoff1Exclusive)),
+
+                CaseAgingHelper.OneToThreeYears => query.Where(c =>
+                    (c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate &&
+                     c.ReceivedDate.Value < cutoff1Exclusive && c.ReceivedDate.Value >= cutoff3Exclusive) ||
+                    ((!c.ReceivedDate.HasValue || c.ReceivedDate.Value < minValidDate) &&
+                     c.CreatedDate.HasValue && c.CreatedDate.Value >= minValidDate &&
+                     c.CreatedDate.Value < cutoff1Exclusive && c.CreatedDate.Value >= cutoff3Exclusive)),
+
+                CaseAgingHelper.ThreeToFiveYears => query.Where(c =>
+                    (c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate &&
+                     c.ReceivedDate.Value < cutoff3Exclusive && c.ReceivedDate.Value >= cutoff5Exclusive) ||
+                    ((!c.ReceivedDate.HasValue || c.ReceivedDate.Value < minValidDate) &&
+                     c.CreatedDate.HasValue && c.CreatedDate.Value >= minValidDate &&
+                     c.CreatedDate.Value < cutoff3Exclusive && c.CreatedDate.Value >= cutoff5Exclusive)),
+
+                CaseAgingHelper.OverFiveYears => query.Where(c =>
+                    (c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate && c.ReceivedDate.Value < cutoff5Exclusive) ||
+                    ((!c.ReceivedDate.HasValue || c.ReceivedDate.Value < minValidDate) &&
+                     c.CreatedDate.HasValue && c.CreatedDate.Value >= minValidDate && c.CreatedDate.Value < cutoff5Exclusive)),
+
+                _ => query
+            };
         }
 
         private static async Task<List<Case>> FetchCasesByIdsAsync(AppDbContext context, IReadOnlyCollection<int> ids)
@@ -2637,6 +2762,9 @@ namespace CustomerIssuesManager.Core.Services
                     c.Title,
                     c.SubscriberNumber,
                     c.Phone,
+                    c.Address,
+                    c.ProblemDescription,
+                    c.ActionsTaken,
                     CategoryName = c.Category != null ? c.Category.CategoryName : null,
                     c.Status,
                     ResponsibleName = c.ResponsibleEmployee != null ? c.ResponsibleEmployee.Name : null
@@ -2650,7 +2778,10 @@ namespace CustomerIssuesManager.Core.Services
                     ArabicTextNormalizer.ContainsPreNormalized(c.CustomerName, normalizedQuery) ||
                     ArabicTextNormalizer.ContainsPreNormalized(c.Title, normalizedQuery) ||
                     SubscriberNumberFormatter.MatchesSearch(c.SubscriberNumber, searchTerm) ||
-                    ArabicTextNormalizer.ContainsPreNormalized(c.Phone, normalizedQuery) ||
+                    CaseFilterHelper.MatchesPhone(c.Phone, searchTerm) ||
+                    ArabicTextNormalizer.ContainsPreNormalized(c.Address, normalizedQuery) ||
+                    ArabicTextNormalizer.ContainsPreNormalized(c.ProblemDescription, normalizedQuery) ||
+                    ArabicTextNormalizer.ContainsPreNormalized(c.ActionsTaken, normalizedQuery) ||
                     ArabicTextNormalizer.ContainsPreNormalized(c.CategoryName, normalizedQuery) ||
                     ArabicTextNormalizer.ContainsPreNormalized(c.Status, normalizedQuery) ||
                     ArabicTextNormalizer.ContainsPreNormalized(c.ResponsibleName, normalizedQuery))
@@ -3030,6 +3161,11 @@ namespace CustomerIssuesManager.Core.Services
             bool isComprehensive = criteria.SearchField == SearchFieldTypes.Comprehensive &&
                                    !string.IsNullOrWhiteSpace(criteria.SearchValue);
 
+            if (CaseAgingHelper.IsSpecificAgingFilter(criteria.AgingBucket))
+            {
+                query = ApplyAgingBucketSqlFilter(query, criteria.AgingBucket!.Trim(), DateTime.Today);
+            }
+
             if (!isComprehensive)
             {
                 if (!string.IsNullOrWhiteSpace(criteria.SubscriberNumber))
@@ -3068,6 +3204,7 @@ namespace CustomerIssuesManager.Core.Services
                         c.CustomerName,
                         c.Title,
                         c.SubscriberNumber,
+                        c.Phone,
                         c.Address,
                         c.ProblemDescription,
                         c.ActionsTaken,
@@ -3083,6 +3220,7 @@ namespace CustomerIssuesManager.Core.Services
                         ArabicTextNormalizer.ContainsPreNormalized(c.CustomerName, normSearch) ||
                         ArabicTextNormalizer.ContainsPreNormalized(c.Title, normSearch) ||
                         SubscriberNumberFormatter.MatchesSearch(c.SubscriberNumber, rawSearchValue) ||
+                        CaseFilterHelper.MatchesPhone(c.Phone, rawSearchValue) ||
                         ArabicTextNormalizer.ContainsPreNormalized(c.Address, normSearch) ||
                         ArabicTextNormalizer.ContainsPreNormalized(c.ProblemDescription, normSearch) ||
                         ArabicTextNormalizer.ContainsPreNormalized(c.ActionsTaken, normSearch) ||
@@ -3123,6 +3261,7 @@ namespace CustomerIssuesManager.Core.Services
             }
 
             var trimmedCaseNumber = criteria.CaseNumber?.Trim();
+            var trimmedPhone = criteria.Phone?.Trim();
             var normCustomer = ArabicTextNormalizer.Normalize(criteria.CustomerName);
             var normTitle = ArabicTextNormalizer.Normalize(criteria.Title);
             var normAddress = ArabicTextNormalizer.Normalize(criteria.Address);
@@ -3133,6 +3272,7 @@ namespace CustomerIssuesManager.Core.Services
 
             bool hasTextFilters =
                 !string.IsNullOrEmpty(trimmedCaseNumber) ||
+                !string.IsNullOrEmpty(trimmedPhone) ||
                 !string.IsNullOrEmpty(normCustomer) ||
                 !string.IsNullOrEmpty(normTitle) ||
                 !string.IsNullOrEmpty(normAddress) ||
@@ -3156,6 +3296,7 @@ namespace CustomerIssuesManager.Core.Services
                     c.CaseNumber,
                     c.CustomerName,
                     c.Title,
+                    c.Phone,
                     c.Address,
                     c.ProblemDescription,
                     c.ActionsTaken
@@ -3167,6 +3308,9 @@ namespace CustomerIssuesManager.Core.Services
             {
                 if (!string.IsNullOrEmpty(trimmedCaseNumber) &&
                     !CaseNumberHelper.MatchesSearch(c.CaseNumber, trimmedCaseNumber))
+                    continue;
+                if (!string.IsNullOrEmpty(trimmedPhone) &&
+                    !CaseFilterHelper.MatchesPhone(c.Phone, trimmedPhone))
                     continue;
                 if (!string.IsNullOrEmpty(normCustomer) &&
                     !ArabicTextNormalizer.ContainsPreNormalized(c.CustomerName, normCustomer))
@@ -3380,8 +3524,21 @@ namespace CustomerIssuesManager.Core.Services
             "رقم الهاتف",
             "تاريخ الاستلام",
             "تاريخ الحل",
-            "عنوان القضية"
+            "عنوان القضية",
+            "العنوان",
+            "وصف المشكلة",
+            "الإجراءات المتخذة",
+            "آخر قراءة عداد",
+            "تاريخ آخر قراءة",
+            "مبلغ المديونية"
         };
+
+        private static string FormatExportDecimal(decimal? value)
+        {
+            return value.HasValue
+                ? value.Value.ToString("0.##", CultureInfo.InvariantCulture)
+                : string.Empty;
+        }
 
         private static string[] MapCaseToExportRow(Case caseItem)
         {
@@ -3401,7 +3558,13 @@ namespace CustomerIssuesManager.Core.Services
                 caseItem.Phone ?? string.Empty,
                 FormatExportDate(caseItem.ReceivedDate),
                 FormatExportDate(caseItem.SolvedDate),
-                caseItem.Title?.Trim() ?? string.Empty
+                caseItem.Title?.Trim() ?? string.Empty,
+                caseItem.Address?.Trim() ?? string.Empty,
+                caseItem.ProblemDescription?.Trim() ?? string.Empty,
+                caseItem.ActionsTaken?.Trim() ?? string.Empty,
+                FormatExportDecimal(caseItem.LastMeterReading),
+                FormatExportDate(caseItem.LastReadingDate),
+                FormatExportDecimal(caseItem.DebtAmount)
             };
         }
 
@@ -3480,13 +3643,25 @@ namespace CustomerIssuesManager.Core.Services
             return value;
         }
 
-        private static void ApplyFallbackColumnWidths(IXLWorksheet worksheet, IReadOnlyList<string[]> rows, double minWidth, double maxWidth)
+        private static void ApplyFallbackColumnWidths(
+            IXLWorksheet worksheet,
+            IReadOnlyList<string> headers,
+            IReadOnlyList<string[]> rows,
+            double minWidth,
+            double maxWidth,
+            CancellationToken cancellationToken = default)
         {
-            for (int col = 0; col < ExportHeaders.Length; col++)
+            for (int col = 0; col < headers.Count; col++)
             {
-                int maxLength = ExportHeaders[col].Length;
+                cancellationToken.ThrowIfCancellationRequested();
+                int maxLength = headers[col].Length;
                 for (int row = 0; row < rows.Count; row++)
                 {
+                    if ((row & 0xFF) == 0)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                    }
+
                     int len = rows[row][col].Length;
                     if (len > maxLength)
                     {
@@ -3498,90 +3673,508 @@ namespace CustomerIssuesManager.Core.Services
             }
         }
 
-        public async Task<string> ExportCasesToCsvAsync(IEnumerable<Case> cases, string filePath)
+        private static void TryDeleteTempFile(string? tempPath)
+        {
+            if (string.IsNullOrWhiteSpace(tempPath))
+            {
+                return;
+            }
+
+            try
+            {
+                if (File.Exists(tempPath))
+                {
+                    File.Delete(tempPath);
+                }
+            }
+            catch
+            {
+                // Best-effort cleanup of temp export file
+            }
+        }
+
+        public Task<string> ExportCasesToCsvAsync(IEnumerable<Case> cases, string filePath)
+        {
+            return ExportCasesToCsvAsync(cases, filePath, progress: null, cancellationToken: default);
+        }
+
+        public async Task<string> ExportCasesToCsvAsync(
+            IEnumerable<Case> cases,
+            string filePath,
+            IProgress<ExportProgressInfo>? progress = null,
+            CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(cases);
             ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+            cancellationToken.ThrowIfCancellationRequested();
 
-            var rows = cases.Select(MapCaseToExportRow).ToList();
+            var snapshotCases = cases as IReadOnlyList<Case> ?? cases.ToList();
+            int totalRows = snapshotCases.Count;
 
             await Task.Run(() =>
             {
-                var directory = Path.GetDirectoryName(filePath);
+                cancellationToken.ThrowIfCancellationRequested();
+                progress?.Report(new ExportProgressInfo
+                {
+                    ProcessedRows = 0,
+                    TotalRows = totalRows,
+                    StageMessage = "جاري تجهيز ملف CSV...",
+                    IsIndeterminate = totalRows == 0
+                });
+
+                var targetFullPath = Path.GetFullPath(filePath);
+                var directory = Path.GetDirectoryName(targetFullPath);
                 if (!string.IsNullOrEmpty(directory))
                 {
                     Directory.CreateDirectory(directory);
                 }
 
-                using var writer = new StreamWriter(filePath, append: false, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true))
-                {
-                    NewLine = "\r\n"
-                };
+                var tempFilePath = Path.Combine(
+                    directory ?? Path.GetTempPath(),
+                    $".{Path.GetFileName(targetFullPath)}.{Guid.NewGuid():N}.tmp");
+                bool movedToTarget = false;
 
-                writer.WriteLine(string.Join(",", ExportHeaders.Select(FormatCsvField)));
-
-                foreach (var row in rows)
+                try
                 {
-                    writer.WriteLine(string.Join(",", row.Select(FormatCsvField)));
+                    using (var fs = new FileStream(tempFilePath, FileMode.Create, FileAccess.Write, FileShare.None, 65536))
+                    using (var writer = new StreamWriter(fs, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true))
+                    {
+                        NewLine = "\r\n"
+                    })
+                    {
+                        writer.WriteLine(string.Join(",", ExportHeaders.Select(FormatCsvField)));
+
+                        for (int i = 0; i < totalRows; i++)
+                        {
+                            if ((i % 250) == 0)
+                            {
+                                cancellationToken.ThrowIfCancellationRequested();
+                                progress?.Report(new ExportProgressInfo
+                                {
+                                    ProcessedRows = i,
+                                    TotalRows = totalRows,
+                                    StageMessage = "جاري كتابة سجلات CSV...",
+                                    IsIndeterminate = false
+                                });
+                            }
+
+                            var row = MapCaseToExportRow(snapshotCases[i]);
+                            writer.WriteLine(string.Join(",", row.Select(FormatCsvField)));
+                        }
+
+                        cancellationToken.ThrowIfCancellationRequested();
+                        writer.Flush();
+                        fs.Flush(flushToDisk: true);
+                    }
+
+                    cancellationToken.ThrowIfCancellationRequested();
+                    progress?.Report(new ExportProgressInfo
+                    {
+                        ProcessedRows = totalRows,
+                        TotalRows = totalRows,
+                        StageMessage = "جاري إنهاء حفظ الملف...",
+                        IsIndeterminate = true
+                    });
+
+                    File.Move(tempFilePath, targetFullPath, overwrite: true);
+                    movedToTarget = true;
+
+                    progress?.Report(new ExportProgressInfo
+                    {
+                        ProcessedRows = totalRows,
+                        TotalRows = totalRows,
+                        StageMessage = "اكتمل التصدير بنجاح",
+                        IsIndeterminate = false
+                    });
                 }
-            });
+                finally
+                {
+                    if (!movedToTarget)
+                    {
+                        TryDeleteTempFile(tempFilePath);
+                    }
+                }
+            }, cancellationToken);
 
-            await TryLogExportAuditAsync("CSV", rows.Count, filePath, scope: "قائمة المشاكل");
+            cancellationToken.ThrowIfCancellationRequested();
+            await TryLogExportAuditAsync("CSV", totalRows, filePath, scope: "قائمة المشاكل");
             return filePath;
         }
 
-        public async Task<string> ExportCasesToExcelAsync(IEnumerable<Case> cases, string filePath)
+        public Task<string> ExportCasesToExcelAsync(IEnumerable<Case> cases, string filePath)
+        {
+            return ExportCasesToExcelAsync(cases, filePath, progress: null, cancellationToken: default);
+        }
+
+        public async Task<string> ExportCasesToExcelAsync(
+            IEnumerable<Case> cases,
+            string filePath,
+            IProgress<ExportProgressInfo>? progress = null,
+            CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(cases);
             ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+            cancellationToken.ThrowIfCancellationRequested();
 
-            var rows = cases.Select(MapCaseToExportRow).ToList();
+            var snapshotCases = cases as IReadOnlyList<Case> ?? cases.ToList();
+            int totalRows = snapshotCases.Count;
 
             await Task.Run(() =>
             {
-                var directory = Path.GetDirectoryName(filePath);
+                cancellationToken.ThrowIfCancellationRequested();
+                progress?.Report(new ExportProgressInfo
+                {
+                    ProcessedRows = 0,
+                    TotalRows = totalRows,
+                    StageMessage = "جاري تجهيز البيانات للتصدير...",
+                    IsIndeterminate = totalRows == 0
+                });
+
+                var rows = new List<string[]>(totalRows);
+                for (int i = 0; i < totalRows; i++)
+                {
+                    if ((i % 250) == 0)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                    }
+
+                    rows.Add(MapCaseToExportRow(snapshotCases[i]));
+                }
+
+                var targetFullPath = Path.GetFullPath(filePath);
+                var directory = Path.GetDirectoryName(targetFullPath);
                 if (!string.IsNullOrEmpty(directory))
                 {
                     Directory.CreateDirectory(directory);
                 }
 
-                using var workbook = new XLWorkbook();
-                var worksheet = workbook.Worksheets.Add("الحالات");
-                worksheet.RightToLeft = true;
-                worksheet.Style.Font.FontName = "Segoe UI";
-                worksheet.Style.Font.FontSize = 11;
+                var tempFilePath = Path.Combine(
+                    directory ?? Path.GetTempPath(),
+                    $".{Path.GetFileName(targetFullPath)}.{Guid.NewGuid():N}.tmp");
+                bool movedToTarget = false;
 
-                // Header row
-                for (int col = 0; col < ExportHeaders.Length; col++)
+                try
                 {
-                    var headerCell = worksheet.Cell(1, col + 1);
-                    headerCell.Value = ExportHeaders[col];
-                    headerCell.Style.NumberFormat.Format = "@";
+                    using var workbook = new XLWorkbook();
+                    var worksheet = workbook.Worksheets.Add("الحالات");
+                    WriteCasesWorksheet(
+                        worksheet,
+                        ExportHeaders,
+                        rows,
+                        centeredColumns: new[] { 0, 2, 4, 5, 6, 7, 11, 12, 13, 18, 19, 20 },
+                        progress,
+                        cancellationToken);
+
+                    cancellationToken.ThrowIfCancellationRequested();
+                    progress?.Report(new ExportProgressInfo
+                    {
+                        ProcessedRows = totalRows,
+                        TotalRows = totalRows,
+                        StageMessage = "جاري حفظ وضغط ملف Excel...",
+                        IsIndeterminate = true
+                    });
+
+                    using (var fs = new FileStream(tempFilePath, FileMode.Create, FileAccess.Write, FileShare.None, 65536))
+                    {
+                        workbook.SaveAs(fs);
+                        fs.Flush(flushToDisk: true);
+                    }
+
+                    cancellationToken.ThrowIfCancellationRequested();
+                    File.Move(tempFilePath, targetFullPath, overwrite: true);
+                    movedToTarget = true;
+
+                    progress?.Report(new ExportProgressInfo
+                    {
+                        ProcessedRows = totalRows,
+                        TotalRows = totalRows,
+                        StageMessage = "اكتمل التصدير بنجاح",
+                        IsIndeterminate = false
+                    });
+                }
+                finally
+                {
+                    if (!movedToTarget)
+                    {
+                        TryDeleteTempFile(tempFilePath);
+                    }
+                }
+            }, cancellationToken);
+
+            cancellationToken.ThrowIfCancellationRequested();
+            await TryLogExportAuditAsync("Excel", totalRows, filePath, scope: "قائمة المشاكل");
+            return filePath;
+        }
+
+        public async Task<string> ExportAgingReportToExcelAsync(
+            CaseStatistics statistics,
+            IEnumerable<Case> activeCases,
+            string filePath,
+            IProgress<ExportProgressInfo>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(statistics);
+            ArgumentNullException.ThrowIfNull(activeCases);
+            ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var snapshotActiveCases = activeCases as IReadOnlyList<Case> ?? activeCases.ToList();
+            int totalRows = snapshotActiveCases.Count;
+            var referenceToday = DateTime.Today;
+
+            string[] agingHeaders =
+            {
+                "رقم الشكوى",
+                "اسم العميل",
+                "رقم المشترك",
+                "رقم الهاتف",
+                "التصنيف",
+                "الحالة",
+                "الأولوية",
+                "تاريخ الاستلام / الإنشاء",
+                "عمر الحالة (يوم)",
+                "الشريحة العمرية",
+                "الموظف المسؤول",
+                "عنوان القضية"
+            };
+
+            await Task.Run(() =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                progress?.Report(new ExportProgressInfo
+                {
+                    ProcessedRows = 0,
+                    TotalRows = totalRows,
+                    StageMessage = "جاري تجهيز تقرير عمر الحالات...",
+                    IsIndeterminate = totalRows == 0
+                });
+
+                var rows = new List<string[]>(totalRows);
+                for (int i = 0; i < totalRows; i++)
+                {
+                    if ((i % 250) == 0)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                    }
+
+                    var c = snapshotActiveCases[i];
+                    var effectiveDate = CaseAgingHelper.GetEffectiveCaseDate(c);
+                    var ageDays = CaseAgingHelper.ComputeCaseAgeDays(c, referenceToday);
+                    var bucket = CaseAgingHelper.GetActiveCaseAgingBucket(c, referenceToday) ?? "غير محدد";
+
+                    rows.Add(new[]
+                    {
+                        c.CaseNumber?.Trim() ?? string.Empty,
+                        c.CustomerName ?? string.Empty,
+                        SubscriberNumberFormatter.FormatForDisplay(c.SubscriberNumber),
+                        c.Phone ?? string.Empty,
+                        c.Category?.CategoryName ?? string.Empty,
+                        c.Status ?? string.Empty,
+                        CasePriorities.Normalize(c.Priority),
+                        FormatExportDate(effectiveDate),
+                        ageDays.ToString(CultureInfo.InvariantCulture),
+                        bucket,
+                        c.ResponsibleEmployee?.Name ?? "غير محدد",
+                        c.Title?.Trim() ?? string.Empty
+                    });
                 }
 
-                var headerRange = worksheet.Range(1, 1, 1, ExportHeaders.Length);
-                headerRange.Style.Font.Bold = true;
-                headerRange.Style.Font.FontName = "Segoe UI";
-                headerRange.Style.Font.FontSize = 11;
-                headerRange.Style.Font.FontColor = XLColor.White;
-                headerRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#2B579A");
-                headerRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                headerRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-                headerRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
-                headerRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
-                headerRange.Style.Border.OutsideBorderColor = XLColor.FromHtml("#1F4E79");
-                headerRange.Style.Border.InsideBorderColor = XLColor.FromHtml("#1F4E79");
-                worksheet.Row(1).Height = 26;
-                worksheet.SheetView.FreezeRows(1);
-
-                // Data rows
-                for (int rowIndex = 0; rowIndex < rows.Count; rowIndex++)
+                var targetFullPath = Path.GetFullPath(filePath);
+                var directory = Path.GetDirectoryName(targetFullPath);
+                if (!string.IsNullOrEmpty(directory))
                 {
+                    Directory.CreateDirectory(directory);
+                }
+
+                var tempFilePath = Path.Combine(
+                    directory ?? Path.GetTempPath(),
+                    $".{Path.GetFileName(targetFullPath)}.{Guid.NewGuid():N}.tmp");
+                bool movedToTarget = false;
+
+                try
+                {
+                    using var workbook = new XLWorkbook();
+
+                    // Sheet 1: Aging Summary
+                    var summarySheet = workbook.Worksheets.Add("ملخص عمر الحالات");
+                    summarySheet.RightToLeft = true;
+                    summarySheet.Style.Font.FontName = "Segoe UI";
+                    summarySheet.Style.Font.FontSize = 11;
+
+                    summarySheet.Cell(1, 1).Value = "الشريحة العمرية للحالات النشطة";
+                    summarySheet.Cell(1, 2).Value = "عدد الحالات";
+                    summarySheet.Cell(1, 3).Value = "النسبة من النشطة";
+                    var sumHeader = summarySheet.Range(1, 1, 1, 3);
+                    sumHeader.Style.Font.Bold = true;
+                    sumHeader.Style.Font.FontColor = XLColor.White;
+                    sumHeader.Style.Fill.BackgroundColor = XLColor.FromHtml("#2B579A");
+                    sumHeader.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                    sumHeader.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+                    summarySheet.Row(1).Height = 26;
+
+                    var bucketRows = new (string Label, int Count)[]
+                    {
+                        (CaseAgingHelper.UnderOneYear, statistics.ActiveCasesUnderOneYear),
+                        (CaseAgingHelper.OneToThreeYears, statistics.ActiveCasesOneToThreeYears),
+                        (CaseAgingHelper.ThreeToFiveYears, statistics.ActiveCasesThreeToFiveYears),
+                        (CaseAgingHelper.OverFiveYears, statistics.ActiveCasesOverFiveYears)
+                    };
+
+                    int activeTotal = Math.Max(0, statistics.ActiveCases);
+                    for (int idx = 0; idx < bucketRows.Length; idx++)
+                    {
+                        int r = idx + 2;
+                        double pct = activeTotal > 0 ? (double)bucketRows[idx].Count / activeTotal * 100.0 : 0.0;
+                        summarySheet.Cell(r, 1).Value = bucketRows[idx].Label;
+                        summarySheet.Cell(r, 2).Value = bucketRows[idx].Count.ToString(CultureInfo.InvariantCulture);
+                        summarySheet.Cell(r, 3).Value = string.Create(CultureInfo.InvariantCulture, $"{pct:F1}%");
+                        summarySheet.Range(r, 1, r, 3).Style.NumberFormat.Format = "@";
+                        summarySheet.Range(r, 1, r, 3).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+                        summarySheet.Range(r, 1, r, 3).Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+                        summarySheet.Row(r).Height = 22;
+                    }
+
+                    int totalRowIdx = bucketRows.Length + 2;
+                    summarySheet.Cell(totalRowIdx, 1).Value = "إجمالي الحالات النشطة";
+                    summarySheet.Cell(totalRowIdx, 2).Value = activeTotal.ToString(CultureInfo.InvariantCulture);
+                    summarySheet.Cell(totalRowIdx, 3).Value = activeTotal > 0 ? "100.0%" : "0.0%";
+                    summarySheet.Range(totalRowIdx, 1, totalRowIdx, 3).Style.Font.Bold = true;
+                    summarySheet.Range(totalRowIdx, 1, totalRowIdx, 3).Style.Fill.BackgroundColor = XLColor.FromHtml("#EEF2F7");
+                    summarySheet.Range(totalRowIdx, 1, totalRowIdx, 3).Style.NumberFormat.Format = "@";
+                    summarySheet.Column(1).Width = 30;
+                    summarySheet.Column(2).Width = 18;
+                    summarySheet.Column(3).Width = 20;
+
+                    // Sheet 2: Detailed Active Cases
+                    var detailsSheet = workbook.Worksheets.Add("تفاصيل الحالات النشطة");
+                    WriteCasesWorksheet(
+                        detailsSheet,
+                        agingHeaders,
+                        rows,
+                        centeredColumns: new[] { 0, 2, 3, 5, 6, 7, 8, 9 },
+                        progress,
+                        cancellationToken);
+
+                    cancellationToken.ThrowIfCancellationRequested();
+                    progress?.Report(new ExportProgressInfo
+                    {
+                        ProcessedRows = totalRows,
+                        TotalRows = totalRows,
+                        StageMessage = "جاري حفظ ملف تقرير عمر الحالات...",
+                        IsIndeterminate = true
+                    });
+
+                    using (var fs = new FileStream(tempFilePath, FileMode.Create, FileAccess.Write, FileShare.None, 65536))
+                    {
+                        workbook.SaveAs(fs);
+                        fs.Flush(flushToDisk: true);
+                    }
+
+                    cancellationToken.ThrowIfCancellationRequested();
+                    File.Move(tempFilePath, targetFullPath, overwrite: true);
+                    movedToTarget = true;
+
+                    progress?.Report(new ExportProgressInfo
+                    {
+                        ProcessedRows = totalRows,
+                        TotalRows = totalRows,
+                        StageMessage = "اكتمل التصدير بنجاح",
+                        IsIndeterminate = false
+                    });
+                }
+                finally
+                {
+                    if (!movedToTarget)
+                    {
+                        TryDeleteTempFile(tempFilePath);
+                    }
+                }
+            }, cancellationToken);
+
+            cancellationToken.ThrowIfCancellationRequested();
+            await TryLogExportAuditAsync("Excel", totalRows, filePath, scope: "تقرير عمر الحالات النشطة");
+            return filePath;
+        }
+
+        private static void WriteCasesWorksheet(
+            IXLWorksheet worksheet,
+            IReadOnlyList<string> headers,
+            IReadOnlyList<string[]> rows,
+            IReadOnlyCollection<int> centeredColumns,
+            IProgress<ExportProgressInfo>? progress,
+            CancellationToken cancellationToken)
+        {
+            int colCount = headers.Count;
+            int totalRows = rows.Count;
+
+            worksheet.RightToLeft = true;
+            worksheet.Style.Font.FontName = "Segoe UI";
+            worksheet.Style.Font.FontSize = 11;
+
+            // Header row
+            for (int col = 0; col < colCount; col++)
+            {
+                var headerCell = worksheet.Cell(1, col + 1);
+                headerCell.Value = headers[col];
+                headerCell.Style.NumberFormat.Format = "@";
+            }
+
+            var headerRange = worksheet.Range(1, 1, 1, colCount);
+            headerRange.Style.Font.Bold = true;
+            headerRange.Style.Font.FontName = "Segoe UI";
+            headerRange.Style.Font.FontSize = 11;
+            headerRange.Style.Font.FontColor = XLColor.White;
+            headerRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#2B579A");
+            headerRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            headerRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+            headerRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+            headerRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+            headerRange.Style.Border.OutsideBorderColor = XLColor.FromHtml("#1F4E79");
+            headerRange.Style.Border.InsideBorderColor = XLColor.FromHtml("#1F4E79");
+            worksheet.Row(1).Height = 26;
+            worksheet.SheetView.FreezeRows(1);
+
+            if (totalRows > 0)
+            {
+                // Apply uniform range-level styles once (fast & low-memory for 50k+ rows)
+                var dataRange = worksheet.Range(2, 1, totalRows + 1, colCount);
+                dataRange.Style.NumberFormat.Format = "@";
+                dataRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+                dataRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+                dataRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+                dataRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+                dataRange.Style.Border.OutsideBorderColor = XLColor.FromHtml("#D9D9D9");
+                dataRange.Style.Border.InsideBorderColor = XLColor.FromHtml("#D9D9D9");
+
+                foreach (int centeredCol in centeredColumns)
+                {
+                    if (centeredCol >= 0 && centeredCol < colCount)
+                    {
+                        worksheet.Range(2, centeredCol + 1, totalRows + 1, centeredCol + 1)
+                            .Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                    }
+                }
+
+                bool applyZebraStriping = totalRows <= 5000;
+
+                for (int rowIndex = 0; rowIndex < totalRows; rowIndex++)
+                {
+                    if ((rowIndex % 250) == 0)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        progress?.Report(new ExportProgressInfo
+                        {
+                            ProcessedRows = rowIndex,
+                            TotalRows = totalRows,
+                            StageMessage = "جاري كتابة صفوف Excel...",
+                            IsIndeterminate = false
+                        });
+                    }
+
                     int excelRow = rowIndex + 2;
                     var rowValues = rows[rowIndex];
-                    bool isAlternateRow = rowIndex % 2 == 1;
 
-                    for (int col = 0; col < ExportHeaders.Length; col++)
+                    for (int col = 0; col < colCount; col++)
                     {
                         var cell = worksheet.Cell(excelRow, col + 1);
                         var rawText = rowValues[col];
@@ -3589,39 +4182,38 @@ namespace CustomerIssuesManager.Core.Services
 
                         // Store exact literal string as text; never evaluate formulas
                         cell.Value = text;
-                        cell.Style.NumberFormat.Format = "@";
                         if (StartsWithFormulaTrigger(text) || StartsWithFormulaTrigger(rawText))
                         {
                             cell.Style.IncludeQuotePrefix = true;
                         }
-
-                        cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-                        cell.Style.Alignment.Horizontal = col is 0 or 2 or 4 or 5 or 6 or 7 or 11 or 12 or 13
-                            ? XLAlignmentHorizontalValues.Center
-                            : XLAlignmentHorizontalValues.Right;
-
-                        cell.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
-                        cell.Style.Border.OutsideBorderColor = XLColor.FromHtml("#D9D9D9");
-
-                        if (isAlternateRow)
-                        {
-                            cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#F7F9FC");
-                        }
                     }
 
-                    worksheet.Row(excelRow).Height = 22;
+                    if (applyZebraStriping)
+                    {
+                        worksheet.Row(excelRow).Height = 22;
+                        if (rowIndex % 2 == 1)
+                        {
+                            worksheet.Range(excelRow, 1, excelRow, colCount).Style.Fill.BackgroundColor =
+                                XLColor.FromHtml("#F7F9FC");
+                        }
+                    }
                 }
+            }
 
-                // AutoFilter over header + data
-                worksheet.Range(1, 1, Math.Max(1, rows.Count + 1), ExportHeaders.Length).SetAutoFilter();
+            cancellationToken.ThrowIfCancellationRequested();
 
-                // Auto-adjust column widths with safe min/max clamps and fallback
-                const double minColumnWidth = 12;
-                const double maxColumnWidth = 45;
+            // AutoFilter over header + data
+            worksheet.Range(1, 1, Math.Max(1, totalRows + 1), colCount).SetAutoFilter();
+
+            // Auto-adjust column widths (fast O(N) estimation for large datasets > 2,000 rows)
+            const double minColumnWidth = 12;
+            const double maxColumnWidth = 45;
+            if (totalRows <= 2000)
+            {
                 try
                 {
-                    worksheet.Columns(1, ExportHeaders.Length).AdjustToContents(minColumnWidth, maxColumnWidth);
-                    for (int col = 1; col <= ExportHeaders.Length; col++)
+                    worksheet.Columns(1, colCount).AdjustToContents(minColumnWidth, maxColumnWidth);
+                    for (int col = 1; col <= colCount; col++)
                     {
                         var column = worksheet.Column(col);
                         column.Width = Math.Clamp(column.Width + 3, minColumnWidth, maxColumnWidth);
@@ -3629,14 +4221,13 @@ namespace CustomerIssuesManager.Core.Services
                 }
                 catch
                 {
-                    ApplyFallbackColumnWidths(worksheet, rows, minColumnWidth, maxColumnWidth);
+                    ApplyFallbackColumnWidths(worksheet, headers, rows, minColumnWidth, maxColumnWidth, cancellationToken);
                 }
-
-                workbook.SaveAs(filePath);
-            });
-
-            await TryLogExportAuditAsync("Excel", rows.Count, filePath, scope: "قائمة المشاكل");
-            return filePath;
+            }
+            else
+            {
+                ApplyFallbackColumnWidths(worksheet, headers, rows, minColumnWidth, maxColumnWidth, cancellationToken);
+            }
         }
 
         public async Task<IEnumerable<Case>> GetCasesForExportAsync()
@@ -3659,8 +4250,21 @@ namespace CustomerIssuesManager.Core.Services
             var context = lease.Context;
 
             var currentDate = DateTime.Now;
+            var today = currentDate.Date;
             var currentMonth = currentDate.Month;
             var currentYear = currentDate.Year;
+            var minValidDate = new DateTime(1901, 1, 1);
+            var yearStart = new DateTime(currentYear, 1, 1);
+            var nextYearStart = yearStart.AddYears(1);
+            var monthStart = new DateTime(currentYear, currentMonth, 1);
+            var nextMonthStart = monthStart.AddMonths(1);
+
+            // Exact calendar-year cutoffs matching CaseAgingHelper.ClassifyEffectiveDate:
+            // effectiveDate.Date > cutoff  <==>  effectiveDate >= cutoff.AddDays(1)
+            var (cutoff1, cutoff3, cutoff5) = CaseAgingHelper.GetBucketCutoffs(today);
+            var cutoff1Exclusive = cutoff1.AddDays(1);
+            var cutoff3Exclusive = cutoff3.AddDays(1);
+            var cutoff5Exclusive = cutoff5.AddDays(1);
 
             // SQL-side status breakdown
             var statusCounts = await context.Cases
@@ -3676,21 +4280,72 @@ namespace CustomerIssuesManager.Core.Services
             var closedCasesCount = statusCounts.Where(x => x.Status == ClosedStatus).Sum(x => x.Count);
             var activeCasesCount = statusCounts.Where(x => x.Status != SolvedStatus && x.Status != ClosedStatus).Sum(x => x.Count);
 
-            // SQL-side date aggregates (excluding null / DateTime.MinValue / Year <= 1)
+            // SQL-side date aggregates using effective date = ReceivedDate ?? CreatedDate (Sprint 26 item 5.4)
             var casesThisYear = await context.Cases
                 .AsNoTracking()
-                .CountAsync(c => c.CreatedDate.HasValue && c.CreatedDate.Value.Year == currentYear);
+                .CountAsync(c =>
+                    (c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate &&
+                     c.ReceivedDate.Value >= yearStart && c.ReceivedDate.Value < nextYearStart) ||
+                    ((!c.ReceivedDate.HasValue || c.ReceivedDate.Value < minValidDate) &&
+                     c.CreatedDate.HasValue && c.CreatedDate.Value >= minValidDate &&
+                     c.CreatedDate.Value >= yearStart && c.CreatedDate.Value < nextYearStart));
 
             var casesThisMonth = await context.Cases
                 .AsNoTracking()
-                .CountAsync(c => c.CreatedDate.HasValue &&
-                                 c.CreatedDate.Value.Year == currentYear &&
-                                 c.CreatedDate.Value.Month == currentMonth);
+                .CountAsync(c =>
+                    (c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate &&
+                     c.ReceivedDate.Value >= monthStart && c.ReceivedDate.Value < nextMonthStart) ||
+                    ((!c.ReceivedDate.HasValue || c.ReceivedDate.Value < minValidDate) &&
+                     c.CreatedDate.HasValue && c.CreatedDate.Value >= minValidDate &&
+                     c.CreatedDate.Value >= monthStart && c.CreatedDate.Value < nextMonthStart));
 
-            var lastCaseDate = await context.Cases
+            var maxReceivedDate = await context.Cases
                 .AsNoTracking()
-                .Where(c => c.CreatedDate.HasValue && c.CreatedDate.Value.Year > 1)
-                .MaxAsync(c => c.CreatedDate) ?? DateTime.MinValue;
+                .Where(c => c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate)
+                .MaxAsync(c => c.ReceivedDate);
+
+            var maxFallbackCreatedDate = await context.Cases
+                .AsNoTracking()
+                .Where(c => (!c.ReceivedDate.HasValue || c.ReceivedDate.Value < minValidDate) &&
+                            c.CreatedDate.HasValue && c.CreatedDate.Value >= minValidDate)
+                .MaxAsync(c => c.CreatedDate);
+
+            DateTime lastCaseDate = DateTime.MinValue;
+            if (maxReceivedDate.HasValue && maxReceivedDate.Value > lastCaseDate)
+                lastCaseDate = maxReceivedDate.Value;
+            if (maxFallbackCreatedDate.HasValue && maxFallbackCreatedDate.Value > lastCaseDate)
+                lastCaseDate = maxFallbackCreatedDate.Value;
+
+            // SQL-side active case aging distribution (UI-P1-7)
+            var activeCasesQuery = context.Cases
+                .AsNoTracking()
+                .Where(c => c.Status != SolvedStatus && c.Status != ClosedStatus);
+
+            var underOneYear = await activeCasesQuery.CountAsync(c =>
+                (c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate && c.ReceivedDate.Value >= cutoff1Exclusive) ||
+                ((!c.ReceivedDate.HasValue || c.ReceivedDate.Value < minValidDate) &&
+                 c.CreatedDate.HasValue && c.CreatedDate.Value >= minValidDate && c.CreatedDate.Value >= cutoff1Exclusive));
+
+            var oneToThreeYears = await activeCasesQuery.CountAsync(c =>
+                (c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate &&
+                 c.ReceivedDate.Value < cutoff1Exclusive && c.ReceivedDate.Value >= cutoff3Exclusive) ||
+                ((!c.ReceivedDate.HasValue || c.ReceivedDate.Value < minValidDate) &&
+                 c.CreatedDate.HasValue && c.CreatedDate.Value >= minValidDate &&
+                 c.CreatedDate.Value < cutoff1Exclusive && c.CreatedDate.Value >= cutoff3Exclusive));
+
+            var threeToFiveYears = await activeCasesQuery.CountAsync(c =>
+                (c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate &&
+                 c.ReceivedDate.Value < cutoff3Exclusive && c.ReceivedDate.Value >= cutoff5Exclusive) ||
+                ((!c.ReceivedDate.HasValue || c.ReceivedDate.Value < minValidDate) &&
+                 c.CreatedDate.HasValue && c.CreatedDate.Value >= minValidDate &&
+                 c.CreatedDate.Value < cutoff3Exclusive && c.CreatedDate.Value >= cutoff5Exclusive));
+
+            var overFiveYears = await activeCasesQuery.CountAsync(c =>
+                (c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate && c.ReceivedDate.Value < cutoff5Exclusive) ||
+                ((!c.ReceivedDate.HasValue || c.ReceivedDate.Value < minValidDate) &&
+                 c.CreatedDate.HasValue && c.CreatedDate.Value >= minValidDate && c.CreatedDate.Value < cutoff5Exclusive));
+
+            var unknownAge = Math.Max(0, activeCasesCount - (underOneYear + oneToThreeYears + threeToFiveYears + overFiveYears));
 
             var statistics = new CaseStatistics
             {
@@ -3702,7 +4357,19 @@ namespace CustomerIssuesManager.Core.Services
                 ActiveCases = activeCasesCount,
                 CasesThisMonth = casesThisMonth,
                 CasesThisYear = casesThisYear,
-                LastCaseDate = lastCaseDate
+                LastCaseDate = lastCaseDate,
+                ActiveCasesUnderOneYear = underOneYear,
+                ActiveCasesOneToThreeYears = oneToThreeYears,
+                ActiveCasesThreeToFiveYears = threeToFiveYears,
+                ActiveCasesOverFiveYears = overFiveYears,
+                ActiveCasesUnknownAge = unknownAge,
+                ActiveCasesByAgingBucket = new Dictionary<string, int>(StringComparer.Ordinal)
+                {
+                    [CaseAgingHelper.UnderOneYear] = underOneYear,
+                    [CaseAgingHelper.OneToThreeYears] = oneToThreeYears,
+                    [CaseAgingHelper.ThreeToFiveYears] = threeToFiveYears,
+                    [CaseAgingHelper.OverFiveYears] = overFiveYears
+                }
             };
 
             // SQL-side category breakdown
@@ -3729,18 +4396,98 @@ namespace CustomerIssuesManager.Core.Services
                 statistics.MostCommonCategory = categoryGroups[0].Category;
             }
 
-            // SQL-side yearly breakdown
-            var yearGroups = await context.Cases
+            // SQL-side priority breakdown
+            var rawPriorityCounts = await context.Cases
                 .AsNoTracking()
-                .Where(c => c.CreatedDate.HasValue && c.CreatedDate.Value.Year > 1)
-                .GroupBy(c => c.CreatedDate!.Value.Year)
-                .Select(g => new { Year = g.Key, Count = g.Count() })
-                .OrderByDescending(x => x.Year)
+                .GroupBy(c => c.Priority)
+                .Select(g => new { Priority = g.Key, Count = g.Count() })
                 .ToListAsync();
 
-            foreach (var group in yearGroups)
+            foreach (var group in rawPriorityCounts
+                .GroupBy(x => CasePriorities.Normalize(x.Priority), StringComparer.Ordinal)
+                .OrderBy(g => CasePriorities.GetSortOrder(g.Key)))
             {
-                statistics.CasesByYear[group.Year] = group.Count;
+                statistics.CasesByPriority[group.Key] = group.Sum(x => x.Count);
+            }
+
+            // SQL-side active workload by responsible employee
+            var rawResponsibleCounts = await activeCasesQuery
+                .GroupBy(c => c.ResponsibleEmployee != null ? c.ResponsibleEmployee.Name : null)
+                .Select(g => new { Employee = g.Key, Count = g.Count() })
+                .ToListAsync();
+
+            foreach (var group in rawResponsibleCounts
+                .GroupBy(x => string.IsNullOrWhiteSpace(x.Employee) ? "غير محدد" : x.Employee.Trim(), StringComparer.Ordinal)
+                .Select(g => new { Employee = g.Key, Count = g.Sum(x => x.Count) })
+                .OrderByDescending(x => x.Count)
+                .ThenBy(x => x.Employee, StringComparer.Ordinal))
+            {
+                statistics.ActiveCasesByResponsibleEmployee[group.Employee] = group.Count;
+            }
+
+            // SQL-side yearly breakdown using ReceivedDate ?? CreatedDate (two simple SQL GroupBy queries merged)
+            var yearCountsByReceived = await context.Cases
+                .AsNoTracking()
+                .Where(c => c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate)
+                .GroupBy(c => c.ReceivedDate!.Value.Year)
+                .Select(g => new { Year = g.Key, Count = g.Count() })
+                .ToListAsync();
+
+            var yearCountsByCreatedFallback = await context.Cases
+                .AsNoTracking()
+                .Where(c => (!c.ReceivedDate.HasValue || c.ReceivedDate.Value < minValidDate) &&
+                            c.CreatedDate.HasValue && c.CreatedDate.Value >= minValidDate)
+                .GroupBy(c => c.CreatedDate!.Value.Year)
+                .Select(g => new { Year = g.Key, Count = g.Count() })
+                .ToListAsync();
+
+            var mergedYears = new Dictionary<int, int>();
+            foreach (var item in yearCountsByReceived)
+            {
+                mergedYears[item.Year] = mergedYears.GetValueOrDefault(item.Year) + item.Count;
+            }
+            foreach (var item in yearCountsByCreatedFallback)
+            {
+                mergedYears[item.Year] = mergedYears.GetValueOrDefault(item.Year) + item.Count;
+            }
+
+            foreach (var kvp in mergedYears.OrderByDescending(x => x.Key))
+            {
+                statistics.CasesByYear[kvp.Key] = kvp.Value;
+            }
+
+            // SQL-side recent 6 months breakdown (YYYY-MM -> Count)
+            var sixMonthsStart = new DateTime(currentYear, currentMonth, 1).AddMonths(-5);
+            var recentByReceived = await context.Cases
+                .AsNoTracking()
+                .Where(c => c.ReceivedDate.HasValue && c.ReceivedDate.Value >= sixMonthsStart && c.ReceivedDate.Value < nextMonthStart)
+                .GroupBy(c => new { c.ReceivedDate!.Value.Year, c.ReceivedDate!.Value.Month })
+                .Select(g => new { g.Key.Year, g.Key.Month, Count = g.Count() })
+                .ToListAsync();
+
+            var recentByCreatedFallback = await context.Cases
+                .AsNoTracking()
+                .Where(c => (!c.ReceivedDate.HasValue || c.ReceivedDate.Value < minValidDate) &&
+                            c.CreatedDate.HasValue && c.CreatedDate.Value >= sixMonthsStart && c.CreatedDate.Value < nextMonthStart)
+                .GroupBy(c => new { c.CreatedDate!.Value.Year, c.CreatedDate!.Value.Month })
+                .Select(g => new { g.Key.Year, g.Key.Month, Count = g.Count() })
+                .ToListAsync();
+
+            var mergedMonths = new Dictionary<(int Year, int Month), int>();
+            foreach (var item in recentByReceived)
+            {
+                mergedMonths[(item.Year, item.Month)] = mergedMonths.GetValueOrDefault((item.Year, item.Month)) + item.Count;
+            }
+            foreach (var item in recentByCreatedFallback)
+            {
+                mergedMonths[(item.Year, item.Month)] = mergedMonths.GetValueOrDefault((item.Year, item.Month)) + item.Count;
+            }
+
+            for (int offset = 0; offset < 6; offset++)
+            {
+                var targetMonthDate = sixMonthsStart.AddMonths(offset);
+                var key = string.Create(CultureInfo.InvariantCulture, $"{targetMonthDate.Year:D4}-{targetMonthDate.Month:D2}");
+                statistics.CasesByRecentMonths[key] = mergedMonths.GetValueOrDefault((targetMonthDate.Year, targetMonthDate.Month));
             }
 
             // SQL-side most active employee (by created cases)
@@ -3764,28 +4511,81 @@ namespace CustomerIssuesManager.Core.Services
                 statistics.MostActiveEmployee = topEmployee.Employee;
             }
 
-            // Total attachments and correspondences
+            // Total attachments, correspondences, customers, and pending/overdue replies (respecting Global Query Filters)
             statistics.TotalAttachments = await context.Attachments.AsNoTracking().CountAsync();
             statistics.TotalCorrespondences = await context.Correspondences.AsNoTracking().CountAsync();
+            statistics.TotalCustomers = await context.Customers.AsNoTracking().CountAsync();
 
-            // Lightweight scalar projection for average resolution time (solved & closed-after-solved cases)
+            var pendingCandidates = await context.Correspondences
+                .AsNoTracking()
+                .Where(co => co.RequiresReply && co.ResponseDate == null)
+                .Select(co => new
+                {
+                    co.ResponseContent,
+                    co.ExpectedReplyDate
+                })
+                .ToListAsync();
+
+            int pendingRepliesCount = 0;
+            int overdueRepliesCount = 0;
+            foreach (var candidate in pendingCandidates)
+            {
+                if (!string.IsNullOrWhiteSpace(candidate.ResponseContent))
+                {
+                    continue;
+                }
+
+                pendingRepliesCount++;
+                if (candidate.ExpectedReplyDate.HasValue &&
+                    candidate.ExpectedReplyDate.Value >= minValidDate &&
+                    candidate.ExpectedReplyDate.Value.Date < today)
+                {
+                    overdueRepliesCount++;
+                }
+            }
+
+            statistics.PendingReplyCorrespondencesCount = pendingRepliesCount;
+            statistics.OverdueExpectedReplyCorrespondencesCount = overdueRepliesCount;
+
+            // Lightweight scalar projection for average resolution time using ReceivedDate ?? CreatedDate (5.4)
+            // Guard against null dates, legacy negative durations (SolvedDate < EffectiveDate), and zero division
             var resolutionDatePairs = await context.Cases
                 .AsNoTracking()
-                .Where(c => (c.Status == SolvedStatus || c.Status == ClosedStatus)
-                    && c.SolvedDate.HasValue && c.SolvedDate.Value.Year > 1
-                    && c.CreatedDate.HasValue && c.CreatedDate.Value.Year > 1)
+                .Where(c => (c.Status == SolvedStatus || c.Status == ClosedStatus) &&
+                            c.SolvedDate.HasValue && c.SolvedDate.Value >= minValidDate &&
+                            ((c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate) ||
+                             (c.CreatedDate.HasValue && c.CreatedDate.Value >= minValidDate)))
                 .Select(c => new
                 {
-                    CreatedDate = c.CreatedDate!.Value,
+                    c.ReceivedDate,
+                    c.CreatedDate,
                     SolvedDate = c.SolvedDate!.Value
                 })
                 .ToListAsync();
 
-            if (resolutionDatePairs.Count > 0)
+            double totalResolutionDays = 0.0;
+            int validResolutionCount = 0;
+            foreach (var pair in resolutionDatePairs)
             {
-                var totalDays = resolutionDatePairs.Sum(p => (p.SolvedDate - p.CreatedDate).TotalDays);
-                statistics.AverageResolutionTime = totalDays / resolutionDatePairs.Count;
+                var start = CaseAgingHelper.GetEffectiveCaseDate(pair.ReceivedDate, pair.CreatedDate);
+                if (!start.HasValue)
+                {
+                    continue;
+                }
+
+                var durationDays = (pair.SolvedDate - start.Value).TotalDays;
+                if (durationDays < 0)
+                {
+                    continue;
+                }
+
+                totalResolutionDays += durationDays;
+                validResolutionCount++;
             }
+
+            statistics.AverageResolutionTime = validResolutionCount > 0
+                ? totalResolutionDays / validResolutionCount
+                : 0.0;
 
             return statistics;
         }
@@ -4852,6 +5652,754 @@ namespace CustomerIssuesManager.Core.Services
             }
 
             return (deletedFilesCount, warnings);
+        }
+
+        // =========================================================================
+        // Standalone Subscriber Registry & Profile (Customers — Sprint 26 / Spec #14)
+        // =========================================================================
+
+        private static string SerializeCustomerAuditSnapshot(Customer customer)
+        {
+            var snapshot = new
+            {
+                customer.Id,
+                customer.CustomerName,
+                customer.SubscriberNumber,
+                customer.NormalizedSubscriberNumber,
+                customer.Phone,
+                customer.Address,
+                customer.Notes,
+                customer.CreatedDate,
+                customer.ModifiedDate,
+                customer.CreatedById,
+                customer.ModifiedById
+            };
+
+            return JsonSerializer.Serialize(snapshot, ReadableAuditJsonOptions);
+        }
+
+        private static async Task<(int? CustomerId, Customer? NewlyAddedCustomer)> ResolveOrCreateCustomerForCaseAsync(
+            AppDbContext context,
+            string? subscriberNumber,
+            string customerName,
+            string? phone,
+            string? address,
+            int actorId,
+            DateTime now)
+        {
+            var normalized = SubscriberNumberFormatter.NormalizeForLookup(subscriberNumber);
+            if (string.IsNullOrEmpty(normalized))
+            {
+                return (null, null);
+            }
+
+            var existingId = await context.Customers
+                .AsNoTracking()
+                .Where(cu => cu.NormalizedSubscriberNumber == normalized)
+                .Select(cu => (int?)cu.Id)
+                .FirstOrDefaultAsync();
+
+            if (existingId.HasValue)
+            {
+                return (existingId.Value, null);
+            }
+
+            var displaySub = SubscriberNumberFormatter.IsValidCanonical(normalized)
+                ? normalized
+                : subscriberNumber!.Trim();
+
+            var newCustomer = new Customer
+            {
+                CustomerName = string.IsNullOrWhiteSpace(customerName) ? "مشترك غير مسمى" : customerName.Trim(),
+                SubscriberNumber = displaySub,
+                NormalizedSubscriberNumber = normalized,
+                Phone = NormalizeOptionalText(phone),
+                Address = NormalizeOptionalText(address),
+                Notes = null,
+                CreatedDate = now,
+                CreatedById = actorId > 0 ? actorId : null
+            };
+
+            context.Customers.Add(newCustomer);
+            await context.SaveChangesAsync();
+            return (newCustomer.Id, newCustomer);
+        }
+
+        public async Task<List<CustomerListItem>> GetCustomersAsync(string? searchTerm = null)
+        {
+            await using var lease = await AcquireContextAsync();
+            var context = lease.Context;
+            var minValidDate = new DateTime(1901, 1, 1);
+
+            var rows = await context.Customers
+                .AsNoTracking()
+                .OrderBy(cu => cu.CustomerName)
+                .ThenBy(cu => cu.SubscriberNumber)
+                .Select(cu => new CustomerListItem
+                {
+                    Id = cu.Id,
+                    CustomerName = cu.CustomerName,
+                    SubscriberNumber = cu.SubscriberNumber,
+                    NormalizedSubscriberNumber = cu.NormalizedSubscriberNumber,
+                    Phone = cu.Phone,
+                    Address = cu.Address,
+                    Notes = cu.Notes,
+                    TotalCasesCount = cu.Cases.Count(),
+                    OpenCasesCount = cu.Cases.Count(c => c.Status != SolvedStatus && c.Status != ClosedStatus),
+                    LastCaseDate = cu.Cases
+                        .Select(c =>
+                            (c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate)
+                                ? c.ReceivedDate
+                                : ((c.CreatedDate.HasValue && c.CreatedDate.Value >= minValidDate) ? c.CreatedDate : null))
+                        .Max(),
+                    CreatedDate = cu.CreatedDate
+                })
+                .ToListAsync();
+
+            var trimmed = searchTerm?.Trim();
+            if (string.IsNullOrWhiteSpace(trimmed))
+            {
+                return rows;
+            }
+
+            var normQuery = ArabicTextNormalizer.Normalize(trimmed);
+            return rows.Where(r =>
+                ArabicTextNormalizer.ContainsPreNormalized(r.CustomerName, normQuery) ||
+                SubscriberNumberFormatter.MatchesSearch(r.SubscriberNumber, trimmed) ||
+                SubscriberNumberFormatter.MatchesSearch(r.NormalizedSubscriberNumber, trimmed) ||
+                CaseFilterHelper.MatchesPhone(r.Phone, trimmed) ||
+                ArabicTextNormalizer.ContainsPreNormalized(r.Address, normQuery) ||
+                ArabicTextNormalizer.ContainsPreNormalized(r.Notes, normQuery))
+                .ToList();
+        }
+
+        public async Task<Customer?> GetCustomerByIdAsync(int customerId)
+        {
+            if (customerId <= 0)
+            {
+                return null;
+            }
+
+            await using var lease = await AcquireContextAsync();
+            return await lease.Context.Customers
+                .AsNoTracking()
+                .FirstOrDefaultAsync(cu => cu.Id == customerId);
+        }
+
+        public async Task<Customer?> GetCustomerBySubscriberNumberAsync(string subscriberNumber)
+        {
+            var normalized = SubscriberNumberFormatter.NormalizeForLookup(subscriberNumber);
+            if (string.IsNullOrEmpty(normalized))
+            {
+                return null;
+            }
+
+            await using var lease = await AcquireContextAsync();
+            return await lease.Context.Customers
+                .AsNoTracking()
+                .FirstOrDefaultAsync(cu => cu.NormalizedSubscriberNumber == normalized);
+        }
+
+        public async Task<Customer> CreateCustomerAsync(Customer customer, int actorId)
+        {
+            ArgumentNullException.ThrowIfNull(customer);
+            actorId = ResolveAuthenticatedActorId(actorId);
+
+            var trimmedName = customer.CustomerName?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(trimmedName))
+            {
+                throw new ArgumentException("اسم المشترك مطلوب ولا يمكن أن يكون فارغاً.", nameof(customer));
+            }
+
+            if (trimmedName.Length > 200)
+            {
+                throw new ArgumentException("اسم المشترك يجب ألا يتجاوز 200 حرف.", nameof(customer));
+            }
+
+            var normalizedSub = SubscriberNumberFormatter.NormalizeForLookup(customer.SubscriberNumber);
+            if (string.IsNullOrEmpty(normalizedSub))
+            {
+                throw new ArgumentException("رقم المشترك مطلوب ولا يمكن أن يكون فارغاً.", nameof(customer));
+            }
+
+            var displaySub = SubscriberNumberFormatter.IsValidCanonical(normalizedSub)
+                ? normalizedSub
+                : customer.SubscriberNumber.Trim();
+
+            if (displaySub.Length > 64 || normalizedSub.Length > 64)
+            {
+                throw new ArgumentException("رقم المشترك طويل جداً (الحد الأقصى 64 حرفاً).", nameof(customer));
+            }
+
+            await using var lease = await AcquireContextAsync();
+            var context = lease.Context;
+
+            var exists = await context.Customers
+                .AsNoTracking()
+                .AnyAsync(cu => cu.NormalizedSubscriberNumber == normalizedSub);
+            if (exists)
+            {
+                throw new InvalidOperationException($"يوجد بالفعل مشترك مسجّل بنفس رقم المشترك ({displaySub}).");
+            }
+
+            var actor = await ResolveAuditActorAsync(context, actorId);
+            var now = DateTime.Now;
+
+            var entity = new Customer
+            {
+                CustomerName = trimmedName,
+                SubscriberNumber = displaySub,
+                NormalizedSubscriberNumber = normalizedSub,
+                Phone = NormalizeOptionalTextWithMaxLength(customer.Phone, 50, "رقم الهاتف"),
+                Address = NormalizeOptionalTextWithMaxLength(customer.Address, 500, "العنوان"),
+                Notes = NormalizeOptionalTextWithMaxLength(customer.Notes, 1000, "الملاحظات"),
+                CreatedDate = now,
+                CreatedById = actor?.Id
+            };
+
+            var startedTransaction = context.Database.CurrentTransaction == null;
+            await using var transaction = startedTransaction
+                ? await context.Database.BeginTransactionAsync()
+                : null;
+
+            try
+            {
+                context.Customers.Add(entity);
+                await context.SaveChangesAsync();
+
+                // Auto-link any existing unlinked cases matching this normalized subscriber number
+                var candidateUnlinkedCases = await ApplySubscriberNumberSqlFilter(
+                        context.Cases.Where(c => c.CustomerId == null),
+                        displaySub)
+                    .ToListAsync();
+
+                foreach (var c in candidateUnlinkedCases)
+                {
+                    if (string.Equals(
+                        SubscriberNumberFormatter.NormalizeForLookup(c.SubscriberNumber),
+                        normalizedSub,
+                        StringComparison.Ordinal))
+                    {
+                        c.CustomerId = entity.Id;
+                    }
+                }
+
+                if (actor != null)
+                {
+                    context.AuditLogs.Add(new AuditLog
+                    {
+                        CaseId = null,
+                        ActionType = "إضافة مشترك",
+                        ActionDescription = $"تمت إضافة المشترك '{entity.CustomerName}' برقم ({entity.SubscriberNumber}) بواسطة {actor.Name}",
+                        PerformedById = actor.Id,
+                        PerformedBy = null!,
+                        PerformedByName = actor.Name,
+                        Timestamp = now,
+                        OldValues = null,
+                        NewValues = SerializeCustomerAuditSnapshot(entity)
+                    });
+                }
+
+                await context.SaveChangesAsync();
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+
+                return entity;
+            }
+            catch
+            {
+                if (transaction != null)
+                {
+                    try { await transaction.RollbackAsync(); } catch { }
+                }
+                throw;
+            }
+        }
+
+        public async Task<Customer> UpdateCustomerAsync(Customer customer, int actorId)
+        {
+            ArgumentNullException.ThrowIfNull(customer);
+            actorId = ResolveAuthenticatedActorId(actorId);
+
+            var trimmedName = customer.CustomerName?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(trimmedName))
+            {
+                throw new ArgumentException("اسم المشترك مطلوب ولا يمكن أن يكون فارغاً.", nameof(customer));
+            }
+
+            if (trimmedName.Length > 200)
+            {
+                throw new ArgumentException("اسم المشترك يجب ألا يتجاوز 200 حرف.", nameof(customer));
+            }
+
+            var normalizedSub = SubscriberNumberFormatter.NormalizeForLookup(customer.SubscriberNumber);
+            if (string.IsNullOrEmpty(normalizedSub))
+            {
+                throw new ArgumentException("رقم المشترك مطلوب ولا يمكن أن يكون فارغاً.", nameof(customer));
+            }
+
+            var displaySub = SubscriberNumberFormatter.IsValidCanonical(normalizedSub)
+                ? normalizedSub
+                : customer.SubscriberNumber.Trim();
+
+            if (displaySub.Length > 64 || normalizedSub.Length > 64)
+            {
+                throw new ArgumentException("رقم المشترك طويل جداً (الحد الأقصى 64 حرفاً).", nameof(customer));
+            }
+
+            await using var lease = await AcquireContextAsync();
+            var context = lease.Context;
+
+            var existing = await context.Customers.FirstOrDefaultAsync(cu => cu.Id == customer.Id)
+                ?? throw new KeyNotFoundException($"المشترك رقم {customer.Id} غير موجود.");
+
+            var duplicateExists = await context.Customers
+                .AsNoTracking()
+                .AnyAsync(cu => cu.Id != customer.Id && cu.NormalizedSubscriberNumber == normalizedSub);
+            if (duplicateExists)
+            {
+                throw new InvalidOperationException($"يوجد بالفعل مشترك آخر مسجّل بنفس رقم المشترك ({displaySub}).");
+            }
+
+            var actor = await ResolveAuditActorAsync(context, actorId);
+            var now = DateTime.Now;
+            var oldSnapshotJson = SerializeCustomerAuditSnapshot(existing);
+
+            var startedTransaction = context.Database.CurrentTransaction == null;
+            await using var transaction = startedTransaction
+                ? await context.Database.BeginTransactionAsync()
+                : null;
+
+            try
+            {
+                existing.CustomerName = trimmedName;
+                existing.SubscriberNumber = displaySub;
+                existing.NormalizedSubscriberNumber = normalizedSub;
+                existing.Phone = NormalizeOptionalTextWithMaxLength(customer.Phone, 50, "رقم الهاتف");
+                existing.Address = NormalizeOptionalTextWithMaxLength(customer.Address, 500, "العنوان");
+                existing.Notes = NormalizeOptionalTextWithMaxLength(customer.Notes, 1000, "الملاحظات");
+                existing.ModifiedDate = now;
+                existing.ModifiedById = actor?.Id;
+
+                if (actor != null)
+                {
+                    context.AuditLogs.Add(new AuditLog
+                    {
+                        CaseId = null,
+                        ActionType = "تعديل مشترك",
+                        ActionDescription = $"تم تعديل بيانات المشترك '{existing.CustomerName}' ({existing.SubscriberNumber}) بواسطة {actor.Name}",
+                        PerformedById = actor.Id,
+                        PerformedBy = null!,
+                        PerformedByName = actor.Name,
+                        Timestamp = now,
+                        OldValues = oldSnapshotJson,
+                        NewValues = SerializeCustomerAuditSnapshot(existing)
+                    });
+                }
+
+                await context.SaveChangesAsync();
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+
+                return existing;
+            }
+            catch
+            {
+                if (transaction != null)
+                {
+                    try { await transaction.RollbackAsync(); } catch { }
+                }
+                throw;
+            }
+        }
+
+        public async Task DeleteCustomerAsync(int customerId, int? actorId = null)
+        {
+            _currentUserSession?.EnsureAdmin();
+            actorId = ResolveAuthenticatedOptionalActorId(actorId);
+
+            await using var lease = await AcquireContextAsync();
+            var context = lease.Context;
+
+            var existing = await context.Customers.FirstOrDefaultAsync(cu => cu.Id == customerId)
+                ?? throw new KeyNotFoundException($"المشترك رقم {customerId} غير موجود.");
+
+            var actor = await ResolveAuditActorAsync(context, actorId ?? _currentUserSession?.CurrentUserId);
+            var now = DateTime.Now;
+            var oldSnapshotJson = SerializeCustomerAuditSnapshot(existing);
+
+            var startedTransaction = context.Database.CurrentTransaction == null;
+            await using var transaction = startedTransaction
+                ? await context.Database.BeginTransactionAsync()
+                : null;
+
+            try
+            {
+                // Detach ALL linked cases (including soft-deleted ones) so historical cases remain completely intact
+                var linkedCases = await context.Cases
+                    .IgnoreQueryFilters()
+                    .Where(c => c.CustomerId == customerId)
+                    .ToListAsync();
+
+                foreach (var c in linkedCases)
+                {
+                    c.CustomerId = null;
+                }
+
+                context.Customers.Remove(existing);
+
+                if (actor != null)
+                {
+                    context.AuditLogs.Add(new AuditLog
+                    {
+                        CaseId = null,
+                        ActionType = "حذف مشترك",
+                        ActionDescription = $"تم حذف ملف المشترك '{existing.CustomerName}' ({existing.SubscriberNumber}) بواسطة {actor.Name} مع الإبقاء على جميع شكاواه",
+                        PerformedById = actor.Id,
+                        PerformedBy = null!,
+                        PerformedByName = actor.Name,
+                        Timestamp = now,
+                        OldValues = oldSnapshotJson,
+                        NewValues = null
+                    });
+                }
+
+                await context.SaveChangesAsync();
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+            }
+            catch
+            {
+                if (transaction != null)
+                {
+                    try { await transaction.RollbackAsync(); } catch { }
+                }
+                throw;
+            }
+        }
+
+        public async Task<SubscriberProfileSummary?> GetSubscriberProfileByCustomerIdAsync(int customerId)
+        {
+            if (customerId <= 0)
+            {
+                return null;
+            }
+
+            await using var lease = await AcquireContextAsync();
+            var customer = await lease.Context.Customers
+                .AsNoTracking()
+                .FirstOrDefaultAsync(cu => cu.Id == customerId);
+
+            if (customer == null)
+            {
+                return null;
+            }
+
+            return await BuildSubscriberProfileAsync(lease.Context, customer, customer.SubscriberNumber);
+        }
+
+        public async Task<SubscriberProfileSummary?> GetSubscriberProfileAsync(string subscriberNumber)
+        {
+            var normalized = SubscriberNumberFormatter.NormalizeForLookup(subscriberNumber);
+            if (string.IsNullOrEmpty(normalized))
+            {
+                return null;
+            }
+
+            await using var lease = await AcquireContextAsync();
+            var customer = await lease.Context.Customers
+                .AsNoTracking()
+                .FirstOrDefaultAsync(cu => cu.NormalizedSubscriberNumber == normalized);
+
+            return await BuildSubscriberProfileAsync(lease.Context, customer, subscriberNumber);
+        }
+
+        private sealed record ProfileCaseRow(
+            int Id,
+            string? CaseNumber,
+            string CustomerName,
+            string? Title,
+            string? SubscriberNumber,
+            string? Phone,
+            string? Address,
+            string CategoryName,
+            string Status,
+            string Priority,
+            DateTime? ReceivedDate,
+            DateTime? CreatedDate,
+            DateTime? SolvedDate,
+            string? ResponsibleName,
+            int CorrespondencesCount,
+            int AttachmentsCount);
+
+        private static async Task<SubscriberProfileSummary?> BuildSubscriberProfileAsync(
+            AppDbContext context,
+            Customer? customer,
+            string rawSubscriberNumber)
+        {
+            var normalized = customer != null && !string.IsNullOrWhiteSpace(customer.NormalizedSubscriberNumber)
+                ? customer.NormalizedSubscriberNumber
+                : SubscriberNumberFormatter.NormalizeForLookup(rawSubscriberNumber);
+
+            if (string.IsNullOrEmpty(normalized))
+            {
+                return null;
+            }
+
+            var displaySub = customer != null && !string.IsNullOrWhiteSpace(customer.SubscriberNumber)
+                ? SubscriberNumberFormatter.FormatForDisplay(customer.SubscriberNumber)
+                : SubscriberNumberFormatter.FormatForDisplay(rawSubscriberNumber);
+
+            bool isCanonical = SubscriberNumberFormatter.IsValidCanonical(normalized);
+
+            // Query non-deleted cases via Global Query Filters (matches linked CustomerId OR normalized SubscriberNumber)
+            var matchedCaseIds = new HashSet<int>();
+            var candidateCases = new List<ProfileCaseRow>();
+
+            if (customer != null)
+            {
+                var byCustomerId = await context.Cases
+                    .AsNoTracking()
+                    .Where(c => c.CustomerId == customer.Id)
+                    .Select(c => new ProfileCaseRow(
+                        c.Id,
+                        c.CaseNumber,
+                        c.CustomerName,
+                        c.Title,
+                        c.SubscriberNumber,
+                        c.Phone,
+                        c.Address,
+                        c.Category != null ? c.Category.CategoryName : "غير مصنف",
+                        c.Status,
+                        c.Priority,
+                        c.ReceivedDate,
+                        c.CreatedDate,
+                        c.SolvedDate,
+                        c.ResponsibleEmployee != null ? c.ResponsibleEmployee.Name : null,
+                        c.Correspondences.Count(),
+                        c.Attachments.Count()))
+                    .ToListAsync();
+
+                foreach (var row in byCustomerId)
+                {
+                    if (matchedCaseIds.Add(row.Id))
+                    {
+                        candidateCases.Add(row);
+                    }
+                }
+            }
+
+            var bySubscriberCandidates = await ApplySubscriberNumberSqlFilter(context.Cases.AsNoTracking(), displaySub)
+                .Select(c => new ProfileCaseRow(
+                    c.Id,
+                    c.CaseNumber,
+                    c.CustomerName,
+                    c.Title,
+                    c.SubscriberNumber,
+                    c.Phone,
+                    c.Address,
+                    c.Category != null ? c.Category.CategoryName : "غير مصنف",
+                    c.Status,
+                    c.Priority,
+                    c.ReceivedDate,
+                    c.CreatedDate,
+                    c.SolvedDate,
+                    c.ResponsibleEmployee != null ? c.ResponsibleEmployee.Name : null,
+                    c.Correspondences.Count(),
+                    c.Attachments.Count()))
+                .ToListAsync();
+
+            foreach (var row in bySubscriberCandidates)
+            {
+                if (!string.Equals(
+                    SubscriberNumberFormatter.NormalizeForLookup(row.SubscriberNumber),
+                    normalized,
+                    StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (matchedCaseIds.Add(row.Id))
+                {
+                    candidateCases.Add(row);
+                }
+            }
+
+            if (customer == null && candidateCases.Count == 0)
+            {
+                return null;
+            }
+
+            if (customer == null && !isCanonical)
+            {
+                var storedLegacyDisplay = candidateCases
+                    .OrderByDescending(x => x.Id)
+                    .Select(x => x.SubscriberNumber?.Trim())
+                    .FirstOrDefault(s => !string.IsNullOrWhiteSpace(s));
+                if (!string.IsNullOrWhiteSpace(storedLegacyDisplay))
+                {
+                    displaySub = storedLegacyDisplay;
+                }
+            }
+
+            var today = DateTime.Today;
+            var timeline = new List<SubscriberCaseTimelineItem>(candidateCases.Count);
+            var knownNames = new List<string>();
+            var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            if (customer != null && !string.IsNullOrWhiteSpace(customer.CustomerName))
+            {
+                var trimmedName = customer.CustomerName.Trim();
+                if (seenNames.Add(trimmedName))
+                {
+                    knownNames.Add(trimmedName);
+                }
+            }
+
+            int openCases = 0;
+            int newCases = 0;
+            int inProgressCases = 0;
+            int solvedCases = 0;
+            int closedCases = 0;
+            int overdueCases = 0;
+            int totalCorrespondences = 0;
+            int totalAttachments = 0;
+            DateTime? firstDate = null;
+            DateTime? lastDate = null;
+            string? fallbackPhone = null;
+            string? fallbackAddress = null;
+
+            foreach (var c in candidateCases
+                .OrderByDescending(x => CaseAgingHelper.GetEffectiveCaseDate(x.ReceivedDate, x.CreatedDate) ?? DateTime.MinValue)
+                .ThenByDescending(x => x.Id))
+            {
+                if (!string.IsNullOrWhiteSpace(c.CustomerName))
+                {
+                    var nameTrimmed = c.CustomerName.Trim();
+                    if (seenNames.Add(nameTrimmed))
+                    {
+                        knownNames.Add(nameTrimmed);
+                    }
+                }
+
+                fallbackPhone ??= NormalizeOptionalText(c.Phone);
+                fallbackAddress ??= NormalizeOptionalText(c.Address);
+
+                var effectiveDate = CaseAgingHelper.GetEffectiveCaseDate(c.ReceivedDate, c.CreatedDate);
+                if (effectiveDate.HasValue)
+                {
+                    if (!firstDate.HasValue || effectiveDate.Value < firstDate.Value)
+                        firstDate = effectiveDate.Value;
+                    if (!lastDate.HasValue || effectiveDate.Value > lastDate.Value)
+                        lastDate = effectiveDate.Value;
+                }
+
+                bool isActive = CaseAgingHelper.IsActiveStatus(c.Status);
+                var agingBucket = CaseAgingHelper.GetActiveCaseAgingBucket(c.Status, c.ReceivedDate, c.CreatedDate, today);
+                bool isOverdueActive = isActive &&
+                                       agingBucket != null &&
+                                       !string.Equals(agingBucket, CaseAgingHelper.UnderOneYear, StringComparison.Ordinal);
+
+                if (isActive) openCases++;
+                if (string.Equals(c.Status?.Trim(), "جديدة", StringComparison.Ordinal)) newCases++;
+                else if (string.Equals(c.Status?.Trim(), "قيد التنفيذ", StringComparison.Ordinal)) inProgressCases++;
+                else if (IsSolvedStatus(c.Status)) solvedCases++;
+                else if (IsClosedStatus(c.Status)) closedCases++;
+                if (isOverdueActive) overdueCases++;
+
+                totalCorrespondences += c.CorrespondencesCount;
+                totalAttachments += c.AttachmentsCount;
+
+                timeline.Add(new SubscriberCaseTimelineItem
+                {
+                    CaseId = c.Id,
+                    CaseNumber = !string.IsNullOrWhiteSpace(c.CaseNumber)
+                        ? c.CaseNumber.Trim()
+                        : string.Create(CultureInfo.InvariantCulture, $"#{c.Id}"),
+                    CustomerName = c.CustomerName ?? string.Empty,
+                    Title = c.Title,
+                    SubscriberNumber = c.SubscriberNumber,
+                    CategoryName = c.CategoryName,
+                    Status = c.Status ?? string.Empty,
+                    Priority = CasePriorities.Normalize(c.Priority),
+                    EffectiveDate = effectiveDate,
+                    SolvedDate = CaseAgingHelper.IsValidCaseDate(c.SolvedDate) ? c.SolvedDate : null,
+                    AgeDays = CaseAgingHelper.ComputeCaseAgeDays(c.Status, c.ReceivedDate, c.CreatedDate, c.SolvedDate, today),
+                    AgingBucket = agingBucket,
+                    IsActive = isActive,
+                    IsOverdueActive = isOverdueActive,
+                    ResponsibleEmployeeName = c.ResponsibleName,
+                    CorrespondencesCount = c.CorrespondencesCount,
+                    AttachmentsCount = c.AttachmentsCount
+                });
+            }
+
+            int pendingReplyCorrs = 0;
+            int overdueReplyCorrs = 0;
+            if (matchedCaseIds.Count > 0)
+            {
+                var minValidDate = new DateTime(1901, 1, 1);
+                foreach (var batch in matchedCaseIds.Chunk(IdQueryBatchSize))
+                {
+                    var pendingRows = await context.Correspondences
+                        .AsNoTracking()
+                        .Where(co => batch.Contains(co.CaseId) && co.RequiresReply && co.ResponseDate == null)
+                        .Select(co => new { co.ResponseContent, co.ExpectedReplyDate })
+                        .ToListAsync();
+
+                    foreach (var pr in pendingRows)
+                    {
+                        if (!string.IsNullOrWhiteSpace(pr.ResponseContent))
+                        {
+                            continue;
+                        }
+
+                        pendingReplyCorrs++;
+                        if (pr.ExpectedReplyDate.HasValue &&
+                            pr.ExpectedReplyDate.Value >= minValidDate &&
+                            pr.ExpectedReplyDate.Value.Date < today)
+                        {
+                            overdueReplyCorrs++;
+                        }
+                    }
+                }
+            }
+
+            return new SubscriberProfileSummary
+            {
+                CustomerRecord = customer,
+                DisplaySubscriberNumber = displaySub,
+                NormalizedSubscriberNumber = normalized,
+                IsCanonicalSubscriberNumber = isCanonical,
+                PrimaryCustomerName = customer?.CustomerName ?? knownNames.FirstOrDefault() ?? "مشترك غير مسمى",
+                KnownCustomerNames = knownNames,
+                Phone = customer?.Phone ?? fallbackPhone,
+                Address = customer?.Address ?? fallbackAddress,
+                Notes = customer?.Notes,
+                TotalCases = timeline.Count,
+                OpenCases = openCases,
+                NewCases = newCases,
+                InProgressCases = inProgressCases,
+                SolvedCases = solvedCases,
+                ClosedCases = closedCases,
+                OverdueCases = overdueCases,
+                TotalCorrespondences = totalCorrespondences,
+                PendingReplyCorrespondences = pendingReplyCorrs,
+                OverdueReplyCorrespondences = overdueReplyCorrs,
+                TotalAttachments = totalAttachments,
+                FirstCaseDate = firstDate,
+                LastCaseDate = lastDate,
+                Cases = timeline
+            };
         }
     }
 }
