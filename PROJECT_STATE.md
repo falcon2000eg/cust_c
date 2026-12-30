@@ -3,9 +3,9 @@
 **Last Updated:** 2026-12-30  
 **Current Branch:** `main`  
 **Build Status:** `dotnet build -c Release` → **0 Errors, 0 Warnings**  
-**Test Status:** `dotnet test -c Release` → **299 / 299 Passed** (verified 2x consecutively; `LastAdminGuard` stable 10/10)  
+**Test Status:** `dotnet test -c Release` → **306 / 306 Passed** (verified 2x consecutively; `LastAdminGuard` stable 10/10)  
 **CI Status:** GitHub Actions (`dotnet-desktop.yml`) active and green  
-**EF Core Migrations Count:** **14** (latest: `20261230174936_AddCaseConcurrencyVersion`, pinned to `ProductVersion = "8.0.0"`)
+**EF Core Migrations Count:** **15** (latest: `20261230181712_AddSoftDeleteAndSequenceCounters`, pinned to `ProductVersion = "8.0.0"`)
 
 ---
 
@@ -13,13 +13,13 @@
 
 - **Repo Root:** `C:\Projects\cust_c` (`.NET 8` WPF C# / SQLite / EF Core 8)
 - **Read-Only Legacy Reference:** `C:\Projects\cust_test5` (strictly read-only — never modify or commit)
-- **Master Roadmap:** `MASTER_IMPROVEMENT_PLAN.md` (approved & committed — source of truth for Sprint 25+)
+- **Master Roadmap:** `MASTER_IMPROVEMENT_PLAN.md` (approved & committed — source of truth for Sprint 26+)
 - **Agent Guidelines:** `AGENTS.md` (mandatory on every sprint; Antigravity IDE, Neon High, Request Review mode)
 
 ### Locked Architecture & Security Decisions
 - Single workstation architecture with local SQLite (`DatabasePathResolver` under `AppContext.BaseDirectory`, WAL mode, pre-migration backup via `DatabaseMigrationService`, `DbContextLease` + per-DB `SemaphoreSlim` locks).
 - Keep `QuestPDF Community` (`LicenseType.Community`) with bundled OFL Arabic TTF font; native WPF `FlowDocument` for printing; `ClosedXML` for `.xlsx` export.
-- Keep current delete permissions (in Sprint 25, standard delete converts to Recycle Bin soft-delete while Restore and Permanent Delete remain Admin-only).
+- Delete & Recycle Bin Policy: Standard delete (`Employee` & `Admin`) soft-deletes Cases and Correspondences into the Recycle Bin (preserving managed files on disk), while **Restore**, **Permanent Delete**, and **Empty Recycle Bin** are strictly **Admin-only**.
 - Explicit DI factory delegates in `App.xaml.cs` (always wire new optional dependencies explicitly in `App.xaml.cs` while keeping test-friendly constructors).
 - **Strict Constraints:**
   - ZERO new NuGet packages without explicit approval.
@@ -49,9 +49,14 @@
   2. **Optimistic Concurrency (`RowVersion`) & Fresh Selection:** Added `Case.RowVersion` (`default = 1`) + clean Migration #14 (`20261230174936_AddCaseConcurrencyVersion`, `AddColumn` only, `ProductVersion = "8.0.0"`); `CaseConcurrencyConflictException` with dual pre-save + SQLite `WHERE RowVersion = @orig` check and post-commit `RowVersion` sync; `MainWindow` fresh DB read on case selection and Arabic conflict-reload prompts in `MainWindow` and `CaseDetailWindow`.
   3. **`CaseDetailWindow` Close Guard & Rapid Sequential Entry:** `_isLoading`-guarded dirty tracking across all inputs and draft attachments with 3-button Arabic close prompt (`حفظ التعديلات` / `تجاهل والإغلاق` / `رجوع`) using synchronous `e.Cancel = true` before async save; added `➕ حفظ وإضافة جديدة` in Add mode with auto-open in `MainWindow`.
   4. **Future-Date Validation, Unified Arabic Confirmations, Toast & Control States:** `CaseDateValidator` (local `DateTime.Today` comparison preserving untouched legacy stored dates) wired across Core and UI; reusable RTL `ArabicConfirmDialog` (safe `Owner`, `Esc`/`X` → `Cancel`, no `IsDefault` on destructive actions); compact bottom-corner click-to-dismiss toast in `NotificationService`; disabled unavailable controls/buttons with `ToolTipService.ShowOnDisabled="True"`; `RefreshCasesPreservingFiltersAsync` preserving active filters and `_advancedSearchResults`.
+- **Sprint 25 (`feature/recycle-bin-and-sequence-safety`) — Merged to `main` (306/306 tests):**
+  1. **Soft-Delete, Global Query Filters & Migration #15 (`20261230181712_AddSoftDeleteAndSequenceCounters`):** Added `IsDeleted`, `DeletedAt`, `DeletedById` (`ON DELETE SET NULL`) to `Case` and `Correspondence` with Global Query Filters on `Case`, `Correspondence` (`!co.IsDeleted && !co.Case!.IsDeleted`), and `Attachment` (`!a.Case!.IsDeleted`), leaving `AuditLog` always readable; converted `DeleteCaseAsync` / `DeleteCorrespondenceAsync` to transactional soft-delete keeping managed files on disk; updated `DeleteCategoryAsync` and `MigrateLinkedAttachmentsAsync` with `IgnoreQueryFilters()`.
+  2. **Monotonic `SequenceCounters` & Filtered `UNIQUE` Index:** Created `SequenceCounters` table (`CASE:YYYY-MM`, `CORR:YYYY`, `CASE_CORR:<CaseId>`) backfilled via SQL; deduplicated legacy duplicate `YearlySequenceNumber` rows (`-DUP-<Id>`) and recreated `IX_Correspondences_YearlySequenceNumber` as a filtered `UNIQUE` index; switched Case & Correspondence sequence allocation to atomic transactional `SequenceCounters` with `IgnoreQueryFilters()` max check so deleted numbers are never reused.
+  3. **Admin-Only Recycle Bin (`RecycleBinWindow`):** Built RTL `RecycleBinWindow` (`AppTheme.xaml`, `ArabicConfirmDialog`, `BusyScope`, `SessionChanged` auto-close, disabled selection buttons with tooltips) wired into `DashboardWindow`, `MainWindow`, and `App.xaml.cs` with Admin-only Restore (blocking orphan correspondence restore while parent case is deleted), Permanent Delete (commits DB first preserving `AuditLogs` via `ON DELETE SET NULL`, then deletes managed files & `Case_{id}` folder via `FileManagerService.DeleteManagedCaseFolder`), and Empty Recycle Bin.
+  4. **Backup Restore Preview & Unmatched Folder Archiving:** Added `IBackupService.InspectRestoreImpactAsync` (`BackupRestorePreview`) and pre-restore `ArabicConfirmDialog` comparison in `SettingsWindow`; during `.db` and `.zip` restores, unmatched `Case_{id}` folders are safely archived into `<AttachmentsRoot>/Archived_Restore_<timestamp>/` (preserving Recycle Bin folders via `IgnoreQueryFilters()` and excluding `Archived_Restore_*` from future ZIP backups).
 
 ---
 
 ## 3. Next Planned Step
 
-- **Sprint 25:** Start from a clean `main` following the Sprint 25 section in `MASTER_IMPROVEMENT_PLAN.md` (read both `AGENTS.md` and `MASTER_IMPROVEMENT_PLAN.md` verbatim before planning).
+- **Sprint 26:** Start from a clean `main` following the Sprint 26 section in `MASTER_IMPROVEMENT_PLAN.md` (read both `AGENTS.md` and `MASTER_IMPROVEMENT_PLAN.md` verbatim before planning).
