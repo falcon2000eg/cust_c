@@ -1,0 +1,218 @@
+<Window x:Class="CustomerIssuesManager.AuditLogDetailsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="تفاصيل حركة سجل التدقيق"
+        Height="580" Width="820"
+        MinHeight="420" MinWidth="600"
+        WindowStartupLocation="CenterOwner"
+        FlowDirection="RightToLeft"
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="13"
+        Background="{StaticResource SurfaceMainBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="16,12">
+            <StackPanel>
+                <TextBlock Text="تفاصيل حركة سجل التدقيق" Style="{StaticResource PageHeaderTextStyle}"/>
+                <TextBlock x:Name="HeaderSubtitleTextBlock"
+                           Text="مقارنة منظمة للقيم القديمة والجديدة باللغة العربية"
+                           Style="{StaticResource HeaderSubtitleTextStyle}"
+                           TextWrapping="Wrap"
+                           Margin="0,2,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Event Metadata Card -->
+        <Border Grid.Row="1" Style="{StaticResource AppCardStyle}" Margin="14,12,14,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="نوع الإجراء:" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,8,6"/>
+                <Border Grid.Row="0" Grid.Column="1" Background="{StaticResource PrimaryBrush}" CornerRadius="10" Padding="10,2" HorizontalAlignment="Left" Margin="0,0,14,6">
+                    <TextBlock x:Name="ActionTypeTextBlock" Text="" Style="{StaticResource BadgeTextStyle}"/>
+                </Border>
+
+                <TextBlock Grid.Row="0" Grid.Column="2" Text="التاريخ والوقت:" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,8,6"/>
+                <TextBlock Grid.Row="0" Grid.Column="3" x:Name="TimestampTextBlock" Text="" FlowDirection="LeftToRight" TextAlignment="Right" FontFamily="{StaticResource AppMonoFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,6"/>
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="نُفذ بواسطة:" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,8,6"/>
+                <TextBlock Grid.Row="1" Grid.Column="1" x:Name="PerformedByTextBlock" Text="" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,14,6" TextWrapping="Wrap"/>
+
+                <TextBlock Grid.Row="1" Grid.Column="2" Text="النطاق / القضية:" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,8,6"/>
+                <TextBlock Grid.Row="1" Grid.Column="3" x:Name="CaseScopeTextBlock" Text="" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,6" TextWrapping="Wrap"/>
+
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="الوصف:" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,8,0"/>
+                <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" x:Name="DescriptionTextBlock" Text="" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+            </Grid>
+        </Border>
+
+        <!-- Diff Table OR Legacy Fallback -->
+        <Border Grid.Row="2" Style="{StaticResource AppCardStyle}" Margin="14,0,14,10">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0" Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock x:Name="DiffSummaryNoteTextBlock"
+                               Grid.Column="0"
+                               Text="جدول الفروق التفصيلي"
+                               Style="{StaticResource SectionHeaderTextStyle}"
+                               VerticalAlignment="Center"
+                               TextWrapping="Wrap"/>
+
+                    <CheckBox x:Name="IncludeUnchangedCheckBox"
+                              Grid.Column="1"
+                              Content="إظهار الحقول غير المتغيرة"
+                              VerticalAlignment="Center"
+                              Margin="10,0,0,0"
+                              Checked="IncludeUnchangedCheckBox_Changed"
+                              Unchecked="IncludeUnchangedCheckBox_Changed"/>
+                </Grid>
+
+                <!-- Structured Diff DataGrid -->
+                <DataGrid x:Name="DiffDataGrid"
+                          Grid.Row="1"
+                          Style="{StaticResource AppDataGridStyle}"
+                          HorizontalScrollBarVisibility="Auto">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="الحقل" Binding="{Binding FieldLabel}" Width="1.0*" MinWidth="150"/>
+                        <DataGridTextColumn Header="القيمة القديمة" Binding="{Binding OldValue}" Width="1.35*" MinWidth="180">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="TextWrapping" Value="Wrap"/>
+                                    <Setter Property="Padding" Value="4,2"/>
+                                    <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="القيمة الجديدة" Binding="{Binding NewValue}" Width="1.35*" MinWidth="180">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="TextWrapping" Value="Wrap"/>
+                                    <Setter Property="Padding" Value="4,2"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTemplateColumn Header="التغيير" Width="90">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border CornerRadius="10" Padding="8,2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{StaticResource SecondaryBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ChangeType}" Value="Added">
+                                                        <Setter Property="Background" Value="{StaticResource SuccessBrush}"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding ChangeType}" Value="Modified">
+                                                        <Setter Property="Background" Value="{StaticResource PrimaryBrush}"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding ChangeType}" Value="Removed">
+                                                        <Setter Property="Background" Value="{StaticResource DangerBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding ChangeTypeArabic}" Style="{StaticResource BadgeTextStyle}" HorizontalAlignment="Center"/>
+                                    </Border>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- Legacy Non-JSON Fallback Panel -->
+                <Grid x:Name="LegacyFallbackPanel" Grid.Row="1" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Text="القيم القديمة (نص خام):" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                    <TextBox x:Name="RawOldValuesTextBox"
+                             Grid.Row="1"
+                             IsReadOnly="True"
+                             TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto"
+                             FontFamily="{StaticResource AppMonoFontFamily}"
+                             Background="{StaticResource SurfaceMainBrush}"
+                             Padding="8"
+                             Margin="0,0,0,8"/>
+
+                    <TextBlock Grid.Row="2" Text="القيم الجديدة (نص خام):" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                    <TextBox x:Name="RawNewValuesTextBox"
+                             Grid.Row="3"
+                             IsReadOnly="True"
+                             TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto"
+                             FontFamily="{StaticResource AppMonoFontFamily}"
+                             Background="{StaticResource SurfaceMainBrush}"
+                             Padding="8"/>
+                </Grid>
+
+                <!-- Empty Info Panel -->
+                <Border x:Name="NoDiffDataPanel"
+                        Grid.Row="1"
+                        Style="{StaticResource EmptyStateOverlayStyle}"
+                        Visibility="Collapsed">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock x:Name="NoDiffDataMessageTextBlock"
+                                   Text="لا توجد بيانات تفصيلية مسجلة لهذه الحركة."
+                                   Style="{StaticResource EmptyStateTitleStyle}"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Footer -->
+        <Border Grid.Row="3"
+                Background="{StaticResource SurfaceWhiteBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="14,8">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="CopyDetailsButton"
+                        Content="📋 نسخ التفاصيل"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Padding="14,6"
+                        Margin="0,0,8,0"
+                        Click="CopyDetailsButton_Click"/>
+                <Button x:Name="CloseButton"
+                        Content="إغلاق"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Padding="18,6"
+                        IsCancel="True"
+                        Click="CloseButton_Click"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

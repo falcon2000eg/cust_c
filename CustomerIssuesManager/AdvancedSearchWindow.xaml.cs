@@ -73,6 +73,33 @@ namespace CustomerIssuesManager
             await LoadComboBoxData();
         }
 
+        public async Task RefreshCategoriesAsync()
+        {
+            try
+            {
+                var previousSelection = CategoryComboBox.SelectedItem as string;
+                var allCategories = (await _caseService.GetAllCategoriesAsync()).ToList();
+                var filterOptions = CategoryPickerOption.BuildFilterOptions(allCategories);
+
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    CategoryComboBox.ItemsSource = filterOptions;
+                    if (!string.IsNullOrWhiteSpace(previousSelection) && filterOptions.Contains(previousSelection))
+                    {
+                        CategoryComboBox.SelectedItem = previousSelection;
+                    }
+                    else
+                    {
+                        CategoryComboBox.SelectedIndex = 0;
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                _notificationService.ShowNotification($"تعذر تحديث قائمة التصنيفات: {ex.Message}", NotificationType.Warning);
+            }
+        }
+
         private async Task LoadComboBoxData()
         {
             using var _ = BusyScope.Enter(SearchButton, ClearButton);

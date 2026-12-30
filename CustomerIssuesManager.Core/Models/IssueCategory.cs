@@ -17,6 +17,8 @@ public class IssueCategory
 
     public string? ColorCode { get; set; }
 
+    public bool IsActive { get; set; } = true;
+
     // Navigation Property
     public virtual ICollection<Case> Cases { get; set; } = new List<Case>();
 }

@@ -13,12 +13,19 @@ namespace CustomerIssuesManager.Core.Services
         Task UpdateCaseAsync(Case caseToUpdate, int modifierId);
         Task DeleteCaseAsync(int caseId, int deleterId);
         Task<Attachment> AddAttachmentAsync(Attachment attachment);
+        Task<Attachment> AddAttachmentAsync(Attachment attachment, int? actorId, bool? isCopiedToCaseFolder = null);
         Task<Attachment> MoveAttachmentToCaseAsync(int attachmentId, int targetCaseId, int modifierId);
         Task<Correspondence> AddCorrespondenceAsync(Correspondence correspondence);
         Task<Correspondence> AddCorrespondenceAsync(Correspondence correspondence, int modifierId, int? authorEmployeeId = null);
         Task<Correspondence> UpdateCorrespondenceAsync(Correspondence correspondenceToUpdate, int modifierId);
         Task<Correspondence> UpdateCorrespondenceAsync(Correspondence correspondenceToUpdate, int modifierId, int authorEmployeeId);
         Task<IEnumerable<IssueCategory>> GetAllCategoriesAsync();
+        Task<List<IssueCategory>> GetActiveCategoriesAsync();
+        Task<List<CategorySummary>> GetCategorySummariesAsync();
+        Task<IssueCategory> CreateCategoryAsync(string categoryName, string? description = null, string? colorCode = null, int? actorId = null);
+        Task<IssueCategory> UpdateCategoryAsync(int categoryId, string categoryName, string? description, string? colorCode, bool isActive, int? actorId = null);
+        Task<IssueCategory> ToggleCategoryActiveAsync(int categoryId, bool isActive, int? actorId = null);
+        Task DeleteCategoryAsync(int categoryId, int? actorId = null);
         Task<IEnumerable<Case>> SearchCasesAsync(string searchTerm);
         Task<IEnumerable<Case>> AdvancedSearchCasesAsync(
             string? customerName,
@@ -34,7 +41,9 @@ namespace CustomerIssuesManager.Core.Services
             int? month = null,
             string? caseNumber = null);
         Task DeleteAttachmentAsync(int attachmentId);
+        Task DeleteAttachmentAsync(int attachmentId, int? actorId);
         Task DeleteCorrespondenceAsync(int correspondenceId);
+        Task DeleteCorrespondenceAsync(int correspondenceId, int? deleterId);
         Task<IEnumerable<Case>> SearchCasesComprehensiveAsync(SearchCriteria criteria);
         Task<IEnumerable<Case>> GetCasesByYearAsync(int? year = null);
         Task<IEnumerable<string>> GetAvailableYearsAsync();
@@ -55,5 +64,16 @@ namespace CustomerIssuesManager.Core.Services
         Task<IEnumerable<Correspondence>> GetAllCorrespondencesAsync();
         Task<List<PendingCorrespondenceItem>> GetPendingReplyCorrespondencesAsync();
         Task<List<Case>> FindCasesBySubscriberNumberAsync(string subscriberNumber, int? excludeCaseId = null);
+
+        // Audit log querying & system-level audit trail
+        Task<AuditLogQueryResult> GetAuditLogsAsync(AuditLogQuery? query = null);
+        Task<List<string>> GetDistinctAuditActionTypesAsync();
+        Task LogSystemAuditAsync(
+            string actionType,
+            string actionDescription,
+            object? oldValues = null,
+            object? newValues = null,
+            int? caseId = null,
+            int? actorId = null);
     }
 }

@@ -1,0 +1,304 @@
+<Window x:Class="CustomerIssuesManager.ManageCategoriesWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="إدارة تصنيفات المشاكل"
+        Height="640" Width="920"
+        MinHeight="480" MinWidth="680"
+        WindowStartupLocation="CenterOwner"
+        FlowDirection="RightToLeft"
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="13"
+        Background="{StaticResource SurfaceMainBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="16,12">
+            <StackPanel>
+                <TextBlock Text="إدارة تصنيفات المشاكل" Style="{StaticResource PageHeaderTextStyle}"/>
+                <TextBlock Text="إضافة وتعديل وأرشفة تصنيفات الشكاوى مع حماية الحالات القديمة ومعاينة ألوان WCAG AA"
+                           Style="{StaticResource HeaderSubtitleTextStyle}"
+                           TextWrapping="Wrap"
+                           Margin="0,2,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Toolbar -->
+        <Border Grid.Row="1"
+                Background="{StaticResource SurfaceWhiteBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="14,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="AddCategoryButton"
+                            Content="➕ إضافة تصنيف"
+                            Style="{StaticResource SuccessButtonStyle}"
+                            Margin="0,2,6,2"
+                            ToolTip="إضافة تصنيف مشاكل جديد"
+                            Click="AddCategoryButton_Click"/>
+                    <Button x:Name="EditCategoryButton"
+                            Content="✏ تعديل"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Margin="0,2,6,2"
+                            ToolTip="تعديل التصنيف المحدد"
+                            Click="EditCategoryButton_Click"/>
+                    <Button x:Name="ToggleActiveButton"
+                            Content="🔄 تفعيل / تعطيل"
+                            Style="{StaticResource WarningButtonStyle}"
+                            Margin="0,2,6,2"
+                            ToolTip="أرشفة التصنيف النشط أو إعادة تفعيل تصنيف غير نشط"
+                            Click="ToggleActiveButton_Click"/>
+                    <Button x:Name="DeleteCategoryButton"
+                            Content="🗑 حذف"
+                            Style="{StaticResource DangerButtonStyle}"
+                            Margin="0,2,6,2"
+                            ToolTip="حذف تصنيف غير مرتبط بأي مشاكل"
+                            Click="DeleteCategoryButton_Click"/>
+                    <Button x:Name="RefreshButton"
+                            Content="🔄 تحديث"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Margin="0,2,0,2"
+                            ToolTip="تحديث قائمة التصنيفات"
+                            Click="RefreshButton_Click"/>
+                </WrapPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                    <TextBlock Text="بحث:"
+                               VerticalAlignment="Center"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               Margin="0,0,6,0"/>
+                    <TextBox x:Name="SearchTextBox"
+                             Width="200"
+                             Padding="8,5"
+                             ToolTip="ابحث باسم التصنيف أو الوصف"
+                             TextChanged="SearchTextBox_TextChanged"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Add / Edit Form Panel -->
+        <Border x:Name="CategoryFormPanel"
+                Grid.Row="2"
+                Style="{StaticResource AppCardStyle}"
+                Margin="14,12,14,0"
+                Visibility="Collapsed">
+            <StackPanel>
+                <TextBlock x:Name="FormTitleTextBlock"
+                           Text="إضافة تصنيف جديد"
+                           Style="{StaticResource SectionHeaderTextStyle}"
+                           Margin="0,0,0,10"/>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.2*"/>
+                        <ColumnDefinition Width="1.4*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                        <TextBlock Text="اسم التصنيف: *" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,4"/>
+                        <TextBox x:Name="CategoryNameTextBox"
+                                 Padding="8,5"
+                                 MaxLength="120"
+                                 TextChanged="FormField_Changed"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                        <TextBlock Text="الوصف:" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,4"/>
+                        <TextBox x:Name="DescriptionTextBox"
+                                 Padding="8,5"
+                                 MaxLength="300"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" VerticalAlignment="Bottom">
+                        <CheckBox x:Name="IsActiveCheckBox"
+                                  Content="تصنيف نشط"
+                                  IsChecked="True"
+                                  FontWeight="SemiBold"
+                                  Margin="0,0,0,7"
+                                  ToolTip="التصنيفات غير النشطة لا تظهر عند إضافة حالة جديدة لكنها تظل محفوظة للحالات القديمة"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Color Picker & Live WCAG AA Preview -->
+                <Grid Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="لون التصنيف (ألوان عالية التباين WCAG AA):"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   Margin="0,0,0,6"/>
+                        <WrapPanel x:Name="ColorSwatchesPanel" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Width="28" Height="28" Margin="0,0,6,4" Background="#1D4ED8" BorderBrush="#1E293B" BorderThickness="1" Tag="#1D4ED8" ToolTip="أزرق رئيسي (#1D4ED8)" Click="ColorSwatch_Click"/>
+                            <Button Width="28" Height="28" Margin="0,0,6,4" Background="#15803D" BorderBrush="#1E293B" BorderThickness="1" Tag="#15803D" ToolTip="أخضر (#15803D)" Click="ColorSwatch_Click"/>
+                            <Button Width="28" Height="28" Margin="0,0,6,4" Background="#B91C1C" BorderBrush="#1E293B" BorderThickness="1" Tag="#B91C1C" ToolTip="أحمر (#B91C1C)" Click="ColorSwatch_Click"/>
+                            <Button Width="28" Height="28" Margin="0,0,6,4" Background="#B45309" BorderBrush="#1E293B" BorderThickness="1" Tag="#B45309" ToolTip="برتقالي داكن (#B45309)" Click="ColorSwatch_Click"/>
+                            <Button Width="28" Height="28" Margin="0,0,6,4" Background="#6D28D9" BorderBrush="#1E293B" BorderThickness="1" Tag="#6D28D9" ToolTip="بنفسجي (#6D28D9)" Click="ColorSwatch_Click"/>
+                            <Button Width="28" Height="28" Margin="0,0,6,4" Background="#0F766E" BorderBrush="#1E293B" BorderThickness="1" Tag="#0F766E" ToolTip="فيروزي داكن (#0F766E)" Click="ColorSwatch_Click"/>
+                            <Button Width="28" Height="28" Margin="0,0,6,4" Background="#0369A1" BorderBrush="#1E293B" BorderThickness="1" Tag="#0369A1" ToolTip="أزرق سماوي داكن (#0369A1)" Click="ColorSwatch_Click"/>
+                            <Button Width="28" Height="28" Margin="0,0,6,4" Background="#BE185D" BorderBrush="#1E293B" BorderThickness="1" Tag="#BE185D" ToolTip="وردي داكن (#BE185D)" Click="ColorSwatch_Click"/>
+                            <Button Width="28" Height="28" Margin="0,0,6,4" Background="#4338CA" BorderBrush="#1E293B" BorderThickness="1" Tag="#4338CA" ToolTip="نيلي (#4338CA)" Click="ColorSwatch_Click"/>
+                            <Button Width="28" Height="28" Margin="0,0,10,4" Background="#334155" BorderBrush="#1E293B" BorderThickness="1" Tag="#334155" ToolTip="رمادي داكن (#334155)" Click="ColorSwatch_Click"/>
+
+                            <TextBox x:Name="ColorCodeTextBox"
+                                     Width="100"
+                                     Padding="6,4"
+                                     Margin="0,0,10,4"
+                                     FlowDirection="LeftToRight"
+                                     TextAlignment="Center"
+                                     FontFamily="{StaticResource AppMonoFontFamily}"
+                                     Text="#1D4ED8"
+                                     MaxLength="7"
+                                     ToolTip="كود اللون السداسي مثل #1D4ED8"
+                                     TextChanged="FormField_Changed"/>
+
+                            <Border x:Name="ColorPreviewBadge"
+                                    Background="#1D4ED8"
+                                    CornerRadius="12"
+                                    Padding="12,4"
+                                    Margin="0,0,0,4"
+                                    VerticalAlignment="Center">
+                                <TextBlock x:Name="ColorPreviewTextBlock"
+                                           Text="معاينة الشارة"
+                                           Style="{StaticResource BadgeTextStyle}"/>
+                            </Border>
+                        </WrapPanel>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+                        <Button x:Name="SaveCategoryButton"
+                                Content="💾 حفظ"
+                                Style="{StaticResource SaveButton}"
+                                Padding="18,6"
+                                Margin="0,0,8,0"
+                                Click="SaveCategoryButton_Click"/>
+                        <Button x:Name="CancelFormButton"
+                                Content="إلغاء"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Padding="16,6"
+                                Click="CancelFormButton_Click"/>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Categories Table -->
+        <Border Grid.Row="3" Style="{StaticResource AppCardStyle}" Margin="14,12,14,10">
+            <Grid>
+                <DataGrid x:Name="CategoriesDataGrid"
+                          Style="{StaticResource AppDataGridStyle}"
+                          HorizontalScrollBarVisibility="Auto"
+                          MouseDoubleClick="CategoriesDataGrid_MouseDoubleClick"
+                          SelectionChanged="CategoriesDataGrid_SelectionChanged">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="اللون" Width="80">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border Width="22"
+                                            Height="22"
+                                            CornerRadius="11"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            BorderBrush="{StaticResource BorderSubtleBrush}"
+                                            BorderThickness="1"
+                                            ToolTip="{Binding ColorCode}">
+                                        <Border.Background>
+                                            <SolidColorBrush Color="{Binding ColorCode, FallbackValue=#1D4ED8}"/>
+                                        </Border.Background>
+                                    </Border>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="اسم التصنيف" Binding="{Binding CategoryName}" Width="1.2*" MinWidth="160"/>
+                        <DataGridTextColumn Header="الوصف" Binding="{Binding Description, TargetNullValue='—'}" Width="1.5*" MinWidth="180"/>
+                        <DataGridTemplateColumn Header="الحالة" Width="105">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border CornerRadius="10"
+                                            Padding="10,2"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{StaticResource SuccessBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsActive}" Value="False">
+                                                        <Setter Property="Background" Value="{StaticResource SecondaryBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding StatusDisplay}"
+                                                   Style="{StaticResource BadgeTextStyle}"
+                                                   HorizontalAlignment="Center"/>
+                                    </Border>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="عدد المشاكل المرتبطة"
+                                            Binding="{Binding CaseCount}"
+                                            Width="145"
+                                            ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <Border x:Name="CategoriesEmptyStatePanel"
+                        Style="{StaticResource EmptyStateOverlayStyle}"
+                        Margin="1,28,1,1">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock Text="لا توجد تصنيفات مطابقة للعرض"
+                                   Style="{StaticResource EmptyStateTitleStyle}"/>
+                        <TextBlock Text="يمكنك إضافة تصنيف جديد من الزر بالأعلى أو مسح نص البحث."
+                                   Style="{StaticResource EmptyStateHintStyle}"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Footer -->
+        <Border Grid.Row="4"
+                Background="{StaticResource SurfaceWhiteBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="14,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock x:Name="SummaryTextBlock"
+                           Grid.Column="0"
+                           Text="إجمالي التصنيفات: 0"
+                           Style="{StaticResource MutedTextStyle}"
+                           VerticalAlignment="Center"/>
+
+                <Button x:Name="CloseButton"
+                        Grid.Column="1"
+                        Content="إغلاق"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Padding="18,6"
+                        IsCancel="True"
+                        Click="CloseButton_Click"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

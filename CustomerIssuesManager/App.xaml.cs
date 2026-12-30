@@ -80,7 +80,8 @@ public partial class App : WpfApplication
         services.AddSingleton<ICaseService>(provider =>
             new CaseService(
                 provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetRequiredService<IFileManagerService>()));
+                provider.GetRequiredService<IFileManagerService>(),
+                provider.GetRequiredService<ICurrentUserSession>()));
         services.AddSingleton<IAuthService>(provider =>
             new AuthService(
                 provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
@@ -94,7 +95,8 @@ public partial class App : WpfApplication
             new BackupService(
                 provider.GetRequiredService<ICurrentUserSession>(),
                 provider.GetRequiredService<ISettingsService>(),
-                provider.GetService<ILoggingService>()));
+                provider.GetService<ILoggingService>(),
+                provider.GetRequiredService<IDbContextFactory<AppDbContext>>()));
         services.AddSingleton<IDatabaseMigrationService>(provider =>
             new DatabaseMigrationService(
                 provider.GetRequiredService<IBackupService>(),
@@ -131,6 +133,8 @@ public partial class App : WpfApplication
         services.AddTransient<DashboardWindow>();
         services.AddTransient<AllCasesWindow>();
         services.AddTransient<ManageEmployeesWindow>();
+        services.AddTransient<ManageCategoriesWindow>();
+        services.AddTransient<AuditLogWindow>();
         services.AddTransient<SettingsWindow>(provider =>
             new SettingsWindow(
                 provider.GetRequiredService<IBackupService>(),
@@ -772,6 +776,26 @@ public partial class App : WpfApplication
                         await employeesWindow.ReloadAfterDatabaseRestoreAsync();
                     }
                     break;
+                case ManageCategoriesWindow categoriesWindow:
+                    if (!isAdmin)
+                    {
+                        await Dispatcher.InvokeAsync(() => categoriesWindow.Close());
+                    }
+                    else
+                    {
+                        await categoriesWindow.ReloadAfterDatabaseRestoreAsync();
+                    }
+                    break;
+                case AuditLogWindow auditLogWindow:
+                    if (!isAdmin)
+                    {
+                        await Dispatcher.InvokeAsync(() => auditLogWindow.Close());
+                    }
+                    else
+                    {
+                        await auditLogWindow.ReloadAfterDatabaseRestoreAsync();
+                    }
+                    break;
                 case SettingsWindow settingsWindow:
                     if (!isAdmin)
                     {
@@ -799,6 +823,31 @@ public partial class App : WpfApplication
                     break;
                 case CaseDetailWindow detailWindow:
                     await Dispatcher.InvokeAsync(() => detailWindow.Close());
+                    break;
+            }
+        }
+    }
+
+    public async Task RefreshCategoriesAcrossOpenWindowsAsync()
+    {
+        var openWindows = await Dispatcher.InvokeAsync(() =>
+            WpfApplication.Current?.Windows.OfType<Window>().ToList() ?? new List<Window>());
+
+        foreach (var window in openWindows)
+        {
+            switch (window)
+            {
+                case MainWindow mainWindow:
+                    await mainWindow.RefreshCategoriesAfterManagementAsync();
+                    break;
+                case AdvancedSearchWindow searchWindow:
+                    await searchWindow.RefreshCategoriesAsync();
+                    break;
+                case CaseDetailWindow detailWindow:
+                    await detailWindow.RefreshCategoriesAsync();
+                    break;
+                case DashboardWindow dashboardWindow:
+                    await dashboardWindow.RefreshAfterCategoryChangesAsync();
                     break;
             }
         }

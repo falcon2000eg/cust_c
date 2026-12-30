@@ -135,6 +135,18 @@ namespace CustomerIssuesManager
                 OpenEmployeesButton.IsEnabled = isAdmin;
             }
 
+            if (OpenCategoriesButton != null)
+            {
+                OpenCategoriesButton.Visibility = adminVisibility;
+                OpenCategoriesButton.IsEnabled = isAdmin;
+            }
+
+            if (OpenAuditLogButton != null)
+            {
+                OpenAuditLogButton.Visibility = adminVisibility;
+                OpenAuditLogButton.IsEnabled = isAdmin;
+            }
+
             if (OpenSettingsButton != null)
             {
                 OpenSettingsButton.Visibility = adminVisibility;
@@ -332,6 +344,12 @@ namespace CustomerIssuesManager
             await LoadStatistics();
             await LoadActiveCases();
             await LoadPendingCorrespondencesCountAsync();
+        }
+
+        public async Task RefreshAfterCategoryChangesAsync()
+        {
+            await LoadStatistics();
+            await LoadActiveCases();
         }
 
         private async Task LoadPendingCorrespondencesCountAsync()
@@ -542,6 +560,56 @@ namespace CustomerIssuesManager
             catch (Exception ex)
             {
                 _notificationService?.ShowNotification($"خطأ في فتح إدارة الموظفين: {ex.Message}", NotificationType.Error);
+            }
+        }
+
+        private async void OpenCategoriesManagement_Click(object sender, RoutedEventArgs e)
+        {
+            if (!EnsureAdminOrShowDenied())
+            {
+                return;
+            }
+
+            try
+            {
+                var categoriesWindow = _serviceProvider.GetRequiredService<ManageCategoriesWindow>();
+                categoriesWindow.Owner = this;
+                categoriesWindow.ShowDialog();
+
+                if (categoriesWindow.HasChanges)
+                {
+                    if (System.Windows.Application.Current is App currentApp)
+                    {
+                        await currentApp.RefreshCategoriesAcrossOpenWindowsAsync();
+                    }
+                    else
+                    {
+                        await RefreshAfterCategoryChangesAsync();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _notificationService?.ShowNotification($"خطأ في فتح إدارة التصنيفات: {ex.Message}", NotificationType.Error);
+            }
+        }
+
+        private void OpenAuditLog_Click(object sender, RoutedEventArgs e)
+        {
+            if (!EnsureAdminOrShowDenied())
+            {
+                return;
+            }
+
+            try
+            {
+                var auditLogWindow = _serviceProvider.GetRequiredService<AuditLogWindow>();
+                auditLogWindow.Owner = this;
+                auditLogWindow.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                _notificationService?.ShowNotification($"خطأ في فتح سجل التدقيق العام: {ex.Message}", NotificationType.Error);
             }
         }
 
@@ -829,6 +897,17 @@ namespace CustomerIssuesManager
                         stats,
                         filePath,
                         reportTitle: "تقرير إحصائيات لوحة التحكم");
+                    await _caseService.LogSystemAuditAsync(
+                        actionType: "تصدير بيانات",
+                        actionDescription: "تم تصدير تقرير إحصائيات لوحة التحكم بصيغة PDF",
+                        newValues: new
+                        {
+                            ExportType = "PDF",
+                            RowCount = stats.TotalCases,
+                            Scope = "إحصائيات لوحة التحكم",
+                            FileName = Path.GetFileName(filePath)
+                        },
+                        actorId: App.CurrentUser?.Id);
                 }
                 _notificationService?.ShowSuccess(
                     "تم تصدير تقرير الإحصائيات PDF بنجاح",
@@ -882,6 +961,18 @@ namespace CustomerIssuesManager
                 using (BusyScope.Enter(ExportSelectedCasePdfButton))
                 {
                     await _pdfReportService.GenerateSingleCaseReportAsync(fullCase, filePath);
+                    await _caseService.LogSystemAuditAsync(
+                        actionType: "تصدير بيانات",
+                        actionDescription: $"تم تصدير تقرير الحالة رقم {CaseNumberHelper.GetDisplayNumber(fullCase)} بصيغة PDF",
+                        newValues: new
+                        {
+                            ExportType = "PDF",
+                            RowCount = 1,
+                            Scope = $"حالة واحدة ({CaseNumberHelper.GetDisplayNumber(fullCase)})",
+                            FileName = Path.GetFileName(filePath)
+                        },
+                        caseId: fullCase.Id,
+                        actorId: App.CurrentUser?.Id);
                 }
                 _notificationService?.ShowSuccess(
                     "تم تصدير تقرير PDF بنجاح",
@@ -934,6 +1025,17 @@ namespace CustomerIssuesManager
                         filePath,
                         reportTitle: "تقرير ملخص المشاكل النشطة",
                         filterSummary: "المشاكل النشطة (غير محلولة وغير مغلقة)");
+                    await _caseService.LogSystemAuditAsync(
+                        actionType: "تصدير بيانات",
+                        actionDescription: $"تم تصدير تقرير المشاكل النشطة ({displayedCases.Count} مشكلة) بصيغة PDF",
+                        newValues: new
+                        {
+                            ExportType = "PDF",
+                            RowCount = displayedCases.Count,
+                            Scope = "المشاكل النشطة",
+                            FileName = Path.GetFileName(filePath)
+                        },
+                        actorId: App.CurrentUser?.Id);
                 }
                 _notificationService?.ShowSuccess(
                     "تم تصدير تقرير PDF بنجاح",
@@ -990,6 +1092,17 @@ namespace CustomerIssuesManager
                         correspondences,
                         filePath,
                         reportTitle: "تقرير جميع المراسلات");
+                    await _caseService.LogSystemAuditAsync(
+                        actionType: "تصدير بيانات",
+                        actionDescription: $"تم تصدير تقرير جميع المراسلات ({correspondences.Count} مراسلة) بصيغة PDF",
+                        newValues: new
+                        {
+                            ExportType = "PDF",
+                            RowCount = correspondences.Count,
+                            Scope = "جميع المراسلات",
+                            FileName = Path.GetFileName(filePath)
+                        },
+                        actorId: App.CurrentUser?.Id);
                 }
                 _notificationService?.ShowSuccess(
                     "تم تصدير تقرير المراسلات بنجاح",

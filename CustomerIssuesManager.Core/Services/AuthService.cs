@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Threading.Tasks;
 
@@ -13,6 +14,11 @@ namespace CustomerIssuesManager.Core.Services;
 public class AuthService : IAuthService
 {
     public const string LastAdminGuardMessage = "لا يمكن تخفيض صلاحية أو إيقاف أو حذف آخر مدير نظام نشط في النظام.";
+
+    private static readonly JsonSerializerOptions ReadableAuditJsonOptions = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
 
     private readonly IDbContextFactory<AppDbContext>? _contextFactory;
     private readonly AppDbContext? _sharedContext;
@@ -306,8 +312,9 @@ public class AuthService : IAuthService
                 targetEmployeeId = employee.Id,
                 targetEmployeeName = employee.Name,
                 flow = "InitialSetup",
+                passwordChanged = true,
                 mustChangePassword = false
-            })
+            }, ReadableAuditJsonOptions)
         });
 
         await context.SaveChangesAsync();
@@ -367,14 +374,15 @@ public class AuthService : IAuthService
             {
                 targetEmployeeId = employee.Id,
                 mustChangePassword = wasForced
-            }),
+            }, ReadableAuditJsonOptions),
             NewValues = JsonSerializer.Serialize(new
             {
                 targetEmployeeId = employee.Id,
                 targetEmployeeName = employee.Name,
                 flow = wasForced ? "ForcedChange" : "SelfChange",
+                passwordChanged = true,
                 mustChangePassword = false
-            })
+            }, ReadableAuditJsonOptions)
         });
 
         await context.SaveChangesAsync();
@@ -424,8 +432,9 @@ public class AuthService : IAuthService
             {
                 targetEmployeeId = target.Id,
                 targetEmployeeName = target.Name,
+                passwordChanged = true,
                 mustChangePassword = true
-            })
+            }, ReadableAuditJsonOptions)
         });
 
         await context.SaveChangesAsync();

@@ -1,4 +1,5 @@
 using CustomerIssuesManager.Core.Data;
+using CustomerIssuesManager.Core.Models;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -7,6 +8,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -21,9 +24,15 @@ public class BackupService : IBackupService
     private static readonly string[] RequiredCoreTables = { "Cases", "Employees", "IssueCategories" };
     private static readonly string[] SidecarSuffixes = { "-journal", "-wal", "-shm" };
 
+    private static readonly JsonSerializerOptions ReadableAuditJsonOptions = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
     private readonly ISettingsService? _settingsService;
     private readonly ILoggingService? _loggingService;
     private readonly ICurrentUserSession? _currentUserSession;
+    private readonly IDbContextFactory<AppDbContext>? _contextFactory;
     private readonly string? _explicitDatabasePath;
     private readonly string _backupDirectory;
 
@@ -31,11 +40,13 @@ public class BackupService : IBackupService
     public BackupService(
         ICurrentUserSession currentUserSession,
         ISettingsService? settingsService = null,
-        ILoggingService? loggingService = null)
+        ILoggingService? loggingService = null,
+        IDbContextFactory<AppDbContext>? contextFactory = null)
     {
         _currentUserSession = currentUserSession ?? throw new ArgumentNullException(nameof(currentUserSession));
         _settingsService = settingsService;
         _loggingService = loggingService;
+        _contextFactory = contextFactory;
         _backupDirectory = DatabasePathResolver.ResolveBackupsDirectory();
     }
 
@@ -44,37 +55,43 @@ public class BackupService : IBackupService
         string backupDirectory,
         ILoggingService? loggingService = null,
         ICurrentUserSession? currentUserSession = null,
-        ISettingsService? settingsService = null)
+        ISettingsService? settingsService = null,
+        IDbContextFactory<AppDbContext>? contextFactory = null)
     {
         _explicitDatabasePath = databasePath;
         _backupDirectory = DatabasePathResolver.ResolveBackupsDirectory(backupDirectory);
         _loggingService = loggingService;
         _currentUserSession = currentUserSession;
         _settingsService = settingsService;
+        _contextFactory = contextFactory;
     }
 
     public string GetBackupDirectory() => _backupDirectory;
 
-    public Task CreateBackupAsync()
+    public async Task CreateBackupAsync()
     {
         _currentUserSession?.EnsureAdmin();
-        return CreateRegularBackupInternalAsync();
+        var createdBackupPath = await CreateRegularBackupInternalAsync();
+        if (!string.IsNullOrWhiteSpace(createdBackupPath))
+        {
+            await TryWriteBackupAuditAsync(ResolveDatabasePath(), createdBackupPath, mode: "يدوي");
+        }
     }
 
-    public Task CreateAutomaticBackupAsync()
+    public async Task CreateAutomaticBackupAsync()
     {
         // System startup/exit lifecycle backup; runs before login or on app exit and must not be blocked by RBAC.
-        return CreateRegularBackupInternalAsync();
+        _ = await CreateRegularBackupInternalAsync();
     }
 
-    private Task CreateRegularBackupInternalAsync()
+    private Task<string?> CreateRegularBackupInternalAsync()
     {
-        return Task.Run(() =>
+        return Task.Run<string?>(() =>
         {
             var dbPath = ResolveDatabasePath();
             if (!File.Exists(dbPath) || new FileInfo(dbPath).Length == 0)
             {
-                return; // No database to backup
+                return null; // No database to backup
             }
 
             Directory.CreateDirectory(_backupDirectory);
@@ -89,6 +106,7 @@ public class BackupService : IBackupService
             }
 
             CreateSqliteBackupFile(dbPath, backupPath, SqliteOpenMode.ReadWrite);
+            return backupPath;
         });
     }
 
@@ -310,6 +328,13 @@ public class BackupService : IBackupService
                 migrationResult = await RunStandalonePostRestoreMigrationsAsync(targetDbPath, cancellationToken);
             }
 
+            SqliteConnection.ClearAllPools();
+            await TryWriteRestoreAuditIntoRestoredDbAsync(
+                targetDbPath,
+                fullBackupPath,
+                safetyBackupPath,
+                migrationResult,
+                cancellationToken);
             SqliteConnection.ClearAllPools();
             _loggingService?.LogInformation($"Database restored successfully from '{fullBackupPath}' to '{targetDbPath}'.");
 
@@ -1248,6 +1273,169 @@ public class BackupService : IBackupService
         TryDeleteFileQuietly(databasePath + "-wal");
         TryDeleteFileQuietly(databasePath + "-shm");
         TryDeleteFileQuietly(databasePath + "-journal");
+    }
+
+    private async Task TryWriteBackupAuditAsync(string databasePath, string backupFilePath, string mode)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(databasePath) || !File.Exists(databasePath))
+            {
+                return;
+            }
+
+            long sizeBytes = File.Exists(backupFilePath) ? new FileInfo(backupFilePath).Length : 0;
+            var backupFileName = Path.GetFileName(backupFilePath);
+
+            await using var context = CreateAuditContext(databasePath);
+            var actor = await ResolveAuditActorAsync(context);
+            if (actor == null)
+            {
+                return;
+            }
+
+            context.AuditLogs.Add(new AuditLog
+            {
+                CaseId = null,
+                ActionType = "نسخ احتياطي",
+                ActionDescription = $"تم إنشاء نسخة احتياطية ({mode}): {backupFileName}",
+                PerformedById = actor.Id,
+                PerformedBy = null!,
+                PerformedByName = actor.Name,
+                Timestamp = DateTime.Now,
+                OldValues = null,
+                NewValues = JsonSerializer.Serialize(new
+                {
+                    BackupFileName = backupFileName,
+                    FileSizeBytes = sizeBytes,
+                    Mode = mode
+                }, ReadableAuditJsonOptions)
+            });
+
+            await context.SaveChangesAsync();
+            await context.Database.CloseConnectionAsync();
+        }
+        catch (Exception ex)
+        {
+            _loggingService?.LogWarning($"Failed to write backup audit entry: {ex.Message}");
+        }
+    }
+
+    private async Task TryWriteRestoreAuditIntoRestoredDbAsync(
+        string restoredDbPath,
+        string sourceBackupPath,
+        string? safetyBackupPath,
+        DatabaseMigrationResult migrationResult,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(restoredDbPath) || !File.Exists(restoredDbPath))
+            {
+                return;
+            }
+
+            await using var context = CreateAuditContext(restoredDbPath);
+            var actor = await ResolveAuditActorAsync(context, cancellationToken);
+            if (actor == null)
+            {
+                _loggingService?.LogWarning("Skipped restore audit entry because no employee record exists in the restored database.");
+                return;
+            }
+
+            var sourceFileName = Path.GetFileName(sourceBackupPath);
+            var safetyFileName = !string.IsNullOrWhiteSpace(safetyBackupPath)
+                ? Path.GetFileName(safetyBackupPath)
+                : null;
+
+            context.AuditLogs.Add(new AuditLog
+            {
+                CaseId = null,
+                ActionType = "استعادة نسخة احتياطية",
+                ActionDescription = $"تمت استعادة قاعدة البيانات من النسخة الاحتياطية '{sourceFileName}'",
+                PerformedById = actor.Id,
+                PerformedBy = null!,
+                PerformedByName = actor.Name,
+                Timestamp = DateTime.Now,
+                OldValues = null,
+                NewValues = JsonSerializer.Serialize(new
+                {
+                    RestoredFromFileName = sourceFileName,
+                    SafetyBackupFileName = safetyFileName,
+                    MigrationsApplied = migrationResult?.AppliedMigrations?.Count ?? 0
+                }, ReadableAuditJsonOptions)
+            });
+
+            await context.SaveChangesAsync(cancellationToken);
+            await context.Database.CloseConnectionAsync();
+        }
+        catch (Exception ex)
+        {
+            // Non-fatal: a legacy restored DB schema edge case must never fail an already-completed valid restore
+            _loggingService?.LogError("Failed to write post-restore audit entry into restored database.", ex);
+        }
+    }
+
+    private AppDbContext CreateAuditContext(string databasePath)
+    {
+        if (string.IsNullOrWhiteSpace(_explicitDatabasePath) && _contextFactory != null)
+        {
+            return _contextFactory.CreateDbContext();
+        }
+
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite(DatabasePathResolver.BuildConnectionString(databasePath))
+            .Options;
+        return new AppDbContext(options);
+    }
+
+    private async Task<Employee?> ResolveAuditActorAsync(AppDbContext context, CancellationToken cancellationToken = default)
+    {
+        var currentUser = _currentUserSession?.CurrentUser;
+        if (currentUser != null)
+        {
+            var trimmedPerf = currentUser.PerformanceNumber?.Trim();
+            if (!string.IsNullOrWhiteSpace(trimmedPerf))
+            {
+                var normalizedPerfUpper = trimmedPerf.ToUpper();
+                var byPerf = await context.Employees
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(
+                        e => e.PerformanceNumber != null && e.PerformanceNumber.ToUpper() == normalizedPerfUpper,
+                        cancellationToken);
+                if (byPerf != null)
+                {
+                    return byPerf;
+                }
+            }
+
+            if (currentUser.Id > 0)
+            {
+                var byId = await context.Employees
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(e => e.Id == currentUser.Id, cancellationToken);
+                if (byId != null)
+                {
+                    return byId;
+                }
+            }
+        }
+
+        var activeAdmin = await context.Employees
+            .AsNoTracking()
+            .Where(e => e.IsActive && e.Role != null && e.Role.Trim().ToUpper() == AdminGuardLock.AdminRoleUpper)
+            .OrderBy(e => e.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (activeAdmin != null)
+        {
+            return activeAdmin;
+        }
+
+        return await context.Employees
+            .AsNoTracking()
+            .OrderByDescending(e => e.IsActive)
+            .ThenBy(e => e.Id)
+            .FirstOrDefaultAsync(cancellationToken);
     }
 
     private static void TryDeleteFileQuietly(string filePath)

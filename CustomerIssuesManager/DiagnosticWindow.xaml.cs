@@ -4,7 +4,9 @@ using CustomerIssuesManager.Core.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using System;
+using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Windows;
@@ -18,6 +20,7 @@ namespace CustomerIssuesManager
     {
         private readonly IServiceProvider _serviceProvider;
         private readonly ICurrentUserSession? _currentUserSession;
+        private readonly ILoggingService? _loggingService;
         private readonly StringBuilder _logBuilder;
         private bool _isClosingDueToDemotion;
 
@@ -26,6 +29,7 @@ namespace CustomerIssuesManager
             InitializeComponent();
             _serviceProvider = serviceProvider;
             _currentUserSession = serviceProvider.GetService<ICurrentUserSession>();
+            _loggingService = serviceProvider.GetService<ILoggingService>();
             _logBuilder = new StringBuilder();
 
             if (_currentUserSession != null)
@@ -219,6 +223,94 @@ namespace CustomerIssuesManager
         private void CloseButton_Click(object sender, RoutedEventArgs e)
         {
             Close();
+        }
+
+        private string ResolveLogsDirectory()
+        {
+            return _loggingService?.LogDirectory ?? Path.Combine(AppContext.BaseDirectory, "Logs");
+        }
+
+        private string ResolveTodayLogFilePath()
+        {
+            return _loggingService?.GetCurrentLogFilePath()
+                ?? Path.Combine(ResolveLogsDirectory(), $"app-{DateTime.Now:yyyy-MM-dd}.log");
+        }
+
+        private void ViewTodayLogButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var logPath = ResolveTodayLogFilePath();
+                if (!File.Exists(logPath))
+                {
+                    LogMessage($"ℹ لا يوجد ملف سجل لليوم بعد في المسار: {logPath}");
+                    return;
+                }
+
+                string content;
+                using (var stream = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var reader = new StreamReader(stream, Encoding.UTF8))
+                {
+                    content = reader.ReadToEnd();
+                }
+
+                LogMessage($"📄 --- بداية سجل اليوم ({Path.GetFileName(logPath)}) ---");
+                if (string.IsNullOrWhiteSpace(content))
+                {
+                    LogMessage("(ملف السجل فارغ حالياً)");
+                }
+                else
+                {
+                    // Display last 200 lines to keep the diagnostic viewer responsive
+                    var lines = content.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
+                    var tail = lines.Length > 200 ? lines.Skip(lines.Length - 200) : lines;
+                    if (lines.Length > 200)
+                    {
+                        LogMessage($"(تم عرض آخر 200 سطر من إجمالي {lines.Length} سطر)");
+                    }
+
+                    foreach (var line in tail)
+                    {
+                        _logBuilder.AppendLine(line);
+                    }
+
+                    Dispatcher.Invoke(() =>
+                    {
+                        LogTextBox.AppendText(string.Join(Environment.NewLine, tail) + Environment.NewLine);
+                        LogTextBox.ScrollToEnd();
+                    });
+                }
+
+                LogMessage("📄 --- نهاية سجل اليوم ---");
+            }
+            catch (Exception ex)
+            {
+                LogMessage($"❌ تعذر قراءة ملف سجل اليوم: {ex.Message}");
+            }
+        }
+
+        private void OpenLogsFolderButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var logsDir = ResolveLogsDirectory();
+                Directory.CreateDirectory(logsDir);
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = logsDir,
+                    UseShellExecute = true
+                });
+                LogMessage($"📂 تم فتح مجلد السجلات: {logsDir}");
+            }
+            catch (Exception ex)
+            {
+                LogMessage($"❌ تعذر فتح مجلد السجلات: {ex.Message}");
+                WpfMessageBox.Show(
+                    $"تعذر فتح مجلد السجلات:\n{ex.Message}",
+                    "خطأ",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
         }
     }
 }

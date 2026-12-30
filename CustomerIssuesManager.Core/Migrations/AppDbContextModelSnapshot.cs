@@ -346,6 +346,11 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Property<string>("Description")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryName")
@@ -359,77 +364,88 @@ namespace CustomerIssuesManager.Core.Migrations
                             Id = 1,
                             CategoryName = "عبث بالعداد",
                             ColorCode = "#e74c3c",
-                            Description = "التلاعب في قراءات العداد أو كسره"
+                            Description = "التلاعب في قراءات العداد أو كسره",
+                            IsActive = true
                         },
                         new
                         {
                             Id = 2,
                             CategoryName = "توصيلات غير شرعية",
                             ColorCode = "#e67e22",
-                            Description = "توصيلات غاز غير مرخصة"
+                            Description = "توصيلات غاز غير مرخصة",
+                            IsActive = true
                         },
                         new
                         {
                             Id = 3,
                             CategoryName = "خطأ قراءة",
                             ColorCode = "#f39c12",
-                            Description = "خطأ في قراءة العداد"
+                            Description = "خطأ في قراءة العداد",
+                            IsActive = true
                         },
                         new
                         {
                             Id = 4,
                             CategoryName = "مشكلة فواتير",
                             ColorCode = "#9b59b6",
-                            Description = "مشاكل في الفواتير والمدفوعات"
+                            Description = "مشاكل في الفواتير والمدفوعات",
+                            IsActive = true
                         },
                         new
                         {
                             Id = 5,
                             CategoryName = "تغيير نشاط",
                             ColorCode = "#3498db",
-                            Description = "طلب تغيير نوع النشاط"
+                            Description = "طلب تغيير نوع النشاط",
+                            IsActive = true
                         },
                         new
                         {
                             Id = 6,
                             CategoryName = "تصحيح رقم عداد",
                             ColorCode = "#1abc9c",
-                            Description = "تصحيح أرقام العدادات"
+                            Description = "تصحيح أرقام العدادات",
+                            IsActive = true
                         },
                         new
                         {
                             Id = 7,
                             CategoryName = "نقل رقم مشترك",
                             ColorCode = "#2ecc71",
-                            Description = "نقل الاشتراك لموقع آخر"
+                            Description = "نقل الاشتراك لموقع آخر",
+                            IsActive = true
                         },
                         new
                         {
                             Id = 8,
                             CategoryName = "كسر بالشاشة",
                             ColorCode = "#e74c3c",
-                            Description = "كسر أو تلف شاشة العداد"
+                            Description = "كسر أو تلف شاشة العداد",
+                            IsActive = true
                         },
                         new
                         {
                             Id = 9,
                             CategoryName = "عطل عداد",
                             ColorCode = "#c0392b",
-                            Description = "أعطال فنية في العداد"
+                            Description = "أعطال فنية في العداد",
+                            IsActive = true
                         },
                         new
                         {
                             Id = 10,
                             CategoryName = "هدم وازالة",
                             ColorCode = "#7f8c8d",
-                            Description = "طلبات هدم أو إزالة التوصيلات"
+                            Description = "طلبات هدم أو إزالة التوصيلات",
+                            IsActive = true
                         },
                         new
                         {
                             Id = 11,
                             CategoryName = "أخرى",
                             ColorCode = "#95a5a6",
-                            Description = "مشاكل أخرى غير مصنفة"
+                            Description = "مشاكل أخرى غير مصنفة",
+                            IsActive = true
                         });
                 });
 
