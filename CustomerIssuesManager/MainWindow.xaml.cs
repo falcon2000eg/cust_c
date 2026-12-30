@@ -84,6 +84,8 @@ namespace CustomerIssuesManager
         private int? _pendingInitialSelectedCaseId;
         private List<Employee> _allEmployees = new();
         private List<Employee> _activeEmployees = new();
+        private List<IssueCategory> _allCategories = new();
+        private List<IssueCategory> _activeCategories = new();
         private Case? _selectedCase;
         private int _selectedCaseIndex = -1;
 
@@ -358,6 +360,18 @@ namespace CustomerIssuesManager
             {
                 ManageEmployeesMenuItem.Visibility = adminVisibility;
                 ManageEmployeesMenuItem.IsEnabled = isAdmin;
+            }
+
+            if (ManageCategoriesMenuItem != null)
+            {
+                ManageCategoriesMenuItem.Visibility = adminVisibility;
+                ManageCategoriesMenuItem.IsEnabled = isAdmin;
+            }
+
+            if (AuditLogMenuItem != null)
+            {
+                AuditLogMenuItem.Visibility = adminVisibility;
+                AuditLogMenuItem.IsEnabled = isAdmin;
             }
 
             if (BackupMenuItem != null)
@@ -815,38 +829,51 @@ namespace CustomerIssuesManager
             try
             {
                 System.Diagnostics.Debug.WriteLine("LoadCategoriesAsync: Starting to load categories...");
-                var categories = await _caseService.GetAllCategoriesAsync();
-                System.Diagnostics.Debug.WriteLine($"LoadCategoriesAsync: Loaded {categories?.Count() ?? 0} categories");
-                
-                // Add "الكل" option for filter
-                var filterCategories = new List<string> { "الكل" };
-                var categoryNames = categories?.Select(c => c.CategoryName).ToList() ?? new List<string>();
-                filterCategories.AddRange(categoryNames);
-                
+                _allCategories = (await _caseService.GetAllCategoriesAsync()).ToList();
+                _activeCategories = _allCategories.Where(c => c.IsActive).ToList();
+                System.Diagnostics.Debug.WriteLine($"LoadCategoriesAsync: Loaded {_allCategories.Count} categories ({_activeCategories.Count} active)");
+
+                var filterCategories = CategoryPickerOption.BuildFilterOptions(_allCategories);
+
                 await Dispatcher.InvokeAsync(() =>
                 {
                     try
                     {
-                        // Load full category objects for the main ComboBox
-                        CategoryComboBox.ItemsSource = categories?.ToList() ?? new List<IssueCategory>();
-                        CategoryComboBox.DisplayMemberPath = "CategoryName";
+                        var previousCategorySelectionId = (CategoryComboBox.SelectedItem as CategoryPickerOption)?.Id
+                            ?? _selectedCase?.CategoryId;
+                        var previousFilterSelection = CategoryFilterComboBox.SelectedItem as string;
+
+                        var categoryOptions = _selectedCase != null
+                            ? CategoryPickerOption.BuildOptions(_activeCategories, _selectedCase.CategoryId, _selectedCase.Category, _allCategories)
+                            : CategoryPickerOption.BuildOptions(_activeCategories);
+
+                        CategoryComboBox.DisplayMemberPath = "DisplayName";
                         CategoryComboBox.SelectedValuePath = "Id";
-                        
-                        // Also populate the filter combobox with "الكل" option
+                        CategoryComboBox.ItemsSource = categoryOptions;
+                        if (previousCategorySelectionId.HasValue && categoryOptions.Any(o => o.Id == previousCategorySelectionId.Value))
+                        {
+                            CategoryComboBox.SelectedValue = previousCategorySelectionId.Value;
+                        }
+
+                        // Populate filter combobox with "الكل" + all categories (active & inactive) so archived cases remain filterable
                         _isUpdatingFilters = true;
                         try
                         {
                             CategoryFilterComboBox.ItemsSource = filterCategories;
-                            CategoryFilterComboBox.SelectedIndex = 0; // Select "الكل" by default
+                            if (!string.IsNullOrWhiteSpace(previousFilterSelection) && filterCategories.Contains(previousFilterSelection))
+                            {
+                                CategoryFilterComboBox.SelectedItem = previousFilterSelection;
+                            }
+                            else
+                            {
+                                CategoryFilterComboBox.SelectedIndex = 0; // Select "الكل" by default
+                            }
                         }
                         finally
                         {
                             _isUpdatingFilters = false;
                         }
                         System.Diagnostics.Debug.WriteLine($"LoadCategoriesAsync: Categories loaded to UI successfully. CategoryComboBox count: {CategoryComboBox.Items.Count}, CategoryFilterComboBox count: {CategoryFilterComboBox.Items.Count}");
-                        
-                        // Categories loaded successfully
-                        System.Diagnostics.Debug.WriteLine($"Categories loaded successfully: {categories?.Count() ?? 0} categories");
                     }
                     catch (Exception ex)
                     {
@@ -859,12 +886,31 @@ namespace CustomerIssuesManager
             {
                 System.Diagnostics.Debug.WriteLine($"LoadCategoriesAsync: Error loading categories: {ex.Message}");
                 System.Diagnostics.Debug.WriteLine($"LoadCategoriesAsync: Stack trace: {ex.StackTrace}");
-                
+
                 await Dispatcher.InvokeAsync(() =>
                 {
                     _notificationService.ShowDatabaseError("تحميل التصنيفات", ex);
                 });
             }
+        }
+
+        public async Task RefreshCategoriesAfterManagementAsync()
+        {
+            await LoadCategoriesAsync();
+            if (_selectedCase != null)
+            {
+                var updatedCase = await _caseService.GetCaseByIdAsync(_selectedCase.Id);
+                if (updatedCase != null)
+                {
+                    var index = _allCases.FindIndex(c => c.Id == updatedCase.Id);
+                    if (index >= 0)
+                    {
+                        _allCases[index].Category = updatedCase.Category;
+                    }
+                    _selectedCase.Category = updatedCase.Category;
+                }
+            }
+            await Dispatcher.InvokeAsync(UpdateCasesList);
         }
 
         private async Task LoadStatusOptionsAsync()
@@ -1668,11 +1714,16 @@ namespace CustomerIssuesManager
             LastReadingDatePicker.SelectedDate = caseItem.LastReadingDate;
             ReceivedDatePicker.SelectedDate = caseItem.ReceivedDate;
             
-            // Set category and status - with null checks
-            if (CategoryComboBox.ItemsSource != null)
-            {
-                CategoryComboBox.SelectedValue = caseItem.CategoryId;
-            }
+            // Set category (preserve legacy inactive category visibly so saving never loses/resets it)
+            var categoryOptions = CategoryPickerOption.BuildOptions(
+                _activeCategories,
+                caseItem.CategoryId,
+                caseItem.Category,
+                _allCategories);
+            CategoryComboBox.DisplayMemberPath = "DisplayName";
+            CategoryComboBox.SelectedValuePath = "Id";
+            CategoryComboBox.ItemsSource = categoryOptions;
+            CategoryComboBox.SelectedValue = caseItem.CategoryId;
             
             if (StatusComboBox.ItemsSource != null)
             {
@@ -1973,6 +2024,7 @@ namespace CustomerIssuesManager
             
             LastReadingDatePicker.SelectedDate = null;
             ReceivedDatePicker.SelectedDate = null;
+            CategoryComboBox.ItemsSource = CategoryPickerOption.BuildOptions(_activeCategories);
             CategoryComboBox.SelectedItem = null;
             
             // Temporarily remove event handler to avoid triggering during clear
@@ -2161,7 +2213,7 @@ namespace CustomerIssuesManager
                     }
                 }
 
-                var selectedCategory = CategoryComboBox.SelectedItem as IssueCategory;
+                var selectedCategory = CategoryComboBox.SelectedItem as CategoryPickerOption;
                 var newStatus = StatusComboBox.SelectedItem is string statusText && !string.IsNullOrWhiteSpace(statusText)
                     ? statusText.Trim()
                     : "جديدة";
@@ -2222,7 +2274,14 @@ namespace CustomerIssuesManager
                         targetCase.CategoryId = casePayload.CategoryId;
                         if (selectedCategory != null)
                         {
-                            targetCase.Category = selectedCategory;
+                            targetCase.Category = _allCategories.FirstOrDefault(c => c.Id == selectedCategory.Id)
+                                ?? new IssueCategory
+                                {
+                                    Id = selectedCategory.Id,
+                                    CategoryName = selectedCategory.CategoryName,
+                                    ColorCode = selectedCategory.ColorCode,
+                                    IsActive = selectedCategory.IsActive
+                                };
                         }
                         targetCase.Status = casePayload.Status;
                         targetCase.Priority = casePayload.Priority;
@@ -2649,6 +2708,93 @@ namespace CustomerIssuesManager
             catch (Exception ex)
             {
                 _notificationService.ShowError("فشل في فتح نافذة إدارة الموظفين", ex.Message, "تأكد من أن النافذة متاحة وحاول مرة أخرى");
+            }
+        }
+
+        private async void ManageCategoriesButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!EnsureAdminOrShowDenied())
+            {
+                return;
+            }
+
+            try
+            {
+                var categoriesWindow = _serviceProvider.GetRequiredService<ManageCategoriesWindow>();
+                categoriesWindow.Owner = this;
+                categoriesWindow.ShowDialog();
+
+                if (categoriesWindow.HasChanges)
+                {
+                    if (System.Windows.Application.Current is App currentApp)
+                    {
+                        await currentApp.RefreshCategoriesAcrossOpenWindowsAsync();
+                    }
+                    else
+                    {
+                        await RefreshCategoriesAfterManagementAsync();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _notificationService.ShowError("فشل في فتح نافذة إدارة التصنيفات", ex.Message, "حاول مرة أخرى");
+            }
+        }
+
+        private void AuditLogMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (!EnsureAdminOrShowDenied())
+            {
+                return;
+            }
+
+            try
+            {
+                var auditLogWindow = _serviceProvider.GetRequiredService<AuditLogWindow>();
+                auditLogWindow.Owner = this;
+                auditLogWindow.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                _notificationService.ShowError("فشل في فتح نافذة سجل التدقيق العام", ex.Message, "حاول مرة أخرى");
+            }
+        }
+
+        private void OpenSelectedCaseAuditDetails()
+        {
+            if (AuditLogDataGrid.SelectedItem is not AuditLog selectedLog)
+            {
+                _notificationService.ShowWarning("يرجى اختيار حركة من سجل التدقيق أولاً لعرض تفاصيلها");
+                return;
+            }
+
+            var caseLabel = _selectedCase != null
+                ? $"شكوى {CaseNumberHelper.GetDisplayNumber(_selectedCase)}"
+                : null;
+
+            var dialog = new AuditLogDetailsDialog(selectedLog, caseLabel)
+            {
+                Owner = this
+            };
+            dialog.ShowDialog();
+        }
+
+        private void ViewCaseAuditDetailsButton_Click(object sender, RoutedEventArgs e)
+        {
+            OpenSelectedCaseAuditDetails();
+        }
+
+        private void AuditLogDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            if (FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+            {
+                return;
+            }
+
+            if (AuditLogDataGrid.SelectedItem is AuditLog)
+            {
+                OpenSelectedCaseAuditDetails();
             }
         }
 
@@ -3797,7 +3943,7 @@ namespace CustomerIssuesManager
                             SetStatus(StatusDeleting);
                             try
                             {
-                                await _caseService.DeleteAttachmentAsync(attachment.Id);
+                                await _caseService.DeleteAttachmentAsync(attachment.Id, App.CurrentUser?.Id);
 
                                 // Delete physical file ONLY if it is inside the app's managed attachments folder
                                 if (isManagedCopy)
@@ -4277,7 +4423,7 @@ namespace CustomerIssuesManager
                             SetStatus(StatusDeleting);
                             try
                             {
-                                await _caseService.DeleteCorrespondenceAsync(correspondence.Id);
+                                await _caseService.DeleteCorrespondenceAsync(correspondence.Id, App.CurrentUser?.Id);
                                 
                                 // تحديث البيانات تلقائياً
                                 await RefreshCaseDataAsync();
@@ -4728,6 +4874,18 @@ namespace CustomerIssuesManager
                     try
                     {
                         await pdfService.GenerateSingleCaseReportAsync(fullCase, filePath);
+                        await _caseService.LogSystemAuditAsync(
+                            actionType: "تصدير بيانات",
+                            actionDescription: $"تم تصدير تقرير الحالة رقم {CaseNumberHelper.GetDisplayNumber(fullCase)} بصيغة PDF",
+                            newValues: new
+                            {
+                                ExportType = "PDF",
+                                RowCount = 1,
+                                Scope = $"حالة واحدة ({CaseNumberHelper.GetDisplayNumber(fullCase)})",
+                                FileName = Path.GetFileName(filePath)
+                            },
+                            caseId: fullCase.Id,
+                            actorId: App.CurrentUser?.Id);
                         _notificationService.ShowSuccess("تم تصدير تقرير PDF بنجاح", $"تم حفظ تقرير الحالة رقم {fullCase.Id} في:\n{filePath}");
                     }
                     finally
@@ -4792,6 +4950,17 @@ namespace CustomerIssuesManager
                             filePath,
                             reportTitle: "تقرير ملخص المشاكل المفلترة",
                             filterSummary: filterSummary);
+                        await _caseService.LogSystemAuditAsync(
+                            actionType: "تصدير بيانات",
+                            actionDescription: $"تم تصدير ملخص المشاكل المعروضة ({filteredCases.Count} مشكلة) بصيغة PDF",
+                            newValues: new
+                            {
+                                ExportType = "PDF",
+                                RowCount = filteredCases.Count,
+                                Scope = string.IsNullOrWhiteSpace(filterSummary) ? "المشاكل المعروضة" : filterSummary,
+                                FileName = Path.GetFileName(filePath)
+                            },
+                            actorId: App.CurrentUser?.Id);
                         _notificationService.ShowSuccess(
                             "تم تصدير تقرير PDF بنجاح",
                             $"تم تصدير {filteredCases.Count} مشكلة إلى:\n{filePath}");
@@ -4876,6 +5045,18 @@ namespace CustomerIssuesManager
                             filePath,
                             reportTitle: $"تقرير مراسلات الحالة رقم {fullCase.Id}",
                             singleCaseContext: fullCase);
+                        await _caseService.LogSystemAuditAsync(
+                            actionType: "تصدير بيانات",
+                            actionDescription: $"تم تصدير مراسلات الحالة رقم {CaseNumberHelper.GetDisplayNumber(fullCase)} ({correspondences.Count} مراسلة) بصيغة PDF",
+                            newValues: new
+                            {
+                                ExportType = "PDF",
+                                RowCount = correspondences.Count,
+                                Scope = $"مراسلات حالة ({CaseNumberHelper.GetDisplayNumber(fullCase)})",
+                                FileName = Path.GetFileName(filePath)
+                            },
+                            caseId: fullCase.Id,
+                            actorId: App.CurrentUser?.Id);
                         _notificationService.ShowSuccess(
                             "تم تصدير تقرير المراسلات بنجاح",
                             $"تم تصدير {correspondences.Count} مراسلة إلى:\n{filePath}");
@@ -4951,6 +5132,17 @@ namespace CustomerIssuesManager
                             correspondences,
                             filePath,
                             reportTitle: "تقرير جميع المراسلات");
+                        await _caseService.LogSystemAuditAsync(
+                            actionType: "تصدير بيانات",
+                            actionDescription: $"تم تصدير تقرير جميع المراسلات ({correspondences.Count} مراسلة) بصيغة PDF",
+                            newValues: new
+                            {
+                                ExportType = "PDF",
+                                RowCount = correspondences.Count,
+                                Scope = "جميع المراسلات",
+                                FileName = Path.GetFileName(filePath)
+                            },
+                            actorId: App.CurrentUser?.Id);
                         _notificationService.ShowSuccess(
                             "تم تصدير تقرير المراسلات بنجاح",
                             $"تم تصدير {correspondences.Count} مراسلة إلى:\n{filePath}");

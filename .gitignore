@@ -23,4 +23,5 @@ publish/
 *.db-shm
 Backups/
 Attachments/
+Logs/
 settings.json

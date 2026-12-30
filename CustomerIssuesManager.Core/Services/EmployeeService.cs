@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Threading.Tasks;
 
@@ -12,6 +13,24 @@ namespace CustomerIssuesManager.Core.Services
 {
     public class EmployeeService : IEmployeeService
     {
+        private static readonly JsonSerializerOptions ReadableAuditJsonOptions = new()
+        {
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        };
+
+        private static string SerializeEmployeeAuditSnapshot(Employee employee)
+        {
+            return JsonSerializer.Serialize(new
+            {
+                EmployeeId = employee.Id,
+                employee.Name,
+                employee.Position,
+                employee.PerformanceNumber,
+                Role = EmployeeRoles.Normalize(employee.Role),
+                employee.IsActive,
+                employee.MustChangePassword
+            }, ReadableAuditJsonOptions);
+        }
         private readonly IDbContextFactory<AppDbContext>? _contextFactory;
         private readonly AppDbContext? _sharedContext;
         private readonly ICurrentUserSession? _currentUserSession;
@@ -109,11 +128,60 @@ namespace CustomerIssuesManager.Core.Services
             }
 
             await using var lease = await AcquireContextAsync();
-            await EnsurePerformanceNumberUniqueAsync(lease.Context, trimmedPerf);
+            var context = lease.Context;
+            await EnsurePerformanceNumberUniqueAsync(context, trimmedPerf);
 
-            lease.Context.Employees.Add(employee);
-            await lease.Context.SaveChangesAsync();
-            return employee;
+            var startedTransaction = context.Database.CurrentTransaction == null;
+            await using var transaction = startedTransaction
+                ? await context.Database.BeginTransactionAsync()
+                : null;
+
+            try
+            {
+                context.Employees.Add(employee);
+                await context.SaveChangesAsync();
+
+                var actorId = _currentUserSession?.CurrentUserId ?? employee.Id;
+                var actorName = _currentUserSession?.CurrentUser?.Name ?? employee.Name;
+
+                context.AuditLogs.Add(new AuditLog
+                {
+                    CaseId = null,
+                    ActionType = "إضافة موظف",
+                    ActionDescription = $"تمت إضافة الموظف '{employee.Name}' بصلاحية '{EmployeeRoles.GetArabicDisplayName(employee.Role)}'",
+                    PerformedById = actorId,
+                    PerformedBy = null!,
+                    PerformedByName = actorName,
+                    Timestamp = DateTime.Now,
+                    OldValues = null,
+                    NewValues = SerializeEmployeeAuditSnapshot(employee)
+                });
+
+                await context.SaveChangesAsync();
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+
+                return employee;
+            }
+            catch
+            {
+                if (transaction != null)
+                {
+                    try
+                    {
+                        await transaction.RollbackAsync();
+                    }
+                    catch
+                    {
+                        // Preserve original exception
+                    }
+                }
+
+                throw;
+            }
         }
 
         public async Task UpdateEmployeeAsync(Employee employee)
@@ -188,6 +256,12 @@ namespace CustomerIssuesManager.Core.Services
                         }
                     }
 
+                    var oldSnapshot = SerializeEmployeeAuditSnapshot(existing);
+                    var oldName = existing.Name;
+                    var oldPosition = existing.Position;
+                    var oldPerf = existing.PerformanceNumber;
+                    var oldIsActive = existing.IsActive;
+
                     var entry = context.Entry(existing);
                     var originalCreatedDate = entry.Property(e => e.CreatedDate).OriginalValue;
                     var originalPasswordHash = entry.Property(e => e.PasswordHash).OriginalValue;
@@ -209,11 +283,20 @@ namespace CustomerIssuesManager.Core.Services
                     employee.CreatedDate = originalCreatedDate;
                     employee.Role = targetRole;
 
-                    if (!string.Equals(oldRole, targetRole, StringComparison.Ordinal))
-                    {
-                        var actorId = _currentUserSession?.CurrentUserId ?? existing.Id;
-                        var actorName = _currentUserSession?.CurrentUser?.Name ?? existing.Name;
+                    var newSnapshot = SerializeEmployeeAuditSnapshot(existing);
+                    var actorId = _currentUserSession?.CurrentUserId ?? existing.Id;
+                    var actorName = _currentUserSession?.CurrentUser?.Name ?? existing.Name;
+                    var now = DateTime.Now;
 
+                    var roleChanged = !string.Equals(oldRole, targetRole, StringComparison.Ordinal);
+                    var activeChanged = oldIsActive != existing.IsActive;
+                    var profileChanged =
+                        !string.Equals(oldName, existing.Name, StringComparison.Ordinal) ||
+                        !string.Equals(oldPosition, existing.Position, StringComparison.Ordinal) ||
+                        !string.Equals(oldPerf, existing.PerformanceNumber, StringComparison.Ordinal);
+
+                    if (roleChanged)
+                    {
                         context.AuditLogs.Add(new AuditLog
                         {
                             CaseId = null,
@@ -222,19 +305,53 @@ namespace CustomerIssuesManager.Core.Services
                             PerformedById = actorId,
                             PerformedBy = null!,
                             PerformedByName = actorName,
-                            Timestamp = DateTime.Now,
+                            Timestamp = now,
                             OldValues = JsonSerializer.Serialize(new
                             {
                                 targetEmployeeId = existing.Id,
                                 targetEmployeeName = existing.Name,
                                 role = oldRole
-                            }),
+                            }, ReadableAuditJsonOptions),
                             NewValues = JsonSerializer.Serialize(new
                             {
                                 targetEmployeeId = existing.Id,
                                 targetEmployeeName = existing.Name,
                                 role = targetRole
-                            })
+                            }, ReadableAuditJsonOptions)
+                        });
+                    }
+
+                    if (activeChanged)
+                    {
+                        context.AuditLogs.Add(new AuditLog
+                        {
+                            CaseId = null,
+                            ActionType = existing.IsActive ? "تفعيل موظف" : "تعطيل موظف",
+                            ActionDescription = existing.IsActive
+                                ? $"تم إعادة تفعيل حساب الموظف '{existing.Name}'"
+                                : $"تم تعطيل حساب الموظف '{existing.Name}'",
+                            PerformedById = actorId,
+                            PerformedBy = null!,
+                            PerformedByName = actorName,
+                            Timestamp = now,
+                            OldValues = oldSnapshot,
+                            NewValues = newSnapshot
+                        });
+                    }
+
+                    if (profileChanged || (!roleChanged && !activeChanged))
+                    {
+                        context.AuditLogs.Add(new AuditLog
+                        {
+                            CaseId = null,
+                            ActionType = "تعديل موظف",
+                            ActionDescription = $"تم تعديل بيانات الموظف '{existing.Name}'",
+                            PerformedById = actorId,
+                            PerformedBy = null!,
+                            PerformedByName = actorName,
+                            Timestamp = now,
+                            OldValues = oldSnapshot,
+                            NewValues = newSnapshot
                         });
                     }
 
@@ -326,7 +443,25 @@ namespace CustomerIssuesManager.Core.Services
                         }
 
                         // Soft delete - mark as inactive instead of hard delete
+                        var oldSnapshot = SerializeEmployeeAuditSnapshot(employee);
                         employee.IsActive = false;
+
+                        var actorId = _currentUserSession?.CurrentUserId ?? employee.Id;
+                        var actorName = _currentUserSession?.CurrentUser?.Name ?? employee.Name;
+
+                        context.AuditLogs.Add(new AuditLog
+                        {
+                            CaseId = null,
+                            ActionType = "حذف موظف",
+                            ActionDescription = $"تم إيقاف/حذف حساب الموظف '{employee.Name}'",
+                            PerformedById = actorId,
+                            PerformedBy = null!,
+                            PerformedByName = actorName,
+                            Timestamp = DateTime.Now,
+                            OldValues = oldSnapshot,
+                            NewValues = SerializeEmployeeAuditSnapshot(employee)
+                        });
+
                         await context.SaveChangesAsync();
 
                         if (_currentUserSession?.CurrentUserId == employee.Id)

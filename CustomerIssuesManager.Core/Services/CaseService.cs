@@ -74,30 +74,40 @@ namespace CustomerIssuesManager.Core.Services
 
         private const int MaxCorrespondenceSequenceRetries = 5;
         private const int MaxCaseNumberRetries = 5;
+        public const string DefaultCategoryColorCode = "#1D4ED8";
+        public const string LastActiveCategoryGuardMessage =
+            "لا يمكن تعطيل أو حذف آخر تصنيف نشط في النظام. يجب أن يظل تصنيف واحد نشط على الأقل.";
         private static readonly ConcurrentDictionary<string, SemaphoreSlim> CorrespondenceSequenceLocks =
             new(StringComparer.OrdinalIgnoreCase);
         private static readonly ConcurrentDictionary<string, SemaphoreSlim> CaseNumberSequenceLocks =
+            new(StringComparer.OrdinalIgnoreCase);
+        private static readonly ConcurrentDictionary<string, SemaphoreSlim> CategoryOperationLocks =
             new(StringComparer.OrdinalIgnoreCase);
 
         private readonly IDbContextFactory<AppDbContext>? _contextFactory;
         private readonly AppDbContext? _sharedContext;
         private IFileManagerService? _fileManagerService;
+        private readonly ICurrentUserSession? _currentUserSession;
 
         [ActivatorUtilitiesConstructor]
         public CaseService(
             IDbContextFactory<AppDbContext> contextFactory,
-            IFileManagerService? fileManagerService = null)
+            IFileManagerService? fileManagerService = null,
+            ICurrentUserSession? currentUserSession = null)
         {
             _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
             _fileManagerService = fileManagerService;
+            _currentUserSession = currentUserSession;
         }
 
         public CaseService(
             AppDbContext context,
-            IFileManagerService? fileManagerService = null)
+            IFileManagerService? fileManagerService = null,
+            ICurrentUserSession? currentUserSession = null)
         {
             _sharedContext = context ?? throw new ArgumentNullException(nameof(context));
             _fileManagerService = fileManagerService;
+            _currentUserSession = currentUserSession;
         }
 
         private IFileManagerService GetFileManagerService()
@@ -715,7 +725,15 @@ namespace CustomerIssuesManager.Core.Services
             await context.SaveChangesAsync();
         }
 
-        public async Task<Attachment> AddAttachmentAsync(Attachment attachment)
+        public Task<Attachment> AddAttachmentAsync(Attachment attachment)
+        {
+            return AddAttachmentAsync(attachment, actorId: null, isCopiedToCaseFolder: null);
+        }
+
+        public async Task<Attachment> AddAttachmentAsync(
+            Attachment attachment,
+            int? actorId,
+            bool? isCopiedToCaseFolder = null)
         {
             if (attachment == null)
                 throw new ArgumentNullException(nameof(attachment));
@@ -723,11 +741,78 @@ namespace CustomerIssuesManager.Core.Services
             await using var lease = await AcquireContextAsync();
             var context = lease.Context;
 
-            attachment.Case = null;
-            attachment.UploadedBy = null;
-            context.Attachments.Add(attachment);
-            await context.SaveChangesAsync();
-            return attachment;
+            var startedTransaction = context.Database.CurrentTransaction == null;
+            await using var transaction = startedTransaction
+                ? await context.Database.BeginTransactionAsync()
+                : null;
+
+            try
+            {
+                attachment.Case = null;
+                attachment.UploadedBy = null;
+                context.Attachments.Add(attachment);
+                await context.SaveChangesAsync();
+
+                var resolvedActor = await ResolveAuditActorAsync(
+                    context,
+                    actorId ?? _currentUserSession?.CurrentUserId ?? (attachment.UploadedById > 0 ? attachment.UploadedById : null));
+
+                if (resolvedActor != null)
+                {
+                    bool isManagedCopy = isCopiedToCaseFolder
+                        ?? GetFileManagerService().IsManagedAttachmentPath(attachment.FilePath);
+                    string storageMode = isManagedCopy ? "نسخ" : "ربط";
+
+                    context.AuditLogs.Add(new AuditLog
+                    {
+                        CaseId = attachment.CaseId,
+                        ActionType = "إضافة مرفق",
+                        ActionDescription = $"تمت إضافة المرفق '{attachment.FileName}' ({(isManagedCopy ? "نسخ لمجلد القضية" : "ربط بالملف الأصلي")})",
+                        PerformedById = resolvedActor.Id,
+                        PerformedBy = null!,
+                        PerformedByName = resolvedActor.Name,
+                        Timestamp = DateTime.Now,
+                        OldValues = null,
+                        NewValues = JsonSerializer.Serialize(new
+                        {
+                            AttachmentId = attachment.Id,
+                            attachment.CaseId,
+                            attachment.FileName,
+                            attachment.FileType,
+                            attachment.FileSize,
+                            StorageMode = storageMode,
+                            IsManagedCopy = isManagedCopy,
+                            attachment.Description,
+                            attachment.UploadedById
+                        }, ReadableAuditJsonOptions)
+                    });
+
+                    await context.SaveChangesAsync();
+                }
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+
+                return attachment;
+            }
+            catch
+            {
+                if (transaction != null)
+                {
+                    try
+                    {
+                        await transaction.RollbackAsync();
+                    }
+                    catch
+                    {
+                        // Preserve original exception
+                    }
+                }
+
+                throw;
+            }
         }
 
         public async Task<Attachment> MoveAttachmentToCaseAsync(int attachmentId, int targetCaseId, int modifierId)
@@ -1445,7 +1530,532 @@ namespace CustomerIssuesManager.Core.Services
             await using var lease = await AcquireContextAsync();
             return await lease.Context.IssueCategories
                 .AsNoTracking()
+                .OrderByDescending(c => c.IsActive)
+                .ThenBy(c => c.CategoryName)
                 .ToListAsync();
+        }
+
+        public async Task<List<IssueCategory>> GetActiveCategoriesAsync()
+        {
+            await using var lease = await AcquireContextAsync();
+            return await lease.Context.IssueCategories
+                .AsNoTracking()
+                .Where(c => c.IsActive)
+                .OrderBy(c => c.CategoryName)
+                .ToListAsync();
+        }
+
+        public async Task<List<CategorySummary>> GetCategorySummariesAsync()
+        {
+            await using var lease = await AcquireContextAsync();
+            var context = lease.Context;
+
+            var categories = await context.IssueCategories
+                .AsNoTracking()
+                .OrderByDescending(c => c.IsActive)
+                .ThenBy(c => c.CategoryName)
+                .ToListAsync();
+
+            var counts = await context.Cases
+                .AsNoTracking()
+                .GroupBy(c => c.CategoryId)
+                .Select(g => new { CategoryId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.CategoryId, x => x.Count);
+
+            return categories.Select(cat => new CategorySummary
+            {
+                Id = cat.Id,
+                CategoryName = cat.CategoryName,
+                Description = cat.Description,
+                ColorCode = NormalizeCategoryColorCode(cat.ColorCode),
+                IsActive = cat.IsActive,
+                CaseCount = counts.TryGetValue(cat.Id, out var count) ? count : 0
+            }).ToList();
+        }
+
+        private static string NormalizeCategoryColorCode(string? colorCode)
+        {
+            var trimmed = colorCode?.Trim();
+            if (string.IsNullOrWhiteSpace(trimmed))
+            {
+                return DefaultCategoryColorCode;
+            }
+
+            if (!trimmed.StartsWith('#'))
+            {
+                trimmed = "#" + trimmed;
+            }
+
+            if (trimmed.Length == 7 &&
+                trimmed.Skip(1).All(ch => Uri.IsHexDigit(ch)))
+            {
+                return trimmed.ToUpperInvariant();
+            }
+
+            throw new ArgumentException("كود اللون غير صالح. يرجى استخدام صيغة سداسية مثل #1D4ED8.", nameof(colorCode));
+        }
+
+        private static string SerializeCategoryAuditSnapshot(IssueCategory category)
+        {
+            return JsonSerializer.Serialize(new
+            {
+                CategoryId = category.Id,
+                category.CategoryName,
+                category.Description,
+                category.ColorCode,
+                category.IsActive
+            }, ReadableAuditJsonOptions);
+        }
+
+        private static async Task EnsureCategoryNameUniqueAsync(
+            AppDbContext context,
+            string trimmedName,
+            int? excludeCategoryId = null)
+        {
+            var existingCategories = await context.IssueCategories
+                .AsNoTracking()
+                .Select(c => new { c.Id, c.CategoryName, c.IsActive })
+                .ToListAsync();
+
+            var conflict = existingCategories.FirstOrDefault(c =>
+                (!excludeCategoryId.HasValue || c.Id != excludeCategoryId.Value) &&
+                string.Equals(c.CategoryName?.Trim(), trimmedName, StringComparison.OrdinalIgnoreCase));
+
+            if (conflict != null)
+            {
+                throw new InvalidOperationException(conflict.IsActive
+                    ? $"التصنيف '{trimmedName}' موجود بالفعل."
+                    : $"التصنيف '{trimmedName}' موجود بالفعل (غير نشط حالياً). يمكنك إعادة تفعيله بدلاً من إضافة تصنيف مكرر.");
+            }
+        }
+
+        public async Task<IssueCategory> CreateCategoryAsync(
+            string categoryName,
+            string? description = null,
+            string? colorCode = null,
+            int? actorId = null)
+        {
+            _currentUserSession?.EnsureAdmin();
+
+            var trimmedName = categoryName?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(trimmedName))
+            {
+                throw new ArgumentException("يرجى إدخال اسم التصنيف.", nameof(categoryName));
+            }
+
+            var normalizedDescription = NormalizeOptionalText(description);
+            var normalizedColor = NormalizeCategoryColorCode(colorCode);
+
+            string lockKey;
+            await using (var probeLease = await AcquireContextAsync())
+            {
+                lockKey = GetCorrespondenceLockKey(probeLease.Context);
+            }
+
+            var dbLock = CategoryOperationLocks.GetOrAdd(lockKey, _ => new SemaphoreSlim(1, 1));
+            await dbLock.WaitAsync();
+            try
+            {
+                await using var lease = await AcquireContextAsync();
+                var context = lease.Context;
+
+                await EnsureCategoryNameUniqueAsync(context, trimmedName);
+
+                var startedTransaction = context.Database.CurrentTransaction == null;
+                await using var transaction = startedTransaction
+                    ? await context.Database.BeginTransactionAsync()
+                    : null;
+
+                try
+                {
+                    var category = new IssueCategory
+                    {
+                        CategoryName = trimmedName,
+                        Description = normalizedDescription,
+                        ColorCode = normalizedColor,
+                        IsActive = true
+                    };
+
+                    context.IssueCategories.Add(category);
+                    await context.SaveChangesAsync();
+
+                    var actor = await ResolveAuditActorAsync(context, actorId ?? _currentUserSession?.CurrentUserId);
+                    if (actor != null)
+                    {
+                        context.AuditLogs.Add(new AuditLog
+                        {
+                            CaseId = null,
+                            ActionType = "إضافة تصنيف",
+                            ActionDescription = $"تمت إضافة تصنيف المشاكل '{category.CategoryName}'",
+                            PerformedById = actor.Id,
+                            PerformedBy = null!,
+                            PerformedByName = actor.Name,
+                            Timestamp = DateTime.Now,
+                            OldValues = null,
+                            NewValues = SerializeCategoryAuditSnapshot(category)
+                        });
+                        await context.SaveChangesAsync();
+                    }
+
+                    if (transaction != null)
+                    {
+                        await transaction.CommitAsync();
+                    }
+
+                    return category;
+                }
+                catch
+                {
+                    if (transaction != null)
+                    {
+                        try
+                        {
+                            await transaction.RollbackAsync();
+                        }
+                        catch
+                        {
+                            // Preserve original exception
+                        }
+                    }
+
+                    throw;
+                }
+            }
+            finally
+            {
+                dbLock.Release();
+            }
+        }
+
+        public async Task<IssueCategory> UpdateCategoryAsync(
+            int categoryId,
+            string categoryName,
+            string? description,
+            string? colorCode,
+            bool isActive,
+            int? actorId = null)
+        {
+            _currentUserSession?.EnsureAdmin();
+
+            var trimmedName = categoryName?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(trimmedName))
+            {
+                throw new ArgumentException("يرجى إدخال اسم التصنيف.", nameof(categoryName));
+            }
+
+            var normalizedDescription = NormalizeOptionalText(description);
+            var normalizedColor = NormalizeCategoryColorCode(colorCode);
+
+            string lockKey;
+            await using (var probeLease = await AcquireContextAsync())
+            {
+                lockKey = GetCorrespondenceLockKey(probeLease.Context);
+            }
+
+            var dbLock = CategoryOperationLocks.GetOrAdd(lockKey, _ => new SemaphoreSlim(1, 1));
+            await dbLock.WaitAsync();
+            try
+            {
+                await using var lease = await AcquireContextAsync();
+                var context = lease.Context;
+
+                var startedTransaction = context.Database.CurrentTransaction == null;
+                await using var transaction = startedTransaction
+                    ? await context.Database.BeginTransactionAsync()
+                    : null;
+
+                try
+                {
+                    var existing = await context.IssueCategories.FindAsync(categoryId)
+                        ?? throw new KeyNotFoundException($"التصنيف رقم {categoryId} غير موجود.");
+
+                    await EnsureCategoryNameUniqueAsync(context, trimmedName, excludeCategoryId: existing.Id);
+
+                    if (existing.IsActive && !isActive)
+                    {
+                        var activeCount = await context.IssueCategories
+                            .AsNoTracking()
+                            .CountAsync(c => c.IsActive);
+                        if (activeCount <= 1)
+                        {
+                            throw new InvalidOperationException(LastActiveCategoryGuardMessage);
+                        }
+                    }
+
+                    var oldSnapshot = SerializeCategoryAuditSnapshot(existing);
+                    var oldIsActive = existing.IsActive;
+                    var metadataChanged =
+                        !string.Equals(existing.CategoryName, trimmedName, StringComparison.Ordinal) ||
+                        !string.Equals(existing.Description, normalizedDescription, StringComparison.Ordinal) ||
+                        !string.Equals(existing.ColorCode, normalizedColor, StringComparison.OrdinalIgnoreCase);
+
+                    existing.CategoryName = trimmedName;
+                    existing.Description = normalizedDescription;
+                    existing.ColorCode = normalizedColor;
+                    existing.IsActive = isActive;
+
+                    var newSnapshot = SerializeCategoryAuditSnapshot(existing);
+                    var actor = await ResolveAuditActorAsync(context, actorId ?? _currentUserSession?.CurrentUserId);
+
+                    if (actor != null)
+                    {
+                        string actionType;
+                        string actionDescription;
+                        if (oldIsActive != isActive && !metadataChanged)
+                        {
+                            actionType = isActive ? "تفعيل تصنيف" : "تعطيل تصنيف";
+                            actionDescription = isActive
+                                ? $"تم إعادة تفعيل التصنيف '{existing.CategoryName}'"
+                                : $"تم تعطيل (أرشفة) التصنيف '{existing.CategoryName}'";
+                        }
+                        else
+                        {
+                            actionType = "تعديل تصنيف";
+                            actionDescription = $"تم تعديل بيانات التصنيف '{existing.CategoryName}'";
+                        }
+
+                        context.AuditLogs.Add(new AuditLog
+                        {
+                            CaseId = null,
+                            ActionType = actionType,
+                            ActionDescription = actionDescription,
+                            PerformedById = actor.Id,
+                            PerformedBy = null!,
+                            PerformedByName = actor.Name,
+                            Timestamp = DateTime.Now,
+                            OldValues = oldSnapshot,
+                            NewValues = newSnapshot
+                        });
+                    }
+
+                    await context.SaveChangesAsync();
+
+                    if (transaction != null)
+                    {
+                        await transaction.CommitAsync();
+                    }
+
+                    return existing;
+                }
+                catch
+                {
+                    if (transaction != null)
+                    {
+                        try
+                        {
+                            await transaction.RollbackAsync();
+                        }
+                        catch
+                        {
+                            // Preserve original exception
+                        }
+                    }
+
+                    throw;
+                }
+            }
+            finally
+            {
+                dbLock.Release();
+            }
+        }
+
+        public async Task<IssueCategory> ToggleCategoryActiveAsync(int categoryId, bool isActive, int? actorId = null)
+        {
+            _currentUserSession?.EnsureAdmin();
+
+            string lockKey;
+            await using (var probeLease = await AcquireContextAsync())
+            {
+                lockKey = GetCorrespondenceLockKey(probeLease.Context);
+            }
+
+            var dbLock = CategoryOperationLocks.GetOrAdd(lockKey, _ => new SemaphoreSlim(1, 1));
+            await dbLock.WaitAsync();
+            try
+            {
+                await using var lease = await AcquireContextAsync();
+                var context = lease.Context;
+
+                var startedTransaction = context.Database.CurrentTransaction == null;
+                await using var transaction = startedTransaction
+                    ? await context.Database.BeginTransactionAsync()
+                    : null;
+
+                try
+                {
+                    var existing = await context.IssueCategories.FindAsync(categoryId)
+                        ?? throw new KeyNotFoundException($"التصنيف رقم {categoryId} غير موجود.");
+
+                    if (existing.IsActive == isActive)
+                    {
+                        return existing;
+                    }
+
+                    if (!isActive)
+                    {
+                        var activeCount = await context.IssueCategories
+                            .AsNoTracking()
+                            .CountAsync(c => c.IsActive);
+                        if (activeCount <= 1)
+                        {
+                            throw new InvalidOperationException(LastActiveCategoryGuardMessage);
+                        }
+                    }
+
+                    var oldSnapshot = SerializeCategoryAuditSnapshot(existing);
+                    existing.IsActive = isActive;
+                    var newSnapshot = SerializeCategoryAuditSnapshot(existing);
+
+                    var actor = await ResolveAuditActorAsync(context, actorId ?? _currentUserSession?.CurrentUserId);
+                    if (actor != null)
+                    {
+                        context.AuditLogs.Add(new AuditLog
+                        {
+                            CaseId = null,
+                            ActionType = isActive ? "تفعيل تصنيف" : "تعطيل تصنيف",
+                            ActionDescription = isActive
+                                ? $"تم إعادة تفعيل التصنيف '{existing.CategoryName}'"
+                                : $"تم تعطيل (أرشفة) التصنيف '{existing.CategoryName}'",
+                            PerformedById = actor.Id,
+                            PerformedBy = null!,
+                            PerformedByName = actor.Name,
+                            Timestamp = DateTime.Now,
+                            OldValues = oldSnapshot,
+                            NewValues = newSnapshot
+                        });
+                    }
+
+                    await context.SaveChangesAsync();
+
+                    if (transaction != null)
+                    {
+                        await transaction.CommitAsync();
+                    }
+
+                    return existing;
+                }
+                catch
+                {
+                    if (transaction != null)
+                    {
+                        try
+                        {
+                            await transaction.RollbackAsync();
+                        }
+                        catch
+                        {
+                            // Preserve original exception
+                        }
+                    }
+
+                    throw;
+                }
+            }
+            finally
+            {
+                dbLock.Release();
+            }
+        }
+
+        public async Task DeleteCategoryAsync(int categoryId, int? actorId = null)
+        {
+            _currentUserSession?.EnsureAdmin();
+
+            string lockKey;
+            await using (var probeLease = await AcquireContextAsync())
+            {
+                lockKey = GetCorrespondenceLockKey(probeLease.Context);
+            }
+
+            var dbLock = CategoryOperationLocks.GetOrAdd(lockKey, _ => new SemaphoreSlim(1, 1));
+            await dbLock.WaitAsync();
+            try
+            {
+                await using var lease = await AcquireContextAsync();
+                var context = lease.Context;
+
+                var startedTransaction = context.Database.CurrentTransaction == null;
+                await using var transaction = startedTransaction
+                    ? await context.Database.BeginTransactionAsync()
+                    : null;
+
+                try
+                {
+                    var existing = await context.IssueCategories.FindAsync(categoryId)
+                        ?? throw new KeyNotFoundException($"التصنيف رقم {categoryId} غير موجود.");
+
+                    var linkedCasesCount = await context.Cases
+                        .AsNoTracking()
+                        .CountAsync(c => c.CategoryId == categoryId);
+
+                    if (linkedCasesCount > 0)
+                    {
+                        throw new InvalidOperationException(
+                            $"لا يمكن حذف التصنيف '{existing.CategoryName}' لأنه مرتبط بـ {linkedCasesCount} مشكلة حالياً. يُنصح بتعطيله (أرشفته) بدلاً من الحذف للحفاظ على المشاكل القديمة.");
+                    }
+
+                    if (existing.IsActive)
+                    {
+                        var activeCount = await context.IssueCategories
+                            .AsNoTracking()
+                            .CountAsync(c => c.IsActive);
+                        if (activeCount <= 1)
+                        {
+                            throw new InvalidOperationException(LastActiveCategoryGuardMessage);
+                        }
+                    }
+
+                    var oldSnapshot = SerializeCategoryAuditSnapshot(existing);
+                    var categoryName = existing.CategoryName;
+
+                    context.IssueCategories.Remove(existing);
+
+                    var actor = await ResolveAuditActorAsync(context, actorId ?? _currentUserSession?.CurrentUserId);
+                    if (actor != null)
+                    {
+                        context.AuditLogs.Add(new AuditLog
+                        {
+                            CaseId = null,
+                            ActionType = "حذف تصنيف",
+                            ActionDescription = $"تم حذف التصنيف '{categoryName}'",
+                            PerformedById = actor.Id,
+                            PerformedBy = null!,
+                            PerformedByName = actor.Name,
+                            Timestamp = DateTime.Now,
+                            OldValues = oldSnapshot,
+                            NewValues = null
+                        });
+                    }
+
+                    await context.SaveChangesAsync();
+
+                    if (transaction != null)
+                    {
+                        await transaction.CommitAsync();
+                    }
+                }
+                catch
+                {
+                    if (transaction != null)
+                    {
+                        try
+                        {
+                            await transaction.RollbackAsync();
+                        }
+                        catch
+                        {
+                            // Preserve original exception
+                        }
+                    }
+
+                    throw;
+                }
+            }
+            finally
+            {
+                dbLock.Release();
+            }
         }
 
         public async Task<List<Case>> FindCasesBySubscriberNumberAsync(string subscriberNumber, int? excludeCaseId = null)
@@ -1795,27 +2405,180 @@ namespace CustomerIssuesManager.Core.Services
                 .ToList();
         }
 
-        public async Task DeleteAttachmentAsync(int attachmentId)
+        public Task DeleteAttachmentAsync(int attachmentId)
+        {
+            return DeleteAttachmentAsync(attachmentId, actorId: null);
+        }
+
+        public async Task DeleteAttachmentAsync(int attachmentId, int? actorId)
         {
             await using var lease = await AcquireContextAsync();
             var context = lease.Context;
-            var att = await context.Attachments.FindAsync(attachmentId);
-            if (att != null)
+
+            var startedTransaction = context.Database.CurrentTransaction == null;
+            await using var transaction = startedTransaction
+                ? await context.Database.BeginTransactionAsync()
+                : null;
+
+            try
             {
-                context.Attachments.Remove(att);
-                await context.SaveChangesAsync();
+                var att = await context.Attachments.FindAsync(attachmentId);
+                if (att != null)
+                {
+                    bool isManagedCopy = GetFileManagerService().IsManagedAttachmentPath(att.FilePath);
+                    string storageMode = isManagedCopy ? "نسخ" : "ربط";
+
+                    var oldSnapshot = JsonSerializer.Serialize(new
+                    {
+                        AttachmentId = att.Id,
+                        att.CaseId,
+                        att.FileName,
+                        att.FileType,
+                        att.FileSize,
+                        StorageMode = storageMode,
+                        IsManagedCopy = isManagedCopy,
+                        att.Description,
+                        att.UploadedById
+                    }, ReadableAuditJsonOptions);
+
+                    var resolvedActor = await ResolveAuditActorAsync(
+                        context,
+                        actorId ?? _currentUserSession?.CurrentUserId ?? (att.UploadedById > 0 ? att.UploadedById : null));
+
+                    context.Attachments.Remove(att);
+
+                    if (resolvedActor != null)
+                    {
+                        context.AuditLogs.Add(new AuditLog
+                        {
+                            CaseId = att.CaseId,
+                            ActionType = "حذف مرفق",
+                            ActionDescription = $"تم حذف المرفق '{att.FileName}' بواسطة {resolvedActor.Name}",
+                            PerformedById = resolvedActor.Id,
+                            PerformedBy = null!,
+                            PerformedByName = resolvedActor.Name,
+                            Timestamp = DateTime.Now,
+                            OldValues = oldSnapshot,
+                            NewValues = null
+                        });
+                    }
+
+                    await context.SaveChangesAsync();
+                }
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+            }
+            catch
+            {
+                if (transaction != null)
+                {
+                    try
+                    {
+                        await transaction.RollbackAsync();
+                    }
+                    catch
+                    {
+                        // Preserve original exception
+                    }
+                }
+
+                throw;
             }
         }
 
-        public async Task DeleteCorrespondenceAsync(int correspondenceId)
+        public Task DeleteCorrespondenceAsync(int correspondenceId)
+        {
+            return DeleteCorrespondenceAsync(correspondenceId, deleterId: null);
+        }
+
+        public async Task DeleteCorrespondenceAsync(int correspondenceId, int? deleterId)
         {
             await using var lease = await AcquireContextAsync();
             var context = lease.Context;
-            var corr = await context.Correspondences.FindAsync(correspondenceId);
-            if (corr != null)
+
+            var startedTransaction = context.Database.CurrentTransaction == null;
+            await using var transaction = startedTransaction
+                ? await context.Database.BeginTransactionAsync()
+                : null;
+
+            try
             {
-                context.Correspondences.Remove(corr);
-                await context.SaveChangesAsync();
+                var corr = await context.Correspondences.FindAsync(correspondenceId);
+                if (corr != null)
+                {
+                    var authorName = await context.Employees
+                        .AsNoTracking()
+                        .Where(e => e.Id == corr.CreatedById)
+                        .Select(e => e.Name)
+                        .FirstOrDefaultAsync();
+
+                    var oldSnapshot = JsonSerializer.Serialize(new
+                    {
+                        corr.Id,
+                        corr.CaseId,
+                        corr.CaseSequenceNumber,
+                        corr.YearlySequenceNumber,
+                        corr.ManualReferenceNumber,
+                        corr.Sender,
+                        corr.Receiver,
+                        corr.Subject,
+                        corr.MessageContent,
+                        corr.SentDate,
+                        corr.DateReceived,
+                        corr.ResponseContent,
+                        corr.ResponseDate,
+                        corr.CreatedById,
+                        AuthorName = authorName
+                    }, ReadableAuditJsonOptions);
+
+                    var resolvedActor = await ResolveAuditActorAsync(
+                        context,
+                        deleterId ?? _currentUserSession?.CurrentUserId ?? (corr.CreatedById > 0 ? corr.CreatedById : null));
+
+                    context.Correspondences.Remove(corr);
+
+                    if (resolvedActor != null)
+                    {
+                        context.AuditLogs.Add(new AuditLog
+                        {
+                            CaseId = corr.CaseId,
+                            ActionType = "حذف مراسلة",
+                            ActionDescription = $"تم حذف المراسلة رقم {corr.YearlySequenceNumber} بواسطة {resolvedActor.Name}",
+                            PerformedById = resolvedActor.Id,
+                            PerformedBy = null!,
+                            PerformedByName = resolvedActor.Name,
+                            Timestamp = DateTime.Now,
+                            OldValues = oldSnapshot,
+                            NewValues = null
+                        });
+                    }
+
+                    await context.SaveChangesAsync();
+                }
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+            }
+            catch
+            {
+                if (transaction != null)
+                {
+                    try
+                    {
+                        await transaction.RollbackAsync();
+                    }
+                    catch
+                    {
+                        // Preserve original exception
+                    }
+                }
+
+                throw;
             }
         }
 
@@ -2370,6 +3133,7 @@ namespace CustomerIssuesManager.Core.Services
                 }
             });
 
+            await TryLogExportAuditAsync("CSV", rows.Count, filePath, scope: "قائمة المشاكل");
             return filePath;
         }
 
@@ -2478,6 +3242,7 @@ namespace CustomerIssuesManager.Core.Services
                 workbook.SaveAs(filePath);
             });
 
+            await TryLogExportAuditAsync("Excel", rows.Count, filePath, scope: "قائمة المشاكل");
             return filePath;
         }
 
@@ -2630,6 +3395,266 @@ namespace CustomerIssuesManager.Core.Services
             }
 
             return statistics;
+        }
+
+        private async Task<Employee?> ResolveAuditActorAsync(AppDbContext context, int? preferredActorId)
+        {
+            if (preferredActorId.HasValue && preferredActorId.Value > 0)
+            {
+                var explicitActor = await context.Employees
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(e => e.Id == preferredActorId.Value);
+                if (explicitActor != null)
+                {
+                    return explicitActor;
+                }
+            }
+
+            var sessionUser = _currentUserSession?.CurrentUser;
+            if (sessionUser != null)
+            {
+                if (sessionUser.Id > 0)
+                {
+                    var byId = await context.Employees
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(e => e.Id == sessionUser.Id);
+                    if (byId != null)
+                    {
+                        return byId;
+                    }
+                }
+
+                var trimmedPerf = sessionUser.PerformanceNumber?.Trim();
+                if (!string.IsNullOrWhiteSpace(trimmedPerf))
+                {
+                    var upperPerf = trimmedPerf.ToUpper();
+                    var byPerf = await context.Employees
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(e => e.PerformanceNumber != null && e.PerformanceNumber.ToUpper() == upperPerf);
+                    if (byPerf != null)
+                    {
+                        return byPerf;
+                    }
+                }
+            }
+
+            var activeAdmin = await context.Employees
+                .AsNoTracking()
+                .Where(e => e.IsActive && e.Role != null && e.Role.Trim().ToUpper() == AdminGuardLock.AdminRoleUpper)
+                .OrderBy(e => e.Id)
+                .FirstOrDefaultAsync();
+            if (activeAdmin != null)
+            {
+                return activeAdmin;
+            }
+
+            return await context.Employees
+                .AsNoTracking()
+                .OrderByDescending(e => e.IsActive)
+                .ThenBy(e => e.Id)
+                .FirstOrDefaultAsync();
+        }
+
+        private async Task TryLogExportAuditAsync(string exportType, int rowCount, string filePath, string scope)
+        {
+            try
+            {
+                var fileName = Path.GetFileName(filePath);
+                await LogSystemAuditAsync(
+                    actionType: "تصدير بيانات",
+                    actionDescription: $"تم تصدير {rowCount} سجل بصيغة {exportType} ({scope})",
+                    oldValues: null,
+                    newValues: new
+                    {
+                        ExportType = exportType,
+                        RowCount = rowCount,
+                        Scope = scope,
+                        FileName = fileName
+                    });
+            }
+            catch
+            {
+                // Non-fatal: isolated tests without a seeded Employees table must not fail file exports
+            }
+        }
+
+        public async Task LogSystemAuditAsync(
+            string actionType,
+            string actionDescription,
+            object? oldValues = null,
+            object? newValues = null,
+            int? caseId = null,
+            int? actorId = null)
+        {
+            if (string.IsNullOrWhiteSpace(actionType))
+            {
+                throw new ArgumentException("نوع الإجراء مطلوب.", nameof(actionType));
+            }
+
+            await using var lease = await AcquireContextAsync();
+            var context = lease.Context;
+
+            var actor = await ResolveAuditActorAsync(context, actorId ?? _currentUserSession?.CurrentUserId);
+            if (actor == null)
+            {
+                return;
+            }
+
+            string? serializedOld = oldValues == null
+                ? null
+                : (oldValues is string oldStr ? oldStr : JsonSerializer.Serialize(oldValues, ReadableAuditJsonOptions));
+
+            string? serializedNew = newValues == null
+                ? null
+                : (newValues is string newStr ? newStr : JsonSerializer.Serialize(newValues, ReadableAuditJsonOptions));
+
+            context.AuditLogs.Add(new AuditLog
+            {
+                CaseId = caseId,
+                ActionType = actionType.Trim(),
+                ActionDescription = actionDescription?.Trim(),
+                PerformedById = actor.Id,
+                PerformedBy = null!,
+                PerformedByName = actor.Name,
+                Timestamp = DateTime.Now,
+                OldValues = serializedOld,
+                NewValues = serializedNew
+            });
+
+            await context.SaveChangesAsync();
+        }
+
+        public async Task<List<string>> GetDistinctAuditActionTypesAsync()
+        {
+            await using var lease = await AcquireContextAsync();
+            return await lease.Context.AuditLogs
+                .AsNoTracking()
+                .Where(l => l.ActionType != null && l.ActionType != "")
+                .Select(l => l.ActionType)
+                .Distinct()
+                .OrderBy(a => a)
+                .ToListAsync();
+        }
+
+        public async Task<AuditLogQueryResult> GetAuditLogsAsync(AuditLogQuery? query = null)
+        {
+            var effectiveQuery = query ?? new AuditLogQuery();
+            var maxRows = effectiveQuery.MaxRows > 0 ? effectiveQuery.MaxRows : AuditLogQuery.DefaultMaxRows;
+
+            await using var lease = await AcquireContextAsync();
+            var context = lease.Context;
+
+            var dbQuery = context.AuditLogs
+                .AsNoTracking()
+                .AsQueryable();
+
+            if (!string.IsNullOrWhiteSpace(effectiveQuery.ActionType))
+            {
+                var action = effectiveQuery.ActionType.Trim();
+                dbQuery = dbQuery.Where(l => l.ActionType == action);
+            }
+
+            if (effectiveQuery.PerformedById.HasValue && effectiveQuery.PerformedById.Value > 0)
+            {
+                var performerId = effectiveQuery.PerformedById.Value;
+                dbQuery = dbQuery.Where(l => l.PerformedById == performerId);
+            }
+
+            if (effectiveQuery.CaseId.HasValue && effectiveQuery.CaseId.Value > 0)
+            {
+                var targetCaseId = effectiveQuery.CaseId.Value;
+                dbQuery = dbQuery.Where(l => l.CaseId == targetCaseId);
+            }
+
+            if (effectiveQuery.FromDate.HasValue)
+            {
+                var start = effectiveQuery.FromDate.Value.Date;
+                dbQuery = dbQuery.Where(l => l.Timestamp >= start);
+            }
+
+            if (effectiveQuery.ToDate.HasValue)
+            {
+                var endExclusive = effectiveQuery.ToDate.Value.Date.AddDays(1);
+                dbQuery = dbQuery.Where(l => l.Timestamp < endExclusive);
+            }
+
+            var normalizedSearch = ArabicTextNormalizer.Normalize(effectiveQuery.SearchText);
+            if (string.IsNullOrEmpty(normalizedSearch))
+            {
+                var totalCount = await dbQuery.CountAsync();
+                var logs = await dbQuery
+                    .Include(l => l.PerformedBy)
+                    .OrderByDescending(l => l.Timestamp)
+                    .ThenByDescending(l => l.Id)
+                    .Take(maxRows)
+                    .ToListAsync();
+
+                return new AuditLogQueryResult
+                {
+                    Logs = logs,
+                    TotalMatchingCount = totalCount,
+                    IsTruncated = totalCount > logs.Count
+                };
+            }
+
+            // Text search with Arabic normalization over SQL-filtered lightweight projection first
+            var candidates = await dbQuery
+                .OrderByDescending(l => l.Timestamp)
+                .ThenByDescending(l => l.Id)
+                .Select(l => new
+                {
+                    l.Id,
+                    l.CaseId,
+                    l.ActionType,
+                    l.ActionDescription,
+                    l.PerformedByName,
+                    PerformerName = l.PerformedBy != null ? l.PerformedBy.Name : null,
+                    l.OldValues,
+                    l.NewValues
+                })
+                .ToListAsync();
+
+            var matchedIds = new List<int>();
+            var rawSearch = effectiveQuery.SearchText!.Trim();
+            foreach (var row in candidates)
+            {
+                if (ArabicTextNormalizer.ContainsPreNormalized(row.ActionType, normalizedSearch) ||
+                    ArabicTextNormalizer.ContainsPreNormalized(row.ActionDescription, normalizedSearch) ||
+                    ArabicTextNormalizer.ContainsPreNormalized(row.PerformedByName, normalizedSearch) ||
+                    ArabicTextNormalizer.ContainsPreNormalized(row.PerformerName, normalizedSearch) ||
+                    ArabicTextNormalizer.ContainsPreNormalized(row.OldValues, normalizedSearch) ||
+                    ArabicTextNormalizer.ContainsPreNormalized(row.NewValues, normalizedSearch) ||
+                    (row.CaseId.HasValue && row.CaseId.Value.ToString(CultureInfo.InvariantCulture).Contains(rawSearch, StringComparison.OrdinalIgnoreCase)))
+                {
+                    matchedIds.Add(row.Id);
+                }
+            }
+
+            var totalMatched = matchedIds.Count;
+            var pageIds = matchedIds.Take(maxRows).ToList();
+            var matchedLogs = new List<AuditLog>(pageIds.Count);
+
+            foreach (var batch in pageIds.Chunk(IdQueryBatchSize))
+            {
+                var batchItems = await context.AuditLogs
+                    .AsNoTracking()
+                    .Include(l => l.PerformedBy)
+                    .Where(l => batch.Contains(l.Id))
+                    .ToListAsync();
+                matchedLogs.AddRange(batchItems);
+            }
+
+            matchedLogs = matchedLogs
+                .OrderByDescending(l => l.Timestamp)
+                .ThenByDescending(l => l.Id)
+                .ToList();
+
+            return new AuditLogQueryResult
+            {
+                Logs = matchedLogs,
+                TotalMatchingCount = totalMatched,
+                IsTruncated = totalMatched > matchedLogs.Count
+            };
         }
     }
 }

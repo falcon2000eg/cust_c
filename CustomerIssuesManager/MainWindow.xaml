@@ -188,6 +188,8 @@
                                   Padding="10,6"
                                   ToolTip="خيارات وأدوات إضافية (طباعة، تصدير، حساب المستخدم، إعدادات)">
                             <MenuItem x:Name="ManageEmployeesMenuItem" Header="👥 إدارة الموظفين" Foreground="{StaticResource TextPrimaryBrush}" Click="ManageEmployeesButton_Click"/>
+                            <MenuItem x:Name="ManageCategoriesMenuItem" Header="🏷 إدارة التصنيفات" Foreground="{StaticResource TextPrimaryBrush}" Click="ManageCategoriesButton_Click"/>
+                            <MenuItem x:Name="AuditLogMenuItem" Header="📜 سجل التدقيق العام" Foreground="{StaticResource TextPrimaryBrush}" Click="AuditLogMenuItem_Click"/>
                             <MenuItem Header="📋 عرض جميع المشاكل" Foreground="{StaticResource TextPrimaryBrush}" Click="ShowAllCases_Click"/>
                             <MenuItem Header="🏠 العودة للوحة التحكم" Foreground="{StaticResource TextPrimaryBrush}" Click="BackToDashboard_Click"/>
                             <Separator/>
@@ -940,7 +942,7 @@
 
                                             <StackPanel Grid.Column="0" Grid.Row="2" Margin="0,0,10,0">
                                                 <Label Content="تصنيف المشكلة: *" Style="{StaticResource FieldLabelStyle}"/>
-                                                <ComboBox x:Name="CategoryComboBox" FontWeight="Normal" Margin="0,0,0,10" DisplayMemberPath="CategoryName" SelectedValuePath="Id"/>
+                                                <ComboBox x:Name="CategoryComboBox" FontWeight="Normal" Margin="0,0,0,10" DisplayMemberPath="DisplayName" SelectedValuePath="Id"/>
                                             </StackPanel>
 
                                             <StackPanel Grid.Column="1" Grid.Row="2" Margin="10,0,0,0">
@@ -1305,30 +1307,46 @@
                         <!-- Audit Log Tab -->
                         <TabItem Header="سجل التدقيق">
                             <Grid Margin="10">
-                                <DataGrid x:Name="AuditLogDataGrid"
-                                          Style="{StaticResource AppDataGridStyle}"
-                                          HorizontalScrollBarVisibility="Auto">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="نوع الإجراء" Binding="{Binding ActionType}" Width="120"/>
-                                        <DataGridTextColumn Header="الوصف" Binding="{Binding ActionDescription}" Width="*" MinWidth="180"/>
-                                        <DataGridTextColumn Header="نفذ بواسطة" Binding="{Binding PerformedBy.Name}" Width="120"/>
-                                        <DataGridTextColumn Header="التاريخ" Binding="{Binding Timestamp, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=DateTime}" Width="145" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                                    </DataGrid.Columns>
-                                </DataGrid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
 
-                                <Border x:Name="AuditLogEmptyStatePanel"
-                                        Style="{StaticResource EmptyStateOverlayStyle}"
-                                        Margin="1,28,1,1">
-                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <TextBlock Text="🕒" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
-                                        <TextBlock x:Name="AuditLogEmptyStateTitleTextBlock"
-                                                   Text="اختر مشكلة من القائمة لعرض سجل التدقيق"
-                                                   Style="{StaticResource EmptyStateTitleStyle}"/>
-                                        <TextBlock x:Name="AuditLogEmptyStateHintTextBlock"
-                                                   Text=""
-                                                   Style="{StaticResource EmptyStateHintStyle}"/>
-                                    </StackPanel>
-                                </Border>
+                                <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,8">
+                                    <Button x:Name="ViewCaseAuditDetailsButton"
+                                            Content="👁 عرض تفاصيل الحركة"
+                                            Style="{StaticResource PrimaryButtonStyle}"
+                                            ToolTip="عرض فروق القيم القديمة والجديدة باللغة العربية (أو انقر مرتين على الصف)"
+                                            Click="ViewCaseAuditDetailsButton_Click"/>
+                                </StackPanel>
+
+                                <Grid Grid.Row="1">
+                                    <DataGrid x:Name="AuditLogDataGrid"
+                                              Style="{StaticResource AppDataGridStyle}"
+                                              HorizontalScrollBarVisibility="Auto"
+                                              MouseDoubleClick="AuditLogDataGrid_MouseDoubleClick">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="نوع الإجراء" Binding="{Binding ActionType}" Width="125"/>
+                                            <DataGridTextColumn Header="الوصف" Binding="{Binding ActionDescription}" Width="*" MinWidth="180"/>
+                                            <DataGridTextColumn Header="نفذ بواسطة" Binding="{Binding PerformedBy.Name}" Width="120"/>
+                                            <DataGridTextColumn Header="التاريخ" Binding="{Binding Timestamp, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=DateTime}" Width="145" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+
+                                    <Border x:Name="AuditLogEmptyStatePanel"
+                                            Style="{StaticResource EmptyStateOverlayStyle}"
+                                            Margin="1,28,1,1">
+                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <TextBlock Text="🕒" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                                            <TextBlock x:Name="AuditLogEmptyStateTitleTextBlock"
+                                                       Text="اختر مشكلة من القائمة لعرض سجل التدقيق"
+                                                       Style="{StaticResource EmptyStateTitleStyle}"/>
+                                            <TextBlock x:Name="AuditLogEmptyStateHintTextBlock"
+                                                       Text=""
+                                                       Style="{StaticResource EmptyStateHintStyle}"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
                             </Grid>
                         </TabItem>
                     </TabControl>

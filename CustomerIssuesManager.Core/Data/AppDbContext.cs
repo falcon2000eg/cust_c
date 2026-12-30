@@ -47,6 +47,11 @@ public class AppDbContext : DbContext
             .IsRequired()
             .HasDefaultValue(false);
 
+        modelBuilder.Entity<IssueCategory>()
+            .Property(ic => ic.IsActive)
+            .IsRequired()
+            .HasDefaultValue(true);
+
         // علاقة Case مع Employee (CreatedBy)
         modelBuilder.Entity<Case>()
             .HasOne(c => c.CreatedBy)

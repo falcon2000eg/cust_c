@@ -246,7 +246,7 @@ internal static class AttachmentQuickActionHelper
                     UploadedById = uploadedById
                 };
 
-                await caseService.AddAttachmentAsync(attachment);
+                await caseService.AddAttachmentAsync(attachment, uploadedById, copyToCaseFolder);
                 succeeded++;
             }
             catch (Exception ex)

@@ -40,6 +40,8 @@ public partial class CaseDetailWindow : Window
     private readonly IFileManagerService _fileManagerService;
     private readonly ISettingsService? _settingsService;
     private readonly List<DraftAttachmentItem> _draftAttachments = new();
+    private List<IssueCategory> _allCategories = new();
+    private List<IssueCategory> _activeCategories = new();
     private Case? _currentCase; // Null for new cases, existing for editing
     private string? _originalSubscriberNumber;
     private string? _originalPhone;
@@ -233,9 +235,10 @@ public partial class CaseDetailWindow : Window
         {
             try
             {
-                // Load categories
-                var categories = await _caseService.GetAllCategoriesAsync();
-                CategoryComboBox.ItemsSource = categories;
+                // Load active & all categories (new cases show active only; edit mode preserves legacy inactive category)
+                _allCategories = (await _caseService.GetAllCategoriesAsync()).ToList();
+                _activeCategories = _allCategories.Where(c => c.IsActive).ToList();
+                CategoryComboBox.ItemsSource = CategoryPickerOption.BuildOptions(_activeCategories);
 
                 // Load statuses & priorities
                 StatusComboBox.ItemsSource = statusList;
@@ -299,6 +302,12 @@ public partial class CaseDetailWindow : Window
                 PhoneTextBox.Text = _currentCase.Phone ?? string.Empty;
                 AddressTextBox.Text = _currentCase.Address ?? string.Empty;
                 ReceivedDatePicker.SelectedDate = _currentCase.ReceivedDate;
+                var editCategoryOptions = CategoryPickerOption.BuildOptions(
+                    _activeCategories,
+                    _currentCase.CategoryId,
+                    _currentCase.Category,
+                    _allCategories);
+                CategoryComboBox.ItemsSource = editCategoryOptions;
                 CategoryComboBox.SelectedValue = _currentCase.CategoryId;
                 StatusComboBox.SelectedItem = normalizedStatus;
                 PriorityComboBox.SelectedItem = CasePriorities.Normalize(_currentCase.Priority);
@@ -924,7 +933,7 @@ public partial class CaseDetailWindow : Window
             string? managedDeleteWarning = null;
             using (BusyScope.Enter(AddAttachmentButton, RemoveAttachmentButton, SaveButton))
             {
-                await _caseService.DeleteAttachmentAsync(attachment.Id);
+                await _caseService.DeleteAttachmentAsync(attachment.Id, App.CurrentUser?.Id);
                 if (isManagedCopy)
                 {
                     try
@@ -1238,14 +1247,64 @@ public partial class CaseDetailWindow : Window
         return string.IsNullOrWhiteSpace(trimmed) ? "جديدة" : trimmed;
     }
 
+    public async Task RefreshCategoriesAsync()
+    {
+        try
+        {
+            var previousSelectedId = (CategoryComboBox.SelectedItem as CategoryPickerOption)?.Id
+                ?? _currentCase?.CategoryId;
+
+            _allCategories = (await _caseService.GetAllCategoriesAsync()).ToList();
+            _activeCategories = _allCategories.Where(c => c.IsActive).ToList();
+
+            await Dispatcher.InvokeAsync(() =>
+            {
+                var options = _currentCase != null
+                    ? CategoryPickerOption.BuildOptions(_activeCategories, previousSelectedId, _currentCase.Category, _allCategories)
+                    : CategoryPickerOption.BuildOptions(_activeCategories);
+
+                CategoryComboBox.ItemsSource = options;
+                if (previousSelectedId.HasValue && options.Any(o => o.Id == previousSelectedId.Value))
+                {
+                    CategoryComboBox.SelectedValue = previousSelectedId.Value;
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"CaseDetailWindow.RefreshCategoriesAsync error: {ex.Message}");
+        }
+    }
+
+    private void OpenSelectedAuditLogDetails()
+    {
+        if (AuditLogDataGrid.SelectedItem is not AuditLog log)
+        {
+            WpfMessageBox.Show("يرجى اختيار حركة من سجل التدقيق لعرض تفاصيلها.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var caseLabel = _currentCase != null
+            ? $"شكوى {CaseNumberHelper.GetDisplayNumber(_currentCase)}"
+            : null;
+
+        var dialog = new AuditLogDetailsDialog(log, caseLabel)
+        {
+            Owner = this
+        };
+        dialog.ShowDialog();
+    }
+
+    private void ViewAuditLogDetailsButton_Click(object sender, RoutedEventArgs e)
+    {
+        OpenSelectedAuditLogDetails();
+    }
+
     private void AuditLogDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (AuditLogDataGrid.SelectedItem is AuditLog log)
+        if (AuditLogDataGrid.SelectedItem is AuditLog)
         {
-            string oldVals = log.OldValues ?? "(لا يوجد)";
-            string newVals = log.NewValues ?? "(لا يوجد)";
-            string msg = $"القيم القديمة:\n{oldVals}\n\nالقيم الجديدة:\n{newVals}";
-            WpfMessageBox.Show(msg, "تفاصيل التعديل", MessageBoxButton.OK, MessageBoxImage.Information);
+            OpenSelectedAuditLogDetails();
         }
     }
 
@@ -1336,7 +1395,7 @@ public partial class CaseDetailWindow : Window
             }
 
             // 2. Category (required)
-            var selectedCategory = CategoryComboBox.SelectedItem as IssueCategory;
+            var selectedCategory = CategoryComboBox.SelectedItem as CategoryPickerOption;
             if (!ValidationHelper.ValidateRequiredComboBox(CategoryComboBox, "التصنيف") || selectedCategory == null)
             {
                 RecordInvalid(CategoryComboBox, "• تصنيف المشكلة مطلوب");
@@ -1514,10 +1573,7 @@ public partial class CaseDetailWindow : Window
             caseToSave.Address = string.IsNullOrEmpty(trimmedAddress) ? null : trimmedAddress;
             caseToSave.ReceivedDate = ReceivedDatePicker.SelectedDate;
             caseToSave.CategoryId = selectedCategory!.Id;
-            if (!isNewCase)
-            {
-                caseToSave.Category = selectedCategory;
-            }
+            caseToSave.Category = null!;
             caseToSave.Status = normalizedStatusToSave;
             caseToSave.Priority = normalizedPriorityToSave;
             caseToSave.ResponsibleEmployeeId = selectedResponsibleEmployeeId;
