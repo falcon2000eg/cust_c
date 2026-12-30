@@ -154,6 +154,10 @@ public partial class App : WpfApplication
         services.AddTransient<ManageEmployeesWindow>();
         services.AddTransient<ManageCategoriesWindow>();
         services.AddTransient<AuditLogWindow>();
+        services.AddTransient<RecycleBinWindow>(provider =>
+            new RecycleBinWindow(
+                provider.GetRequiredService<ICaseService>(),
+                provider.GetRequiredService<ICurrentUserSession>()));
         services.AddTransient<SettingsWindow>(provider =>
             new SettingsWindow(
                 provider.GetRequiredService<IBackupService>(),
@@ -924,6 +928,16 @@ public partial class App : WpfApplication
                         await auditLogWindow.ReloadAfterDatabaseRestoreAsync();
                     }
                     break;
+                case RecycleBinWindow recycleBinWindow:
+                    if (!isAdmin)
+                    {
+                        await Dispatcher.InvokeAsync(() => recycleBinWindow.Close());
+                    }
+                    else
+                    {
+                        await recycleBinWindow.ReloadAfterDatabaseRestoreAsync();
+                    }
+                    break;
                 case SettingsWindow settingsWindow:
                     if (!isAdmin)
                     {
@@ -976,6 +990,37 @@ public partial class App : WpfApplication
                     break;
                 case DashboardWindow dashboardWindow:
                     await dashboardWindow.RefreshAfterCategoryChangesAsync();
+                    break;
+            }
+        }
+    }
+
+    public async Task RefreshOpenWindowsAfterRecycleBinChangesAsync()
+    {
+        var openWindows = await Dispatcher.InvokeAsync(() =>
+            WpfApplication.Current?.Windows.OfType<Window>().ToList() ?? new List<Window>());
+
+        foreach (var window in openWindows)
+        {
+            switch (window)
+            {
+                case MainWindow mainWindow:
+                    await mainWindow.RefreshAfterRecycleBinChangesAsync();
+                    break;
+                case DashboardWindow dashboardWindow:
+                    await dashboardWindow.ReloadAfterDatabaseRestoreAsync();
+                    break;
+                case AllCasesWindow allCasesWindow:
+                    await allCasesWindow.ReloadAfterDatabaseRestoreAsync();
+                    break;
+                case PendingCorrespondencesWindow pendingWindow:
+                    await pendingWindow.ReloadAfterDatabaseRestoreAsync();
+                    break;
+                case AuditLogWindow auditLogWindow:
+                    if (_currentUserSession.IsAdmin)
+                    {
+                        await auditLogWindow.ReloadAfterDatabaseRestoreAsync();
+                    }
                     break;
             }
         }

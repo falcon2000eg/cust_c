@@ -13,6 +13,7 @@ public class AppDbContext : DbContext
     public DbSet<Correspondence> Correspondences { get; set; }
     public DbSet<Attachment> Attachments { get; set; }
     public DbSet<AuditLog> AuditLogs { get; set; }
+    public DbSet<SequenceCounter> SequenceCounters { get; set; }
 
     // OnConfiguring is removed
 
@@ -37,6 +38,58 @@ public class AppDbContext : DbContext
             .IsRequired()
             .HasDefaultValue(1)
             .IsConcurrencyToken();
+
+        // الحذف المؤقت (سلة المحذوفات) وفلاتر الاستعلام العامة
+        modelBuilder.Entity<Case>()
+            .Property(c => c.IsDeleted)
+            .IsRequired()
+            .HasDefaultValue(false);
+
+        modelBuilder.Entity<Case>()
+            .HasOne(c => c.DeletedBy)
+            .WithMany()
+            .HasForeignKey(c => c.DeletedById)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<Case>()
+            .HasQueryFilter(c => !c.IsDeleted);
+
+        modelBuilder.Entity<Correspondence>()
+            .Property(co => co.IsDeleted)
+            .IsRequired()
+            .HasDefaultValue(false);
+
+        modelBuilder.Entity<Correspondence>()
+            .HasOne(co => co.DeletedBy)
+            .WithMany()
+            .HasForeignKey(co => co.DeletedById)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<Correspondence>()
+            .HasQueryFilter(co => !co.IsDeleted && !co.Case!.IsDeleted);
+
+        modelBuilder.Entity<Attachment>()
+            .HasQueryFilter(a => !a.Case!.IsDeleted);
+
+        modelBuilder.Entity<SequenceCounter>()
+            .HasKey(sc => sc.SequenceKey);
+
+        modelBuilder.Entity<SequenceCounter>()
+            .Property(sc => sc.SequenceKey)
+            .HasMaxLength(64)
+            .IsRequired();
+
+        modelBuilder.Entity<SequenceCounter>()
+            .Property(sc => sc.Year)
+            .IsRequired();
+
+        modelBuilder.Entity<SequenceCounter>()
+            .Property(sc => sc.LastValue)
+            .IsRequired();
+
+        modelBuilder.Entity<SequenceCounter>()
+            .Property(sc => sc.UpdatedAt)
+            .IsRequired();
 
         // إعدادات المصادقة والصلاحيات للموظفين
         modelBuilder.Entity<Employee>()
@@ -141,11 +194,19 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Case>()
             .HasIndex(c => c.ResponsibleEmployeeId);
 
+        modelBuilder.Entity<Case>()
+            .HasIndex(c => c.IsDeleted);
+
         modelBuilder.Entity<Correspondence>()
             .HasIndex(c => c.CaseId);
 
         modelBuilder.Entity<Correspondence>()
-            .HasIndex(c => c.YearlySequenceNumber);
+            .HasIndex(c => c.YearlySequenceNumber)
+            .IsUnique()
+            .HasFilter("\"YearlySequenceNumber\" IS NOT NULL AND trim(\"YearlySequenceNumber\") <> ''");
+
+        modelBuilder.Entity<Correspondence>()
+            .HasIndex(c => c.IsDeleted);
 
         modelBuilder.Entity<Correspondence>()
             .HasIndex(c => c.ManualReferenceNumber);

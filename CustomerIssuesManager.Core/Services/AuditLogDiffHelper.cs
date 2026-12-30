@@ -182,7 +182,22 @@ public static class AuditLogDiffHelper
         ["BloatedLogsSanitized"] = "سجلات متضخمة تم تنظيفها",
         ["SanitizedAuditLogCount"] = "سجلات التدقيق المنظفة",
         ["VacuumExecuted"] = "تنفيذ ضغط القاعدة (VACUUM)",
-        ["ReclaimedBytes"] = "المساحة المستعادة"
+        ["ReclaimedBytes"] = "المساحة المستعادة",
+
+        // Recycle Bin & Restore Safeguard fields
+        ["IsDeleted"] = "في سلة المحذوفات",
+        ["DeletedAt"] = "تاريخ الحذف المؤقت",
+        ["DeletedById"] = "رقم من نفذ الحذف",
+        ["DeletedByName"] = "حُذف بواسطة",
+        ["RestoredAt"] = "تاريخ الاسترجاع",
+        ["RestoredById"] = "رقم من نفذ الاسترجاع",
+        ["RestoredByName"] = "استُرجع بواسطة",
+        ["DeletedCasesCount"] = "عدد الشكاوى المحذوفة نهائياً",
+        ["DeletedCorrespondencesCount"] = "عدد المراسلات المحذوفة نهائياً",
+        ["DeletedAttachmentsCount"] = "عدد المرفقات المحذوفة نهائياً",
+        ["DeletedPhysicalFilesCount"] = "عدد الملفات المحذوفة من القرص",
+        ["ArchivedUnmatchedFoldersCount"] = "عدد مجلدات المرفقات المؤرشفة",
+        ["ArchivedUnmatchedFoldersDirectory"] = "مجلد أرشفة المرفقات الزائدة"
     };
 
     private static readonly Dictionary<string, string> ActionTypeArabicLabels = new(StringComparer.OrdinalIgnoreCase)

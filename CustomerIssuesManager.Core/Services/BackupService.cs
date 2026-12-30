@@ -23,6 +23,7 @@ public class BackupService : IBackupService
     public const string ManifestEntryName = "manifest.json";
     public const string ZipDatabaseEntryPrefix = "database/";
     public const string ZipAttachmentsEntryPrefix = "attachments/";
+    public const string ArchivedRestoreFolderPrefix = "Archived_Restore_";
     public const int CurrentManifestFormatVersion = 1;
     public const int StaleBackupWarningDays = 2;
 
@@ -300,8 +301,11 @@ public class BackupService : IBackupService
                         }
 
                         var relativePath = Path.GetRelativePath(normalizedRoot, fullFilePath).Replace('\\', '/');
+                        var firstSegment = relativePath.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
                         if (string.IsNullOrWhiteSpace(relativePath) ||
                             relativePath.StartsWith("..", StringComparison.Ordinal) ||
+                            (!string.IsNullOrWhiteSpace(firstSegment) &&
+                             firstSegment.StartsWith(ArchivedRestoreFolderPrefix, StringComparison.OrdinalIgnoreCase)) ||
                             IsTempBackupArtifact(Path.GetFileName(fullFilePath)))
                         {
                             continue;
@@ -640,6 +644,13 @@ public class BackupService : IBackupService
         return Task.Run(() => ValidateBackupFileInternal(backupFilePath, cancellationToken), cancellationToken);
     }
 
+    public Task<BackupRestorePreview> InspectRestoreImpactAsync(
+        string backupFilePath,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.Run(() => InspectRestoreImpactInternal(backupFilePath, cancellationToken), cancellationToken);
+    }
+
     public async Task<BackupRestoreResult> RestoreBackupAsync(
         string backupFilePath,
         Func<Task>? releaseConnectionsAsync = null,
@@ -741,6 +752,16 @@ public class BackupService : IBackupService
             }
 
             SqliteConnection.ClearAllPools();
+
+            // Archive any unmatched Case_{id} folders inside managed Attachments directory (never silently delete)
+            var targetAttachmentsDir = ResolveManagedAttachmentsDirectory();
+            var restoredCaseIds = ReadAllCaseIdsFromDatabase(targetDbPath, cancellationToken);
+            var (archivedCount, archivedDir, archivedNames) = ArchiveUnmatchedCaseFolders(
+                new[] { targetAttachmentsDir },
+                restoredCaseIds,
+                targetAttachmentsDir,
+                cancellationToken);
+
             await TryWriteRestoreAuditIntoRestoredDbAsync(
                 targetDbPath,
                 fullBackupPath,
@@ -748,9 +769,11 @@ public class BackupService : IBackupService
                 migrationResult,
                 isFullZipRestore: false,
                 restoredAttachmentsCount: 0,
+                archivedUnmatchedFoldersCount: archivedCount,
+                archivedUnmatchedFoldersDirectory: archivedDir,
                 cancellationToken);
             SqliteConnection.ClearAllPools();
-            _loggingService?.LogInformation($"Database restored successfully from '{fullBackupPath}' to '{targetDbPath}'.");
+            _loggingService?.LogInformation($"Database restored successfully from '{fullBackupPath}' to '{targetDbPath}' (archivedUnmatchedFolders={archivedCount}).");
 
             return new BackupRestoreResult
             {
@@ -759,7 +782,10 @@ public class BackupService : IBackupService
                 SafetyBackupPath = safetyBackupPath,
                 MigrationResult = migrationResult,
                 IsFullZipRestore = false,
-                RestoredAttachmentsCount = 0
+                RestoredAttachmentsCount = 0,
+                ArchivedUnmatchedFoldersCount = archivedCount,
+                ArchivedUnmatchedFoldersDirectory = archivedDir,
+                ArchivedUnmatchedFolderNames = archivedNames
             };
         }
         catch (Exception ex)
@@ -915,6 +941,24 @@ public class BackupService : IBackupService
 
             SqliteConnection.ClearAllPools();
 
+            // Archive any unmatched Case_{id} folders from the previous live Attachments (and any stray unmatched in target)
+            var restoredCaseIds = ReadAllCaseIdsFromDatabase(targetDbPath, cancellationToken);
+            var scanSources = new List<string>();
+            if (liveAttachmentsMovedToRollback && Directory.Exists(previousAttachmentsRollbackDir))
+            {
+                scanSources.Add(previousAttachmentsRollbackDir);
+            }
+            if (Directory.Exists(targetAttachmentsDir))
+            {
+                scanSources.Add(targetAttachmentsDir);
+            }
+
+            var (archivedCount, archivedDir, archivedNames) = ArchiveUnmatchedCaseFolders(
+                scanSources,
+                restoredCaseIds,
+                targetAttachmentsDir,
+                cancellationToken);
+
             // Step 5: Write post-restore audit entry safely inside try/catch
             await TryWriteRestoreAuditIntoRestoredDbAsync(
                 targetDbPath,
@@ -923,18 +967,20 @@ public class BackupService : IBackupService
                 migrationResult,
                 isFullZipRestore: true,
                 restoredAttachmentsCount: restoredAttachmentsCount,
+                archivedUnmatchedFoldersCount: archivedCount,
+                archivedUnmatchedFoldersDirectory: archivedDir,
                 cancellationToken);
 
             SqliteConnection.ClearAllPools();
 
-            // Restore succeeded — remove temporary rollback directory
+            // Restore succeeded — remove temporary rollback directory AFTER preserving any unmatched folders
             if (liveAttachmentsMovedToRollback)
             {
                 TryDeleteDirectoryQuietly(previousAttachmentsRollbackDir);
             }
 
             _loggingService?.LogInformation(
-                $"Full ZIP backup restored successfully from '{fullZipPath}' to '{targetDbPath}' ({restoredAttachmentsCount} attachments).");
+                $"Full ZIP backup restored successfully from '{fullZipPath}' to '{targetDbPath}' ({restoredAttachmentsCount} attachments, archivedUnmatchedFolders={archivedCount}).");
 
             return new BackupRestoreResult
             {
@@ -943,7 +989,10 @@ public class BackupService : IBackupService
                 SafetyBackupPath = safetyZipPath,
                 MigrationResult = migrationResult,
                 IsFullZipRestore = true,
-                RestoredAttachmentsCount = restoredAttachmentsCount
+                RestoredAttachmentsCount = restoredAttachmentsCount,
+                ArchivedUnmatchedFoldersCount = archivedCount,
+                ArchivedUnmatchedFoldersDirectory = archivedDir,
+                ArchivedUnmatchedFolderNames = archivedNames
             };
         }
         catch (Exception ex)
@@ -2561,6 +2610,8 @@ public class BackupService : IBackupService
         DatabaseMigrationResult migrationResult,
         bool isFullZipRestore,
         int restoredAttachmentsCount,
+        int archivedUnmatchedFoldersCount,
+        string? archivedUnmatchedFoldersDirectory,
         CancellationToken cancellationToken)
     {
         try
@@ -2582,14 +2633,21 @@ public class BackupService : IBackupService
             var safetyFileName = !string.IsNullOrWhiteSpace(safetyBackupPath)
                 ? Path.GetFileName(safetyBackupPath)
                 : null;
+            var archivedDirName = !string.IsNullOrWhiteSpace(archivedUnmatchedFoldersDirectory)
+                ? Path.GetFileName(archivedUnmatchedFoldersDirectory)
+                : null;
+
+            var archivedSuffix = archivedUnmatchedFoldersCount > 0
+                ? $" — تم أرشفة {archivedUnmatchedFoldersCount} مجلد مرفقات زائد"
+                : string.Empty;
 
             context.AuditLogs.Add(new AuditLog
             {
                 CaseId = null,
                 ActionType = "استعادة نسخة احتياطية",
                 ActionDescription = isFullZipRestore
-                    ? $"تمت استعادة نسخة احتياطية كاملة (ZIP) من '{sourceFileName}' ({restoredAttachmentsCount} مرفق)"
-                    : $"تمت استعادة قاعدة البيانات من النسخة الاحتياطية '{sourceFileName}'",
+                    ? $"تمت استعادة نسخة احتياطية كاملة (ZIP) من '{sourceFileName}' ({restoredAttachmentsCount} مرفق){archivedSuffix}"
+                    : $"تمت استعادة قاعدة البيانات من النسخة الاحتياطية '{sourceFileName}'{archivedSuffix}",
                 PerformedById = actor.Id,
                 PerformedBy = null!,
                 PerformedByName = actor.Name,
@@ -2601,7 +2659,9 @@ public class BackupService : IBackupService
                     SafetyBackupFileName = safetyFileName,
                     MigrationsApplied = migrationResult?.AppliedMigrations?.Count ?? 0,
                     IsFullZipRestore = isFullZipRestore,
-                    RestoredAttachmentsCount = restoredAttachmentsCount
+                    RestoredAttachmentsCount = restoredAttachmentsCount,
+                    ArchivedUnmatchedFoldersCount = archivedUnmatchedFoldersCount,
+                    ArchivedUnmatchedFoldersDirectory = archivedDirName
                 }, ReadableAuditJsonOptions)
             });
 
@@ -2613,6 +2673,441 @@ public class BackupService : IBackupService
             // Non-fatal: a legacy restored DB schema edge case must never fail an already-completed valid restore
             _loggingService?.LogError("Failed to write post-restore audit entry into restored database.", ex);
         }
+    }
+
+    private sealed record DatabaseSequenceSnapshot(
+        int CasesCount,
+        string? LatestCaseNumber,
+        int CorrespondencesCount,
+        string? LatestCorrespondenceNumber,
+        HashSet<int> CaseIds);
+
+    private BackupRestorePreview InspectRestoreImpactInternal(
+        string backupFilePath,
+        CancellationToken cancellationToken)
+    {
+        var validation = ValidateBackupFileInternal(backupFilePath, cancellationToken);
+        if (!validation.IsValid)
+        {
+            return new BackupRestorePreview
+            {
+                Validation = validation,
+                IsFullZipBackup = validation.IsFullZipBackup,
+                FormattedArabicWarning = validation.ErrorMessage ?? "ملف النسخة الاحتياطية غير صالح."
+            };
+        }
+
+        var fullBackupPath = Path.GetFullPath(backupFilePath.Trim());
+        var liveDbPath = ResolveDatabasePath();
+        var liveSnapshot = File.Exists(liveDbPath) && new FileInfo(liveDbPath).Length >= MinimumSqliteFileSizeBytes
+            ? ReadDatabaseSequenceSnapshot(liveDbPath, cancellationToken)
+            : new DatabaseSequenceSnapshot(0, null, 0, null, new HashSet<int>());
+
+        DatabaseSequenceSnapshot backupSnapshot;
+        var tempExtractRoot = string.Empty;
+        try
+        {
+            if (validation.IsFullZipBackup)
+            {
+                tempExtractRoot = Path.Combine(Path.GetTempPath(), $"cim_restore_preview_{Guid.NewGuid():N}");
+                var tempAttachmentsDir = Path.Combine(tempExtractRoot, "attachments");
+                Directory.CreateDirectory(tempExtractRoot);
+                Directory.CreateDirectory(tempAttachmentsDir);
+
+                var extracted = ExtractAndVerifyFullZipToStaging(fullBackupPath, tempExtractRoot, tempAttachmentsDir, cancellationToken);
+                backupSnapshot = ReadDatabaseSequenceSnapshot(extracted.ExtractedDbPath, cancellationToken);
+            }
+            else
+            {
+                backupSnapshot = ReadDatabaseSequenceSnapshot(fullBackupPath, cancellationToken);
+            }
+        }
+        finally
+        {
+            TryDeleteDirectoryQuietly(tempExtractRoot);
+            SqliteConnection.ClearAllPools();
+        }
+
+        var attachmentsRoot = ResolveManagedAttachmentsDirectory();
+        var unmatchedFolderNames = FindUnmatchedCaseFolderNames(attachmentsRoot, backupSnapshot.CaseIds);
+
+        var appearsOlder =
+            liveSnapshot.CasesCount > backupSnapshot.CasesCount ||
+            liveSnapshot.CorrespondencesCount > backupSnapshot.CorrespondencesCount ||
+            CompareSequenceDisplay(liveSnapshot.LatestCaseNumber, backupSnapshot.LatestCaseNumber) > 0 ||
+            CompareSequenceDisplay(liveSnapshot.LatestCorrespondenceNumber, backupSnapshot.LatestCorrespondenceNumber) > 0;
+
+        var fileName = Path.GetFileName(fullBackupPath);
+        var warningBuilder = new StringBuilder();
+        warningBuilder.AppendLine("تحذير هام قبل استعادة النسخة الاحتياطية!");
+        warningBuilder.AppendLine();
+        warningBuilder.AppendLine($"الملف المختار: {fileName}");
+        warningBuilder.AppendLine(validation.IsFullZipBackup
+            ? $"نوع النسخة: نسخة احتياطية كاملة (ZIP — قاعدة البيانات + {validation.AttachmentCount} مرفق)."
+            : "نوع النسخة: قاعدة بيانات فقط (.db بدون مرفقات).");
+        warningBuilder.AppendLine();
+        warningBuilder.AppendLine("مقارنة البيانات الحالية مع النسخة المختارة:");
+        warningBuilder.AppendLine($"• آخر رقم شكوى حالي: {liveSnapshot.LatestCaseNumber ?? "لا يوجد"} (إجمالي الشكاوى: {liveSnapshot.CasesCount})");
+        warningBuilder.AppendLine($"• آخر رقم شكوى في النسخة: {backupSnapshot.LatestCaseNumber ?? "لا يوجد"} (إجمالي الشكاوى: {backupSnapshot.CasesCount})");
+        warningBuilder.AppendLine($"• آخر رقم مراسلة سنوي حالي: {liveSnapshot.LatestCorrespondenceNumber ?? "لا يوجد"} (إجمالي المراسلات: {liveSnapshot.CorrespondencesCount})");
+        warningBuilder.AppendLine($"• آخر رقم مراسلة سنوي في النسخة: {backupSnapshot.LatestCorrespondenceNumber ?? "لا يوجد"} (إجمالي المراسلات: {backupSnapshot.CorrespondencesCount})");
+
+        if (appearsOlder)
+        {
+            warningBuilder.AppendLine();
+            warningBuilder.AppendLine("تنبيه: البيانات الحالية أحدث من النسخة الاحتياطية المختارة. أي شكاوى أو مراسلات أو تعديلات أُضيفت بعد تاريخ النسخة ستفقد من قاعدة البيانات النشطة.");
+        }
+
+        if (unmatchedFolderNames.Count > 0)
+        {
+            var previewFolders = string.Join("، ", unmatchedFolderNames.Take(5));
+            var moreText = unmatchedFolderNames.Count > 5
+                ? $" (+{unmatchedFolderNames.Count - 5} أخرى)"
+                : string.Empty;
+            warningBuilder.AppendLine();
+            warningBuilder.AppendLine($"مجلدات مرفقات زائدة غير موجودة في النسخة ({unmatchedFolderNames.Count}): {previewFolders}{moreText}.");
+            warningBuilder.AppendLine("لن يتم حذف هذه المجلدات؛ سيتم نقلها تلقائياً إلى مجلد أرشيف مؤرخ داخل مجلد المرفقات حفاظاً على ملفاتك.");
+        }
+
+        warningBuilder.AppendLine();
+        warningBuilder.Append("ملاحظة أمان: سيقوم البرنامج تلقائياً بأخذ نسخة احتياطية أمان قبل الاستعادة. هل أنت متأكد من المتابعة؟");
+
+        return new BackupRestorePreview
+        {
+            Validation = validation,
+            IsFullZipBackup = validation.IsFullZipBackup,
+            CurrentCasesCount = liveSnapshot.CasesCount,
+            CurrentLatestCaseNumber = liveSnapshot.LatestCaseNumber,
+            CurrentCorrespondencesCount = liveSnapshot.CorrespondencesCount,
+            CurrentLatestCorrespondenceNumber = liveSnapshot.LatestCorrespondenceNumber,
+            BackupCasesCount = backupSnapshot.CasesCount,
+            BackupLatestCaseNumber = backupSnapshot.LatestCaseNumber,
+            BackupCorrespondencesCount = backupSnapshot.CorrespondencesCount,
+            BackupLatestCorrespondenceNumber = backupSnapshot.LatestCorrespondenceNumber,
+            UnmatchedAttachmentFoldersCount = unmatchedFolderNames.Count,
+            UnmatchedAttachmentFolderNames = unmatchedFolderNames,
+            BackupAppearsOlder = appearsOlder,
+            FormattedArabicWarning = warningBuilder.ToString()
+        };
+    }
+
+    private DatabaseSequenceSnapshot ReadDatabaseSequenceSnapshot(
+        string sqliteDbPath,
+        CancellationToken cancellationToken)
+    {
+        var cs = new SqliteConnectionStringBuilder
+        {
+            DataSource = sqliteDbPath,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false
+        }.ToString();
+
+        var caseIds = new HashSet<int>();
+        int casesCount = 0;
+        int corrsCount = 0;
+        string? latestCaseNumber = null;
+        string? latestCorrNumber = null;
+
+        try
+        {
+            using var conn = new SqliteConnection(cs);
+            conn.Open();
+
+            // Read ALL Cases (including soft-deleted Recycle Bin cases) so their attachment folders are NEVER treated as unmatched
+            if (SqliteTableExists(conn, "Cases"))
+            {
+                using (var idCmd = conn.CreateCommand())
+                {
+                    idCmd.CommandText = """SELECT "Id" FROM "Cases";""";
+                    using var reader = idCmd.ExecuteReader();
+                    while (reader.Read())
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (!reader.IsDBNull(0))
+                        {
+                            caseIds.Add(reader.GetInt32(0));
+                            casesCount++;
+                        }
+                    }
+                }
+
+                if (SqliteColumnExists(conn, "Cases", "CaseNumber"))
+                {
+                    using var maxCaseCmd = conn.CreateCommand();
+                    maxCaseCmd.CommandText = """
+                        SELECT "CaseNumber"
+                        FROM "Cases"
+                        WHERE "CaseNumber" IS NOT NULL AND trim("CaseNumber") <> ''
+                        ORDER BY trim("CaseNumber") DESC
+                        LIMIT 1;
+                        """;
+                    var raw = maxCaseCmd.ExecuteScalar() as string;
+                    if (!string.IsNullOrWhiteSpace(raw))
+                    {
+                        latestCaseNumber = raw.Trim();
+                    }
+                }
+            }
+
+            // Read ALL Correspondences (including soft-deleted)
+            if (SqliteTableExists(conn, "Correspondences"))
+            {
+                using (var countCmd = conn.CreateCommand())
+                {
+                    countCmd.CommandText = """SELECT COUNT(*) FROM "Correspondences";""";
+                    corrsCount = Convert.ToInt32(countCmd.ExecuteScalar() ?? 0, CultureInfo.InvariantCulture);
+                }
+
+                if (SqliteColumnExists(conn, "Correspondences", "YearlySequenceNumber"))
+                {
+                    using var maxCorrCmd = conn.CreateCommand();
+                    maxCorrCmd.CommandText = """
+                        SELECT "YearlySequenceNumber"
+                        FROM "Correspondences"
+                        WHERE "YearlySequenceNumber" IS NOT NULL AND trim("YearlySequenceNumber") <> ''
+                        ORDER BY trim("YearlySequenceNumber") DESC
+                        LIMIT 1;
+                        """;
+                    var raw = maxCorrCmd.ExecuteScalar() as string;
+                    if (!string.IsNullOrWhiteSpace(raw))
+                    {
+                        latestCorrNumber = raw.Trim();
+                    }
+                }
+            }
+
+            // Also inspect SequenceCounters (if present) so deleted high-watermarks are reflected in the pre-restore warning
+            if (SqliteTableExists(conn, "SequenceCounters"))
+            {
+                using var seqCmd = conn.CreateCommand();
+                seqCmd.CommandText = """SELECT "SequenceKey", "Year", "LastValue" FROM "SequenceCounters";""";
+                using var reader = seqCmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var key = reader.IsDBNull(0) ? string.Empty : reader.GetString(0);
+                    var year = reader.IsDBNull(1) ? 0 : reader.GetInt32(1);
+                    var lastVal = reader.IsDBNull(2) ? 0 : reader.GetInt32(2);
+
+                    if (lastVal <= 0)
+                    {
+                        continue;
+                    }
+
+                    if (key.StartsWith("CASE:", StringComparison.OrdinalIgnoreCase) && key.Length == 12)
+                    {
+                        // CASE:YYYY-MM -> YYYY-MM-NNNN
+                        var ymPart = key[5..];
+                        var candidate = string.Create(CultureInfo.InvariantCulture, $"{ymPart}-{lastVal:D4}");
+                        if (CompareSequenceDisplay(candidate, latestCaseNumber) > 0)
+                        {
+                            latestCaseNumber = candidate;
+                        }
+                    }
+                    else if (key.StartsWith("CORR:", StringComparison.OrdinalIgnoreCase) && year > 1900)
+                    {
+                        var candidate = string.Create(CultureInfo.InvariantCulture, $"{year:D4}-{lastVal:D4}");
+                        if (CompareSequenceDisplay(candidate, latestCorrNumber) > 0)
+                        {
+                            latestCorrNumber = candidate;
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _loggingService?.LogWarning($"Unable to inspect sequence snapshot from '{sqliteDbPath}': {ex.Message}");
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+        }
+
+        return new DatabaseSequenceSnapshot(casesCount, latestCaseNumber, corrsCount, latestCorrNumber, caseIds);
+    }
+
+    private HashSet<int> ReadAllCaseIdsFromDatabase(string sqliteDbPath, CancellationToken cancellationToken)
+    {
+        return ReadDatabaseSequenceSnapshot(sqliteDbPath, cancellationToken).CaseIds;
+    }
+
+    private static int CompareSequenceDisplay(string? left, string? right)
+    {
+        if (string.IsNullOrWhiteSpace(left) && string.IsNullOrWhiteSpace(right))
+        {
+            return 0;
+        }
+
+        if (string.IsNullOrWhiteSpace(left))
+        {
+            return -1;
+        }
+
+        if (string.IsNullOrWhiteSpace(right))
+        {
+            return 1;
+        }
+
+        return string.Compare(left.Trim(), right.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool TryParseManagedCaseFolderId(string folderName, out int caseId)
+    {
+        caseId = 0;
+        if (string.IsNullOrWhiteSpace(folderName) ||
+            !folderName.StartsWith("Case_", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var idSegment = folderName[5..];
+        return idSegment.Length > 0 &&
+               idSegment.All(char.IsAsciiDigit) &&
+               int.TryParse(idSegment, NumberStyles.Integer, CultureInfo.InvariantCulture, out caseId) &&
+               caseId > 0;
+    }
+
+    private static List<string> FindUnmatchedCaseFolderNames(string attachmentsRoot, HashSet<int> validCaseIds)
+    {
+        var unmatched = new List<string>();
+        if (string.IsNullOrWhiteSpace(attachmentsRoot) || !Directory.Exists(attachmentsRoot))
+        {
+            return unmatched;
+        }
+
+        try
+        {
+            foreach (var dirPath in Directory.EnumerateDirectories(attachmentsRoot, "Case_*", SearchOption.TopDirectoryOnly))
+            {
+                var folderName = Path.GetFileName(dirPath);
+                if (folderName.StartsWith(ArchivedRestoreFolderPrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (TryParseManagedCaseFolderId(folderName, out var caseId) && !validCaseIds.Contains(caseId))
+                {
+                    unmatched.Add(folderName);
+                }
+            }
+        }
+        catch
+        {
+            // Best-effort folder scan
+        }
+
+        unmatched.Sort(StringComparer.OrdinalIgnoreCase);
+        return unmatched;
+    }
+
+    private (int ArchivedCount, string? ArchiveDirectory, List<string> ArchivedFolderNames) ArchiveUnmatchedCaseFolders(
+        IEnumerable<string> directoriesToScan,
+        HashSet<int> validRestoredCaseIds,
+        string targetAttachmentsRoot,
+        CancellationToken cancellationToken)
+    {
+        var archivedNames = new List<string>();
+        string? archiveDir = null;
+
+        try
+        {
+            Directory.CreateDirectory(targetAttachmentsRoot);
+
+            foreach (var scanDir in directoriesToScan.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (string.IsNullOrWhiteSpace(scanDir) || !Directory.Exists(scanDir))
+                {
+                    continue;
+                }
+
+                foreach (var caseDir in Directory.EnumerateDirectories(scanDir, "Case_*", SearchOption.TopDirectoryOnly).ToList())
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    var folderName = Path.GetFileName(caseDir);
+                    if (folderName.StartsWith(ArchivedRestoreFolderPrefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    if (!TryParseManagedCaseFolderId(folderName, out var caseId))
+                    {
+                        continue;
+                    }
+
+                    if (validRestoredCaseIds.Contains(caseId))
+                    {
+                        continue;
+                    }
+
+                    if (archiveDir == null)
+                    {
+                        var timestamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
+                        var candidateArchive = Path.Combine(targetAttachmentsRoot, $"{ArchivedRestoreFolderPrefix}{timestamp}");
+                        var suffix = 1;
+                        while (Directory.Exists(candidateArchive))
+                        {
+                            candidateArchive = Path.Combine(targetAttachmentsRoot, $"{ArchivedRestoreFolderPrefix}{timestamp}_{suffix}");
+                            suffix++;
+                        }
+
+                        Directory.CreateDirectory(candidateArchive);
+                        archiveDir = candidateArchive;
+                    }
+
+                    var destPath = Path.Combine(archiveDir, folderName);
+                    var collisionCounter = 1;
+                    while (Directory.Exists(destPath))
+                    {
+                        destPath = Path.Combine(archiveDir, $"{folderName}_{collisionCounter}");
+                        collisionCounter++;
+                    }
+
+                    try
+                    {
+                        MoveDirectoryWithRetry(caseDir, destPath);
+                        archivedNames.Add(Path.GetFileName(destPath));
+                    }
+                    catch (Exception moveEx)
+                    {
+                        _loggingService?.LogWarning(
+                            $"Failed to archive unmatched attachment folder '{caseDir}' to '{destPath}': {moveEx.Message}");
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _loggingService?.LogWarning($"Unmatched attachment folder archiving encountered a non-fatal error: {ex.Message}");
+        }
+
+        return (archivedNames.Count, archivedNames.Count > 0 ? archiveDir : null, archivedNames);
+    }
+
+    private static bool SqliteTableExists(SqliteConnection conn, string tableName)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = $name LIMIT 1;";
+        cmd.Parameters.AddWithValue("$name", tableName);
+        return cmd.ExecuteScalar() != null;
+    }
+
+    private static bool SqliteColumnExists(SqliteConnection conn, string tableName, string columnName)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"PRAGMA table_info(\"{tableName}\");";
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            if (string.Equals(reader.GetString(1), columnName, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private AppDbContext CreateAuditContext(string databasePath)

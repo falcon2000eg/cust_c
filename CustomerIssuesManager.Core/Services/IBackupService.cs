@@ -86,6 +86,27 @@ public sealed class BackupRestoreResult
     public DatabaseMigrationResult? MigrationResult { get; init; }
     public bool IsFullZipRestore { get; init; }
     public int RestoredAttachmentsCount { get; init; }
+    public int ArchivedUnmatchedFoldersCount { get; init; }
+    public string? ArchivedUnmatchedFoldersDirectory { get; init; }
+    public List<string> ArchivedUnmatchedFolderNames { get; init; } = new();
+}
+
+public sealed class BackupRestorePreview
+{
+    public required BackupValidationResult Validation { get; init; }
+    public bool IsFullZipBackup { get; init; }
+    public int CurrentCasesCount { get; init; }
+    public string? CurrentLatestCaseNumber { get; init; }
+    public int CurrentCorrespondencesCount { get; init; }
+    public string? CurrentLatestCorrespondenceNumber { get; init; }
+    public int BackupCasesCount { get; init; }
+    public string? BackupLatestCaseNumber { get; init; }
+    public int BackupCorrespondencesCount { get; init; }
+    public string? BackupLatestCorrespondenceNumber { get; init; }
+    public int UnmatchedAttachmentFoldersCount { get; init; }
+    public List<string> UnmatchedAttachmentFolderNames { get; init; } = new();
+    public bool BackupAppearsOlder { get; init; }
+    public string FormattedArabicWarning { get; init; } = string.Empty;
 }
 
 public sealed class BackupFileInfo
@@ -134,6 +155,7 @@ public interface IBackupService
     IReadOnlyList<BackupFileInfo> GetAvailableBackups();
     BackupHealthStatus GetBackupHealthStatus();
     Task<BackupValidationResult> ValidateBackupFileAsync(string backupFilePath, CancellationToken cancellationToken = default);
+    Task<BackupRestorePreview> InspectRestoreImpactAsync(string backupFilePath, CancellationToken cancellationToken = default);
     Task<BackupRestoreResult> RestoreBackupAsync(
         string backupFilePath,
         Func<Task>? releaseConnectionsAsync = null,

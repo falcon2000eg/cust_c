@@ -71,35 +71,66 @@ public class CaseServiceAuditLogTests : IDisposable
             await caseService.UpdateCaseAsync(created, employee.Id);
         }
 
-        // Delete from a fresh DbContext scope (ensuring DB-level ON DELETE SET NULL also preserves untracked AuditLogs)
+        // Soft-delete from a fresh DbContext scope: hides Case from normal queries while keeping CaseId linked on AuditLogs
         await using (var deleteContext = CreateContext(dbPath))
         {
             var caseService = new CaseService(deleteContext);
             await caseService.DeleteCaseAsync(createdCaseId, deleterId: 1);
         }
 
+        await using (var verifySoftContext = CreateContext(dbPath))
+        {
+            var hiddenCase = await verifySoftContext.Cases.FirstOrDefaultAsync(c => c.Id == createdCaseId);
+            Assert.Null(hiddenCase);
+
+            var softDeletedRow = await verifySoftContext.Cases.IgnoreQueryFilters().SingleAsync(c => c.Id == createdCaseId);
+            Assert.True(softDeletedRow.IsDeleted);
+
+            var softLogs = await verifySoftContext.AuditLogs
+                .OrderBy(l => l.Id)
+                .ToListAsync();
+
+            Assert.Equal(3, softLogs.Count);
+            Assert.Contains(softLogs, l => l.ActionType == "إنشاء");
+            Assert.Contains(softLogs, l => l.ActionType == "تعديل");
+            Assert.Contains(softLogs, l => l.ActionType == "نقل إلى سلة المحذوفات");
+            Assert.All(softLogs, l => Assert.Equal(createdCaseId, l.CaseId));
+
+            var softDeleteLog = softLogs.Single(l => l.ActionType == "نقل إلى سلة المحذوفات");
+            Assert.False(string.IsNullOrWhiteSpace(softDeleteLog.OldValues));
+            Assert.Contains("01/09/15/15/01/01/00", softDeleteLog.OldValues);
+        }
+
+        // Permanent delete from a fresh DbContext scope: DB-level ON DELETE SET NULL preserves all historical & deletion AuditLogs
+        await using (var permDeleteContext = CreateContext(dbPath))
+        {
+            var caseService = new CaseService(permDeleteContext);
+            await caseService.PermanentDeleteCaseAsync(createdCaseId, actorId: 1);
+        }
+
         await using (var verifyContext = CreateContext(dbPath))
         {
-            var deletedCase = await verifyContext.Cases.FindAsync(createdCaseId);
-            Assert.Null(deletedCase);
+            var permanentlyDeletedCase = await verifyContext.Cases.IgnoreQueryFilters().FirstOrDefaultAsync(c => c.Id == createdCaseId);
+            Assert.Null(permanentlyDeletedCase);
 
             var logs = await verifyContext.AuditLogs
                 .OrderBy(l => l.Id)
                 .ToListAsync();
 
-            Assert.Equal(3, logs.Count);
+            Assert.Equal(4, logs.Count);
             Assert.Contains(logs, l => l.ActionType == "إنشاء");
             Assert.Contains(logs, l => l.ActionType == "تعديل");
-            Assert.Contains(logs, l => l.ActionType == "حذف");
+            Assert.Contains(logs, l => l.ActionType == "نقل إلى سلة المحذوفات");
+            Assert.Contains(logs, l => l.ActionType == "حذف نهائي");
 
             Assert.All(logs, l => Assert.Null(l.CaseId));
 
-            var deleteLog = logs.Single(l => l.ActionType == "حذف");
-            Assert.False(string.IsNullOrWhiteSpace(deleteLog.OldValues));
-            Assert.Contains("01/09/15/15/01/01/00", deleteLog.OldValues);
+            var permDeleteLog = logs.Single(l => l.ActionType == "حذف نهائي");
+            Assert.False(string.IsNullOrWhiteSpace(permDeleteLog.OldValues));
+            Assert.Contains("01/09/15/15/01/01/00", permDeleteLog.OldValues);
         }
 
-        // Verify deleting with tracked AuditLogs in the same DbContext also preserves all logs
+        // Verify soft + permanent delete with tracked AuditLogs in the same DbContext also preserves all logs
         int secondCaseId;
         await using (var sameContext = CreateContext(dbPath))
         {
@@ -121,13 +152,14 @@ public class CaseServiceAuditLogTests : IDisposable
 
             _ = await caseService.GetCaseByIdAsync(secondCaseId); // loads AuditLogs into tracker
             await caseService.DeleteCaseAsync(secondCaseId, deleterId: 1);
+            await caseService.PermanentDeleteCaseAsync(secondCaseId, actorId: 1);
         }
 
         await using (var verifySecondContext = CreateContext(dbPath))
         {
-            Assert.Null(await verifySecondContext.Cases.FindAsync(secondCaseId));
+            Assert.Null(await verifySecondContext.Cases.IgnoreQueryFilters().FirstOrDefaultAsync(c => c.Id == secondCaseId));
             var allLogs = await verifySecondContext.AuditLogs.ToListAsync();
-            Assert.Equal(5, allLogs.Count); // 3 from first case + 2 ("إنشاء" + "حذف") from second case
+            Assert.Equal(7, allLogs.Count); // 4 from first case + 3 ("إنشاء" + "نقل إلى سلة المحذوفات" + "حذف نهائي") from second case
             Assert.All(allLogs, l => Assert.Null(l.CaseId));
         }
     }
@@ -262,8 +294,11 @@ public class CaseServiceAuditLogTests : IDisposable
                             $"NewValues JSON must not serialize navigation/reference property '{forbidden}'.");
                     }
                     Assert.True(doc.RootElement.TryGetProperty("CustomerName", out _));
-                    Assert.True(doc.RootElement.TryGetProperty("CategoryId", out _));
-                    Assert.True(doc.RootElement.TryGetProperty("ResponsibleEmployeeId", out _));
+                    if (log.ActionType is "إنشاء" or "تعديل")
+                    {
+                        Assert.True(doc.RootElement.TryGetProperty("CategoryId", out _));
+                        Assert.True(doc.RootElement.TryGetProperty("ResponsibleEmployeeId", out _));
+                    }
                 }
 
                 if (!string.IsNullOrEmpty(log.OldValues))

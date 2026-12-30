@@ -78,6 +78,15 @@ namespace CustomerIssuesManager.Core.Services
             object? newValues = null,
             int? caseId = null,
             int? actorId = null);
+
+        // Recycle Bin (Admin-only restore & permanent delete)
+        Task<List<DeletedCaseItem>> GetDeletedCasesAsync();
+        Task<List<DeletedCorrespondenceItem>> GetDeletedCorrespondencesAsync();
+        Task RestoreCaseAsync(int caseId, int? actorId = null);
+        Task RestoreCorrespondenceAsync(int correspondenceId, int? actorId = null);
+        Task<PermanentDeleteResult> PermanentDeleteCaseAsync(int caseId, int? actorId = null);
+        Task PermanentDeleteCorrespondenceAsync(int correspondenceId, int? actorId = null);
+        Task<PermanentDeleteResult> EmptyRecycleBinAsync(int? actorId = null);
     }
 
     public sealed class LinkedAttachmentsMigrationResult

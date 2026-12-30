@@ -192,10 +192,78 @@ namespace CustomerIssuesManager.Core.Services
             return $"connection:{context.Database.GetDbConnection().GetHashCode()}";
         }
 
-        private static async Task<string> ComputeNextCaseNumberAsync(AppDbContext context, int year, int month)
+        private static string BuildCaseSequenceKey(int year, int month) =>
+            string.Create(CultureInfo.InvariantCulture, $"CASE:{year:D4}-{month:D2}");
+
+        private static string BuildCorrespondenceYearSequenceKey(int year) =>
+            string.Create(CultureInfo.InvariantCulture, $"CORR:{year:D4}");
+
+        private static string BuildCaseCorrespondenceSequenceKey(int caseId) =>
+            string.Create(CultureInfo.InvariantCulture, $"CASE_CORR:{caseId}");
+
+        private static bool TryParseLeadingPositiveInt(string? text, out int value)
+        {
+            value = 0;
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return false;
+            }
+
+            var trimmed = text.Trim();
+            int len = 0;
+            while (len < trimmed.Length && trimmed[len] >= '0' && trimmed[len] <= '9')
+            {
+                len++;
+            }
+
+            return len > 0 &&
+                   int.TryParse(trimmed[..len], NumberStyles.Integer, CultureInfo.InvariantCulture, out value) &&
+                   value > 0;
+        }
+
+        private static async Task<SequenceCounter> UpsertSequenceCounterAsync(
+            AppDbContext context,
+            string sequenceKey,
+            int year,
+            int lastValue,
+            DateTime now)
+        {
+            var counter = await context.SequenceCounters
+                .FirstOrDefaultAsync(sc => sc.SequenceKey == sequenceKey);
+
+            if (counter == null)
+            {
+                counter = new SequenceCounter
+                {
+                    SequenceKey = sequenceKey,
+                    Year = year,
+                    LastValue = lastValue,
+                    UpdatedAt = now
+                };
+                context.SequenceCounters.Add(counter);
+            }
+            else
+            {
+                counter.Year = year;
+                if (lastValue > counter.LastValue)
+                {
+                    counter.LastValue = lastValue;
+                }
+                counter.UpdatedAt = now;
+            }
+
+            return counter;
+        }
+
+        private static async Task<(string CaseNumber, SequenceCounter Counter)> AllocateNextCaseNumberAsync(
+            AppDbContext context,
+            int year,
+            int month,
+            DateTime now)
         {
             var prefix = CaseNumberHelper.FormatPrefix(year, month);
             var existingNumbers = await context.Cases
+                .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Where(c => c.CaseNumber != null && c.CaseNumber.StartsWith(prefix))
                 .Select(c => c.CaseNumber!)
@@ -210,12 +278,20 @@ namespace CustomerIssuesManager.Core.Services
                     existingNumber.StartsWith(prefix, StringComparison.Ordinal))
                 {
                     var suffix = existingNumber[prefix.Length..];
-                    if (int.TryParse(suffix, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) &&
-                        parsed > maxSequence)
+                    if (TryParseLeadingPositiveInt(suffix, out var parsed) && parsed > maxSequence)
                     {
                         maxSequence = parsed;
                     }
                 }
+            }
+
+            var seqKey = BuildCaseSequenceKey(year, month);
+            var existingCounter = await context.SequenceCounters
+                .AsNoTracking()
+                .FirstOrDefaultAsync(sc => sc.SequenceKey == seqKey);
+            if (existingCounter != null && existingCounter.LastValue > maxSequence)
+            {
+                maxSequence = existingCounter.LastValue;
             }
 
             var nextSequence = maxSequence + 1;
@@ -226,13 +302,15 @@ namespace CustomerIssuesManager.Core.Services
                 candidate = CaseNumberHelper.Format(year, month, nextSequence);
             }
 
-            return candidate;
+            var trackedCounter = await UpsertSequenceCounterAsync(context, seqKey, year, nextSequence, now);
+            return (candidate, trackedCounter);
         }
 
-        private static async Task<string> ComputeNextYearlySequenceNumberAsync(AppDbContext context, int year)
+        private static async Task<string> PreviewNextYearlySequenceNumberAsync(AppDbContext context, int year)
         {
             var yearPrefix = $"{year:D4}-";
             var existingNumbers = await context.Correspondences
+                .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Where(c => c.SentDate.Year == year || c.YearlySequenceNumber.StartsWith(yearPrefix))
                 .Select(c => c.YearlySequenceNumber)
@@ -247,12 +325,20 @@ namespace CustomerIssuesManager.Core.Services
                     existingNumber.StartsWith(yearPrefix, StringComparison.Ordinal))
                 {
                     var suffix = existingNumber[yearPrefix.Length..];
-                    if (int.TryParse(suffix, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) &&
-                        parsed > maxSequence)
+                    if (TryParseLeadingPositiveInt(suffix, out var parsed) && parsed > maxSequence)
                     {
                         maxSequence = parsed;
                     }
                 }
+            }
+
+            var seqKey = BuildCorrespondenceYearSequenceKey(year);
+            var existingCounter = await context.SequenceCounters
+                .AsNoTracking()
+                .FirstOrDefaultAsync(sc => sc.SequenceKey == seqKey);
+            if (existingCounter != null && existingCounter.LastValue > maxSequence)
+            {
+                maxSequence = existingCounter.LastValue;
             }
 
             var nextSequence = maxSequence + 1;
@@ -264,6 +350,82 @@ namespace CustomerIssuesManager.Core.Services
             }
 
             return candidate;
+        }
+
+        private static async Task<(string YearlyNumber, SequenceCounter Counter)> AllocateNextYearlySequenceNumberAsync(
+            AppDbContext context,
+            int year,
+            DateTime now)
+        {
+            var yearPrefix = $"{year:D4}-";
+            var existingNumbers = await context.Correspondences
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(c => c.SentDate.Year == year || c.YearlySequenceNumber.StartsWith(yearPrefix))
+                .Select(c => c.YearlySequenceNumber)
+                .ToListAsync();
+
+            var existingSet = new HashSet<string>(existingNumbers, StringComparer.Ordinal);
+            var maxSequence = 0;
+
+            foreach (var existingNumber in existingNumbers)
+            {
+                if (!string.IsNullOrWhiteSpace(existingNumber) &&
+                    existingNumber.StartsWith(yearPrefix, StringComparison.Ordinal))
+                {
+                    var suffix = existingNumber[yearPrefix.Length..];
+                    if (TryParseLeadingPositiveInt(suffix, out var parsed) && parsed > maxSequence)
+                    {
+                        maxSequence = parsed;
+                    }
+                }
+            }
+
+            var seqKey = BuildCorrespondenceYearSequenceKey(year);
+            var existingCounter = await context.SequenceCounters
+                .AsNoTracking()
+                .FirstOrDefaultAsync(sc => sc.SequenceKey == seqKey);
+            if (existingCounter != null && existingCounter.LastValue > maxSequence)
+            {
+                maxSequence = existingCounter.LastValue;
+            }
+
+            var nextSequence = maxSequence + 1;
+            var candidate = $"{year:D4}-{nextSequence:D4}";
+            while (existingSet.Contains(candidate))
+            {
+                nextSequence++;
+                candidate = $"{year:D4}-{nextSequence:D4}";
+            }
+
+            var trackedCounter = await UpsertSequenceCounterAsync(context, seqKey, year, nextSequence, now);
+            return (candidate, trackedCounter);
+        }
+
+        private static async Task<(int CaseSequence, SequenceCounter Counter)> AllocateNextCaseCorrespondenceSequenceAsync(
+            AppDbContext context,
+            int caseId,
+            DateTime now)
+        {
+            var maxCaseSequence = await context.Correspondences
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(c => c.CaseId == caseId)
+                .Select(c => (int?)c.CaseSequenceNumber)
+                .MaxAsync() ?? 0;
+
+            var seqKey = BuildCaseCorrespondenceSequenceKey(caseId);
+            var existingCounter = await context.SequenceCounters
+                .AsNoTracking()
+                .FirstOrDefaultAsync(sc => sc.SequenceKey == seqKey);
+            if (existingCounter != null && existingCounter.LastValue > maxCaseSequence)
+            {
+                maxCaseSequence = existingCounter.LastValue;
+            }
+
+            var nextSeq = maxCaseSequence + 1;
+            var trackedCounter = await UpsertSequenceCounterAsync(context, seqKey, 0, nextSeq, now);
+            return (nextSeq, trackedCounter);
         }
 
         private static bool IsTransientSqliteConcurrencyException(Exception ex)
@@ -391,6 +553,7 @@ namespace CustomerIssuesManager.Core.Services
                         : null;
 
                     AuditLog? auditLog = null;
+                    SequenceCounter? allocatedCounter = null;
                     try
                     {
                         var now = System.DateTime.Now;
@@ -400,8 +563,14 @@ namespace CustomerIssuesManager.Core.Services
                         }
 
                         var (caseYear, caseMonth) = CaseNumberHelper.ResolveYearMonth(newCase.CreatedDate, now);
-                        newCase.CaseNumber = await ComputeNextCaseNumberAsync(context, caseYear, caseMonth);
+                        var (allocatedCaseNumber, counter) = await AllocateNextCaseNumberAsync(context, caseYear, caseMonth, now);
+                        allocatedCounter = counter;
+                        newCase.CaseNumber = allocatedCaseNumber;
                         newCase.RowVersion = 1;
+                        newCase.IsDeleted = false;
+                        newCase.DeletedAt = null;
+                        newCase.DeletedById = null;
+                        newCase.DeletedBy = null;
                         newCase.Title = normalizedTitle;
                         newCase.Priority = normalizedPriority;
                         newCase.CreatedById = creatorId;
@@ -495,6 +664,10 @@ namespace CustomerIssuesManager.Core.Services
                             if (auditLog != null)
                             {
                                 context.Entry(auditLog).State = EntityState.Detached;
+                            }
+                            if (allocatedCounter != null)
+                            {
+                                context.Entry(allocatedCounter).State = EntityState.Detached;
                             }
                         }
 
@@ -787,32 +960,77 @@ namespace CustomerIssuesManager.Core.Services
             await using var lease = await AcquireContextAsync();
             var context = lease.Context;
 
-            var caseToDelete = await context.Cases.FindAsync(caseId);
-            if (caseToDelete == null)
-                throw new ArgumentException($"Case with ID {caseId} not found", nameof(caseId));
+            var startedTransaction = context.Database.CurrentTransaction == null;
+            await using var transaction = startedTransaction
+                ? await context.Database.BeginTransactionAsync()
+                : null;
 
-            var deleter = await context.Employees.FindAsync(deleterId);
-            if (deleter == null)
-                throw new ArgumentException($"Employee with ID {deleterId} not found", nameof(deleterId));
-
-            var oldValues = SerializeCaseAuditSnapshot(caseToDelete);
-
-            var auditLog = new AuditLog
+            try
             {
-                Case = null,
-                CaseId = null,
-                ActionType = "حذف",
-                ActionDescription = $"تم حذف المشكلة الخاصة بالعميل: {caseToDelete.CustomerName}",
-                PerformedById = deleterId,
-                PerformedBy = deleter,
-                PerformedByName = deleter.Name,
-                Timestamp = System.DateTime.Now,
-                OldValues = oldValues
-            };
-            context.AuditLogs.Add(auditLog);
+                var caseToDelete = await context.Cases
+                    .FirstOrDefaultAsync(c => c.Id == caseId);
+                if (caseToDelete == null)
+                    throw new ArgumentException($"Case with ID {caseId} not found", nameof(caseId));
 
-            context.Cases.Remove(caseToDelete);
-            await context.SaveChangesAsync();
+                var deleter = await context.Employees.FindAsync(deleterId);
+                if (deleter == null)
+                    throw new ArgumentException($"Employee with ID {deleterId} not found", nameof(deleterId));
+
+                var oldValues = SerializeCaseAuditSnapshot(caseToDelete);
+                var now = System.DateTime.Now;
+
+                // Soft-delete: keep DB row and managed attachment files intact until Admin permanently deletes from Recycle Bin
+                caseToDelete.IsDeleted = true;
+                caseToDelete.DeletedAt = now;
+                caseToDelete.DeletedById = deleterId;
+                caseToDelete.RowVersion += 1;
+
+                var auditLog = new AuditLog
+                {
+                    CaseId = caseToDelete.Id,
+                    ActionType = "نقل إلى سلة المحذوفات",
+                    ActionDescription = $"تم نقل المشكلة رقم {CaseNumberHelper.GetDisplayNumber(caseToDelete)} للعميل '{caseToDelete.CustomerName}' إلى سلة المحذوفات",
+                    PerformedById = deleterId,
+                    PerformedBy = deleter,
+                    PerformedByName = deleter.Name,
+                    Timestamp = now,
+                    OldValues = oldValues,
+                    NewValues = JsonSerializer.Serialize(new
+                    {
+                        caseToDelete.Id,
+                        caseToDelete.CaseNumber,
+                        caseToDelete.CustomerName,
+                        IsDeleted = true,
+                        DeletedAt = now,
+                        DeletedById = deleterId,
+                        DeletedByName = deleter.Name
+                    }, ReadableAuditJsonOptions)
+                };
+                context.AuditLogs.Add(auditLog);
+
+                await context.SaveChangesAsync();
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+            }
+            catch
+            {
+                if (transaction != null)
+                {
+                    try
+                    {
+                        await transaction.RollbackAsync();
+                    }
+                    catch
+                    {
+                        // Preserve original exception
+                    }
+                }
+
+                throw;
+            }
         }
 
         public Task<Attachment> AddAttachmentAsync(Attachment attachment)
@@ -840,6 +1058,14 @@ namespace CustomerIssuesManager.Core.Services
 
             try
             {
+                var targetCaseExists = await context.Cases
+                    .AsNoTracking()
+                    .AnyAsync(c => c.Id == attachment.CaseId);
+                if (!targetCaseExists)
+                {
+                    throw new ArgumentException($"القضية رقم {attachment.CaseId} غير موجودة أو موجودة حالياً في سلة المحذوفات.", nameof(attachment));
+                }
+
                 attachment.Case = null;
                 attachment.UploadedBy = null;
 
@@ -1200,26 +1426,43 @@ namespace CustomerIssuesManager.Core.Services
                         : null;
 
                     AuditLog? auditLog = null;
+                    SequenceCounter? yearlyCounter = null;
+                    SequenceCounter? caseCorrCounter = null;
                     try
                     {
-                        // ترقيم تسلسلي للحالة بدون تكرار حتى بعد الحذف
-                        var maxCaseSequence = await context.Correspondences
+                        var targetCaseExists = await context.Cases
                             .AsNoTracking()
-                            .Where(c => c.CaseId == correspondence.CaseId)
-                            .Select(c => (int?)c.CaseSequenceNumber)
-                            .MaxAsync() ?? 0;
-                        correspondence.CaseSequenceNumber = maxCaseSequence + 1;
+                            .AnyAsync(c => c.Id == correspondence.CaseId);
+                        if (!targetCaseExists)
+                        {
+                            throw new ArgumentException($"القضية رقم {correspondence.CaseId} غير موجودة أو موجودة حالياً في سلة المحذوفات.", nameof(correspondence));
+                        }
+
+                        var now = DateTime.Now;
+
+                        // ترقيم تسلسلي تراكمي للحالة عبر SequenceCounters بدون إعادة استخدام بعد الحذف
+                        var (nextCaseSequence, trackedCaseCorrCounter) =
+                            await AllocateNextCaseCorrespondenceSequenceAsync(context, correspondence.CaseId, now);
+                        caseCorrCounter = trackedCaseCorrCounter;
+                        correspondence.CaseSequenceNumber = nextCaseSequence;
 
                         // الحفاظ على تاريخ الإرسال الصحيح المدخل من المستخدم والرجوع للتاريخ الحالي فقط عند القيم الفارغة/القديمة غير الصالحة
                         if (correspondence.SentDate == default || correspondence.SentDate.Year <= 1900)
                         {
-                            correspondence.SentDate = DateTime.Now;
+                            correspondence.SentDate = now;
                         }
 
-                        // ترقيم سنوي تلقائي آمن ضد التكرار بنفس الصيغة المعتمدة (YYYY-NNNN) لسنة SentDate
+                        // ترقيم سنوي تلقائي تراكمي عبر SequenceCounters بنفس الصيغة المعتمدة (YYYY-NNNN) لسنة SentDate
                         var year = correspondence.SentDate.Year;
-                        correspondence.YearlySequenceNumber = await ComputeNextYearlySequenceNumberAsync(context, year);
+                        var (allocatedYearlyNumber, trackedYearlyCounter) =
+                            await AllocateNextYearlySequenceNumberAsync(context, year, now);
+                        yearlyCounter = trackedYearlyCounter;
+                        correspondence.YearlySequenceNumber = allocatedYearlyNumber;
                         correspondence.CreatedById = resolvedAuthorId;
+                        correspondence.IsDeleted = false;
+                        correspondence.DeletedAt = null;
+                        correspondence.DeletedById = null;
+                        correspondence.DeletedBy = null;
 
                         // تجنب إعادة تتبع مراجع منفصلة عند استخدام سياق قصير العمر
                         correspondence.Case = null;
@@ -1289,6 +1532,14 @@ namespace CustomerIssuesManager.Core.Services
                             if (auditLog != null)
                             {
                                 context.Entry(auditLog).State = EntityState.Detached;
+                            }
+                            if (yearlyCounter != null)
+                            {
+                                context.Entry(yearlyCounter).State = EntityState.Detached;
+                            }
+                            if (caseCorrCounter != null)
+                            {
+                                context.Entry(caseCorrCounter).State = EntityState.Detached;
                             }
                         }
 
@@ -1535,7 +1786,7 @@ namespace CustomerIssuesManager.Core.Services
         public async Task<string> GetNextYearlySequenceNumberAsync(int year)
         {
             await using var lease = await AcquireContextAsync();
-            return await ComputeNextYearlySequenceNumberAsync(lease.Context, year);
+            return await PreviewNextYearlySequenceNumberAsync(lease.Context, year);
         }
 
         /// <summary>
@@ -2094,14 +2345,30 @@ namespace CustomerIssuesManager.Core.Services
                     var existing = await context.IssueCategories.FindAsync(categoryId)
                         ?? throw new KeyNotFoundException($"التصنيف رقم {categoryId} غير موجود.");
 
-                    var linkedCasesCount = await context.Cases
+                    var activeLinkedCount = await context.Cases
                         .AsNoTracking()
                         .CountAsync(c => c.CategoryId == categoryId);
 
-                    if (linkedCasesCount > 0)
+                    var totalLinkedCount = await context.Cases
+                        .IgnoreQueryFilters()
+                        .AsNoTracking()
+                        .CountAsync(c => c.CategoryId == categoryId);
+
+                    if (totalLinkedCount > 0)
                     {
+                        var deletedLinkedCount = totalLinkedCount - activeLinkedCount;
+                        if (activeLinkedCount == 0 && deletedLinkedCount > 0)
+                        {
+                            throw new InvalidOperationException(
+                                $"لا يمكن حذف التصنيف '{existing.CategoryName}' لأنه مرتبط بـ {deletedLinkedCount} مشكلة موجودة حالياً في سلة المحذوفات. يُنصح بتعطيله (أرشفته) أو تفريغ سلة المحذوفات أولاً.");
+                        }
+
+                        var recycleNote = deletedLinkedCount > 0
+                            ? $" (منها {deletedLinkedCount} في سلة المحذوفات)"
+                            : string.Empty;
+
                         throw new InvalidOperationException(
-                            $"لا يمكن حذف التصنيف '{existing.CategoryName}' لأنه مرتبط بـ {linkedCasesCount} مشكلة حالياً. يُنصح بتعطيله (أرشفته) بدلاً من الحذف للحفاظ على المشاكل القديمة.");
+                            $"لا يمكن حذف التصنيف '{existing.CategoryName}' لأنه مرتبط بـ {totalLinkedCount} مشكلة حالياً{recycleNote}. يُنصح بتعطيله (أرشفته) بدلاً من الحذف للحفاظ على المشاكل القديمة.");
                     }
 
                     if (existing.IsActive)
@@ -2619,7 +2886,8 @@ namespace CustomerIssuesManager.Core.Services
 
             try
             {
-                var corr = await context.Correspondences.FindAsync(correspondenceId);
+                var corr = await context.Correspondences
+                    .FirstOrDefaultAsync(c => c.Id == correspondenceId);
                 if (corr != null)
                 {
                     var authorName = await context.Employees
@@ -2651,21 +2919,33 @@ namespace CustomerIssuesManager.Core.Services
                         context,
                         deleterId ?? _currentUserSession?.CurrentUserId ?? (corr.CreatedById > 0 ? corr.CreatedById : null));
 
-                    context.Correspondences.Remove(corr);
+                    var now = DateTime.Now;
+                    corr.IsDeleted = true;
+                    corr.DeletedAt = now;
+                    corr.DeletedById = resolvedActor?.Id;
 
                     if (resolvedActor != null)
                     {
                         context.AuditLogs.Add(new AuditLog
                         {
                             CaseId = corr.CaseId,
-                            ActionType = "حذف مراسلة",
-                            ActionDescription = $"تم حذف المراسلة رقم {corr.YearlySequenceNumber} بواسطة {resolvedActor.Name}",
+                            ActionType = "نقل مراسلة إلى سلة المحذوفات",
+                            ActionDescription = $"تم نقل المراسلة رقم {corr.YearlySequenceNumber} إلى سلة المحذوفات بواسطة {resolvedActor.Name}",
                             PerformedById = resolvedActor.Id,
                             PerformedBy = null!,
                             PerformedByName = resolvedActor.Name,
-                            Timestamp = DateTime.Now,
+                            Timestamp = now,
                             OldValues = oldSnapshot,
-                            NewValues = null
+                            NewValues = JsonSerializer.Serialize(new
+                            {
+                                corr.Id,
+                                corr.CaseId,
+                                corr.YearlySequenceNumber,
+                                IsDeleted = true,
+                                DeletedAt = now,
+                                DeletedById = resolvedActor.Id,
+                                DeletedByName = resolvedActor.Name
+                            }, ReadableAuditJsonOptions)
                         });
                     }
 
@@ -3783,6 +4063,7 @@ namespace CustomerIssuesManager.Core.Services
             var context = lease.Context;
 
             var allAttachments = await context.Attachments
+                .IgnoreQueryFilters()
                 .OrderBy(a => a.CaseId)
                 .ThenBy(a => a.Id)
                 .ToListAsync(cancellationToken);
@@ -3872,6 +4153,705 @@ namespace CustomerIssuesManager.Core.Services
             }
 
             return result;
+        }
+
+        // ============================================================
+        // Recycle Bin (Admin-only list, restore, permanent delete & empty)
+        // ============================================================
+
+        public async Task<List<DeletedCaseItem>> GetDeletedCasesAsync()
+        {
+            _currentUserSession?.EnsureAdmin();
+
+            await using var lease = await AcquireContextAsync();
+            var context = lease.Context;
+
+            var deletedCases = await context.Cases
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(c => c.IsDeleted)
+                .OrderByDescending(c => c.DeletedAt)
+                .ThenByDescending(c => c.Id)
+                .Select(c => new
+                {
+                    c.Id,
+                    c.CaseNumber,
+                    c.CustomerName,
+                    c.Title,
+                    c.SubscriberNumber,
+                    CategoryName = c.Category != null ? c.Category.CategoryName : "غير مصنف",
+                    c.Status,
+                    c.DeletedAt,
+                    c.DeletedById,
+                    DeletedByName = c.DeletedBy != null ? c.DeletedBy.Name : null,
+                    AttachmentsCount = context.Attachments.IgnoreQueryFilters().Count(a => a.CaseId == c.Id),
+                    CorrespondencesCount = context.Correspondences.IgnoreQueryFilters().Count(co => co.CaseId == c.Id)
+                })
+                .ToListAsync();
+
+            return deletedCases.Select(c => new DeletedCaseItem
+            {
+                CaseId = c.Id,
+                CaseNumber = !string.IsNullOrWhiteSpace(c.CaseNumber)
+                    ? c.CaseNumber.Trim()
+                    : string.Create(CultureInfo.InvariantCulture, $"#{c.Id}"),
+                CustomerName = c.CustomerName ?? string.Empty,
+                Title = c.Title,
+                SubscriberNumber = c.SubscriberNumber,
+                CategoryName = string.IsNullOrWhiteSpace(c.CategoryName) ? "غير مصنف" : c.CategoryName,
+                Status = c.Status ?? string.Empty,
+                DeletedAt = c.DeletedAt,
+                DeletedById = c.DeletedById,
+                DeletedByName = string.IsNullOrWhiteSpace(c.DeletedByName) ? "غير محدد" : c.DeletedByName.Trim(),
+                AttachmentsCount = c.AttachmentsCount,
+                CorrespondencesCount = c.CorrespondencesCount
+            }).ToList();
+        }
+
+        public async Task<List<DeletedCorrespondenceItem>> GetDeletedCorrespondencesAsync()
+        {
+            _currentUserSession?.EnsureAdmin();
+
+            await using var lease = await AcquireContextAsync();
+            var context = lease.Context;
+
+            var deletedCorrs = await context.Correspondences
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(co => co.IsDeleted)
+                .OrderByDescending(co => co.DeletedAt)
+                .ThenByDescending(co => co.Id)
+                .Select(co => new
+                {
+                    co.Id,
+                    co.CaseId,
+                    CaseNumber = co.Case != null ? co.Case.CaseNumber : null,
+                    CustomerName = co.Case != null ? co.Case.CustomerName : string.Empty,
+                    IsParentCaseDeleted = co.Case == null || co.Case.IsDeleted,
+                    co.CaseSequenceNumber,
+                    co.YearlySequenceNumber,
+                    co.ManualReferenceNumber,
+                    co.Sender,
+                    co.Receiver,
+                    co.Subject,
+                    co.SentDate,
+                    co.DeletedAt,
+                    co.DeletedById,
+                    DeletedByName = co.DeletedBy != null ? co.DeletedBy.Name : null
+                })
+                .ToListAsync();
+
+            return deletedCorrs.Select(co => new DeletedCorrespondenceItem
+            {
+                CorrespondenceId = co.Id,
+                CaseId = co.CaseId,
+                CaseNumber = !string.IsNullOrWhiteSpace(co.CaseNumber)
+                    ? co.CaseNumber.Trim()
+                    : string.Create(CultureInfo.InvariantCulture, $"#{co.CaseId}"),
+                CustomerName = co.CustomerName ?? string.Empty,
+                IsParentCaseDeleted = co.IsParentCaseDeleted,
+                CaseSequenceNumber = co.CaseSequenceNumber,
+                YearlySequenceNumber = co.YearlySequenceNumber ?? string.Empty,
+                ManualReferenceNumber = co.ManualReferenceNumber,
+                Sender = co.Sender,
+                Receiver = co.Receiver,
+                Subject = co.Subject,
+                SentDate = co.SentDate,
+                DeletedAt = co.DeletedAt,
+                DeletedById = co.DeletedById,
+                DeletedByName = string.IsNullOrWhiteSpace(co.DeletedByName) ? "غير محدد" : co.DeletedByName.Trim()
+            }).ToList();
+        }
+
+        public async Task RestoreCaseAsync(int caseId, int? actorId = null)
+        {
+            _currentUserSession?.EnsureAdmin();
+            actorId = ResolveAuthenticatedOptionalActorId(actorId);
+
+            await using var lease = await AcquireContextAsync();
+            var context = lease.Context;
+
+            var startedTransaction = context.Database.CurrentTransaction == null;
+            await using var transaction = startedTransaction
+                ? await context.Database.BeginTransactionAsync()
+                : null;
+
+            try
+            {
+                var deletedCase = await context.Cases
+                    .IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(c => c.Id == caseId)
+                    ?? throw new KeyNotFoundException($"المشكلة رقم {caseId} غير موجودة.");
+
+                if (!deletedCase.IsDeleted)
+                {
+                    throw new InvalidOperationException("هذه المشكلة ليست محذوفة ولا تحتاج إلى استرجاع.");
+                }
+
+                var now = DateTime.Now;
+                var resolvedActor = await ResolveAuditActorAsync(context, actorId ?? _currentUserSession?.CurrentUserId);
+                var previousDeletedAt = deletedCase.DeletedAt;
+                var previousDeletedById = deletedCase.DeletedById;
+
+                deletedCase.IsDeleted = false;
+                deletedCase.DeletedAt = null;
+                deletedCase.DeletedById = null;
+                deletedCase.RowVersion += 1;
+
+                if (resolvedActor != null)
+                {
+                    context.AuditLogs.Add(new AuditLog
+                    {
+                        CaseId = deletedCase.Id,
+                        ActionType = "استرجاع من سلة المحذوفات",
+                        ActionDescription = $"تم استرجاع المشكلة رقم {CaseNumberHelper.GetDisplayNumber(deletedCase)} للعميل '{deletedCase.CustomerName}' من سلة المحذوفات بواسطة {resolvedActor.Name}",
+                        PerformedById = resolvedActor.Id,
+                        PerformedBy = null!,
+                        PerformedByName = resolvedActor.Name,
+                        Timestamp = now,
+                        OldValues = JsonSerializer.Serialize(new
+                        {
+                            deletedCase.Id,
+                            deletedCase.CaseNumber,
+                            deletedCase.CustomerName,
+                            IsDeleted = true,
+                            DeletedAt = previousDeletedAt,
+                            DeletedById = previousDeletedById
+                        }, ReadableAuditJsonOptions),
+                        NewValues = JsonSerializer.Serialize(new
+                        {
+                            deletedCase.Id,
+                            deletedCase.CaseNumber,
+                            deletedCase.CustomerName,
+                            IsDeleted = false,
+                            RestoredAt = now,
+                            RestoredById = resolvedActor.Id,
+                            RestoredByName = resolvedActor.Name
+                        }, ReadableAuditJsonOptions)
+                    });
+                }
+
+                await context.SaveChangesAsync();
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+            }
+            catch
+            {
+                if (transaction != null)
+                {
+                    try
+                    {
+                        await transaction.RollbackAsync();
+                    }
+                    catch
+                    {
+                        // Preserve original exception
+                    }
+                }
+
+                throw;
+            }
+        }
+
+        public async Task RestoreCorrespondenceAsync(int correspondenceId, int? actorId = null)
+        {
+            _currentUserSession?.EnsureAdmin();
+            actorId = ResolveAuthenticatedOptionalActorId(actorId);
+
+            await using var lease = await AcquireContextAsync();
+            var context = lease.Context;
+
+            var startedTransaction = context.Database.CurrentTransaction == null;
+            await using var transaction = startedTransaction
+                ? await context.Database.BeginTransactionAsync()
+                : null;
+
+            try
+            {
+                var deletedCorr = await context.Correspondences
+                    .IgnoreQueryFilters()
+                    .Include(co => co.Case)
+                    .FirstOrDefaultAsync(co => co.Id == correspondenceId)
+                    ?? throw new KeyNotFoundException($"المراسلة رقم {correspondenceId} غير موجودة.");
+
+                if (!deletedCorr.IsDeleted)
+                {
+                    throw new InvalidOperationException("هذه المراسلة ليست محذوفة ولا تحتاج إلى استرجاع.");
+                }
+
+                if (deletedCorr.Case == null || deletedCorr.Case.IsDeleted)
+                {
+                    throw new InvalidOperationException(
+                        "لا يمكن استرجاع هذه المراسلة لأن الشكوى المرتبطة بها موجودة حالياً في سلة المحذوفات. يرجى استرجاع الشكوى أولاً.");
+                }
+
+                var now = DateTime.Now;
+                var resolvedActor = await ResolveAuditActorAsync(context, actorId ?? _currentUserSession?.CurrentUserId);
+                var previousDeletedAt = deletedCorr.DeletedAt;
+                var previousDeletedById = deletedCorr.DeletedById;
+
+                deletedCorr.IsDeleted = false;
+                deletedCorr.DeletedAt = null;
+                deletedCorr.DeletedById = null;
+
+                if (resolvedActor != null)
+                {
+                    context.AuditLogs.Add(new AuditLog
+                    {
+                        CaseId = deletedCorr.CaseId,
+                        ActionType = "استرجاع مراسلة من سلة المحذوفات",
+                        ActionDescription = $"تم استرجاع المراسلة رقم {deletedCorr.YearlySequenceNumber} من سلة المحذوفات بواسطة {resolvedActor.Name}",
+                        PerformedById = resolvedActor.Id,
+                        PerformedBy = null!,
+                        PerformedByName = resolvedActor.Name,
+                        Timestamp = now,
+                        OldValues = JsonSerializer.Serialize(new
+                        {
+                            deletedCorr.Id,
+                            deletedCorr.CaseId,
+                            deletedCorr.YearlySequenceNumber,
+                            IsDeleted = true,
+                            DeletedAt = previousDeletedAt,
+                            DeletedById = previousDeletedById
+                        }, ReadableAuditJsonOptions),
+                        NewValues = JsonSerializer.Serialize(new
+                        {
+                            deletedCorr.Id,
+                            deletedCorr.CaseId,
+                            deletedCorr.YearlySequenceNumber,
+                            IsDeleted = false,
+                            RestoredAt = now,
+                            RestoredById = resolvedActor.Id,
+                            RestoredByName = resolvedActor.Name
+                        }, ReadableAuditJsonOptions)
+                    });
+                }
+
+                await context.SaveChangesAsync();
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+            }
+            catch
+            {
+                if (transaction != null)
+                {
+                    try
+                    {
+                        await transaction.RollbackAsync();
+                    }
+                    catch
+                    {
+                        // Preserve original exception
+                    }
+                }
+
+                throw;
+            }
+        }
+
+        public async Task<PermanentDeleteResult> PermanentDeleteCaseAsync(int caseId, int? actorId = null)
+        {
+            _currentUserSession?.EnsureAdmin();
+            actorId = ResolveAuthenticatedOptionalActorId(actorId);
+
+            var fileManager = GetFileManagerService();
+            var managedPathsToDelete = new List<string>();
+            int deletedCorrespondencesCount;
+            int deletedAttachmentsCount;
+
+            await using (var lease = await AcquireContextAsync())
+            {
+                var context = lease.Context;
+
+                var startedTransaction = context.Database.CurrentTransaction == null;
+                await using var transaction = startedTransaction
+                    ? await context.Database.BeginTransactionAsync()
+                    : null;
+
+                try
+                {
+                    var caseEntity = await context.Cases
+                        .IgnoreQueryFilters()
+                        .Include(c => c.Attachments)
+                        .Include(c => c.Correspondences)
+                        .FirstOrDefaultAsync(c => c.Id == caseId)
+                        ?? throw new KeyNotFoundException($"المشكلة رقم {caseId} غير موجودة.");
+
+                    if (!caseEntity.IsDeleted)
+                    {
+                        throw new InvalidOperationException(
+                            "يجب نقل المشكلة إلى سلة المحذوفات أولاً قبل تنفيذ الحذف النهائي.");
+                    }
+
+                    deletedAttachmentsCount = caseEntity.Attachments.Count;
+                    deletedCorrespondencesCount = caseEntity.Correspondences.Count;
+
+                    // Collect managed physical paths BEFORE removing DB rows (never touch external linked paths)
+                    foreach (var attachment in caseEntity.Attachments)
+                    {
+                        if (!string.IsNullOrWhiteSpace(attachment.FilePath) &&
+                            fileManager.IsManagedAttachmentPath(attachment.FilePath))
+                        {
+                            managedPathsToDelete.Add(attachment.FilePath);
+                        }
+                    }
+
+                    // Detach CaseId on any tracked AuditLogs in shared-context scenarios so EF never cascades deletion
+                    foreach (var trackedLog in context.ChangeTracker.Entries<AuditLog>()
+                        .Where(e => e.Entity.CaseId == caseId))
+                    {
+                        trackedLog.Entity.CaseId = null;
+                        trackedLog.Entity.Case = null;
+                    }
+
+                    var oldValues = SerializeCaseAuditSnapshot(caseEntity);
+                    var resolvedActor = await ResolveAuditActorAsync(context, actorId ?? _currentUserSession?.CurrentUserId);
+
+                    if (resolvedActor != null)
+                    {
+                        context.AuditLogs.Add(new AuditLog
+                        {
+                            CaseId = null,
+                            ActionType = "حذف نهائي",
+                            ActionDescription = $"تم الحذف النهائي للمشكلة رقم {CaseNumberHelper.GetDisplayNumber(caseEntity)} للعميل '{caseEntity.CustomerName}' من سلة المحذوفات بواسطة {resolvedActor.Name}",
+                            PerformedById = resolvedActor.Id,
+                            PerformedBy = null!,
+                            PerformedByName = resolvedActor.Name,
+                            Timestamp = DateTime.Now,
+                            OldValues = oldValues,
+                            NewValues = JsonSerializer.Serialize(new
+                            {
+                                DeletedCasesCount = 1,
+                                DeletedCorrespondencesCount = deletedCorrespondencesCount,
+                                DeletedAttachmentsCount = deletedAttachmentsCount
+                            }, ReadableAuditJsonOptions)
+                        });
+                    }
+
+                    context.Cases.Remove(caseEntity);
+                    await context.SaveChangesAsync();
+
+                    if (transaction != null)
+                    {
+                        await transaction.CommitAsync();
+                    }
+                }
+                catch
+                {
+                    if (transaction != null)
+                    {
+                        try
+                        {
+                            await transaction.RollbackAsync();
+                        }
+                        catch
+                        {
+                            // Preserve original exception
+                        }
+                    }
+
+                    throw;
+                }
+            }
+
+            // ONLY after DB transaction commits: physically delete managed attachment files & Case_{id} folder
+            var (deletedFilesCount, warnings) = CleanupManagedFilesForDeletedCases(
+                fileManager,
+                new[] { caseId },
+                managedPathsToDelete);
+
+            return new PermanentDeleteResult
+            {
+                DeletedCasesCount = 1,
+                DeletedCorrespondencesCount = deletedCorrespondencesCount,
+                DeletedAttachmentsCount = deletedAttachmentsCount,
+                DeletedPhysicalFilesCount = deletedFilesCount,
+                FileCleanupWarnings = warnings
+            };
+        }
+
+        public async Task PermanentDeleteCorrespondenceAsync(int correspondenceId, int? actorId = null)
+        {
+            _currentUserSession?.EnsureAdmin();
+            actorId = ResolveAuthenticatedOptionalActorId(actorId);
+
+            await using var lease = await AcquireContextAsync();
+            var context = lease.Context;
+
+            var startedTransaction = context.Database.CurrentTransaction == null;
+            await using var transaction = startedTransaction
+                ? await context.Database.BeginTransactionAsync()
+                : null;
+
+            try
+            {
+                var corr = await context.Correspondences
+                    .IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(co => co.Id == correspondenceId)
+                    ?? throw new KeyNotFoundException($"المراسلة رقم {correspondenceId} غير موجودة.");
+
+                if (!corr.IsDeleted)
+                {
+                    throw new InvalidOperationException(
+                        "يجب نقل المراسلة إلى سلة المحذوفات أولاً قبل تنفيذ الحذف النهائي.");
+                }
+
+                var authorName = await context.Employees
+                    .AsNoTracking()
+                    .Where(e => e.Id == corr.CreatedById)
+                    .Select(e => e.Name)
+                    .FirstOrDefaultAsync();
+
+                var oldSnapshot = JsonSerializer.Serialize(new
+                {
+                    corr.Id,
+                    corr.CaseId,
+                    corr.CaseSequenceNumber,
+                    corr.YearlySequenceNumber,
+                    corr.ManualReferenceNumber,
+                    corr.Sender,
+                    corr.Receiver,
+                    corr.Subject,
+                    corr.MessageContent,
+                    corr.SentDate,
+                    corr.DateReceived,
+                    corr.ResponseContent,
+                    corr.ResponseDate,
+                    corr.CreatedById,
+                    AuthorName = authorName
+                }, ReadableAuditJsonOptions);
+
+                var resolvedActor = await ResolveAuditActorAsync(context, actorId ?? _currentUserSession?.CurrentUserId);
+
+                context.Correspondences.Remove(corr);
+
+                if (resolvedActor != null)
+                {
+                    context.AuditLogs.Add(new AuditLog
+                    {
+                        CaseId = corr.CaseId,
+                        ActionType = "حذف نهائي لمراسلة",
+                        ActionDescription = $"تم الحذف النهائي للمراسلة رقم {corr.YearlySequenceNumber} من سلة المحذوفات بواسطة {resolvedActor.Name}",
+                        PerformedById = resolvedActor.Id,
+                        PerformedBy = null!,
+                        PerformedByName = resolvedActor.Name,
+                        Timestamp = DateTime.Now,
+                        OldValues = oldSnapshot,
+                        NewValues = null
+                    });
+                }
+
+                await context.SaveChangesAsync();
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+            }
+            catch
+            {
+                if (transaction != null)
+                {
+                    try
+                    {
+                        await transaction.RollbackAsync();
+                    }
+                    catch
+                    {
+                        // Preserve original exception
+                    }
+                }
+
+                throw;
+            }
+        }
+
+        public async Task<PermanentDeleteResult> EmptyRecycleBinAsync(int? actorId = null)
+        {
+            _currentUserSession?.EnsureAdmin();
+            actorId = ResolveAuthenticatedOptionalActorId(actorId);
+
+            var fileManager = GetFileManagerService();
+            var deletedCaseIds = new List<int>();
+            var managedPathsToDelete = new List<string>();
+            int deletedCasesCount = 0;
+            int deletedCorrespondencesCount = 0;
+            int deletedAttachmentsCount = 0;
+
+            await using (var lease = await AcquireContextAsync())
+            {
+                var context = lease.Context;
+
+                var startedTransaction = context.Database.CurrentTransaction == null;
+                await using var transaction = startedTransaction
+                    ? await context.Database.BeginTransactionAsync()
+                    : null;
+
+                try
+                {
+                    var deletedCases = await context.Cases
+                        .IgnoreQueryFilters()
+                        .Include(c => c.Attachments)
+                        .Include(c => c.Correspondences)
+                        .Where(c => c.IsDeleted)
+                        .ToListAsync();
+
+                    var deletedCaseIdSet = deletedCases.Select(c => c.Id).ToHashSet();
+
+                    var standaloneDeletedCorrs = await context.Correspondences
+                        .IgnoreQueryFilters()
+                        .Where(co => co.IsDeleted && !deletedCaseIdSet.Contains(co.CaseId))
+                        .ToListAsync();
+
+                    if (deletedCases.Count == 0 && standaloneDeletedCorrs.Count == 0)
+                    {
+                        return new PermanentDeleteResult();
+                    }
+
+                    deletedCasesCount = deletedCases.Count;
+                    deletedCorrespondencesCount = standaloneDeletedCorrs.Count + deletedCases.Sum(c => c.Correspondences.Count);
+                    deletedAttachmentsCount = deletedCases.Sum(c => c.Attachments.Count);
+
+                    foreach (var caseEntity in deletedCases)
+                    {
+                        deletedCaseIds.Add(caseEntity.Id);
+                        foreach (var attachment in caseEntity.Attachments)
+                        {
+                            if (!string.IsNullOrWhiteSpace(attachment.FilePath) &&
+                                fileManager.IsManagedAttachmentPath(attachment.FilePath))
+                            {
+                                managedPathsToDelete.Add(attachment.FilePath);
+                            }
+                        }
+
+                        foreach (var trackedLog in context.ChangeTracker.Entries<AuditLog>()
+                            .Where(e => e.Entity.CaseId == caseEntity.Id))
+                        {
+                            trackedLog.Entity.CaseId = null;
+                            trackedLog.Entity.Case = null;
+                        }
+                    }
+
+                    var resolvedActor = await ResolveAuditActorAsync(context, actorId ?? _currentUserSession?.CurrentUserId);
+
+                    if (standaloneDeletedCorrs.Count > 0)
+                    {
+                        context.Correspondences.RemoveRange(standaloneDeletedCorrs);
+                    }
+
+                    if (deletedCases.Count > 0)
+                    {
+                        context.Cases.RemoveRange(deletedCases);
+                    }
+
+                    if (resolvedActor != null)
+                    {
+                        context.AuditLogs.Add(new AuditLog
+                        {
+                            CaseId = null,
+                            ActionType = "تفريغ سلة المحذوفات",
+                            ActionDescription = $"تم تفريغ سلة المحذوفات نهائياً ({deletedCasesCount} شكوى، {deletedCorrespondencesCount} مراسلة، {deletedAttachmentsCount} مرفق) بواسطة {resolvedActor.Name}",
+                            PerformedById = resolvedActor.Id,
+                            PerformedBy = null!,
+                            PerformedByName = resolvedActor.Name,
+                            Timestamp = DateTime.Now,
+                            OldValues = null,
+                            NewValues = JsonSerializer.Serialize(new
+                            {
+                                DeletedCasesCount = deletedCasesCount,
+                                DeletedCorrespondencesCount = deletedCorrespondencesCount,
+                                DeletedAttachmentsCount = deletedAttachmentsCount
+                            }, ReadableAuditJsonOptions)
+                        });
+                    }
+
+                    await context.SaveChangesAsync();
+
+                    if (transaction != null)
+                    {
+                        await transaction.CommitAsync();
+                    }
+                }
+                catch
+                {
+                    if (transaction != null)
+                    {
+                        try
+                        {
+                            await transaction.RollbackAsync();
+                        }
+                        catch
+                        {
+                            // Preserve original exception
+                        }
+                    }
+
+                    throw;
+                }
+            }
+
+            // ONLY after DB commit succeeds: delete managed files & Case_{id} folders
+            var (deletedFilesCount, warnings) = CleanupManagedFilesForDeletedCases(
+                fileManager,
+                deletedCaseIds,
+                managedPathsToDelete);
+
+            return new PermanentDeleteResult
+            {
+                DeletedCasesCount = deletedCasesCount,
+                DeletedCorrespondencesCount = deletedCorrespondencesCount,
+                DeletedAttachmentsCount = deletedAttachmentsCount,
+                DeletedPhysicalFilesCount = deletedFilesCount,
+                FileCleanupWarnings = warnings
+            };
+        }
+
+        private static (int DeletedFilesCount, List<string> Warnings) CleanupManagedFilesForDeletedCases(
+            IFileManagerService fileManager,
+            IEnumerable<int> caseIds,
+            IEnumerable<string> managedAttachmentPaths)
+        {
+            var warnings = new List<string>();
+            int deletedFilesCount = 0;
+
+            foreach (var storedPath in managedAttachmentPaths.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    if (fileManager.DeleteManagedFile(storedPath))
+                    {
+                        deletedFilesCount++;
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    warnings.Add($"تعذر حذف الملف '{Path.GetFileName(storedPath)}': {ex.Message}");
+                }
+            }
+
+            foreach (var caseId in caseIds.Distinct())
+            {
+                try
+                {
+                    fileManager.DeleteManagedCaseFolder(caseId, out var folderWarnings);
+                    if (folderWarnings.Count > 0)
+                    {
+                        warnings.AddRange(folderWarnings);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    warnings.Add($"تعذر حذف مجلد Case_{caseId}: {ex.Message}");
+                }
+            }
+
+            return (deletedFilesCount, warnings);
         }
     }
 }

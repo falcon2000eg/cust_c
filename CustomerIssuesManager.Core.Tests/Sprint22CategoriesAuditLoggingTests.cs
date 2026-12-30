@@ -325,7 +325,7 @@ public class Sprint22CategoriesAuditLoggingTests : IDisposable
             .OrderBy(l => l.Id)
             .ToListAsync();
 
-        var corrDeleteLog = Assert.Single(logs, l => l.ActionType == "حذف مراسلة");
+        var corrDeleteLog = Assert.Single(logs, l => l.ActionType == "نقل مراسلة إلى سلة المحذوفات");
         Assert.Contains(corr.YearlySequenceNumber, corrDeleteLog.OldValues);
         Assert.Contains("استعلام فني", corrDeleteLog.OldValues);
 

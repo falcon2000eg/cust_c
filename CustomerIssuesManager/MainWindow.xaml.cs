@@ -380,6 +380,12 @@ namespace CustomerIssuesManager
                 AuditLogMenuItem.IsEnabled = isAdmin;
             }
 
+            if (RecycleBinMenuItem != null)
+            {
+                RecycleBinMenuItem.Visibility = adminVisibility;
+                RecycleBinMenuItem.IsEnabled = isAdmin;
+            }
+
             if (BackupMenuItem != null)
             {
                 BackupMenuItem.Visibility = adminVisibility;
@@ -922,6 +928,29 @@ namespace CustomerIssuesManager
                 }
             }
             await Dispatcher.InvokeAsync(UpdateCasesList);
+        }
+
+        public async Task RefreshAfterRecycleBinChangesAsync()
+        {
+            await RefreshCasesPreservingFiltersAsync(StatusReady);
+            await LoadPendingCorrespondencesCountAsync();
+            if (_selectedCase != null)
+            {
+                var stillActive = await _caseService.GetCaseByIdAsync(_selectedCase.Id);
+                if (stillActive == null)
+                {
+                    Interlocked.Increment(ref _selectCaseVersion);
+                    _selectedCase = null;
+                    _selectedCaseIndex = -1;
+                    _hasUnsavedChanges = false;
+                    SetCasesListSelectionSilently(null);
+                    ClearCaseDisplay();
+                }
+                else
+                {
+                    await RefreshCaseDataAsync();
+                }
+            }
         }
 
         private async Task LoadStatusOptionsAsync()
@@ -3000,11 +3029,13 @@ namespace CustomerIssuesManager
                 var targetCase = _selectedCase;
                 var confirmed = ArabicConfirmDialog.Confirm(
                     this,
-                    "تأكيد الحذف النهائي",
-                    $"تحذير: أنت على وشك حذف المشكلة الخاصة بالعميل '{targetCase.CustomerName}' بشكل نهائي.\n\nالحذف نهائي ولا يمكن التراجع عنه، وسيتم حذف جميع المرفقات والمراسلات المرتبطة بهذه المشكلة.\n\nهل أنت متأكد من الحذف النهائي؟",
-                    confirmButtonText: "نعم، حذف نهائي",
+                    "تأكيد نقل المشكلة إلى سلة المحذوفات",
+                    $"هل تريد نقل المشكلة رقم '{CaseNumberHelper.GetDisplayNumber(targetCase)}' الخاصة بالعميل '{targetCase.CustomerName}' إلى سلة المحذوفات؟\n\n" +
+                    "• ستختفي المشكلة من القوائم النشطة والتقارير، مع الاحتفاظ بملفات مرفقاتها سليمة على الجهاز حتى يتم حذفها نهائياً.\n" +
+                    "• يمكن لمدير النظام استرجاعها لاحقاً من سلة المحذوفات، ولن يُعاد استخدام رقم الشكوى أبداً.",
+                    confirmButtonText: "نعم، نقل لسلة المحذوفات",
                     cancelButtonText: "إلغاء",
-                    tone: ArabicConfirmTone.Danger,
+                    tone: ArabicConfirmTone.Warning,
                     isDestructive: true);
 
                 if (confirmed)
@@ -3026,14 +3057,15 @@ namespace CustomerIssuesManager
                             SetCasesListSelectionSilently(null);
                             ClearCaseDisplay();
                             await RefreshCasesPreservingFiltersAsync(StatusDeleted);
-                            _notificationService.ShowSuccess("تم حذف المشكلة بنجاح");
+                            await LoadPendingCorrespondencesCountAsync();
+                            _notificationService.ShowSuccess("تم نقل المشكلة إلى سلة المحذوفات بنجاح");
                         }
                         catch (Exception ex)
                         {
                             SetStatus(StatusReady);
                             _notificationService.ShowDatabaseError("حذف المشكلة", ex);
                         }
-                    }, "جاري حذف المشكلة...");
+                    }, "جاري نقل المشكلة إلى سلة المحذوفات...");
                 }
             }
             finally
@@ -3109,6 +3141,30 @@ namespace CustomerIssuesManager
             catch (Exception ex)
             {
                 _notificationService.ShowError("فشل في فتح نافذة سجل التدقيق العام", ex.Message, "حاول مرة أخرى");
+            }
+        }
+
+        private async void RecycleBinMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (!EnsureAdminOrShowDenied())
+            {
+                return;
+            }
+
+            try
+            {
+                var recycleBinWindow = _serviceProvider.GetRequiredService<RecycleBinWindow>();
+                recycleBinWindow.Owner = this;
+                recycleBinWindow.ShowDialog();
+
+                if (recycleBinWindow.HasChanges)
+                {
+                    await RefreshAfterRecycleBinChangesAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                _notificationService.ShowError("فشل في فتح سلة المحذوفات", ex.Message, "حاول مرة أخرى");
             }
         }
 
@@ -4765,11 +4821,11 @@ namespace CustomerIssuesManager
                 {
                     if (ArabicConfirmDialog.Confirm(
                         this,
-                        "تأكيد حذف المراسلة",
-                        $"هل أنت متأكد من حذف المراسلة رقم '{correspondence.YearlySequenceNumber}'؟\n\nسيتم حذف المراسلة وتسجيل الحركة في سجل التدقيق.",
-                        confirmButtonText: "نعم، حذف المراسلة",
+                        "تأكيد نقل المراسلة إلى سلة المحذوفات",
+                        $"هل أنت متأكد من نقل المراسلة رقم '{correspondence.YearlySequenceNumber}' إلى سلة المحذوفات؟\n\nيمكن لمدير النظام استرجاعها لاحقاً، ولن يُعاد استخدام الرقم السنوي للمراسلة.",
+                        confirmButtonText: "نعم، نقل لسلة المحذوفات",
                         cancelButtonText: "إلغاء",
-                        tone: ArabicConfirmTone.Danger,
+                        tone: ArabicConfirmTone.Warning,
                         isDestructive: true))
                     {
                         using (BusyScope.Enter(AddCorrespondenceButton, EditCorrespondenceButton, DeleteCorrespondenceButton))
@@ -4786,13 +4842,13 @@ namespace CustomerIssuesManager
                                 await LoadPendingCorrespondencesCountAsync();
                                 correspondenceDeleted = true;
                                 
-                                _notificationService.ShowSuccess("تم حذف المراسلة بنجاح");
+                                _notificationService.ShowSuccess("تم نقل المراسلة إلى سلة المحذوفات بنجاح");
                             }
                             finally
                             {
                                 SetStatus(correspondenceDeleted ? StatusDeleted : StatusReady);
                             }
-                        }, "جاري حذف المراسلة...");
+                        }, "جاري نقل المراسلة إلى سلة المحذوفات...");
                     }
                 }
                 catch (Exception ex)

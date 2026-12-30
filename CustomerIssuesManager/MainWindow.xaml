@@ -190,6 +190,7 @@
                             <MenuItem x:Name="ManageEmployeesMenuItem" Header="👥 إدارة الموظفين" Foreground="{StaticResource TextPrimaryBrush}" Click="ManageEmployeesButton_Click"/>
                             <MenuItem x:Name="ManageCategoriesMenuItem" Header="🏷 إدارة التصنيفات" Foreground="{StaticResource TextPrimaryBrush}" Click="ManageCategoriesButton_Click"/>
                             <MenuItem x:Name="AuditLogMenuItem" Header="📜 سجل التدقيق العام" Foreground="{StaticResource TextPrimaryBrush}" Click="AuditLogMenuItem_Click"/>
+                            <MenuItem x:Name="RecycleBinMenuItem" Header="🗑 سلة المحذوفات" Foreground="{StaticResource TextPrimaryBrush}" Click="RecycleBinMenuItem_Click"/>
                             <MenuItem Header="📋 عرض جميع المشاكل" Foreground="{StaticResource TextPrimaryBrush}" Click="ShowAllCases_Click"/>
                             <MenuItem Header="🏠 العودة للوحة التحكم" Foreground="{StaticResource TextPrimaryBrush}" Click="BackToDashboard_Click"/>
                             <Separator/>

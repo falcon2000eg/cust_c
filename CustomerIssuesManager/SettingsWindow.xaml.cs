@@ -767,8 +767,8 @@ namespace CustomerIssuesManager
 
             var selectedFilePath = openFileDialog.FileName;
 
-            // Step 1: Validate the selected file before asking for confirmation
-            BackupValidationResult? validationResult = null;
+            // Step 1: Validate the selected file & inspect live vs backup latest numbers / unmatched folders
+            BackupRestorePreview? restorePreview = null;
             Exception? validationException = null;
             _isBackupOrRestoreInProgress = true;
             SetActionButtonsEnabled(false);
@@ -777,7 +777,7 @@ namespace CustomerIssuesManager
             {
                 using (BusyScope.Enter())
                 {
-                    validationResult = await _backupService.ValidateBackupFileAsync(selectedFilePath);
+                    restorePreview = await _backupService.InspectRestoreImpactAsync(selectedFilePath);
                 }
             }
             catch (Exception ex)
@@ -800,7 +800,8 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            if (validationResult == null || !validationResult.IsValid)
+            var validationResult = restorePreview?.Validation;
+            if (restorePreview == null || validationResult == null || !validationResult.IsValid)
             {
                 WpfMessageBox.Show(
                     validationResult?.ErrorMessage ?? "الملف المختار مش ملف قاعدة بيانات SQLite سليم ولا يمكن استعادته.",
@@ -810,25 +811,18 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            // Step 2: Explicit Egyptian Arabic confirmation warning that post-backup work will be lost
+            // Step 2: Explicit Egyptian Arabic confirmation warning with live vs backup latest Case/Correspondence numbers & unmatched folders notice
             var fileName = Path.GetFileName(selectedFilePath);
-            var scopeDescription = validationResult.IsFullZipBackup
-                ? $"نسخة احتياطية كاملة (ZIP) تشمل قاعدة البيانات + {validationResult.AttachmentCount} مرفق.\nاستعادة النسخة دي هتستبدل قاعدة البيانات الحالية ومجلد المرفقات بالنسخة المختارة."
-                : "نسخة قاعدة بيانات فقط (.db).\nاستعادة النسخة دي هتمسح قاعدة البيانات الحالية وتستبدلها بالنسخة المختارة.";
-
-            var confirmResult = WpfMessageBox.Show(
-                $"تحذير هام!\n\n" +
-                $"الملف: {fileName}\n" +
-                $"{scopeDescription}\n" +
-                $"أي شغل أو تعديلات اتعملت بعد تاريخ النسخة دي هتضيع تماماً.\n\n" +
-                $"ملحوظة: البرنامج هياخد نسخة احتياطية أمان تلقائياً في مجلد Backups قبل الاستعادة.\n\n" +
-                $"هل أنت متأكد إنك عايز تكمل عملية الاستعادة؟",
+            var confirmed = ArabicConfirmDialog.Confirm(
+                this,
                 "تأكيد استعادة النسخة الاحتياطية",
-                WpfMessageBoxButton.YesNo,
-                WpfMessageBoxImage.Warning,
-                WpfMessageBoxResult.No);
+                restorePreview.FormattedArabicWarning,
+                confirmButtonText: "نعم، استعادة النسخة",
+                cancelButtonText: "إلغاء",
+                tone: ArabicConfirmTone.Warning,
+                isDestructive: true);
 
-            if (confirmResult != WpfMessageBoxResult.Yes)
+            if (!confirmed)
                 return;
 
             // Step 3: Execute transaction-safe restore + live EF/UI reload without restarting
@@ -892,8 +886,12 @@ namespace CustomerIssuesManager
                 ? $"\nتمت استعادة {restoreResult.RestoredAttachmentsCount} مرفق بنجاح."
                 : string.Empty;
 
+            var archivedNote = restoreResult != null && restoreResult.ArchivedUnmatchedFoldersCount > 0
+                ? $"\nتمت أرشفة {restoreResult.ArchivedUnmatchedFoldersCount} مجلد مرفقات زائد (غير موجود في النسخة المستعادة) داخل مجلد:\n{Path.GetFileName(restoreResult.ArchivedUnmatchedFoldersDirectory)}"
+                : string.Empty;
+
             WpfMessageBox.Show(
-                $"تمت استعادة النسخة الاحتياطية ({fileName}) وتحديث البيانات بنجاح بدون الحاجة لإعادة تشغيل البرنامج.{attachmentsNote}{safetyBackupNote}",
+                $"تمت استعادة النسخة الاحتياطية ({fileName}) وتحديث البيانات بنجاح بدون الحاجة لإعادة تشغيل البرنامج.{attachmentsNote}{archivedNote}{safetyBackupNote}",
                 "تمت الاستعادة بنجاح",
                 WpfMessageBoxButton.OK,
                 WpfMessageBoxImage.Information);

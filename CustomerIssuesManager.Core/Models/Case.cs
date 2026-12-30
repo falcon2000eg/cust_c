@@ -108,6 +108,17 @@ public class Case
     /// </summary>
     public int RowVersion { get; set; } = 1;
 
+    /// <summary>
+    /// علامة الحذف المؤقت (النقل إلى سلة المحذوفات)
+    /// </summary>
+    public bool IsDeleted { get; set; } = false;
+
+    public DateTime? DeletedAt { get; set; }
+
+    public int? DeletedById { get; set; }
+    [ForeignKey("DeletedById")]
+    public virtual Employee? DeletedBy { get; set; }
+
     // Navigation Properties
     public virtual ICollection<Correspondence> Correspondences { get; set; } = new List<Correspondence>();
     public virtual ICollection<Attachment> Attachments { get; set; } = new List<Attachment>();

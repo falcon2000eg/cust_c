@@ -132,6 +132,17 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Property<decimal?>("DebtAmount")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("DeletedById")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false);
+
                     b.Property<decimal?>("LastMeterReading")
                         .HasColumnType("TEXT");
 
@@ -197,6 +208,10 @@ namespace CustomerIssuesManager.Core.Migrations
 
                     b.HasIndex("CreatedDate");
 
+                    b.HasIndex("DeletedById");
+
+                    b.HasIndex("IsDeleted");
+
                     b.HasIndex("ModifiedById");
 
                     b.HasIndex("Priority");
@@ -232,6 +247,17 @@ namespace CustomerIssuesManager.Core.Migrations
 
                     b.Property<DateTime?>("DateReceived")
                         .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("DeletedById")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("ManualReferenceNumber")
                         .HasMaxLength(100)
@@ -269,9 +295,15 @@ namespace CustomerIssuesManager.Core.Migrations
 
                     b.HasIndex("CreatedById");
 
+                    b.HasIndex("DeletedById");
+
+                    b.HasIndex("IsDeleted");
+
                     b.HasIndex("ManualReferenceNumber");
 
-                    b.HasIndex("YearlySequenceNumber");
+                    b.HasIndex("YearlySequenceNumber")
+                        .IsUnique()
+                        .HasFilter("\"YearlySequenceNumber\" IS NOT NULL AND trim(\"YearlySequenceNumber\") <> ''");
 
                     b.ToTable("Correspondences");
                 });
@@ -455,6 +487,26 @@ namespace CustomerIssuesManager.Core.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CustomerIssuesManager.Core.Models.SequenceCounter", b =>
+                {
+                    b.Property<string>("SequenceKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("LastValue")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("SequenceKey");
+
+                    b.ToTable("SequenceCounters");
+                });
+
             modelBuilder.Entity("CustomerIssuesManager.Core.Models.Attachment", b =>
                 {
                     b.HasOne("CustomerIssuesManager.Core.Models.Case", "Case")
@@ -506,6 +558,11 @@ namespace CustomerIssuesManager.Core.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("CustomerIssuesManager.Core.Models.Employee", "DeletedBy")
+                        .WithMany()
+                        .HasForeignKey("DeletedById")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("CustomerIssuesManager.Core.Models.Employee", "ModifiedBy")
                         .WithMany("ModifiedCases")
                         .HasForeignKey("ModifiedById")
@@ -524,6 +581,8 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Navigation("Category");
 
                     b.Navigation("CreatedBy");
+
+                    b.Navigation("DeletedBy");
 
                     b.Navigation("ModifiedBy");
 
@@ -546,9 +605,16 @@ namespace CustomerIssuesManager.Core.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("CustomerIssuesManager.Core.Models.Employee", "DeletedBy")
+                        .WithMany()
+                        .HasForeignKey("DeletedById")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Case");
 
                     b.Navigation("CreatedBy");
+
+                    b.Navigation("DeletedBy");
                 });
 
             modelBuilder.Entity("CustomerIssuesManager.Core.Models.Case", b =>

@@ -370,6 +370,77 @@ namespace CustomerIssuesManager.Core.Services
             return true;
         }
 
+        public bool DeleteManagedCaseFolder(int caseId, out List<string> warnings)
+        {
+            warnings = new List<string>();
+            if (caseId <= 0)
+            {
+                return false;
+            }
+
+            var expectedFolderName = $"Case_{caseId}";
+            var candidateFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            var primaryBase = GetManagedAttachmentsBasePath();
+            if (!string.IsNullOrWhiteSpace(primaryBase))
+            {
+                var primaryCaseFolder = Path.GetFullPath(Path.Combine(primaryBase, expectedFolderName));
+                if (IsPathInsideDirectory(primaryCaseFolder, primaryBase) &&
+                    string.Equals(Path.GetFileName(primaryCaseFolder), expectedFolderName, StringComparison.OrdinalIgnoreCase))
+                {
+                    candidateFolders.Add(primaryCaseFolder);
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(_defaultAttachmentsBasePath))
+            {
+                var defaultCaseFolder = Path.GetFullPath(Path.Combine(_defaultAttachmentsBasePath, expectedFolderName));
+                if (IsPathInsideDirectory(defaultCaseFolder, _defaultAttachmentsBasePath) &&
+                    string.Equals(Path.GetFileName(defaultCaseFolder), expectedFolderName, StringComparison.OrdinalIgnoreCase))
+                {
+                    candidateFolders.Add(defaultCaseFolder);
+                }
+            }
+
+            var deletedAny = false;
+            foreach (var caseFolder in candidateFolders)
+            {
+                if (!Directory.Exists(caseFolder))
+                {
+                    continue;
+                }
+
+                foreach (var file in Directory.EnumerateFiles(caseFolder, "*", SearchOption.AllDirectories))
+                {
+                    try
+                    {
+                        File.Delete(file);
+                        deletedAny = true;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        warnings.Add($"تعذر حذف الملف '{Path.GetFileName(file)}' من مجلد {expectedFolderName}: {ex.Message}");
+                    }
+                }
+
+                try
+                {
+                    Directory.Delete(caseFolder, recursive: true);
+                    deletedAny = true;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // If folder still contains a locked file, record warning only if not already captured
+                    if (warnings.Count == 0)
+                    {
+                        warnings.Add($"تعذر حذف مجلد المرفقات '{expectedFolderName}': {ex.Message}");
+                    }
+                }
+            }
+
+            return deletedAny;
+        }
+
         private static bool TryNormalizeSafeRelativeAttachmentPath(string rawPath, out string normalizedRelative)
         {
             normalizedRelative = string.Empty;
