@@ -75,25 +75,27 @@ jobs:
     - name: Setup MSBuild.exe
       uses: microsoft/setup-msbuild@v2
 
-    # Execute all unit tests in the solution
-    - name: Execute unit tests
-      run: dotnet test
-
     # Restore NuGet packages
     - name: Restore NuGet packages
       run: dotnet restore $env:Solution_Name
-      env:
-        Solution_Name: CustomerIssuesManager.sln
 
-    # Publish ready-to-use application
+    # Build the solution for the active matrix configuration
+    - name: Build solution
+      run: dotnet build $env:Solution_Name -c ${{ matrix.configuration }} --no-restore
+
+    # Execute all unit tests in the solution
+    - name: Execute unit tests
+      run: dotnet test $env:Solution_Name -c ${{ matrix.configuration }} --no-build
+
+    # Publish ready-to-use application (Release leg only)
     - name: Publish application
+      if: matrix.configuration == 'Release'
       run: dotnet publish CustomerIssuesManager/CustomerIssuesManager.csproj -c Release -r win-x64 --self-contained true -o ./publish
 
-    # Upload published build as artifact
-    -     - name: Upload published build
+    # Upload published build as artifact (Release leg only to avoid v4 duplicate artifact name conflict)
+    - name: Upload published build
+      if: matrix.configuration == 'Release'
       uses: actions/upload-artifact@v4
       with:
         name: PublishedApp-${{ github.run_id }}
         path: ./publish
-
-  # ...existing code...

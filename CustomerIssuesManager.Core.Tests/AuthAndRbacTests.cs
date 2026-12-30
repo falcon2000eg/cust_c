@@ -775,14 +775,16 @@ public class AuthAndRbacTests : IDisposable
     public async Task LastAdminGuard_ConcurrentDemotionAndDeactivationAcrossServices_AlwaysPreservesAtLeastOneActiveAdmin()
     {
         var (factory, _, _) = await CreateMigratedDatabaseAsync("last_admin_concurrent");
-        var session = new CurrentUserSession();
-        var authService = new AuthService(factory, new Pbkdf2PasswordHasher(), session);
-        var employeeService = new EmployeeService(factory, session);
+        var admin1Session = new CurrentUserSession();
+        var admin2Session = new CurrentUserSession();
+        var authService = new AuthService(factory, new Pbkdf2PasswordHasher(), admin1Session);
+        var setupEmployeeService = new EmployeeService(factory, admin1Session);
+        var employeeService = new EmployeeService(factory, admin2Session);
 
         var admin1 = await authService.CompleteInitialAdminSetupAsync(1, null, null, null, "AdminOne#123");
-        session.SetCurrentUser(admin1);
+        admin1Session.SetCurrentUser(admin1);
 
-        var admin2 = await employeeService.CreateEmployeeAsync(new Employee
+        var admin2 = await setupEmployeeService.CreateEmployeeAsync(new Employee
         {
             Name = "مدير متزامن 2",
             Position = "مدير",
@@ -790,9 +792,11 @@ public class AuthAndRbacTests : IDisposable
             IsActive = true,
             Role = EmployeeRoles.Admin
         });
+        admin2Session.SetCurrentUser(admin2);
 
-        // Race AuthService.UpdateEmployeeRoleAsync (demote admin1) vs EmployeeService.DeleteEmployeeAsync (deactivate admin2)
-        // using a barrier so both tasks start at the exact same instant
+        // Race AuthService.UpdateEmployeeRoleAsync (admin1 session demoting admin1) vs
+        // EmployeeService.DeleteEmployeeAsync (admin2 session deactivating admin2) using independent
+        // sessions so both callers always pass EnsureAdmin() and contend deterministically on AdminGuardLock.
         var startGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var task1 = Task.Run(async () =>
@@ -823,18 +827,103 @@ public class AuthAndRbacTests : IDisposable
             }
         }
 
-        // Exactly one must succeed and the other must fail with LastAdminGuardMessage
+        // Exactly one must succeed and the other must fail deterministically with LastAdminGuardMessage
         Assert.Equal(1, outcomes.Count(ex => ex == null));
         var failure = Assert.Single(outcomes, ex => ex != null);
         var invalidOp = Assert.IsType<InvalidOperationException>(failure);
         Assert.Equal(AuthService.LastAdminGuardMessage, invalidOp.Message);
 
-        // Database must still have at least 1 active Admin
+        // Database must still have exactly 1 active Admin
         Assert.True(await authService.HasActiveAdminAsync());
-        await using var verifyCtx = factory.CreateDbContext();
-        var remainingActiveAdmins = await verifyCtx.Employees
-            .AsNoTracking()
-            .CountAsync(e => e.IsActive && e.Role != null && e.Role.Trim().ToUpper() == "ADMIN");
-        Assert.Equal(1, remainingActiveAdmins);
+        await using (var verifyCtx = factory.CreateDbContext())
+        {
+            var remainingActiveAdmins = await verifyCtx.Employees
+                .AsNoTracking()
+                .CountAsync(e => e.IsActive && e.Role != null && e.Role.Trim().ToUpper() == "ADMIN");
+            Assert.Equal(1, remainingActiveAdmins);
+        }
+
+        SqliteConnection.ClearAllPools();
+    }
+
+    [Fact]
+    public async Task LastAdminGuard_SharedSessionSelfDemotionRace_PreservesLastAdminAndEnforcesExceptionContract()
+    {
+        var (factory, _, _) = await CreateMigratedDatabaseAsync("last_admin_shared_session_race");
+        var sharedSession = new CurrentUserSession();
+        var authService = new AuthService(factory, new Pbkdf2PasswordHasher(), sharedSession);
+        var employeeService = new EmployeeService(factory, sharedSession);
+
+        var admin1 = await authService.CompleteInitialAdminSetupAsync(1, null, null, null, "AdminOne#123");
+        sharedSession.SetCurrentUser(admin1);
+
+        var admin2 = await employeeService.CreateEmployeeAsync(new Employee
+        {
+            Name = "مدير متزامن مشترك 2",
+            Position = "مدير",
+            PerformanceNumber = "CONC-SHARED-2",
+            IsActive = true,
+            Role = EmployeeRoles.Admin
+        });
+
+        // Both calls share admin1's session: if task1 self-demotes admin1 before task2 reaches EnsureAdmin(),
+        // task2 must fail with UnauthorizedAccessException; otherwise both reach AdminGuardLock and the
+        // loser must fail with InvalidOperationException(LastAdminGuardMessage).
+        var startGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var task1 = Task.Run(async () =>
+        {
+            await startGate.Task;
+            await authService.UpdateEmployeeRoleAsync(admin1.Id, EmployeeRoles.Employee);
+        });
+
+        var task2 = Task.Run(async () =>
+        {
+            await startGate.Task;
+            await employeeService.DeleteEmployeeAsync(admin2.Id);
+        });
+
+        startGate.SetResult(true);
+
+        var outcomes = new List<Exception?>();
+        foreach (var task in new[] { task1, task2 })
+        {
+            try
+            {
+                await task;
+                outcomes.Add(null);
+            }
+            catch (Exception ex)
+            {
+                outcomes.Add(ex);
+            }
+        }
+
+        Assert.Equal(1, outcomes.Count(ex => ex == null));
+        var failure = Assert.Single(outcomes, ex => ex != null);
+
+        if (failure is InvalidOperationException invalidOp)
+        {
+            Assert.Equal(AuthService.LastAdminGuardMessage, invalidOp.Message);
+        }
+        else if (failure is UnauthorizedAccessException unauthorized)
+        {
+            Assert.Equal(CurrentUserSession.AdminOnlyErrorMessage, unauthorized.Message);
+        }
+        else
+        {
+            Assert.Fail($"Unexpected exception type {failure?.GetType().FullName}: {failure?.Message}");
+        }
+
+        Assert.True(await authService.HasActiveAdminAsync());
+        await using (var verifyCtx = factory.CreateDbContext())
+        {
+            var remainingActiveAdmins = await verifyCtx.Employees
+                .AsNoTracking()
+                .CountAsync(e => e.IsActive && e.Role != null && e.Role.Trim().ToUpper() == "ADMIN");
+            Assert.Equal(1, remainingActiveAdmins);
+        }
+
+        SqliteConnection.ClearAllPools();
     }
 }

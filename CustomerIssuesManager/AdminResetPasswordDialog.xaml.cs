@@ -12,6 +12,7 @@ public partial class AdminResetPasswordDialog : Window
     private readonly IPasswordHasher _passwordHasher;
     private readonly Employee _targetEmployee;
     private bool _isSubmitting;
+    private bool _allowCloseAfterSuccess;
 
     public AdminResetPasswordDialog(
         IAuthService authService,
@@ -32,6 +33,11 @@ public partial class AdminResetPasswordDialog : Window
 
     private void AdminResetPasswordDialog_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        if (_allowCloseAfterSuccess)
+        {
+            return;
+        }
+
         if (_isSubmitting)
         {
             e.Cancel = true;
@@ -86,15 +92,18 @@ public partial class AdminResetPasswordDialog : Window
         }
 
         _isSubmitting = true;
+        ResetButton.IsEnabled = false;
+        CancelButton.IsEnabled = false;
         try
         {
-            using (BusyScope.Enter(ResetButton, CancelButton))
+            using (BusyScope.Enter())
             {
                 await _authService.AdminResetPasswordAsync(_targetEmployee.Id, tempPassword);
             }
 
             TempPasswordBox.Clear();
             ConfirmTempPasswordBox.Clear();
+            _allowCloseAfterSuccess = true;
             if (IsLoaded)
             {
                 try
@@ -103,10 +112,8 @@ public partial class AdminResetPasswordDialog : Window
                 }
                 catch (InvalidOperationException)
                 {
-                    // Ignore if window is closing or non-modal
+                    Close();
                 }
-
-                Close();
             }
         }
         catch (Exception ex)
@@ -116,6 +123,11 @@ public partial class AdminResetPasswordDialog : Window
         finally
         {
             _isSubmitting = false;
+            if (!_allowCloseAfterSuccess)
+            {
+                ResetButton.IsEnabled = true;
+                CancelButton.IsEnabled = true;
+            }
         }
     }
 
@@ -134,10 +146,8 @@ public partial class AdminResetPasswordDialog : Window
             }
             catch (InvalidOperationException)
             {
-                // Ignore if already closing
+                Close();
             }
-
-            Close();
         }
     }
 }

@@ -15,6 +15,7 @@ public partial class InitialAdminSetupDialog : Window
     private List<LoginEmployeeOption> _activeEmployees = new();
     private bool _createNewMode;
     private bool _isSubmitting;
+    private bool _allowCloseAfterSuccess;
 
     public Employee? SetupAdmin { get; private set; }
 
@@ -31,6 +32,11 @@ public partial class InitialAdminSetupDialog : Window
 
     private void InitialAdminSetupDialog_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        if (_allowCloseAfterSuccess)
+        {
+            return;
+        }
+
         if (_isSubmitting)
         {
             e.Cancel = true;
@@ -169,9 +175,11 @@ public partial class InitialAdminSetupDialog : Window
         }
 
         _isSubmitting = true;
+        ConfirmButton.IsEnabled = false;
+        CancelButton.IsEnabled = false;
         try
         {
-            using (BusyScope.Enter(ConfirmButton, CancelButton))
+            using (BusyScope.Enter())
             {
                 SetupAdmin = await _authService.CompleteInitialAdminSetupAsync(
                     selectedEmployeeId,
@@ -183,6 +191,7 @@ public partial class InitialAdminSetupDialog : Window
 
             PasswordBox.Clear();
             ConfirmPasswordBox.Clear();
+            _allowCloseAfterSuccess = true;
             if (IsLoaded)
             {
                 try
@@ -191,10 +200,8 @@ public partial class InitialAdminSetupDialog : Window
                 }
                 catch (InvalidOperationException)
                 {
-                    // Ignore if window is closing or non-modal
+                    Close();
                 }
-
-                Close();
             }
         }
         catch (Exception ex)
@@ -204,6 +211,11 @@ public partial class InitialAdminSetupDialog : Window
         finally
         {
             _isSubmitting = false;
+            if (!_allowCloseAfterSuccess)
+            {
+                ConfirmButton.IsEnabled = true;
+                CancelButton.IsEnabled = true;
+            }
         }
     }
 
@@ -222,10 +234,8 @@ public partial class InitialAdminSetupDialog : Window
             }
             catch (InvalidOperationException)
             {
-                // Ignore if already closing
+                Close();
             }
-
-            Close();
         }
     }
 }
