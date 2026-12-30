@@ -21,6 +21,7 @@ public partial class ChangePasswordDialog : Window
     private readonly string _employeeName;
     private readonly ChangePasswordMode _mode;
     private bool _isSubmitting;
+    private bool _allowCloseAfterSuccess;
 
     public Employee? UpdatedEmployee { get; private set; }
 
@@ -47,6 +48,11 @@ public partial class ChangePasswordDialog : Window
 
     private void ChangePasswordDialog_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        if (_allowCloseAfterSuccess)
+        {
+            return;
+        }
+
         if (_isSubmitting)
         {
             e.Cancel = true;
@@ -156,9 +162,11 @@ public partial class ChangePasswordDialog : Window
         }
 
         _isSubmitting = true;
+        SaveButton.IsEnabled = false;
+        CancelButton.IsEnabled = false;
         try
         {
-            using (BusyScope.Enter(SaveButton, CancelButton))
+            using (BusyScope.Enter())
             {
                 if (_mode == ChangePasswordMode.FirstTimeSetup)
                 {
@@ -173,6 +181,7 @@ public partial class ChangePasswordDialog : Window
             CurrentPasswordBox.Clear();
             NewPasswordBox.Clear();
             ConfirmPasswordBox.Clear();
+            _allowCloseAfterSuccess = true;
             if (IsLoaded)
             {
                 try
@@ -181,10 +190,8 @@ public partial class ChangePasswordDialog : Window
                 }
                 catch (InvalidOperationException)
                 {
-                    // Ignore if window is closing or non-modal
+                    Close();
                 }
-
-                Close();
             }
         }
         catch (Exception ex)
@@ -194,6 +201,11 @@ public partial class ChangePasswordDialog : Window
         finally
         {
             _isSubmitting = false;
+            if (!_allowCloseAfterSuccess)
+            {
+                SaveButton.IsEnabled = true;
+                CancelButton.IsEnabled = true;
+            }
         }
     }
 
@@ -212,10 +224,8 @@ public partial class ChangePasswordDialog : Window
             }
             catch (InvalidOperationException)
             {
-                // Ignore if already closing
+                Close();
             }
-
-            Close();
         }
     }
 }
