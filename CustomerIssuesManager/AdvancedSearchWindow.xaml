@@ -88,7 +88,14 @@
                                     <ComboBox x:Name="CategoryComboBox" FontWeight="Normal"/>
                                 </StackPanel>
 
-                                <StackPanel Grid.Column="2" Grid.Row="1" Grid.ColumnSpan="2" Margin="4,0,0,0">
+                                <StackPanel Grid.Column="2" Grid.Row="1" Margin="4,0,4,0">
+                                    <Label Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
+                                        <TextBlock Text="رقم الهاتف:" TextWrapping="Wrap"/>
+                                    </Label>
+                                    <TextBox x:Name="PhoneTextBox" FontWeight="Normal" FlowDirection="LeftToRight" TextAlignment="Right" Padding="6,4" ToolTip="بحث برقم هاتف العميل (أرقام عربية أو إنجليزية)"/>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="3" Grid.Row="1" Margin="6,0,0,0">
                                     <Label Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
                                         <TextBlock Text="اسم الموظف:" TextWrapping="Wrap"/>
                                     </Label>
@@ -101,14 +108,15 @@
                         <GroupBox Header="فلاتر التاريخ والمحتوى" FontWeight="SemiBold" Margin="0,0,0,10" Padding="8">
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="0.85*"/>
-                                    <ColumnDefinition Width="1.05*"/>
-                                    <ColumnDefinition Width="1.0*"/>
-                                    <ColumnDefinition Width="1.05*"/>
-                                    <ColumnDefinition Width="1.05*"/>
+                                    <ColumnDefinition Width="0.75*"/>
+                                    <ColumnDefinition Width="0.95*"/>
+                                    <ColumnDefinition Width="0.95*"/>
+                                    <ColumnDefinition Width="0.95*"/>
+                                    <ColumnDefinition Width="0.95*"/>
+                                    <ColumnDefinition Width="0.95*"/>
                                 </Grid.ColumnDefinitions>
 
-                                <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                                <StackPanel Grid.Column="0" Margin="0,0,4,0">
                                     <Label Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
                                         <TextBlock Text="السنة:" TextWrapping="Wrap"/>
                                     </Label>
@@ -124,6 +132,13 @@
 
                                 <StackPanel Grid.Column="2" Margin="4,0,4,0">
                                     <Label Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
+                                        <TextBlock Text="عمر النشطة:" TextWrapping="Wrap"/>
+                                    </Label>
+                                    <ComboBox x:Name="AgingBucketComboBox" FontWeight="Normal" ToolTip="فلترة الحالات النشطة حسب شريحة العمر"/>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="3" Margin="4,0,4,0">
+                                    <Label Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
                                         <TextBlock Text="نوع التاريخ:" TextWrapping="Wrap"/>
                                     </Label>
                                     <ComboBox x:Name="DateFieldComboBox" FontWeight="Normal">
@@ -134,14 +149,14 @@
                                     </ComboBox>
                                 </StackPanel>
 
-                                <StackPanel Grid.Column="3" Margin="4,0,4,0">
+                                <StackPanel Grid.Column="4" Margin="4,0,4,0">
                                     <Label Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
                                         <TextBlock Text="البحث في المراسلات:" TextWrapping="Wrap"/>
                                     </Label>
                                     <TextBox x:Name="CorrespondenceTextBox" FontWeight="Normal" Padding="6,4"/>
                                 </StackPanel>
 
-                                <StackPanel Grid.Column="4" Margin="6,0,0,0">
+                                <StackPanel Grid.Column="5" Margin="4,0,0,0">
                                     <Label Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
                                         <TextBlock Text="البحث في المرفقات:" TextWrapping="Wrap"/>
                                     </Label>

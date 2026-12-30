@@ -744,8 +744,41 @@ namespace CustomerIssuesManager.Core.Services
                 "إجمالي المرفقات", statistics.TotalAttachments.ToString(CultureInfo.InvariantCulture), true,
                 "إجمالي المراسلات", statistics.TotalCorrespondences.ToString(CultureInfo.InvariantCulture), true));
 
+            kpiGroup.Rows.Add(CreateKeyValuePairRow(
+                "مراسلات بانتظار الرد", statistics.PendingReplyCorrespondencesCount.ToString(CultureInfo.InvariantCulture), true,
+                "متأخرة عن الموعد المتوقع", statistics.OverdueExpectedReplyCorrespondencesCount.ToString(CultureInfo.InvariantCulture), true));
+
             kpiTable.RowGroups.Add(kpiGroup);
             doc.Blocks.Add(kpiTable);
+
+            // Section 2.5: Active Case Aging Breakdown (UI-P1-7)
+            doc.Blocks.Add(CreateSectionHeading("توزيع عمر الحالات النشطة (Aging)"));
+            var agingTable = CreateStyledTable(new[] { 3.2, 1.4, 1.4 });
+            agingTable.RowGroups.Add(CreateHeaderRowGroup("الشريحة العمرية", "عدد الحالات النشطة", "النسبة من النشطة"));
+            var agingRows = new TableRowGroup();
+            var agingEntries = new (string Label, int Count)[]
+            {
+                (CaseAgingHelper.UnderOneYear, statistics.ActiveCasesUnderOneYear),
+                (CaseAgingHelper.OneToThreeYears, statistics.ActiveCasesOneToThreeYears),
+                (CaseAgingHelper.ThreeToFiveYears, statistics.ActiveCasesThreeToFiveYears),
+                (CaseAgingHelper.OverFiveYears, statistics.ActiveCasesOverFiveYears)
+            };
+
+            for (int i = 0; i < agingEntries.Length; i++)
+            {
+                var (label, count) = agingEntries[i];
+                var row = new TableRow
+                {
+                    Background = i % 2 == 1 ? AlternatingRowBrush : WpfBrushes.White
+                };
+                row.Cells.Add(CreateDataCell(label));
+                row.Cells.Add(CreateDataCell(count.ToString(CultureInfo.InvariantCulture), isLtr: true));
+                row.Cells.Add(CreateDataCell(FormatPercentage(count, statistics.ActiveCases), isLtr: true));
+                agingRows.Rows.Add(row);
+            }
+
+            agingTable.RowGroups.Add(agingRows);
+            doc.Blocks.Add(agingTable);
 
             // Section 3: Breakdown by Category
             doc.Blocks.Add(CreateSectionHeading("التوزيع حسب التصنيف"));

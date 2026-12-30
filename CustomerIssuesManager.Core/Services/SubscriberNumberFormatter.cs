@@ -219,6 +219,56 @@ public static class SubscriberNumberFormatter
     }
 
     /// <summary>
+    /// يوحّد رقم المشترك لأغراض الفهرسة والمطابقة في جدول المشتركين (متطابق حرفياً مع الترحيل SQL):
+    /// يحوّل الأرقام العربية والفارسية إلى ASCII ويزيل الفواصل (/ و - والمسافات)،
+    /// فإذا كان الناتج 14 رقماً يعيد الصيغة القياسية XX/XX/XX/XX/XX/XX/XX، وإلا يعيد النص القديم بعد قص المسافات وتحويله لأحرف كبيرة.
+    /// </summary>
+    public static string NormalizeForLookup(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input))
+        {
+            return string.Empty;
+        }
+
+        var asciiBuilder = new StringBuilder(input.Length);
+        var strippedBuilder = new StringBuilder(input.Length);
+
+        foreach (char c in input)
+        {
+            char normalizedChar = TryNormalizeDigit(c, out char asciiDigit) ? asciiDigit : c;
+            asciiBuilder.Append(normalizedChar);
+
+            if (normalizedChar is '/' or '-' or ' ' or '\t' or '\r' or '\n')
+            {
+                continue;
+            }
+
+            strippedBuilder.Append(normalizedChar);
+        }
+
+        var stripped = strippedBuilder.ToString();
+        if (stripped.Length == DigitCount)
+        {
+            bool allDigits = true;
+            for (int i = 0; i < DigitCount; i++)
+            {
+                if (stripped[i] < '0' || stripped[i] > '9')
+                {
+                    allDigits = false;
+                    break;
+                }
+            }
+
+            if (allDigits)
+            {
+                return FormatDigitsSpan(stripped.AsSpan());
+            }
+        }
+
+        return asciiBuilder.ToString().Trim().ToUpperInvariant();
+    }
+
+    /// <summary>
     /// يطابق رقم المشترك المخزن مع نص البحث سواء كُتب بالشرطات المائلة أو بدونها.
     /// </summary>
     public static bool MatchesSearch(string? storedSubscriberNumber, string? searchTerm)

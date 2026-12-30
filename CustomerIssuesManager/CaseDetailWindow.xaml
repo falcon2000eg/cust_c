@@ -72,13 +72,29 @@
                             <TextBox Grid.Row="0" Grid.Column="1" x:Name="CustomerNameTextBox" Padding="6,4" Margin="5"/>
 
                             <TextBlock Grid.Row="1" Grid.Column="0" Text="رقم المشترك:" Foreground="{StaticResource TextMutedBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBox Grid.Row="1" Grid.Column="1"
-                                     x:Name="SubscriberNumberTextBox"
-                                     Padding="6,4"
-                                     FlowDirection="LeftToRight"
-                                     TextAlignment="Right"
-                                     ToolTip="الصيغة: 01/09/15/15/01/01/00"
-                                     Margin="5"/>
+                            <Grid Grid.Row="1" Grid.Column="1" Margin="5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox Grid.Column="0"
+                                         x:Name="SubscriberNumberTextBox"
+                                         Padding="6,4"
+                                         FlowDirection="LeftToRight"
+                                         TextAlignment="Right"
+                                         ToolTip="الصيغة: 01/09/15/15/01/01/00 — عند إدخال رقم مشترك مسجل يتم ملء بياناته تلقائياً"/>
+                                <Button Grid.Column="1"
+                                        x:Name="ViewSubscriberProfileButton"
+                                        Content="👤 ملف المشترك"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Padding="10,4"
+                                        FontSize="12"
+                                        Margin="6,0,0,0"
+                                        IsEnabled="False"
+                                        ToolTipService.ShowOnDisabled="True"
+                                        ToolTip="أدخل رقم المشترك لعرض ملف المشترك وسجل شكاواه"
+                                        Click="ViewSubscriberProfileButton_Click"/>
+                            </Grid>
 
                             <TextBlock Grid.Row="2" Grid.Column="0" Text="رقم الهاتف:" Foreground="{StaticResource TextMutedBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <TextBox Grid.Row="2" Grid.Column="1" x:Name="PhoneTextBox" FlowDirection="LeftToRight" TextAlignment="Right" Padding="6,4" Margin="5"/>
@@ -298,6 +314,8 @@
                                 <DataGridTextColumn Header="المستلم" Binding="{Binding Receiver, TargetNullValue='—'}" Width="110"/>
                                 <DataGridTextColumn Header="المحتوى" Binding="{Binding MessageContent}" Width="*" MinWidth="180"/>
                                 <DataGridTextColumn Header="تاريخ الإرسال" Binding="{Binding SentDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=DateTime}" Width="125" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                <DataGridTextColumn Header="تحتاج رد" Binding="{Binding RequiresReplyDisplay}" Width="70"/>
+                                <DataGridTextColumn Header="الرد المتوقع" Binding="{Binding ExpectedReplyDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="100" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                                 <DataGridTextColumn Header="تاريخ الاستلام" Binding="{Binding DateReceived, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="105" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                                 <DataGridTextColumn Header="محتوى الرد" Binding="{Binding ResponseContent, TargetNullValue='—'}" Width="165"/>
                                 <DataGridTextColumn Header="تاريخ الرد" Binding="{Binding ResponseDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="105" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>

@@ -125,6 +125,9 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Property<DateTime?>("CreatedDate")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("CustomerId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("CustomerName")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -208,13 +211,19 @@ namespace CustomerIssuesManager.Core.Migrations
 
                     b.HasIndex("CreatedDate");
 
+                    b.HasIndex("CustomerId");
+
                     b.HasIndex("DeletedById");
 
                     b.HasIndex("IsDeleted");
 
                     b.HasIndex("ModifiedById");
 
+                    b.HasIndex("Phone");
+
                     b.HasIndex("Priority");
+
+                    b.HasIndex("ReceivedDate");
 
                     b.HasIndex("ResponsibleEmployeeId");
 
@@ -254,6 +263,9 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Property<int?>("DeletedById")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("ExpectedReplyDate")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("IsDeleted")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER")
@@ -269,6 +281,11 @@ namespace CustomerIssuesManager.Core.Migrations
 
                     b.Property<string>("Receiver")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("RequiresReply")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
 
                     b.Property<string>("ResponseContent")
                         .HasColumnType("TEXT");
@@ -305,7 +322,71 @@ namespace CustomerIssuesManager.Core.Migrations
                         .IsUnique()
                         .HasFilter("\"YearlySequenceNumber\" IS NOT NULL AND trim(\"YearlySequenceNumber\") <> ''");
 
+                    b.HasIndex("RequiresReply", "ExpectedReplyDate");
+
                     b.ToTable("Correspondences");
+                });
+
+            modelBuilder.Entity("CustomerIssuesManager.Core.Models.Customer", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("CreatedById")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CustomerName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ModifiedById")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ModifiedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedSubscriberNumber")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SubscriberNumber")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedById");
+
+                    b.HasIndex("CustomerName");
+
+                    b.HasIndex("ModifiedById");
+
+                    b.HasIndex("NormalizedSubscriberNumber")
+                        .IsUnique()
+                        .HasFilter("\"NormalizedSubscriberNumber\" IS NOT NULL AND trim(\"NormalizedSubscriberNumber\") <> ''");
+
+                    b.HasIndex("Phone");
+
+                    b.ToTable("Customers");
                 });
 
             modelBuilder.Entity("CustomerIssuesManager.Core.Models.Employee", b =>
@@ -558,6 +639,11 @@ namespace CustomerIssuesManager.Core.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("CustomerIssuesManager.Core.Models.Customer", "Customer")
+                        .WithMany("Cases")
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("CustomerIssuesManager.Core.Models.Employee", "DeletedBy")
                         .WithMany()
                         .HasForeignKey("DeletedById")
@@ -581,6 +667,8 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Navigation("Category");
 
                     b.Navigation("CreatedBy");
+
+                    b.Navigation("Customer");
 
                     b.Navigation("DeletedBy");
 
@@ -617,6 +705,23 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Navigation("DeletedBy");
                 });
 
+            modelBuilder.Entity("CustomerIssuesManager.Core.Models.Customer", b =>
+                {
+                    b.HasOne("CustomerIssuesManager.Core.Models.Employee", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("CustomerIssuesManager.Core.Models.Employee", "ModifiedBy")
+                        .WithMany()
+                        .HasForeignKey("ModifiedById")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("CreatedBy");
+
+                    b.Navigation("ModifiedBy");
+                });
+
             modelBuilder.Entity("CustomerIssuesManager.Core.Models.Case", b =>
                 {
                     b.Navigation("Attachments");
@@ -624,6 +729,11 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Navigation("AuditLogs");
 
                     b.Navigation("Correspondences");
+                });
+
+            modelBuilder.Entity("CustomerIssuesManager.Core.Models.Customer", b =>
+                {
+                    b.Navigation("Cases");
                 });
 
             modelBuilder.Entity("CustomerIssuesManager.Core.Models.Employee", b =>

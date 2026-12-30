@@ -158,6 +158,20 @@ public partial class App : WpfApplication
             new RecycleBinWindow(
                 provider.GetRequiredService<ICaseService>(),
                 provider.GetRequiredService<ICurrentUserSession>()));
+        services.AddTransient<CustomersWindow>(provider =>
+            new CustomersWindow(
+                provider.GetRequiredService<ICaseService>(),
+                provider.GetRequiredService<IEmployeeService>(),
+                provider.GetRequiredService<IFileManagerService>(),
+                provider.GetRequiredService<ICurrentUserSession>(),
+                provider.GetRequiredService<ISettingsService>()));
+        services.AddTransient<SubscriberProfileWindow>(provider =>
+            new SubscriberProfileWindow(
+                provider.GetRequiredService<ICaseService>(),
+                provider.GetRequiredService<IEmployeeService>(),
+                provider.GetRequiredService<IFileManagerService>(),
+                provider.GetRequiredService<ISettingsService>(),
+                provider.GetRequiredService<ICurrentUserSession>()));
         services.AddTransient<SettingsWindow>(provider =>
             new SettingsWindow(
                 provider.GetRequiredService<IBackupService>(),
@@ -963,6 +977,12 @@ public partial class App : WpfApplication
                 case PendingCorrespondencesWindow pendingWindow:
                     await pendingWindow.ReloadAfterDatabaseRestoreAsync();
                     break;
+                case CustomersWindow customersWindow:
+                    await customersWindow.ReloadAfterDatabaseRestoreAsync();
+                    break;
+                case SubscriberProfileWindow profileWindow:
+                    await profileWindow.ReloadAfterDatabaseRestoreAsync();
+                    break;
                 case CaseDetailWindow detailWindow:
                     await Dispatcher.InvokeAsync(() => detailWindow.Close());
                     break;
@@ -1015,6 +1035,12 @@ public partial class App : WpfApplication
                     break;
                 case PendingCorrespondencesWindow pendingWindow:
                     await pendingWindow.ReloadAfterDatabaseRestoreAsync();
+                    break;
+                case CustomersWindow customersWindow:
+                    await customersWindow.ReloadAfterDatabaseRestoreAsync();
+                    break;
+                case SubscriberProfileWindow profileWindow:
+                    await profileWindow.ReloadAfterDatabaseRestoreAsync();
                     break;
                 case AuditLogWindow auditLogWindow:
                     if (_currentUserSession.IsAdmin)

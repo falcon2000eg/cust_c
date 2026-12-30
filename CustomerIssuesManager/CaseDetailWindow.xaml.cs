@@ -50,6 +50,11 @@ public partial class CaseDetailWindow : Window
     private DateTime? _originalReceivedDate;
     private DateTime? _originalLastReadingDate;
     private int? _pendingFocusCorrespondenceId;
+    private string? _prefillCustomerName;
+    private string? _prefillSubscriberNumber;
+    private string? _prefillPhone;
+    private string? _prefillAddress;
+    private string? _lastAutoFilledSubscriberKey;
     private bool _isLoading;
     private bool _isSaving;
     private bool _isProcessingChildAction;
@@ -82,6 +87,8 @@ public partial class CaseDetailWindow : Window
                 {
                     ValidationHelper.ValidateSubscriberNumber(tb, isRequired: false);
                     MarkDirty();
+                    UpdateSubscriberProfileButtonState();
+                    _ = TryAutoFillCustomerBySubscriberAsync(tb.Text);
                 }
             });
 
@@ -202,6 +209,134 @@ public partial class CaseDetailWindow : Window
     public void FocusCorrespondenceOnLoad(int correspondenceId)
     {
         _pendingFocusCorrespondenceId = correspondenceId;
+    }
+
+    public void PrefillSubscriberDetails(
+        string? customerName,
+        string? subscriberNumber,
+        string? phone,
+        string? address)
+    {
+        _prefillCustomerName = customerName?.Trim();
+        _prefillSubscriberNumber = subscriberNumber?.Trim();
+        _prefillPhone = phone?.Trim();
+        _prefillAddress = address?.Trim();
+    }
+
+    private void UpdateSubscriberProfileButtonState()
+    {
+        if (ViewSubscriberProfileButton == null)
+        {
+            return;
+        }
+
+        bool hasSub = !string.IsNullOrWhiteSpace(SubscriberNumberTextBox?.Text);
+        ViewSubscriberProfileButton.IsEnabled = hasSub;
+        ViewSubscriberProfileButton.ToolTip = hasSub
+            ? "عرض ملف المشترك وسجل جميع شكاواه"
+            : "أدخل رقم المشترك لعرض ملف المشترك وسجل شكاواه";
+    }
+
+    private async Task TryAutoFillCustomerBySubscriberAsync(string? rawInput)
+    {
+        if (IsEditMode || _isLoading || _isSaving)
+        {
+            return;
+        }
+
+        if (!SubscriberNumberFormatter.TryFormat(rawInput, out var canonical))
+        {
+            return;
+        }
+
+        if (string.Equals(_lastAutoFilledSubscriberKey, canonical, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        try
+        {
+            var existing = await _caseService.GetCustomerBySubscriberNumberAsync(canonical);
+            if (existing == null || !IsLoaded || IsEditMode)
+            {
+                return;
+            }
+
+            if (!string.Equals(
+                SubscriberNumberFormatter.NormalizeForLookup(SubscriberNumberTextBox.Text),
+                canonical,
+                StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _lastAutoFilledSubscriberKey = canonical;
+
+            bool previousLoading = _isLoading;
+            _isLoading = true;
+            try
+            {
+                if (string.IsNullOrWhiteSpace(CustomerNameTextBox.Text) && !string.IsNullOrWhiteSpace(existing.CustomerName))
+                {
+                    CustomerNameTextBox.Text = existing.CustomerName;
+                }
+
+                if (string.IsNullOrWhiteSpace(PhoneTextBox.Text) && !string.IsNullOrWhiteSpace(existing.Phone))
+                {
+                    PhoneTextBox.Text = existing.Phone;
+                }
+
+                if (string.IsNullOrWhiteSpace(AddressTextBox.Text) && !string.IsNullOrWhiteSpace(existing.Address))
+                {
+                    AddressTextBox.Text = existing.Address;
+                }
+            }
+            finally
+            {
+                _isLoading = previousLoading;
+            }
+        }
+        catch
+        {
+            // Non-fatal auto-fill helper
+        }
+    }
+
+    private void ViewSubscriberProfileButton_Click(object sender, RoutedEventArgs e)
+    {
+        var rawSub = SubscriberNumberTextBox?.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(rawSub))
+        {
+            return;
+        }
+
+        var profileWindow = new SubscriberProfileWindow(
+            _caseService,
+            _employeeService,
+            _fileManagerService,
+            _settingsService)
+        {
+            Owner = this
+        };
+
+        if (_currentCase?.CustomerId is int cid && cid > 0 &&
+            string.Equals(
+                SubscriberNumberFormatter.NormalizeForLookup(rawSub),
+                SubscriberNumberFormatter.NormalizeForLookup(_currentCase.SubscriberNumber),
+                StringComparison.Ordinal))
+        {
+            profileWindow.InitializeForCustomerId(cid, rawSub);
+        }
+        else
+        {
+            profileWindow.InitializeForSubscriberNumber(rawSub);
+        }
+
+        profileWindow.ShowDialog();
+        if (profileWindow.HasChanges)
+        {
+            HasChildChanges = true;
+        }
     }
 
     private bool IsEditMode => _currentCase != null && _currentCase.Id > 0;
@@ -462,10 +597,20 @@ public partial class CaseDetailWindow : Window
             else // Add mode
             {
                 ResetFormForNewCaseInternal();
+
+                if (!string.IsNullOrWhiteSpace(_prefillCustomerName))
+                    CustomerNameTextBox.Text = _prefillCustomerName;
+                if (!string.IsNullOrWhiteSpace(_prefillSubscriberNumber))
+                    SubscriberNumberInputHelper.SetTextWithoutMasking(SubscriberNumberTextBox, _prefillSubscriberNumber);
+                if (!string.IsNullOrWhiteSpace(_prefillPhone))
+                    PhoneTextBox.Text = _prefillPhone;
+                if (!string.IsNullOrWhiteSpace(_prefillAddress))
+                    AddressTextBox.Text = _prefillAddress;
             }
 
             ClearAllValidationErrors();
             UpdateActionButtonsForMode();
+            UpdateSubscriberProfileButtonState();
             _hasUnsavedChanges = false;
         }
         catch (Exception ex)
@@ -1369,6 +1514,8 @@ public partial class CaseDetailWindow : Window
                     DateReceived = dialog.DateReceived,
                     ResponseContent = dialog.ResponseContent,
                     ResponseDate = dialog.ResponseDate,
+                    RequiresReply = dialog.RequiresReply,
+                    ExpectedReplyDate = dialog.ExpectedReplyDate,
                     CreatedById = dialog.SelectedAuthorEmployeeId,
                     CreatedDate = DateTime.Now
                 };
@@ -1464,7 +1611,9 @@ public partial class CaseDetailWindow : Window
                     MessageContent = dialog.MessageContent,
                     DateReceived = dialog.DateReceived,
                     ResponseContent = dialog.ResponseContent,
-                    ResponseDate = dialog.ResponseDate
+                    ResponseDate = dialog.ResponseDate,
+                    RequiresReply = dialog.RequiresReply,
+                    ExpectedReplyDate = dialog.ExpectedReplyDate
                 };
 
                 using (BusyScope.Enter(AddCorrespondenceButton, EditCorrespondenceButton, SaveButton))

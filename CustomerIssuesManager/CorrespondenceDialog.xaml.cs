@@ -25,6 +25,8 @@ namespace CustomerIssuesManager
         public DateTime? DateReceived { get; private set; }
         public string? ResponseContent { get; private set; }
         public DateTime? ResponseDate { get; private set; }
+        public bool RequiresReply { get; private set; } = true;
+        public DateTime? ExpectedReplyDate { get; private set; }
 
         private readonly ICaseService _caseService;
         private readonly IEmployeeService _employeeService;
@@ -34,6 +36,7 @@ namespace CustomerIssuesManager
         private DateTime _existingSentDate = DateTime.Today;
         private DateTime? _existingDateReceived;
         private DateTime? _existingResponseDate;
+        private DateTime? _existingExpectedReplyDate;
         private int? _existingAuthorId;
         private Employee? _existingAuthor;
         private int _yearlyNumberRequestVersion;
@@ -98,9 +101,13 @@ namespace CustomerIssuesManager
             MessageContentTextBox.Text = correspondence.MessageContent ?? string.Empty;
             _existingDateReceived = NormalizeOptionalDate(correspondence.DateReceived);
             _existingResponseDate = NormalizeOptionalDate(correspondence.ResponseDate);
+            _existingExpectedReplyDate = NormalizeOptionalDate(correspondence.ExpectedReplyDate);
             DateReceivedPicker.SelectedDate = _existingDateReceived;
             ResponseContentTextBox.Text = correspondence.ResponseContent ?? string.Empty;
             ResponseDatePicker.SelectedDate = _existingResponseDate;
+            RequiresReplyCheckBox.IsChecked = correspondence.RequiresReply;
+            ExpectedReplyDatePicker.SelectedDate = correspondence.RequiresReply ? _existingExpectedReplyDate : null;
+            UpdateExpectedReplyControlsState();
             SaveButton.Content = "حفظ التعديلات";
         }
 
@@ -371,6 +378,28 @@ namespace CustomerIssuesManager
                 return;
             }
 
+            bool requiresReply = RequiresReplyCheckBox.IsChecked == true;
+            DateTime? candidateExpectedReplyDate = requiresReply
+                ? NormalizeOptionalDate(ExpectedReplyDatePicker.SelectedDate)
+                : null;
+
+            // ExpectedReplyDate explicitly ALLOWS future dates; block only if earlier than SentDate
+            if (requiresReply &&
+                candidateExpectedReplyDate.HasValue &&
+                SentDate != default &&
+                SentDate.Year > 1900 &&
+                !(_isEditMode && Nullable.Equals(_existingExpectedReplyDate, candidateExpectedReplyDate)) &&
+                candidateExpectedReplyDate.Value.Date < SentDate.Date)
+            {
+                WpfMessageBox.Show(
+                    "موعد الرد المتوقع لا يمكن أن يكون أقدم من تاريخ الإرسال.",
+                    "تاريخ غير صالح",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                ExpectedReplyDatePicker.Focus();
+                return;
+            }
+
             ManualReferenceNumber = NormalizeOptionalText(ManualReferenceNumberTextBox.Text);
             SelectedAuthorEmployeeId = selectedAuthor.Id.Value;
             Sender = SenderTextBox.Text.Trim();
@@ -380,8 +409,64 @@ namespace CustomerIssuesManager
             DateReceived = candidateDateReceived;
             ResponseContent = NormalizeOptionalText(ResponseContentTextBox.Text);
             ResponseDate = candidateResponseDate;
+            RequiresReply = requiresReply;
+            ExpectedReplyDate = candidateExpectedReplyDate;
             DialogResult = true;
             Close();
+        }
+
+        private void RequiresReplyCheckBox_Changed(object sender, RoutedEventArgs e)
+        {
+            UpdateExpectedReplyControlsState();
+        }
+
+        private void UpdateExpectedReplyControlsState()
+        {
+            if (ExpectedReplyDatePicker == null)
+            {
+                return;
+            }
+
+            bool requiresReply = RequiresReplyCheckBox?.IsChecked == true;
+            ExpectedReplyDatePicker.IsEnabled = requiresReply;
+            ExpectedReplyDatePicker.ToolTip = requiresReply
+                ? "حدد موعد الرد المتوقع (اختياري، ويمكن أن يكون تاريخاً مستقبلياً)"
+                : "فعّل خيار «تحتاج رد» أولاً لتحديد موعد الرد المتوقع";
+
+            string presetTip = requiresReply
+                ? "تحديد موعد الرد المتوقع تلقائياً من تاريخ الإرسال"
+                : "فعّل خيار «تحتاج رد» أولاً";
+
+            if (Preset3DaysButton != null) { Preset3DaysButton.IsEnabled = requiresReply; Preset3DaysButton.ToolTip = presetTip; }
+            if (Preset7DaysButton != null) { Preset7DaysButton.IsEnabled = requiresReply; Preset7DaysButton.ToolTip = presetTip; }
+            if (Preset14DaysButton != null) { Preset14DaysButton.IsEnabled = requiresReply; Preset14DaysButton.ToolTip = presetTip; }
+            if (Preset30DaysButton != null) { Preset30DaysButton.IsEnabled = requiresReply; Preset30DaysButton.ToolTip = presetTip; }
+            if (ClearExpectedReplyButton != null)
+            {
+                ClearExpectedReplyButton.IsEnabled = requiresReply;
+                ClearExpectedReplyButton.ToolTip = requiresReply ? "مسح موعد الرد المتوقع" : presetTip;
+            }
+        }
+
+        private void ExpectedReplyPreset_Click(object sender, RoutedEventArgs e)
+        {
+            if (RequiresReplyCheckBox?.IsChecked != true)
+            {
+                return;
+            }
+
+            if (sender is System.Windows.Controls.Button btn &&
+                int.TryParse(btn.Tag?.ToString(), out int daysToAdd) &&
+                daysToAdd > 0)
+            {
+                var baseDate = SentDatePicker.SelectedDate?.Date ?? DateTime.Today;
+                ExpectedReplyDatePicker.SelectedDate = baseDate.AddDays(daysToAdd);
+            }
+        }
+
+        private void ClearExpectedReplyButton_Click(object sender, RoutedEventArgs e)
+        {
+            ExpectedReplyDatePicker.SelectedDate = null;
         }
 
         private static string? NormalizeOptionalText(string? value)
