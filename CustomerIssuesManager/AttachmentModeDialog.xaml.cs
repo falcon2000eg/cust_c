@@ -3,19 +3,18 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Windows;
-using WpfMessageBox = System.Windows.MessageBox;
 
 namespace CustomerIssuesManager
 {
     public partial class AttachmentModeDialog : Window
     {
-        public bool CopyToCaseFolder { get; private set; }
+        public bool CopyToCaseFolder { get; private set; } = true;
         public string AttachmentDescription { get; private set; } = string.Empty;
 
-        public AttachmentModeDialog(string fileName, string formattedFileSize, bool defaultIsCopy)
+        public AttachmentModeDialog(string fileName, string formattedFileSize, bool defaultIsCopy = true)
         {
             InitializeComponent();
-            InitializeCommon(defaultIsCopy, isBatch: false);
+            InitializeCommon(isBatch: false);
 
             FileNameTextBlock.Text = $"الملف: {fileName}";
             FileSizeTextBlock.Text = $"الحجم: {formattedFileSize}";
@@ -23,7 +22,7 @@ namespace CustomerIssuesManager
 
         public AttachmentModeDialog(
             IReadOnlyList<string> filePaths,
-            bool defaultIsCopy,
+            bool defaultIsCopy = true,
             IFileManagerService? fileManagerService = null)
         {
             if (filePaths == null || filePaths.Count == 0)
@@ -33,7 +32,7 @@ namespace CustomerIssuesManager
 
             InitializeComponent();
             bool isBatch = filePaths.Count > 1;
-            InitializeCommon(defaultIsCopy, isBatch);
+            InitializeCommon(isBatch);
 
             if (!isBatch)
             {
@@ -49,9 +48,10 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            Title = "طريقة إضافة المرفقات";
-            HeaderTitleTextBlock.Text = "📎 اختار طريقة إضافة المرفقات";
-            HeaderSubtitleTextBlock.Text = "سيتم تطبيق الاختيار مرة واحدة على جميع الملفات المحددة";
+            Title = "تأكيد إضافة المرفقات";
+            HeaderTitleTextBlock.Text = "📎 تأكيد إضافة المرفقات";
+            HeaderSubtitleTextBlock.Text = "سيتم نسخ جميع الملفات المحددة بأمان داخل مجلد مرفقات البرنامج";
+            CopyModeTitleTextBlock.Text = "✅ سيتم نسخ جميع الملفات المحددة لمجلد المشكلة تلقائياً";
             DescriptionLabelTextBlock.Text = "وصف موحّد للمرفقات (اختياري):";
 
             long totalBytes = 0;
@@ -81,46 +81,17 @@ namespace CustomerIssuesManager
 
             BatchFilesListBox.ItemsSource = previewLines;
             BatchFilesListBox.Visibility = Visibility.Visible;
-            Height = 540;
+            Height = 490;
         }
 
-        private void InitializeCommon(bool defaultIsCopy, bool isBatch)
+        private void InitializeCommon(bool isBatch)
         {
             SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
             Loaded += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
 
-            if (isBatch)
-            {
-                CopyRadioLabel.Text = defaultIsCopy
-                    ? "نسخ جميع الملفات لمجلد المشكلة (الافتراضي حسب الإعدادات)"
-                    : "نسخ جميع الملفات لمجلد المشكلة";
-                LinkRadioLabel.Text = defaultIsCopy
-                    ? "ربط جميع الملفات بمساراتها الأصلية"
-                    : "ربط جميع الملفات بمساراتها الأصلية (الافتراضي حسب الإعدادات)";
-            }
-            else
-            {
-                if (defaultIsCopy)
-                {
-                    CopyRadioLabel.Text = "نسخ الملف لمجلد المشكلة (الافتراضي حسب الإعدادات)";
-                }
-                else
-                {
-                    LinkRadioLabel.Text = "ربط بالملف الأصلي في مكانه (الافتراضي حسب الإعدادات)";
-                }
-            }
-
-            if (defaultIsCopy)
-            {
-                CopyRadioButton.IsChecked = true;
-            }
-            else
-            {
-                LinkRadioButton.IsChecked = true;
-            }
-
+            // Sprint 23 (3.1): Copy mode is mandatory for all new attachments to ensure full portability & backup safety.
+            CopyToCaseFolder = true;
             DescriptionTextBox.Text = $"مرفق تم إضافته في {DateDisplayFormatter.FormatDateTime(DateTime.Now)}";
-            CopyToCaseFolder = defaultIsCopy;
         }
 
         private static long? TryGetFileSize(string filePath, IFileManagerService? fileManagerService)
@@ -149,17 +120,7 @@ namespace CustomerIssuesManager
 
         private void ConfirmButton_Click(object sender, RoutedEventArgs e)
         {
-            if (CopyRadioButton.IsChecked != true && LinkRadioButton.IsChecked != true)
-            {
-                WpfMessageBox.Show(
-                    "يرجى اختيار طريقة إضافة المرفق (نسخ أو ربط).",
-                    "تنبيه",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-                return;
-            }
-
-            CopyToCaseFolder = CopyRadioButton.IsChecked == true;
+            CopyToCaseFolder = true;
             AttachmentDescription = DescriptionTextBox.Text?.Trim() ?? string.Empty;
             DialogResult = true;
             Close();

@@ -27,6 +27,23 @@ namespace CustomerIssuesManager.Core.Services
         void SetBackupCount(int count);
         int GetBackupRetention();
         void SetBackupRetention(int days);
+        int GetWeeklyBackupRetentionWeeks() => 0;
+        void SetWeeklyBackupRetentionWeeks(int weeks) { }
+        string GetSecondaryBackupFolder() => string.Empty;
+        void SetSecondaryBackupFolder(string folderPath) { }
+        DateTime? GetLastSuccessfulBackupUtc() => null;
+        DateTime? GetLastSecondaryBackupUtc() => null;
+        string? GetLastBackupFailureMessage() => null;
+        string? GetLastSecondaryBackupFailureMessage() => null;
+        void RecordBackupOutcome(
+            bool primarySucceeded,
+            string? primaryError = null,
+            bool secondaryAttempted = false,
+            bool secondarySucceeded = false,
+            string? secondaryError = null)
+        {
+        }
+        string? GetLastLoadWarning() => null;
         
         // Database Settings
         string GetDatabasePath();

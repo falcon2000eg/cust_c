@@ -7,7 +7,9 @@ using Microsoft.Extensions.DependencyInjection;
 using QuestPDF.Infrastructure;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -20,6 +22,17 @@ namespace CustomerIssuesManager;
 
 public partial class App : WpfApplication
 {
+    private const int SwRestore = 9;
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hWnd);
+
     private sealed record PreRestoreAuthFingerprint(
         string PerformanceNumber,
         string NormalizedRole,
@@ -27,6 +40,7 @@ public partial class App : WpfApplication
 
     private readonly IServiceProvider _serviceProvider;
     private readonly ICurrentUserSession _currentUserSession;
+    private SingleInstanceGuard? _singleInstanceGuard;
     private int _handlingUnhandledException;
     private bool _isSwitchingUser;
     private bool _isRestoringDatabase;
@@ -55,7 +69,9 @@ public partial class App : WpfApplication
         // (avoids captive-dependency issues when resolving ISettingsService inside AddDbContextFactory)
         services.AddSingleton<ILoggingService, LoggingService>();
         services.AddSingleton<ISettingsService>(provider =>
-            new SettingsService(provider.GetRequiredService<ICurrentUserSession>()));
+            new SettingsService(
+                provider.GetRequiredService<ICurrentUserSession>(),
+                provider.GetService<ILoggingService>()));
 
         // Register IDbContextFactory<AppDbContext> using the unified DatabasePathResolver path
         // so every operation runs inside a short-lived DbContext instead of a shared session-wide instance
@@ -96,7 +112,8 @@ public partial class App : WpfApplication
                 provider.GetRequiredService<ICurrentUserSession>(),
                 provider.GetRequiredService<ISettingsService>(),
                 provider.GetService<ILoggingService>(),
-                provider.GetRequiredService<IDbContextFactory<AppDbContext>>()));
+                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+                provider.GetRequiredService<IFileManagerService>()));
         services.AddSingleton<IDatabaseMigrationService>(provider =>
             new DatabaseMigrationService(
                 provider.GetRequiredService<IBackupService>(),
@@ -304,10 +321,64 @@ public partial class App : WpfApplication
         {
             base.OnStartup(e);
 
-            var loggingService = _serviceProvider.GetRequiredService<ILoggingService>();
-            var settingsService = _serviceProvider.GetRequiredService<ISettingsService>();
+            // 1. Single-Instance Guard (MUST run BEFORE any disk writes, auto-backup, or SQLite initialization)
+            if (!SingleInstanceGuard.TryAcquire(
+                    AppContext.BaseDirectory,
+                    out _singleInstanceGuard,
+                    out bool recoveredAbandonedMutex))
+            {
+                TryActivateExistingInstanceWindow();
+                System.Windows.MessageBox.Show(
+                    "البرنامج مفتوح بالفعل في نافذة أخرى على هذا الجهاز.\n\nلا يمكن تشغيل أكثر من نسخة من البرنامج في نفس الوقت لحماية قاعدة البيانات من التلف.",
+                    "البرنامج قيد التشغيل بالفعل",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                Shutdown();
+                return;
+            }
 
+            // 2. Startup Write-Permission & Path Integrity Probe (BEFORE any disk write, auto-backup, or SQLite migration)
+            var settingsService = _serviceProvider.GetRequiredService<ISettingsService>();
+            var envCheck = StartupEnvironmentValidator.Validate(
+                baseDirectory: AppContext.BaseDirectory,
+                configuredDatabasePath: settingsService.GetDatabasePath(),
+                configuredAttachmentsFolder: settingsService.GetCustomAttachmentsFolder(),
+                configuredBackupsDirectory: DatabasePathResolver.DefaultBackupsFolderName);
+
+            if (!envCheck.IsSuccess)
+            {
+                try
+                {
+                    var earlyLogger = _serviceProvider.GetRequiredService<ILoggingService>();
+                    earlyLogger.LogCritical($"Startup environment check failed:\n{envCheck.FormattedArabicMessage}");
+                }
+                catch
+                {
+                    // Logging itself may fail when the base directory is read-only; ignore and show user dialog cleanly.
+                }
+
+                System.Windows.MessageBox.Show(
+                    envCheck.FormattedArabicMessage,
+                    "مشكلة في صلاحيات الكتابة أو مسارات البيانات",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+                Shutdown();
+                return;
+            }
+
+            var loggingService = _serviceProvider.GetRequiredService<ILoggingService>();
             loggingService.LogInformation("Application starting...");
+
+            if (recoveredAbandonedMutex)
+            {
+                loggingService.LogWarning("Recovered abandoned single-instance mutex from a previous unexpected termination.");
+            }
+
+            var settingsLoadWarning = settingsService.GetLastLoadWarning();
+            if (!string.IsNullOrWhiteSpace(settingsLoadWarning))
+            {
+                loggingService.LogWarning($"Settings recovery note: {settingsLoadWarning}");
+            }
 
             var splash = _serviceProvider.GetRequiredService<SplashScreen>();
             splash.Show();
@@ -326,7 +397,7 @@ public partial class App : WpfApplication
             catch (Exception ex)
             {
                 loggingService.LogError("Failed to create automatic startup backup", ex);
-                // Continue startup even if backup fails
+                // Continue startup even if backup fails (failure status is persisted for Dashboard banner)
             }
 
             try
@@ -468,6 +539,49 @@ public partial class App : WpfApplication
         }
     }
 
+    private static void TryActivateExistingInstanceWindow()
+    {
+        try
+        {
+            using var current = Process.GetCurrentProcess();
+            var otherProcesses = Process.GetProcessesByName(current.ProcessName);
+            foreach (var proc in otherProcesses)
+            {
+                try
+                {
+                    if (proc.Id == current.Id)
+                    {
+                        continue;
+                    }
+
+                    var handle = proc.MainWindowHandle;
+                    if (handle != IntPtr.Zero)
+                    {
+                        if (IsIconic(handle))
+                        {
+                            ShowWindow(handle, SwRestore);
+                        }
+
+                        SetForegroundWindow(handle);
+                        break;
+                    }
+                }
+                catch
+                {
+                    // Best-effort window activation only
+                }
+                finally
+                {
+                    proc.Dispose();
+                }
+            }
+        }
+        catch
+        {
+            // Ignore process enumeration failures
+        }
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
         try
@@ -496,6 +610,18 @@ public partial class App : WpfApplication
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"Error during shutdown: {ex.Message}");
+        }
+        finally
+        {
+            try
+            {
+                _singleInstanceGuard?.Dispose();
+                _singleInstanceGuard = null;
+            }
+            catch
+            {
+                // Best-effort mutex cleanup
+            }
         }
 
         base.OnExit(e);

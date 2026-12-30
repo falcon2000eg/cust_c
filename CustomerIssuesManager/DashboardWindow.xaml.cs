@@ -152,6 +152,12 @@ namespace CustomerIssuesManager
                 OpenSettingsButton.Visibility = adminVisibility;
                 OpenSettingsButton.IsEnabled = isAdmin;
             }
+
+            if (BackupWarningOpenSettingsButton != null)
+            {
+                BackupWarningOpenSettingsButton.Visibility = adminVisibility;
+                BackupWarningOpenSettingsButton.IsEnabled = isAdmin;
+            }
         }
 
         private void DashboardWindow_Closed(object? sender, EventArgs e)
@@ -176,6 +182,7 @@ namespace CustomerIssuesManager
                     await LoadStatistics();
                     await LoadActiveCases();
                     await LoadPendingCorrespondencesCountAsync();
+                    RefreshBackupHealthBanner();
                 }
 
                 System.Diagnostics.Debug.WriteLine("DashboardWindow_Loaded completed successfully");
@@ -344,6 +351,40 @@ namespace CustomerIssuesManager
             await LoadStatistics();
             await LoadActiveCases();
             await LoadPendingCorrespondencesCountAsync();
+            RefreshBackupHealthBanner();
+        }
+
+        private void RefreshBackupHealthBanner()
+        {
+            try
+            {
+                var backupService = _serviceProvider.GetService<IBackupService>();
+                if (backupService == null || BackupHealthWarningBanner == null || BackupHealthWarningTextBlock == null)
+                {
+                    return;
+                }
+
+                var health = backupService.GetBackupHealthStatus();
+                if (health.HasWarning && !string.IsNullOrWhiteSpace(health.WarningMessage))
+                {
+                    BackupHealthWarningTextBlock.Text = health.WarningMessage;
+                    BackupHealthWarningBanner.Visibility = Visibility.Visible;
+                    if (BackupWarningOpenSettingsButton != null)
+                    {
+                        var isAdmin = IsCurrentUserAdmin();
+                        BackupWarningOpenSettingsButton.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
+                        BackupWarningOpenSettingsButton.IsEnabled = isAdmin;
+                    }
+                }
+                else
+                {
+                    BackupHealthWarningBanner.Visibility = Visibility.Collapsed;
+                }
+            }
+            catch
+            {
+                // Best-effort health banner check
+            }
         }
 
         public async Task RefreshAfterCategoryChangesAsync()
@@ -625,6 +666,7 @@ namespace CustomerIssuesManager
                 var settingsWindow = _serviceProvider.GetRequiredService<SettingsWindow>();
                 settingsWindow.Owner = this;
                 settingsWindow.ShowDialog();
+                RefreshBackupHealthBanner();
             }
             catch (Exception ex)
             {
@@ -693,6 +735,7 @@ namespace CustomerIssuesManager
                     await LoadStatistics();
                     await LoadActiveCases();
                     await LoadPendingCorrespondencesCountAsync();
+                    RefreshBackupHealthBanner();
                 }
                 _notificationService?.ShowNotification("تم تحديث البيانات بنجاح", NotificationType.Success);
             }

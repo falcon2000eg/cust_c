@@ -156,36 +156,60 @@ namespace CustomerIssuesManager
             {
                 // Display active resolved database path (read-only)
                 DatabasePathTextBox.Text = DatabasePathResolver.ResolveDatabasePath(_settingsService.GetDatabasePath());
-                
-                // Load attachment settings
-                string currentMode = _settingsService.GetAttachmentManagementMode();
-                if (currentMode == "MoveToFolder")
-                {
-                    AttachmentManagementComboBox.SelectedIndex = 1;
-                    CustomFolderPanel.Visibility = Visibility.Visible;
-                }
-                else
-                {
-                    AttachmentManagementComboBox.SelectedIndex = 0;
-                }
-                
-                CustomAttachmentsFolderTextBox.Text = _settingsService.GetCustomAttachmentsFolder();
-                if (string.IsNullOrWhiteSpace(CustomAttachmentsFolderTextBox.Text))
-                {
-                    CustomAttachmentsFolderTextBox.Text = _fileManagerService.GetManagedAttachmentsBasePath();
-                }
+
+                // Load attachment folder (blank means default relative Attachments)
+                var configuredAttachments = _settingsService.GetCustomAttachmentsFolder();
+                CustomAttachmentsFolderTextBox.Text = string.IsNullOrWhiteSpace(configuredAttachments)
+                    ? _fileManagerService.GetManagedAttachmentsBasePath()
+                    : configuredAttachments;
 
                 // Load UI settings
                 ShowNotificationsCheckBox.IsChecked = _settingsService.GetShowNotifications();
-                
+
                 // Load backup settings
                 AutoBackupCheckBox.IsChecked = _settingsService.GetAutoBackup();
                 BackupCountTextBox.Text = _settingsService.GetBackupCount().ToString();
                 BackupRetentionTextBox.Text = _settingsService.GetBackupRetention().ToString();
+                WeeklyBackupRetentionTextBox.Text = _settingsService.GetWeeklyBackupRetentionWeeks().ToString();
+                SecondaryBackupFolderTextBox.Text = _settingsService.GetSecondaryBackupFolder();
+
+                RefreshBackupHealthSummary();
             }
             catch (Exception ex)
             {
                 _notificationService.ShowNotification($"خطأ في تحميل الإعدادات: {ex.Message}", NotificationType.Error);
+            }
+        }
+
+        private void RefreshBackupHealthSummary()
+        {
+            try
+            {
+                var health = _backupService.GetBackupHealthStatus();
+                if (health.HasWarning && !string.IsNullOrWhiteSpace(health.WarningMessage))
+                {
+                    BackupHealthSummaryTextBlock.Text = $"⚠ تنبيه النسخ الاحتياطي:\n{health.WarningMessage}";
+                    BackupHealthSummaryTextBlock.Foreground = new System.Windows.Media.SolidColorBrush(
+                        (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#B45309"));
+                    return;
+                }
+
+                var lastLocalText = health.LastSuccessfulBackupUtc.HasValue
+                    ? DateDisplayFormatter.FormatDateTime(health.LastSuccessfulBackupUtc.Value.ToLocalTime())
+                    : "غير متوفر";
+                var secondaryPart = health.SecondaryFolderConfigured
+                    ? (health.LastSecondaryBackupUtc.HasValue
+                        ? $"  |  النسخة الثانية: {DateDisplayFormatter.FormatDateTime(health.LastSecondaryBackupUtc.Value.ToLocalTime())}"
+                        : "  |  النسخة الثانية: مفعّلة")
+                    : string.Empty;
+
+                BackupHealthSummaryTextBlock.Text = $"✅ حالة النسخ الاحتياطي سليمة — آخر نسخة ناجحة: {lastLocalText}{secondaryPart}";
+                BackupHealthSummaryTextBlock.Foreground = new System.Windows.Media.SolidColorBrush(
+                    (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#15803D"));
+            }
+            catch
+            {
+                BackupHealthSummaryTextBlock.Text = "تعذر فحص حالة النسخ الاحتياطي حالياً.";
             }
         }
 
@@ -203,9 +227,10 @@ namespace CustomerIssuesManager
         {
             return mode?.ToString() switch
             {
+                "CopyToFolder" => "نسخ لمجلد البرنامج",
                 "MoveToFolder" => "نقل إلى مجلد مخصص",
-                "KeepOriginal" => "الاحتفاظ بالملف الأصلي",
-                var other => string.IsNullOrWhiteSpace(other) ? "الاحتفاظ بالملف الأصلي" : other
+                "KeepOriginal" => "الاحتفاظ بالملف الأصلي (قديم)",
+                var other => string.IsNullOrWhiteSpace(other) ? "نسخ لمجلد البرنامج" : other
             };
         }
 
@@ -341,7 +366,7 @@ namespace CustomerIssuesManager
                     Title = "اختر مجلد المرفقات المخصص"
                 };
 
-                var currentFolder = CustomAttachmentsFolderTextBox.Text?.Trim();
+                var currentFolder = _fileManagerService.GetManagedAttachmentsBasePath();
                 if (!string.IsNullOrWhiteSpace(currentFolder) && Directory.Exists(currentFolder))
                 {
                     folderDialog.InitialDirectory = currentFolder;
@@ -358,10 +383,162 @@ namespace CustomerIssuesManager
             }
         }
 
+        private void ResetAttachmentsFolder_Click(object sender, RoutedEventArgs e)
+        {
+            if (!IsCurrentUserAdmin())
+            {
+                WpfMessageBox.Show(CurrentUserSession.AdminOnlyErrorMessage, "صلاحيات غير كافية", WpfMessageBoxButton.OK, WpfMessageBoxImage.Warning);
+                return;
+            }
+
+            CustomAttachmentsFolderTextBox.Text = DatabasePathResolver.GetDefaultAttachmentsDirectory();
+        }
+
+        private void SelectSecondaryBackupFolder_Click(object sender, RoutedEventArgs e)
+        {
+            if (!IsCurrentUserAdmin())
+            {
+                WpfMessageBox.Show(CurrentUserSession.AdminOnlyErrorMessage, "صلاحيات غير كافية", WpfMessageBoxButton.OK, WpfMessageBoxImage.Warning);
+                return;
+            }
+
+            try
+            {
+                var folderDialog = new Microsoft.Win32.OpenFolderDialog
+                {
+                    Title = "اختر مجلد النسخ الاحتياطي الثاني (هارد خارجي أو شبكة)"
+                };
+
+                var current = SecondaryBackupFolderTextBox.Text?.Trim();
+                if (!string.IsNullOrWhiteSpace(current) && Directory.Exists(current))
+                {
+                    folderDialog.InitialDirectory = current;
+                }
+
+                if (folderDialog.ShowDialog(this) == true)
+                {
+                    SecondaryBackupFolderTextBox.Text = folderDialog.FolderName;
+                }
+            }
+            catch (Exception ex)
+            {
+                _notificationService.ShowNotification($"خطأ في اختيار مجلد النسخ الاحتياطي الثاني: {ex.Message}", NotificationType.Error);
+            }
+        }
+
+        private void ClearSecondaryBackupFolder_Click(object sender, RoutedEventArgs e)
+        {
+            if (!IsCurrentUserAdmin())
+            {
+                WpfMessageBox.Show(CurrentUserSession.AdminOnlyErrorMessage, "صلاحيات غير كافية", WpfMessageBoxButton.OK, WpfMessageBoxImage.Warning);
+                return;
+            }
+
+            SecondaryBackupFolderTextBox.Text = string.Empty;
+        }
+
+        private async void MigrateLinkedAttachments_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isBackupOrRestoreInProgress)
+                return;
+
+            if (!IsCurrentUserAdmin())
+            {
+                WpfMessageBox.Show(CurrentUserSession.AdminOnlyErrorMessage, "صلاحيات غير كافية", WpfMessageBoxButton.OK, WpfMessageBoxImage.Warning);
+                return;
+            }
+
+            var caseService = _serviceProvider?.GetService<ICaseService>();
+            if (caseService == null)
+            {
+                WpfMessageBox.Show("تعذر الوصول لخدمة المشاكل لتنفيذ الترحيل.", "خطأ", WpfMessageBoxButton.OK, WpfMessageBoxImage.Error);
+                return;
+            }
+
+            var confirm = WpfMessageBox.Show(
+                "سيتم فحص جميع المرفقات القديمة المربوطة بمسارات خارجية ونسخ المتاح منها إلى مجلد مرفقات البرنامج بمسارات نسبية محمولة (مع الاحتفاظ بالملفات الأصلية بدون حذف).\n\nهل تريد البدء الآن؟",
+                "ترحيل المرفقات المربوطة القديمة",
+                WpfMessageBoxButton.YesNo,
+                WpfMessageBoxImage.Question);
+
+            if (confirm != WpfMessageBoxResult.Yes)
+                return;
+
+            LinkedAttachmentsMigrationResult? migrationResult = null;
+            Exception? migrationError = null;
+            _isBackupOrRestoreInProgress = true;
+            SetActionButtonsEnabled(false);
+
+            try
+            {
+                using (BusyScope.Enter())
+                {
+                    migrationResult = await caseService.MigrateLinkedAttachmentsAsync(_currentUserSession?.CurrentUserId);
+                }
+            }
+            catch (Exception ex)
+            {
+                migrationError = ex;
+            }
+            finally
+            {
+                if (IsLoaded)
+                {
+                    SetActionButtonsEnabled(true);
+                }
+                _isBackupOrRestoreInProgress = false;
+            }
+
+            if (!IsLoaded)
+                return;
+
+            if (migrationError != null)
+            {
+                WpfMessageBox.Show(
+                    $"فشل ترحيل المرفقات المربوطة:\n\n{migrationError.Message}",
+                    "خطأ في الترحيل",
+                    WpfMessageBoxButton.OK,
+                    WpfMessageBoxImage.Error);
+                return;
+            }
+
+            if (migrationResult != null)
+            {
+                var summary =
+                    $"نتيجة فحص وترحيل المرفقات:\n\n" +
+                    $"• إجمالي المرفقات المفحوصة: {migrationResult.TotalScanned}\n" +
+                    $"• مرفقات داخل مجلد البرنامج مسبقاً: {migrationResult.AlreadyManagedCount}\n" +
+                    $"• مرفقات مربوطة تم نسخها وترحيلها بنجاح: {migrationResult.MigratedCount}\n" +
+                    $"• ملفات مفقودة أو تعذر نسخها: {migrationResult.MissingOrFailedFiles.Count}";
+
+                if (migrationResult.MissingOrFailedFiles.Count > 0)
+                {
+                    var preview = string.Join("\n", migrationResult.MissingOrFailedFiles.Take(10).Select(m => $"• {m}"));
+                    var extra = migrationResult.MissingOrFailedFiles.Count > 10
+                        ? $"\n... وعدد {migrationResult.MissingOrFailedFiles.Count - 10} ملفات أخرى"
+                        : string.Empty;
+                    summary += $"\n\nتفاصيل الملفات المفقودة/المتعذرة:\n{preview}{extra}";
+                }
+
+                WpfMessageBox.Show(
+                    summary,
+                    "نتيجة ترحيل المرفقات",
+                    WpfMessageBoxButton.OK,
+                    migrationResult.MissingOrFailedFiles.Count > 0 ? WpfMessageBoxImage.Warning : WpfMessageBoxImage.Information);
+            }
+        }
+
         private void SetActionButtonsEnabled(bool enabled)
         {
+            CreateFullBackupButton.IsEnabled = enabled;
             CreateBackupButton.IsEnabled = enabled;
             RestoreBackupButton.IsEnabled = enabled;
+            VerifyBackupButton.IsEnabled = enabled;
+            MigrateLinkedAttachmentsButton.IsEnabled = enabled;
+            SelectCustomFolderButton.IsEnabled = enabled;
+            ResetAttachmentsFolderButton.IsEnabled = enabled;
+            SelectSecondaryBackupFolderButton.IsEnabled = enabled;
+            ClearSecondaryBackupFolderButton.IsEnabled = enabled;
             SaveSettingsButton.IsEnabled = enabled;
             ResetSettingsButton.IsEnabled = enabled;
             CancelButton.IsEnabled = enabled;
@@ -374,6 +551,160 @@ namespace CustomerIssuesManager
             CleanupBackupArtifactsButton.IsEnabled = enabled;
             SanitizeBloatedAuditLogsCheckBox.IsEnabled = enabled;
             PreMaintenanceBackupCheckBox.IsEnabled = enabled;
+        }
+
+        private async void CreateFullBackup_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isBackupOrRestoreInProgress)
+                return;
+
+            FullBackupResult? fullResult = null;
+            Exception? backupException = null;
+            _isBackupOrRestoreInProgress = true;
+            SetActionButtonsEnabled(false);
+
+            try
+            {
+                using (BusyScope.Enter())
+                {
+                    fullResult = await _backupService.CreateFullBackupAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                backupException = ex;
+            }
+            finally
+            {
+                if (IsLoaded)
+                {
+                    SetActionButtonsEnabled(true);
+                }
+                _isBackupOrRestoreInProgress = false;
+            }
+
+            if (!IsLoaded)
+                return;
+
+            RefreshBackupHealthSummary();
+
+            if (backupException != null)
+            {
+                WpfMessageBox.Show(
+                    $"فشل إنشاء النسخة الاحتياطية الكاملة (ZIP):\n{backupException.Message}",
+                    "خطأ في النسخ الاحتياطي",
+                    WpfMessageBoxButton.OK,
+                    WpfMessageBoxImage.Error);
+                return;
+            }
+
+            await RefreshMaintenanceStatsAsync(showErrorNotification: false);
+
+            if (fullResult != null)
+            {
+                var message =
+                    "تم إنشاء النسخة الاحتياطية الكاملة (ZIP) والتحقق من سلامتها بنجاح!\n\n" +
+                    $"• اسم الملف: {Path.GetFileName(fullResult.ZipFilePath)}\n" +
+                    $"• الحجم: {FileManagerService.FormatFileSizeBytes(fullResult.SizeBytes)}\n" +
+                    $"• عدد المرفقات المضمّنة: {fullResult.AttachmentCount}";
+
+                if (fullResult.SecondaryCopyAttempted)
+                {
+                    message += fullResult.SecondaryCopySucceeded
+                        ? $"\n• النسخة الثانية: تم النسخ بنجاح إلى ({Path.GetDirectoryName(fullResult.SecondaryCopyPath)})"
+                        : $"\n• تنبيه النسخة الثانية: {fullResult.SecondaryCopyError}";
+                }
+
+                if (fullResult.MissingAttachmentFiles.Count > 0)
+                {
+                    var preview = string.Join("\n", fullResult.MissingAttachmentFiles.Take(8).Select(m => $"• {m}"));
+                    message += $"\n\n⚠ تنبيه: يوجد {fullResult.MissingAttachmentFiles.Count} مرفق مسجّل غير موجود على الجهاز:\n{preview}";
+                }
+
+                WpfMessageBox.Show(
+                    message,
+                    fullResult.MissingAttachmentFiles.Count > 0 || (fullResult.SecondaryCopyAttempted && !fullResult.SecondaryCopySucceeded)
+                        ? "تم النسخ مع تنبيهات"
+                        : "تم إنشاء النسخة الكاملة بنجاح",
+                    WpfMessageBoxButton.OK,
+                    fullResult.MissingAttachmentFiles.Count > 0 || (fullResult.SecondaryCopyAttempted && !fullResult.SecondaryCopySucceeded)
+                        ? WpfMessageBoxImage.Warning
+                        : WpfMessageBoxImage.Information);
+            }
+        }
+
+        private async void VerifyBackup_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isBackupOrRestoreInProgress)
+                return;
+
+            var backupsDir = _backupService.GetBackupDirectory();
+            var openFileDialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "اختر ملف نسخة احتياطية لفحص سلامته",
+                Filter = "ملفات النسخ الاحتياطية|*.zip;*.db|نسخة كاملة (ZIP)|*.zip|قاعدة بيانات فقط (DB)|*.db|جميع الملفات|*.*",
+                InitialDirectory = Directory.Exists(backupsDir) ? backupsDir : AppContext.BaseDirectory
+            };
+
+            if (openFileDialog.ShowDialog(this) != true)
+                return;
+
+            BackupValidationResult? validationResult = null;
+            Exception? validationEx = null;
+            _isBackupOrRestoreInProgress = true;
+            SetActionButtonsEnabled(false);
+
+            try
+            {
+                using (BusyScope.Enter())
+                {
+                    validationResult = await _backupService.ValidateBackupFileAsync(openFileDialog.FileName);
+                }
+            }
+            catch (Exception ex)
+            {
+                validationEx = ex;
+            }
+            finally
+            {
+                if (IsLoaded)
+                {
+                    SetActionButtonsEnabled(true);
+                }
+                _isBackupOrRestoreInProgress = false;
+            }
+
+            if (!IsLoaded)
+                return;
+
+            if (validationEx != null)
+            {
+                WpfMessageBox.Show(
+                    $"حصل خطأ أثناء فحص الملف:\n{validationEx.Message}",
+                    "خطأ في الفحص",
+                    WpfMessageBoxButton.OK,
+                    WpfMessageBoxImage.Error);
+                return;
+            }
+
+            if (validationResult?.IsValid == true)
+            {
+                WpfMessageBox.Show(
+                    $"✅ ملف النسخة الاحتياطية سليم وجاهز للاستعادة.\n\n" +
+                    $"• الملف: {Path.GetFileName(openFileDialog.FileName)}\n" +
+                    $"• التفاصيل: {validationResult.SummaryDetails ?? "اجتاز فحص السلامة بنجاح."}",
+                    "نتيجة فحص النسخة الاحتياطية",
+                    WpfMessageBoxButton.OK,
+                    WpfMessageBoxImage.Information);
+            }
+            else
+            {
+                WpfMessageBox.Show(
+                    $"❌ ملف النسخة الاحتياطية غير صالح أو تالف:\n\n{validationResult?.ErrorMessage}",
+                    "فشل فحص النسخة الاحتياطية",
+                    WpfMessageBoxButton.OK,
+                    WpfMessageBoxImage.Error);
+            }
         }
 
         private async void CreateBackup_Click(object sender, RoutedEventArgs e)
@@ -402,6 +733,8 @@ namespace CustomerIssuesManager
                 _isBackupOrRestoreInProgress = false;
             }
 
+            RefreshBackupHealthSummary();
+
             if (backupException != null)
             {
                 WpfMessageBox.Show(
@@ -425,7 +758,7 @@ namespace CustomerIssuesManager
             var openFileDialog = new Microsoft.Win32.OpenFileDialog
             {
                 Title = "اختر ملف النسخة الاحتياطية للاستعادة",
-                Filter = "ملفات قاعدة البيانات|*.db|جميع الملفات|*.*",
+                Filter = "ملفات النسخ الاحتياطية|*.zip;*.db|نسخة كاملة (ZIP)|*.zip|قاعدة بيانات فقط (DB)|*.db|جميع الملفات|*.*",
                 InitialDirectory = Directory.Exists(backupsDir) ? backupsDir : AppContext.BaseDirectory
             };
 
@@ -479,11 +812,16 @@ namespace CustomerIssuesManager
 
             // Step 2: Explicit Egyptian Arabic confirmation warning that post-backup work will be lost
             var fileName = Path.GetFileName(selectedFilePath);
+            var scopeDescription = validationResult.IsFullZipBackup
+                ? $"نسخة احتياطية كاملة (ZIP) تشمل قاعدة البيانات + {validationResult.AttachmentCount} مرفق.\nاستعادة النسخة دي هتستبدل قاعدة البيانات الحالية ومجلد المرفقات بالنسخة المختارة."
+                : "نسخة قاعدة بيانات فقط (.db).\nاستعادة النسخة دي هتمسح قاعدة البيانات الحالية وتستبدلها بالنسخة المختارة.";
+
             var confirmResult = WpfMessageBox.Show(
                 $"تحذير هام!\n\n" +
-                $"استعادة النسخة الاحتياطية ({fileName}) هتمسح قاعدة البيانات الحالية وتستبدلها بالنسخة المختارة.\n" +
+                $"الملف: {fileName}\n" +
+                $"{scopeDescription}\n" +
                 $"أي شغل أو تعديلات اتعملت بعد تاريخ النسخة دي هتضيع تماماً.\n\n" +
-                $"ملحوظة: البرنامج هياخد نسخة احتياطية أمان لقاعدة البيانات الحالية تلقائياً في مجلد Backups قبل الاستعادة.\n\n" +
+                $"ملحوظة: البرنامج هياخد نسخة احتياطية أمان تلقائياً في مجلد Backups قبل الاستعادة.\n\n" +
                 $"هل أنت متأكد إنك عايز تكمل عملية الاستعادة؟",
                 "تأكيد استعادة النسخة الاحتياطية",
                 WpfMessageBoxButton.YesNo,
@@ -547,15 +885,20 @@ namespace CustomerIssuesManager
             }
 
             var safetyBackupNote = !string.IsNullOrWhiteSpace(restoreResult?.SafetyBackupPath)
-                ? $"\n\nتم حفظ نسخة أمان من قاعدة البيانات السابقة في مجلد Backups باسم:\n{Path.GetFileName(restoreResult.SafetyBackupPath)}"
+                ? $"\n\nتم حفظ نسخة أمان من بياناتك السابقة في مجلد Backups باسم:\n{Path.GetFileName(restoreResult.SafetyBackupPath)}"
+                : string.Empty;
+
+            var attachmentsNote = restoreResult?.IsFullZipRestore == true
+                ? $"\nتمت استعادة {restoreResult.RestoredAttachmentsCount} مرفق بنجاح."
                 : string.Empty;
 
             WpfMessageBox.Show(
-                $"تمت استعادة النسخة الاحتياطية ({fileName}) وتحديث البيانات بنجاح بدون الحاجة لإعادة تشغيل البرنامج.{safetyBackupNote}",
+                $"تمت استعادة النسخة الاحتياطية ({fileName}) وتحديث البيانات بنجاح بدون الحاجة لإعادة تشغيل البرنامج.{attachmentsNote}{safetyBackupNote}",
                 "تمت الاستعادة بنجاح",
                 WpfMessageBoxButton.OK,
                 WpfMessageBoxImage.Information);
 
+            RefreshBackupHealthSummary();
             await RefreshMaintenanceStatsAsync(showErrorNotification: false);
         }
 
@@ -949,7 +1292,7 @@ namespace CustomerIssuesManager
             return int.TryParse(new string(asciiChars), NumberStyles.None, CultureInfo.InvariantCulture, out parsedValue);
         }
 
-        private void SaveSettings_Click(object sender, RoutedEventArgs e)
+        private async void SaveSettings_Click(object sender, RoutedEventArgs e)
         {
             if (!IsCurrentUserAdmin())
             {
@@ -966,21 +1309,22 @@ namespace CustomerIssuesManager
                 // Parse and validate ALL form inputs BEFORE mutating ISettingsService
                 var validationErrors = new List<string>();
 
-                string attachmentMode = AttachmentManagementComboBox.SelectedIndex == 1 ? "MoveToFolder" : "KeepOriginal";
                 string customAttachmentsFolder = CustomAttachmentsFolderTextBox.Text?.Trim() ?? string.Empty;
-                if (attachmentMode == "MoveToFolder" && string.IsNullOrWhiteSpace(customAttachmentsFolder))
-                {
-                    validationErrors.Add("• مسار المرفقات المخصص مطلوب عند اختيار وضع النقل إلى مجلد.");
-                }
+                string secondaryBackupFolder = SecondaryBackupFolderTextBox.Text?.Trim() ?? string.Empty;
 
                 if (!TryParseStrictInt(BackupCountTextBox.Text, out int backupCount) || backupCount < 1 || backupCount > 100)
                 {
-                    validationErrors.Add("• عدد النسخ الاحتياطية لازم يكون رقم صحيح بين 1 و 100.");
+                    validationErrors.Add("• الحد الأقصى للنسخ السريعة لازم يكون رقم صحيح بين 1 و 100.");
                 }
 
                 if (!TryParseStrictInt(BackupRetentionTextBox.Text, out int backupRetention) || backupRetention < 1 || backupRetention > 365)
                 {
-                    validationErrors.Add("• فترة الاحتفاظ بالنسخ الاحتياطية لازم تكون رقم صحيح بين 1 و 365 يوم.");
+                    validationErrors.Add("• فترة الاحتفاظ اليومي بالنسخ الاحتياطية لازم تكون رقم صحيح بين 1 و 365 يوم.");
+                }
+
+                if (!TryParseStrictInt(WeeklyBackupRetentionTextBox.Text, out int weeklyRetentionWeeks) || weeklyRetentionWeeks < 0 || weeklyRetentionWeeks > 104)
+                {
+                    validationErrors.Add("• فترة الاحتفاظ الأسبوعي لازم تكون رقم صحيح بين 0 و 104 أسبوع.");
                 }
 
                 if (validationErrors.Count > 0)
@@ -994,14 +1338,23 @@ namespace CustomerIssuesManager
                     return;
                 }
 
-                // Persist validated settings
+                var previousManagedAttachmentsPath = _fileManagerService.GetManagedAttachmentsBasePath();
+                var targetManagedAttachmentsPath = DatabasePathResolver.ResolveAttachmentsDirectory(customAttachmentsFolder);
+                bool attachmentsFolderChanged = !string.Equals(
+                    previousManagedAttachmentsPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                    targetManagedAttachmentsPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                    StringComparison.OrdinalIgnoreCase);
+
+                // Persist validated settings atomically
                 SaveAllSettings(
-                    attachmentMode,
+                    SettingsService.DefaultAttachmentMode,
                     customAttachmentsFolder,
                     ShowNotificationsCheckBox.IsChecked ?? true,
                     AutoBackupCheckBox.IsChecked ?? true,
                     backupCount,
-                    backupRetention);
+                    backupRetention,
+                    weeklyRetentionWeeks,
+                    secondaryBackupFolder);
 
                 // Validate persisted settings state via ISettingsService
                 if (!_settingsService.ValidateSettings())
@@ -1012,11 +1365,87 @@ namespace CustomerIssuesManager
                     return;
                 }
 
+                // Offer to move existing managed Case_* folders automatically when the managed attachments directory changes
+                if (attachmentsFolderChanged &&
+                    Directory.Exists(previousManagedAttachmentsPath) &&
+                    Directory.EnumerateDirectories(previousManagedAttachmentsPath, "Case_*").Any())
+                {
+                    var moveChoice = WpfMessageBox.Show(
+                        $"تم تغيير مجلد المرفقات المخصص إلى:\n{targetManagedAttachmentsPath}\n\n" +
+                        "هل تريد نقل مجلدات المرفقات الحالية (Case_*) تلقائياً إلى المجلد الجديد الآن حتى تظل كل المرفقات تعمل بدون انقطاع؟",
+                        "نقل المرفقات الحالية",
+                        WpfMessageBoxButton.YesNo,
+                        WpfMessageBoxImage.Question);
+
+                    if (moveChoice == WpfMessageBoxResult.Yes)
+                    {
+                        _isBackupOrRestoreInProgress = true;
+                        SetActionButtonsEnabled(false);
+                        ManagedAttachmentsFolderMoveResult? moveResult = null;
+                        Exception? moveEx = null;
+                        try
+                        {
+                            using (BusyScope.Enter())
+                            {
+                                moveResult = await _fileManagerService.MigrateManagedAttachmentsDirectoryAsync(
+                                    previousManagedAttachmentsPath,
+                                    targetManagedAttachmentsPath);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            moveEx = ex;
+                        }
+                        finally
+                        {
+                            if (IsLoaded)
+                            {
+                                SetActionButtonsEnabled(true);
+                            }
+                            _isBackupOrRestoreInProgress = false;
+                        }
+
+                        if (moveEx != null)
+                        {
+                            WpfMessageBox.Show(
+                                $"تعذر نقل بعض المرفقات للمجلد الجديد:\n{moveEx.Message}",
+                                "تنبيه نقل المرفقات",
+                                WpfMessageBoxButton.OK,
+                                WpfMessageBoxImage.Warning);
+                        }
+                        else if (moveResult != null)
+                        {
+                            var moveSummary = $"تم نقل {moveResult.MovedFilesCount} ملف مرفق إلى المجلد الجديد بنجاح.";
+                            if (moveResult.SkippedExistingCount > 0)
+                            {
+                                moveSummary += $"\nتم تخطي {moveResult.SkippedExistingCount} ملف موجود مسبقاً.";
+                            }
+
+                            if (moveResult.FailedFiles.Count > 0)
+                            {
+                                moveSummary += $"\n\n⚠ تعذر نقل {moveResult.FailedFiles.Count} ملف:\n" +
+                                    string.Join("\n", moveResult.FailedFiles.Take(8).Select(f => $"• {f}"));
+                            }
+
+                            WpfMessageBox.Show(
+                                moveSummary,
+                                "نتيجة نقل المرفقات",
+                                WpfMessageBoxButton.OK,
+                                moveResult.FailedFiles.Count > 0 ? WpfMessageBoxImage.Warning : WpfMessageBoxImage.Information);
+                        }
+                    }
+                }
+
+                RefreshBackupHealthSummary();
                 _notificationService.ShowNotification("تم حفظ الإعدادات بنجاح", NotificationType.Success);
             }
             catch (Exception ex)
             {
-                _notificationService.ShowNotification($"خطأ في حفظ الإعدادات: {ex.Message}", NotificationType.Error);
+                WpfMessageBox.Show(
+                    $"فشل حفظ الإعدادات:\n\n{ex.Message}",
+                    "خطأ في حفظ الإعدادات",
+                    WpfMessageBoxButton.OK,
+                    WpfMessageBoxImage.Error);
             }
         }
 
@@ -1026,7 +1455,9 @@ namespace CustomerIssuesManager
             bool showNotifications,
             bool autoBackup,
             int backupCount,
-            int backupRetention)
+            int backupRetention,
+            int weeklyRetentionWeeks,
+            string secondaryBackupFolder)
         {
             // Save attachment settings
             _settingsService.SetAttachmentManagementMode(attachmentMode);
@@ -1039,6 +1470,8 @@ namespace CustomerIssuesManager
             _settingsService.SetAutoBackup(autoBackup);
             _settingsService.SetBackupCount(backupCount);
             _settingsService.SetBackupRetention(backupRetention);
+            _settingsService.SetWeeklyBackupRetentionWeeks(weeklyRetentionWeeks);
+            _settingsService.SetSecondaryBackupFolder(secondaryBackupFolder);
         }
 
         private void ResetSettings_Click(object sender, RoutedEventArgs e)
@@ -1071,25 +1504,17 @@ namespace CustomerIssuesManager
             }
             catch (Exception ex)
             {
-                _notificationService.ShowNotification($"خطأ في إعادة تعيين الإعدادات: {ex.Message}", NotificationType.Error);
+                WpfMessageBox.Show(
+                    $"فشل إعادة تعيين الإعدادات:\n\n{ex.Message}",
+                    "خطأ في الإعدادات",
+                    WpfMessageBoxButton.OK,
+                    WpfMessageBoxImage.Error);
             }
         }
 
         private void Cancel_Click(object sender, RoutedEventArgs e)
         {
             this.Close();
-        }
-
-        private void AttachmentManagementComboBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
-        {
-            if (AttachmentManagementComboBox.SelectedIndex == 1) // MoveToFolder
-            {
-                CustomFolderPanel.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                CustomFolderPanel.Visibility = Visibility.Collapsed;
-            }
         }
     }
 }

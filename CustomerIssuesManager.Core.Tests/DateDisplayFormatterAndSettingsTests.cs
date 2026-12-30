@@ -171,12 +171,14 @@ namespace CustomerIssuesManager.Core.Tests
                 // ResetToDefaults restores user-configurable defaults without corrupting active DatabasePath
                 service.ResetToDefaults();
 
-                Assert.Equal("KeepOriginal", service.GetAttachmentManagementMode());
+                Assert.Equal(SettingsService.DefaultAttachmentMode, service.GetAttachmentManagementMode());
+                Assert.Equal(string.Empty, service.GetCustomAttachmentsFolder());
                 Assert.True(service.GetOrganizeByDate());
                 Assert.True(service.GetShowNotifications());
                 Assert.True(service.GetAutoBackup());
                 Assert.Equal(10, service.GetBackupCount());
                 Assert.Equal(30, service.GetBackupRetention());
+                Assert.Equal(SettingsService.DefaultWeeklyBackupRetentionWeeks, service.GetWeeklyBackupRetentionWeeks());
                 Assert.Equal(activeDbPath, service.GetDatabasePath());
             }
             finally

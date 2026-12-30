@@ -151,4 +151,46 @@ public static class DatabasePathResolver
             DataSource = resolvedPath
         }.ToString();
     }
+
+    /// <summary>
+    /// يحوّل المسار إلى مسار نسبي محمول إذا كان يقع داخل مجلد البرنامج الأساسي،
+    /// ويُبقي المسارات الخارجية المطلقة كما هي بدون تغيير.
+    /// </summary>
+    public static string ToPortableRelativePathIfUnderBase(string? path, string? baseDirectory = null)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = path.Trim();
+        var rootDirectory = Path.GetFullPath(
+            string.IsNullOrWhiteSpace(baseDirectory) ? AppContext.BaseDirectory : baseDirectory)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        try
+        {
+            string resolved = Path.IsPathFullyQualified(trimmed)
+                ? Path.GetFullPath(trimmed)
+                : Path.GetFullPath(Path.Combine(rootDirectory, trimmed));
+
+            var rootWithSeparator = rootDirectory + Path.DirectorySeparatorChar;
+            if (resolved.StartsWith(rootWithSeparator, StringComparison.OrdinalIgnoreCase))
+            {
+                var relative = Path.GetRelativePath(rootDirectory, resolved);
+                if (!string.IsNullOrWhiteSpace(relative) &&
+                    !relative.Equals(".", StringComparison.Ordinal) &&
+                    !relative.StartsWith("..", StringComparison.Ordinal))
+                {
+                    return relative.Replace('\\', '/');
+                }
+            }
+
+            return Path.IsPathFullyQualified(trimmed) ? resolved : trimmed.Replace('\\', '/');
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return trimmed;
+        }
+    }
 }

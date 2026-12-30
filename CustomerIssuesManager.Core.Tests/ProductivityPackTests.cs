@@ -422,8 +422,8 @@ public class ProductivityPackTests : IDisposable
             Assert.NotEqual(copiedAttachments[0].FilePath, copiedAttachments[1].FilePath, StringComparer.OrdinalIgnoreCase);
             Assert.Equal(1024L, copiedAttachments[0].FileSize);
             Assert.Equal(2048L, copiedAttachments[1].FileSize);
-            Assert.Equal(bytesA, await File.ReadAllBytesAsync(copiedAttachments[0].FilePath));
-            Assert.Equal(bytesB, await File.ReadAllBytesAsync(copiedAttachments[1].FilePath));
+            Assert.Equal(bytesA, await File.ReadAllBytesAsync(fileManager.ResolveAttachmentPath(copiedAttachments[0].FilePath)));
+            Assert.Equal(bytesB, await File.ReadAllBytesAsync(fileManager.ResolveAttachmentPath(copiedAttachments[1].FilePath)));
 
             var linkedAttachment = Assert.Single(attachments, a => !fileManager.IsManagedAttachmentPath(a.FilePath));
             Assert.Equal(Path.GetFullPath(linkedFile), linkedAttachment.FilePath);
