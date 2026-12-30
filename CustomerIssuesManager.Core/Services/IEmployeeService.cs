@@ -9,6 +9,7 @@ namespace CustomerIssuesManager.Core.Services
         Task<IEnumerable<Employee>> GetAllEmployeesAsync();
         Task<Employee> GetEmployeeByIdAsync(int id);
         Task<Employee> CreateEmployeeAsync(Employee employee);
+        Task<Employee> CreateEmployeeAsync(Employee employee, string temporaryPassword);
         Task UpdateEmployeeAsync(Employee employee);
         Task DeleteEmployeeAsync(int id);
         Task<IEnumerable<Employee>> GetActiveEmployeesAsync();

@@ -166,33 +166,41 @@
                         <Button x:Name="OpenAttachmentFileButton"
                                 Content="📄 فتح الملف"
                                 Style="{StaticResource SuccessButtonStyle}"
-                                ToolTip="فتح الملف المحدد مباشرة (Enter)"
+                                IsEnabled="False"
+                                ToolTipService.ShowOnDisabled="True"
+                                ToolTip="اختر مرفقاً من الجدول لفتحه (Enter)"
                                 Margin="0,2,6,2"
                                 Click="OpenAttachmentFileButton_Click"/>
                         <Button x:Name="OpenAttachmentLocationButton"
                                 Content="📂 فتح موقع الملف"
                                 Style="{StaticResource SecondaryButtonStyle}"
-                                ToolTip="فتح المجلد المحتوي على الملف وتحديده في المستكشف"
+                                IsEnabled="False"
+                                ToolTipService.ShowOnDisabled="True"
+                                ToolTip="اختر مرفقاً من الجدول لفتح موقعه في المستكشف"
                                 Margin="0,2,6,2"
                                 Click="OpenAttachmentLocationButton_Click"/>
                         <Button x:Name="AttachmentDetailsButton"
                                 Content="ℹ تفاصيل المرفق"
                                 Style="{StaticResource SecondaryButtonStyle}"
                                 IsEnabled="False"
-                                ToolTip="عرض بيانات ومسار المرفق المحدد"
+                                ToolTipService.ShowOnDisabled="True"
+                                ToolTip="اختر مرفقاً محفوظاً لعرض تفاصيله ومساره"
                                 Margin="0,2,6,2"
                                 Click="AttachmentDetailsButton_Click"/>
                         <Button x:Name="BackupAttachmentsZipButton"
                                 Content="🗜 نسخ المرفقات (ZIP)"
                                 Style="{StaticResource AccentButtonStyle}"
                                 IsEnabled="False"
+                                ToolTipService.ShowOnDisabled="True"
                                 ToolTip="حفظ جميع مرفقات هذه القضية في ملف مضغوط ZIP"
                                 Margin="0,2,6,2"
                                 Click="BackupAttachmentsZipButton_Click"/>
                         <Button x:Name="RemoveAttachmentButton"
                                 Content="🗑 حذف مرفق"
                                 Style="{StaticResource DangerButtonStyle}"
-                                ToolTip="حذف أو إزالة المرفق المحدد"
+                                IsEnabled="False"
+                                ToolTipService.ShowOnDisabled="True"
+                                ToolTip="اختر مرفقاً من الجدول لحذفه أو إزالته"
                                 Margin="0,2,0,2"
                                 Click="RemoveAttachmentButton_Click"/>
                     </WrapPanel>
@@ -205,6 +213,7 @@
                                   PreviewDragOver="AttachmentsDropTarget_PreviewDragOver"
                                   Drop="AttachmentsDropTarget_Drop"
                                   PreviewKeyDown="AttachmentsDataGrid_PreviewKeyDown"
+                                  SelectionChanged="AttachmentsDataGrid_SelectionChanged"
                                   MouseDoubleClick="AttachmentsDataGrid_MouseDoubleClick">
                             <DataGrid.ContextMenu>
                                 <ContextMenu FlowDirection="RightToLeft">
@@ -260,14 +269,16 @@
                                 Content="✉ إضافة مراسلة"
                                 Style="{StaticResource PrimaryButtonStyle}"
                                 IsEnabled="False"
-                                ToolTip="إضافة مراسلة جديدة برقم سنوي تلقائي"
+                                ToolTipService.ShowOnDisabled="True"
+                                ToolTip="إضافة مراسلة جديدة برقم سنوي تلقائي (متاح بعد حفظ المشكلة)"
                                 Margin="0,2,6,2"
                                 Click="AddCorrespondenceButton_Click"/>
                         <Button x:Name="EditCorrespondenceButton"
                                 Content="✏ تعديل مراسلة"
                                 Style="{StaticResource WarningButtonStyle}"
                                 IsEnabled="False"
-                                ToolTip="تعديل المراسلة المحددة أو تسجيل الرد"
+                                ToolTipService.ShowOnDisabled="True"
+                                ToolTip="اختر مراسلة من الجدول لتعديلها أو تسجيل الرد"
                                 Margin="0,2,0,2"
                                 Click="EditCorrespondenceButton_Click"/>
                     </WrapPanel>
@@ -277,6 +288,7 @@
                                   Style="{StaticResource AppDataGridStyle}"
                                   HorizontalScrollBarVisibility="Auto"
                                   VerticalScrollBarVisibility="Auto"
+                                  SelectionChanged="CorrespondencesDataGrid_SelectionChanged"
                                   MouseDoubleClick="CorrespondencesDataGrid_MouseDoubleClick">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="الرقم السنوي" Binding="{Binding YearlySequenceNumber}" Width="105" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
@@ -321,14 +333,17 @@
                         <Button x:Name="ViewAuditLogDetailsButton"
                                 Content="👁 عرض تفاصيل الحركة"
                                 Style="{StaticResource PrimaryButtonStyle}"
-                                ToolTip="عرض فروق القيم القديمة والجديدة باللغة العربية (أو انقر مرتين على الصف)"
+                                IsEnabled="False"
+                                ToolTipService.ShowOnDisabled="True"
+                                ToolTip="اختر حركة من سجل التدقيق لعرض فروق القيم القديمة والجديدة"
                                 Click="ViewAuditLogDetailsButton_Click"/>
                     </StackPanel>
 
                     <Grid Grid.Row="1">
                         <DataGrid x:Name="AuditLogDataGrid"
                                   Style="{StaticResource AppDataGridStyle}"
-                                  HorizontalScrollBarVisibility="Auto">
+                                  HorizontalScrollBarVisibility="Auto"
+                                  SelectionChanged="AuditLogDataGrid_SelectionChanged">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="التاريخ" Binding="{Binding Timestamp, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=DateTime}" Width="135" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                                 <DataGridTextColumn Header="الإجراء" Binding="{Binding ActionType}" Width="115"/>
@@ -370,13 +385,21 @@
                         Style="{StaticResource SaveButton}"
                         ToolTip="حفظ بيانات المشكلة وإغلاق النافذة"
                         Click="SaveButton_Click"/>
+                <Button x:Name="SaveAndAddNewButton"
+                        Content="➕ حفظ وإضافة جديدة"
+                        Padding="14,7"
+                        Margin="0,2,8,2"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Visibility="Collapsed"
+                        ToolTip="حفظ المشكلة الحالية وتجهيز نموذج فارغ فوراً لإدخال مشكلة جديدة متتابعة"
+                        Click="SaveAndAddNewButton_Click"/>
                 <Button x:Name="CancelButton"
                         Content="إلغاء"
                         Padding="20,7"
                         Margin="0,2,0,2"
                         Style="{StaticResource SecondaryButtonStyle}"
                         ToolTip="إلغاء التعديلات وإغلاق النافذة (Esc)"
-                        IsCancel="True"/>
+                        Click="CancelButton_Click"/>
             </WrapPanel>
 
             <Button Grid.Column="2"
@@ -386,7 +409,8 @@
                     Margin="8,2,0,2"
                     Style="{StaticResource PrimaryButtonStyle}"
                     IsEnabled="False"
-                    ToolTip="فتح مجلد مرفقات هذه القضية على الجهاز"
+                    ToolTipService.ShowOnDisabled="True"
+                    ToolTip="فتح مجلد مرفقات هذه القضية على الجهاز (متاح بعد حفظ المشكلة)"
                     Click="OpenCaseFolderButton_Click"/>
         </Grid>
     </Grid>

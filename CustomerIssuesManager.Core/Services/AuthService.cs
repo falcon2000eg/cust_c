@@ -14,6 +14,22 @@ namespace CustomerIssuesManager.Core.Services;
 public class AuthService : IAuthService
 {
     public const string LastAdminGuardMessage = "لا يمكن تخفيض صلاحية أو إيقاف أو حذف آخر مدير نظام نشط في النظام.";
+    public const int MaxFailedAttemptsBeforeLockout = 5;
+
+    private static readonly TimeSpan[] ProgressiveLockoutDurations =
+    {
+        TimeSpan.FromSeconds(30),
+        TimeSpan.FromMinutes(1),
+        TimeSpan.FromMinutes(2),
+        TimeSpan.FromMinutes(5),
+        TimeSpan.FromMinutes(15)
+    };
+
+    private sealed class LoginLockoutState
+    {
+        public int ConsecutiveFailures { get; set; }
+        public DateTimeOffset? LockoutUntilUtc { get; set; }
+    }
 
     private static readonly JsonSerializerOptions ReadableAuditJsonOptions = new()
     {
@@ -24,32 +40,95 @@ public class AuthService : IAuthService
     private readonly AppDbContext? _sharedContext;
     private readonly IPasswordHasher _passwordHasher;
     private readonly ICurrentUserSession? _currentUserSession;
+    private readonly TimeProvider _timeProvider;
+    private readonly object _lockoutSync = new();
+    private readonly Dictionary<int, LoginLockoutState> _lockoutStates = new();
 
     [ActivatorUtilitiesConstructor]
     public AuthService(
         IDbContextFactory<AppDbContext> contextFactory,
         IPasswordHasher passwordHasher,
-        ICurrentUserSession currentUserSession)
+        ICurrentUserSession currentUserSession,
+        TimeProvider? timeProvider = null)
     {
         _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
         _passwordHasher = passwordHasher ?? throw new ArgumentNullException(nameof(passwordHasher));
         _currentUserSession = currentUserSession ?? throw new ArgumentNullException(nameof(currentUserSession));
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public AuthService(IDbContextFactory<AppDbContext> contextFactory)
     {
         _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
         _passwordHasher = new Pbkdf2PasswordHasher();
+        _timeProvider = TimeProvider.System;
     }
 
     public AuthService(
         AppDbContext context,
         IPasswordHasher? passwordHasher = null,
-        ICurrentUserSession? currentUserSession = null)
+        ICurrentUserSession? currentUserSession = null,
+        TimeProvider? timeProvider = null)
     {
         _sharedContext = context ?? throw new ArgumentNullException(nameof(context));
         _passwordHasher = passwordHasher ?? new Pbkdf2PasswordHasher();
         _currentUserSession = currentUserSession;
+        _timeProvider = timeProvider ?? TimeProvider.System;
+    }
+
+    public void ClearLoginLockout(int employeeId)
+    {
+        lock (_lockoutSync)
+        {
+            _lockoutStates.Remove(employeeId);
+        }
+    }
+
+    private static string FormatArabicDuration(TimeSpan duration)
+    {
+        var totalSeconds = Math.Max(1, (int)Math.Ceiling(duration.TotalSeconds));
+        if (totalSeconds < 60)
+        {
+            return totalSeconds == 1
+                ? "ثانية واحدة"
+                : totalSeconds == 2
+                    ? "ثانيتين"
+                    : $"{totalSeconds} ثانية";
+        }
+
+        var minutes = totalSeconds / 60;
+        var remainingSeconds = totalSeconds % 60;
+        string minutePart = minutes == 1
+            ? "دقيقة واحدة"
+            : minutes == 2
+                ? "دقيقتين"
+                : minutes <= 10
+                    ? $"{minutes} دقائق"
+                    : $"{minutes} دقيقة";
+
+        if (remainingSeconds == 0)
+        {
+            return minutePart;
+        }
+
+        return $"{minutePart} و {remainingSeconds} ثانية";
+    }
+
+    private static string FormatRemainingAttemptsMessage(int remainingAttempts)
+    {
+        string attemptsText = remainingAttempts switch
+        {
+            1 => "محاولة واحدة متبقية",
+            2 => "محاولتان متبقيتان",
+            _ => $"{remainingAttempts} محاولات متبقية"
+        };
+
+        return $"كلمة المرور غير صحيحة. ({attemptsText} قبل الإيقاف المؤقت لمحاولات الدخول).";
+    }
+
+    private static string FormatLockoutMessage(TimeSpan remaining)
+    {
+        return $"تم إيقاف محاولات الدخول مؤقتاً بسبب تكرار كلمة المرور الخاطئة. يرجى الانتظار {FormatArabicDuration(remaining)} ثم المحاولة مرة أخرى.";
     }
 
     public async Task<IReadOnlyList<LoginEmployeeOption>> GetActiveEmployeesForLoginAsync()
@@ -237,8 +316,9 @@ public class AuthService : IAuthService
     public async Task<AuthResult> AuthenticateAsync(int employeeId, string? password)
     {
         await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
-        var employee = await lease.Context.Employees
-            .AsNoTracking()
+        var context = lease.Context;
+
+        var employee = await context.Employees
             .FirstOrDefaultAsync(e => e.Id == employeeId);
 
         if (employee == null)
@@ -256,9 +336,119 @@ public class AuthService : IAuthService
             return AuthResult.RequireInitialPasswordSetup(CurrentUserSession.CloneSanitized(employee));
         }
 
+        var nowUtc = _timeProvider.GetUtcNow();
+        TimeSpan? activeLockoutRemaining = null;
+        lock (_lockoutSync)
+        {
+            if (_lockoutStates.TryGetValue(employee.Id, out var existingState) &&
+                existingState.LockoutUntilUtc.HasValue &&
+                existingState.LockoutUntilUtc.Value > nowUtc)
+            {
+                activeLockoutRemaining = existingState.LockoutUntilUtc.Value - nowUtc;
+            }
+        }
+
+        if (activeLockoutRemaining.HasValue)
+        {
+            return AuthResult.LockedOut(
+                activeLockoutRemaining.Value,
+                FormatLockoutMessage(activeLockoutRemaining.Value));
+        }
+
         if (!_passwordHasher.VerifyPassword(password, employee.PasswordHash))
         {
-            return AuthResult.Failed(AuthStatus.InvalidCredentials, "كلمة المرور غير صحيحة.");
+            int failureCount;
+            TimeSpan? appliedLockout = null;
+            lock (_lockoutSync)
+            {
+                if (!_lockoutStates.TryGetValue(employee.Id, out var state))
+                {
+                    state = new LoginLockoutState();
+                    _lockoutStates[employee.Id] = state;
+                }
+
+                state.ConsecutiveFailures++;
+                failureCount = state.ConsecutiveFailures;
+
+                if (failureCount >= MaxFailedAttemptsBeforeLockout)
+                {
+                    var tierIndex = Math.Min(
+                        failureCount - MaxFailedAttemptsBeforeLockout,
+                        ProgressiveLockoutDurations.Length - 1);
+                    appliedLockout = ProgressiveLockoutDurations[tierIndex];
+                    state.LockoutUntilUtc = _timeProvider.GetUtcNow() + appliedLockout.Value;
+                }
+                else
+                {
+                    state.LockoutUntilUtc = null;
+                }
+            }
+
+            if (appliedLockout.HasValue)
+            {
+                var lockoutSeconds = Math.Max(1, (int)Math.Ceiling(appliedLockout.Value.TotalSeconds));
+                context.AuditLogs.Add(new AuditLog
+                {
+                    CaseId = null,
+                    ActionType = "قفل مؤقت لتسجيل الدخول",
+                    ActionDescription = $"تم إيقاف محاولات الدخول مؤقتاً للموظف '{employee.Name}' بعد {failureCount} محاولات فاشلة لمدة {FormatArabicDuration(appliedLockout.Value)}",
+                    PerformedById = employee.Id,
+                    PerformedBy = null!,
+                    PerformedByName = employee.Name,
+                    Timestamp = DateTime.Now,
+                    OldValues = null,
+                    NewValues = JsonSerializer.Serialize(new
+                    {
+                        targetEmployeeId = employee.Id,
+                        targetEmployeeName = employee.Name,
+                        FailedAttemptsCount = failureCount,
+                        LockoutSeconds = lockoutSeconds,
+                        IsLockedOut = true
+                    }, ReadableAuditJsonOptions)
+                });
+                await context.SaveChangesAsync();
+
+                return AuthResult.LockedOut(
+                    appliedLockout.Value,
+                    FormatLockoutMessage(appliedLockout.Value));
+            }
+
+            var remainingAttempts = Math.Max(0, MaxFailedAttemptsBeforeLockout - failureCount);
+            context.AuditLogs.Add(new AuditLog
+            {
+                CaseId = null,
+                ActionType = "فشل تسجيل الدخول",
+                ActionDescription = $"محاولة تسجيل دخول فاشلة للموظف '{employee.Name}' (المحاولة {failureCount} من {MaxFailedAttemptsBeforeLockout})",
+                PerformedById = employee.Id,
+                PerformedBy = null!,
+                PerformedByName = employee.Name,
+                Timestamp = DateTime.Now,
+                OldValues = null,
+                NewValues = JsonSerializer.Serialize(new
+                {
+                    targetEmployeeId = employee.Id,
+                    targetEmployeeName = employee.Name,
+                    FailedAttemptsCount = failureCount,
+                    RemainingAttempts = remainingAttempts,
+                    IsLockedOut = false
+                }, ReadableAuditJsonOptions)
+            });
+            await context.SaveChangesAsync();
+
+            return AuthResult.Failed(
+                AuthStatus.InvalidCredentials,
+                FormatRemainingAttemptsMessage(remainingAttempts),
+                remainingAttempts);
+        }
+
+        // Successful password verification resets consecutive failure counter & lockout
+        ClearLoginLockout(employee.Id);
+
+        // Transparently upgrade legacy lower-iteration hashes (e.g., 100k -> 600k OWASP PBKDF2)
+        if (_passwordHasher.NeedsRehash(employee.PasswordHash))
+        {
+            employee.PasswordHash = _passwordHasher.HashPassword(password!);
+            await context.SaveChangesAsync();
         }
 
         var sanitized = CurrentUserSession.CloneSanitized(employee);
@@ -318,6 +508,7 @@ public class AuthService : IAuthService
         });
 
         await context.SaveChangesAsync();
+        ClearLoginLockout(employee.Id);
         return CurrentUserSession.CloneSanitized(employee);
     }
 
@@ -386,6 +577,7 @@ public class AuthService : IAuthService
         });
 
         await context.SaveChangesAsync();
+        ClearLoginLockout(employee.Id);
 
         var sanitized = CurrentUserSession.CloneSanitized(employee);
         if (_currentUserSession?.CurrentUserId == employee.Id)
@@ -438,6 +630,7 @@ public class AuthService : IAuthService
         });
 
         await context.SaveChangesAsync();
+        ClearLoginLockout(target.Id);
 
         if (_currentUserSession?.CurrentUserId == target.Id)
         {

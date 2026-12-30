@@ -43,15 +43,22 @@ public partial class CaseDetailWindow : Window
     private List<IssueCategory> _allCategories = new();
     private List<IssueCategory> _activeCategories = new();
     private Case? _currentCase; // Null for new cases, existing for editing
+    private List<Employee> _activeEmployees = new();
+    private List<Employee> _allEmployees = new();
     private string? _originalSubscriberNumber;
     private string? _originalPhone;
     private DateTime? _originalReceivedDate;
+    private DateTime? _originalLastReadingDate;
     private int? _pendingFocusCorrespondenceId;
     private bool _isLoading;
     private bool _isSaving;
     private bool _isProcessingChildAction;
+    private bool _hasUnsavedChanges;
+    private bool _bypassCloseGuard;
 
     public bool HasChildChanges { get; private set; }
+    public List<Case> CreatedCases { get; } = new();
+    public Case? SavedCase => _currentCase ?? CreatedCases.LastOrDefault();
 
     public CaseDetailWindow(
         ICaseService caseService,
@@ -74,6 +81,7 @@ public partial class CaseDetailWindow : Window
                 if (!_isLoading)
                 {
                     ValidationHelper.ValidateSubscriberNumber(tb, isRequired: false);
+                    MarkDirty();
                 }
             });
 
@@ -81,7 +89,114 @@ public partial class CaseDetailWindow : Window
 
         this.SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
         this.Loaded += CaseDetailWindow_Loaded;
+        this.Closing += CaseDetailWindow_Closing;
+        this.PreviewKeyDown += CaseDetailWindow_PreviewKeyDown;
         AuditLogDataGrid.MouseDoubleClick += AuditLogDataGrid_MouseDoubleClick;
+    }
+
+    private void MarkDirty()
+    {
+        if (!_isLoading)
+        {
+            _hasUnsavedChanges = true;
+        }
+    }
+
+    private void CloseSafely(bool? dialogResult)
+    {
+        if (!IsLoaded)
+        {
+            return;
+        }
+
+        if (dialogResult.HasValue && System.Windows.Interop.ComponentDispatcher.IsThreadModal)
+        {
+            try
+            {
+                DialogResult = dialogResult;
+                return;
+            }
+            catch (InvalidOperationException)
+            {
+                // Fall back to Close() if window is not modal
+            }
+        }
+
+        Close();
+    }
+
+    private void CaseDetailWindow_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            if (CategoryComboBox.IsDropDownOpen ||
+                StatusComboBox.IsDropDownOpen ||
+                PriorityComboBox.IsDropDownOpen ||
+                ResponsibleEmployeeComboBox.IsDropDownOpen ||
+                ReceivedDatePicker.IsDropDownOpen ||
+                LastReadingDatePicker.IsDropDownOpen)
+            {
+                return;
+            }
+
+            e.Handled = true;
+            Close();
+        }
+    }
+
+    private void CancelButton_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
+    }
+
+    private void CaseDetailWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_isSaving)
+        {
+            e.Cancel = true;
+            return;
+        }
+
+        if (_bypassCloseGuard || !_hasUnsavedChanges)
+        {
+            return;
+        }
+
+        // Guardrail: ALWAYS cancel synchronously before showing dialog or running async save
+        e.Cancel = true;
+
+        var choice = ArabicConfirmDialog.ShowThreeChoice(
+            this,
+            "تعديلات غير محفوظة",
+            "في تعديلات مش محفوظة على المشكلة الحالية.\nعايز تحفظ التعديلات قبل إغلاق النافذة؟",
+            primaryButtonText: "حفظ التعديلات",
+            secondaryButtonText: "تجاهل والإغلاق",
+            cancelButtonText: "رجوع",
+            tone: ArabicConfirmTone.Warning,
+            isPrimaryDestructive: false,
+            isSecondaryDestructive: true);
+
+        if (choice == ArabicConfirmResult.Primary)
+        {
+            _ = SaveAndCloseFromClosingGuardAsync();
+        }
+        else if (choice == ArabicConfirmResult.Secondary)
+        {
+            _hasUnsavedChanges = false;
+            _bypassCloseGuard = true;
+            CloseSafely(CreatedCases.Count > 0 || HasChildChanges ? true : false);
+        }
+    }
+
+    private async Task SaveAndCloseFromClosingGuardAsync()
+    {
+        bool saved = await SaveCaseAsync(openNewAfterSave: false);
+        if (saved && IsLoaded)
+        {
+            _hasUnsavedChanges = false;
+            _bypassCloseGuard = true;
+            CloseSafely(true);
+        }
     }
 
     public void FocusCorrespondenceOnLoad(int correspondenceId)
@@ -98,6 +213,24 @@ public partial class CaseDetailWindow : Window
             if (!_isLoading)
             {
                 ValidationHelper.ValidateRequiredField(CustomerNameTextBox, "اسم العميل");
+                MarkDirty();
+            }
+        };
+
+        TitleTextBox.TextChanged += (_, _) =>
+        {
+            if (!_isLoading)
+            {
+                ValidationHelper.ClearValidationError(TitleTextBox);
+                MarkDirty();
+            }
+        };
+
+        AddressTextBox.TextChanged += (_, _) =>
+        {
+            if (!_isLoading)
+            {
+                MarkDirty();
             }
         };
 
@@ -106,6 +239,15 @@ public partial class CaseDetailWindow : Window
             if (!_isLoading)
             {
                 ValidationHelper.ValidateRequiredField(ProblemDescriptionTextBox, "وصف المشكلة");
+                MarkDirty();
+            }
+        };
+
+        ActionsTakenTextBox.TextChanged += (_, _) =>
+        {
+            if (!_isLoading)
+            {
+                MarkDirty();
             }
         };
 
@@ -124,6 +266,7 @@ public partial class CaseDetailWindow : Window
             {
                 ValidationHelper.ValidatePhoneNumber(PhoneTextBox, isRequired: false);
             }
+            MarkDirty();
         };
 
         LastMeterReadingTextBox.TextChanged += (_, _) =>
@@ -141,6 +284,7 @@ public partial class CaseDetailWindow : Window
             {
                 ValidationHelper.ValidateMeterReading(LastMeterReadingTextBox);
             }
+            MarkDirty();
         };
 
         DebtAmountTextBox.TextChanged += (_, _) =>
@@ -158,6 +302,7 @@ public partial class CaseDetailWindow : Window
             {
                 ValidationHelper.ValidateDebtAmount(DebtAmountTextBox);
             }
+            MarkDirty();
         };
 
         CategoryComboBox.SelectionChanged += (_, _) =>
@@ -165,6 +310,7 @@ public partial class CaseDetailWindow : Window
             if (!_isLoading)
             {
                 ValidationHelper.ValidateRequiredComboBox(CategoryComboBox, "التصنيف");
+                MarkDirty();
             }
         };
 
@@ -173,6 +319,15 @@ public partial class CaseDetailWindow : Window
             if (!_isLoading)
             {
                 ValidationHelper.ValidateRequiredComboBox(PriorityComboBox, "الأولوية");
+                MarkDirty();
+            }
+        };
+
+        ResponsibleEmployeeComboBox.SelectionChanged += (_, _) =>
+        {
+            if (!_isLoading)
+            {
+                MarkDirty();
             }
         };
 
@@ -189,8 +344,28 @@ public partial class CaseDetailWindow : Window
             }
             else
             {
-                ValidationHelper.ValidateRequiredDatePicker(ReceivedDatePicker, "تاريخ الاستلام");
+                ValidationHelper.ValidateRequiredNotFutureDatePicker(
+                    ReceivedDatePicker,
+                    "تاريخ الاستلام",
+                    _originalReceivedDate,
+                    out _);
             }
+            MarkDirty();
+        };
+
+        LastReadingDatePicker.SelectedDateChanged += (_, _) =>
+        {
+            if (_isLoading)
+            {
+                return;
+            }
+
+            ValidationHelper.ValidateDateNotInFuture(
+                LastReadingDatePicker,
+                "تاريخ آخر قراءة",
+                _originalLastReadingDate,
+                out _);
+            MarkDirty();
         };
     }
 
@@ -217,6 +392,7 @@ public partial class CaseDetailWindow : Window
         ValidationHelper.ClearValidationError(StatusComboBox);
         ValidationHelper.ClearValidationError(PriorityComboBox);
         ValidationHelper.ClearValidationError(ReceivedDatePicker);
+        ValidationHelper.ClearValidationError(LastReadingDatePicker);
         ValidationHelper.ClearValidationError(ProblemDescriptionTextBox);
         ValidationHelper.ClearValidationError(LastMeterReadingTextBox);
         ValidationHelper.ClearValidationError(DebtAmountTextBox);
@@ -247,6 +423,8 @@ public partial class CaseDetailWindow : Window
                 // Load active & all employees for responsible employee picker
                 activeEmployees = (await _employeeService.GetActiveEmployeesAsync()).ToList();
                 allEmployees = (await _employeeService.GetAllEmployeesAsync()).ToList();
+                _activeEmployees = activeEmployees;
+                _allEmployees = allEmployees;
             }
             catch (Exception ex)
             {
@@ -263,71 +441,16 @@ public partial class CaseDetailWindow : Window
                 var initialDisplayNum = CaseNumberHelper.GetDisplayNumber(_currentCase);
                 Title = $"تفاصيل المشكلة — {initialDisplayNum}";
 
-                // Load full case details including logs
+                // Load full case details including logs & up-to-date RowVersion
                 var fullCase = await _caseService.GetCaseByIdAsync(_currentCase.Id);
                 if (fullCase == null)
                 {
                     WpfMessageBox.Show("مش لاقيين تفاصيل المشكلة دي في قاعدة البيانات.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    _bypassCloseGuard = true;
                     Close();
                     return;
                 }
-                _currentCase = fullCase;
-
-                var fullDisplayNum = CaseNumberHelper.GetDisplayNumber(_currentCase);
-                Title = $"تفاصيل المشكلة — {fullDisplayNum}";
-                if (CaseNumberBadgeTextBlock != null && CaseNumberHeaderBanner != null)
-                {
-                    CaseNumberBadgeTextBlock.Text = fullDisplayNum;
-                    CaseNumberHeaderBanner.Visibility = Visibility.Visible;
-                }
-
-                // Preserve original values for legacy-safe editing
-                _originalSubscriberNumber = _currentCase.SubscriberNumber;
-                _originalPhone = _currentCase.Phone;
-                _originalReceivedDate = _currentCase.ReceivedDate;
-
-                // Preserve any legacy non-standard status value in the dropdown
-                var normalizedStatus = NormalizeStatus(_currentCase.Status);
-                if (!statusList.Contains(normalizedStatus))
-                {
-                    statusList.Add(normalizedStatus);
-                    StatusComboBox.ItemsSource = null;
-                    StatusComboBox.ItemsSource = statusList;
-                }
-
-                // Populate fields
-                CustomerNameTextBox.Text = _currentCase.CustomerName;
-                TitleTextBox.Text = _currentCase.Title ?? string.Empty;
-                SubscriberNumberInputHelper.SetTextWithoutMasking(SubscriberNumberTextBox, _currentCase.SubscriberNumber);
-                PhoneTextBox.Text = _currentCase.Phone ?? string.Empty;
-                AddressTextBox.Text = _currentCase.Address ?? string.Empty;
-                ReceivedDatePicker.SelectedDate = _currentCase.ReceivedDate;
-                var editCategoryOptions = CategoryPickerOption.BuildOptions(
-                    _activeCategories,
-                    _currentCase.CategoryId,
-                    _currentCase.Category,
-                    _allCategories);
-                CategoryComboBox.ItemsSource = editCategoryOptions;
-                CategoryComboBox.SelectedValue = _currentCase.CategoryId;
-                StatusComboBox.SelectedItem = normalizedStatus;
-                PriorityComboBox.SelectedItem = CasePriorities.Normalize(_currentCase.Priority);
-
-                var responsibleOptions = EmployeePickerOption.BuildOptions(
-                    activeEmployees,
-                    _currentCase.ResponsibleEmployeeId,
-                    _currentCase.ResponsibleEmployee,
-                    allEmployees);
-                ResponsibleEmployeeComboBox.ItemsSource = responsibleOptions;
-                ResponsibleEmployeeComboBox.SelectedItem =
-                    responsibleOptions.FirstOrDefault(o => o.Id == _currentCase.ResponsibleEmployeeId) ?? responsibleOptions[0];
-
-                ProblemDescriptionTextBox.Text = _currentCase.ProblemDescription ?? string.Empty;
-                ActionsTakenTextBox.Text = _currentCase.ActionsTaken ?? string.Empty;
-                LastMeterReadingTextBox.Text = _currentCase.LastMeterReading?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
-                LastReadingDatePicker.SelectedDate = _currentCase.LastReadingDate;
-                DebtAmountTextBox.Text = _currentCase.DebtAmount?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
-
-                BindSavedChildCollections(_currentCase);
+                PopulateFormForEdit(fullCase, statusList);
 
                 if (_pendingFocusCorrespondenceId.HasValue)
                 {
@@ -338,32 +461,12 @@ public partial class CaseDetailWindow : Window
             }
             else // Add mode
             {
-                Title = "إضافة مشكلة جديدة";
-                if (CaseNumberHeaderBanner != null)
-                {
-                    CaseNumberHeaderBanner.Visibility = Visibility.Collapsed;
-                }
-                _originalSubscriberNumber = null;
-                _originalPhone = null;
-                _originalReceivedDate = null;
-
-                StatusComboBox.SelectedItem = "جديدة";
-                PriorityComboBox.SelectedItem = CasePriorities.Default;
-                ReceivedDatePicker.SelectedDate = DateTime.Now;
-
-                var responsibleOptions = EmployeePickerOption.BuildOptions(activeEmployees);
-                ResponsibleEmployeeComboBox.ItemsSource = responsibleOptions;
-                ResponsibleEmployeeComboBox.SelectedItem = responsibleOptions[0];
-
-                RefreshDraftAttachmentsGrid();
-                CorrespondencesDataGrid.ItemsSource = null;
-                UpdateCorrespondencesEmptyState(isNewCase: true, 0);
-                AuditLogDataGrid.ItemsSource = null;
-                UpdateAuditLogEmptyState(isNewCase: true, 0);
+                ResetFormForNewCaseInternal();
             }
 
             ClearAllValidationErrors();
             UpdateActionButtonsForMode();
+            _hasUnsavedChanges = false;
         }
         catch (Exception ex)
         {
@@ -372,6 +475,150 @@ public partial class CaseDetailWindow : Window
                 "خطأ في التحميل",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void PopulateFormForEdit(Case fullCase, List<string> statusList)
+    {
+        _currentCase = fullCase;
+
+        var fullDisplayNum = CaseNumberHelper.GetDisplayNumber(_currentCase);
+        Title = $"تفاصيل المشكلة — {fullDisplayNum}";
+        if (CaseNumberBadgeTextBlock != null && CaseNumberHeaderBanner != null)
+        {
+            CaseNumberBadgeTextBlock.Text = fullDisplayNum;
+            CaseNumberHeaderBanner.Visibility = Visibility.Visible;
+        }
+
+        // Preserve original values for legacy-safe editing
+        _originalSubscriberNumber = _currentCase.SubscriberNumber;
+        _originalPhone = _currentCase.Phone;
+        _originalReceivedDate = _currentCase.ReceivedDate;
+        _originalLastReadingDate = _currentCase.LastReadingDate;
+
+        // Preserve any legacy non-standard status value in the dropdown
+        var normalizedStatus = NormalizeStatus(_currentCase.Status);
+        if (!statusList.Contains(normalizedStatus))
+        {
+            statusList.Add(normalizedStatus);
+            StatusComboBox.ItemsSource = null;
+            StatusComboBox.ItemsSource = statusList;
+        }
+
+        // Populate fields
+        CustomerNameTextBox.Text = _currentCase.CustomerName;
+        TitleTextBox.Text = _currentCase.Title ?? string.Empty;
+        SubscriberNumberInputHelper.SetTextWithoutMasking(SubscriberNumberTextBox, _currentCase.SubscriberNumber);
+        PhoneTextBox.Text = _currentCase.Phone ?? string.Empty;
+        AddressTextBox.Text = _currentCase.Address ?? string.Empty;
+        ReceivedDatePicker.SelectedDate = _currentCase.ReceivedDate;
+        var editCategoryOptions = CategoryPickerOption.BuildOptions(
+            _activeCategories,
+            _currentCase.CategoryId,
+            _currentCase.Category,
+            _allCategories);
+        CategoryComboBox.ItemsSource = editCategoryOptions;
+        CategoryComboBox.SelectedValue = _currentCase.CategoryId;
+        StatusComboBox.SelectedItem = normalizedStatus;
+        PriorityComboBox.SelectedItem = CasePriorities.Normalize(_currentCase.Priority);
+
+        var responsibleOptions = EmployeePickerOption.BuildOptions(
+            _activeEmployees,
+            _currentCase.ResponsibleEmployeeId,
+            _currentCase.ResponsibleEmployee,
+            _allEmployees);
+        ResponsibleEmployeeComboBox.ItemsSource = responsibleOptions;
+        ResponsibleEmployeeComboBox.SelectedItem =
+            responsibleOptions.FirstOrDefault(o => o.Id == _currentCase.ResponsibleEmployeeId) ?? responsibleOptions[0];
+
+        ProblemDescriptionTextBox.Text = _currentCase.ProblemDescription ?? string.Empty;
+        ActionsTakenTextBox.Text = _currentCase.ActionsTaken ?? string.Empty;
+        LastMeterReadingTextBox.Text = _currentCase.LastMeterReading?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+        LastReadingDatePicker.SelectedDate = _currentCase.LastReadingDate;
+        DebtAmountTextBox.Text = _currentCase.DebtAmount?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+
+        BindSavedChildCollections(_currentCase);
+    }
+
+    private void ResetFormForNewCaseInternal()
+    {
+        _currentCase = null;
+        Title = CreatedCases.Count > 0
+            ? $"إضافة مشكلة جديدة (تم حفظ {CreatedCases.Count})"
+            : "إضافة مشكلة جديدة";
+        if (CaseNumberHeaderBanner != null)
+        {
+            CaseNumberHeaderBanner.Visibility = Visibility.Collapsed;
+        }
+        _originalSubscriberNumber = null;
+        _originalPhone = null;
+        _originalReceivedDate = null;
+        _originalLastReadingDate = null;
+
+        CustomerNameTextBox.Text = string.Empty;
+        TitleTextBox.Text = string.Empty;
+        SubscriberNumberInputHelper.SetTextWithoutMasking(SubscriberNumberTextBox, string.Empty);
+        PhoneTextBox.Text = string.Empty;
+        AddressTextBox.Text = string.Empty;
+        ProblemDescriptionTextBox.Text = string.Empty;
+        ActionsTakenTextBox.Text = string.Empty;
+        LastMeterReadingTextBox.Text = string.Empty;
+        LastReadingDatePicker.SelectedDate = null;
+        DebtAmountTextBox.Text = string.Empty;
+
+        CategoryComboBox.ItemsSource = CategoryPickerOption.BuildOptions(_activeCategories);
+        CategoryComboBox.SelectedItem = null;
+        StatusComboBox.SelectedItem = "جديدة";
+        PriorityComboBox.SelectedItem = CasePriorities.Default;
+        ReceivedDatePicker.SelectedDate = DateTime.Today;
+
+        var responsibleOptions = EmployeePickerOption.BuildOptions(_activeEmployees);
+        ResponsibleEmployeeComboBox.ItemsSource = responsibleOptions;
+        ResponsibleEmployeeComboBox.SelectedItem = responsibleOptions[0];
+
+        _draftAttachments.Clear();
+        RefreshDraftAttachmentsGrid();
+        CorrespondencesDataGrid.ItemsSource = null;
+        CorrespondencesTabItem.Header = "المراسلات";
+        UpdateCorrespondencesEmptyState(isNewCase: true, 0);
+        AuditLogDataGrid.ItemsSource = null;
+        UpdateAuditLogEmptyState(isNewCase: true, 0);
+
+        if (DetailTabControl != null && DetailsTabItem != null)
+        {
+            DetailTabControl.SelectedItem = DetailsTabItem;
+        }
+
+        ClearAllValidationErrors();
+        UpdateActionButtonsForMode();
+        _hasUnsavedChanges = false;
+    }
+
+    private async Task ReloadFullCaseAfterConflictAsync(int caseId)
+    {
+        var fresh = await _caseService.GetCaseByIdAsync(caseId);
+        if (fresh == null)
+        {
+            WpfMessageBox.Show("المشكلة دي اتحذفت من قاعدة البيانات.", "غير موجودة", MessageBoxButton.OK, MessageBoxImage.Warning);
+            _hasUnsavedChanges = false;
+            _bypassCloseGuard = true;
+            CloseSafely(false);
+            return;
+        }
+
+        _isLoading = true;
+        try
+        {
+            var statusList = new List<string>(DefaultStatuses);
+            StatusComboBox.ItemsSource = statusList;
+            PopulateFormForEdit(fresh, statusList);
+            ClearAllValidationErrors();
+            UpdateActionButtonsForMode();
+            _hasUnsavedChanges = false;
         }
         finally
         {
@@ -461,44 +708,111 @@ public partial class CaseDetailWindow : Window
         UpdateAttachmentsEmptyState(isNewCase: true, _draftAttachments.Count);
     }
 
+    private void AttachmentsDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        UpdateActionButtonsForMode();
+    }
+
+    private void CorrespondencesDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        UpdateActionButtonsForMode();
+    }
+
+    private void AuditLogDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        UpdateActionButtonsForMode();
+    }
+
     private void UpdateActionButtonsForMode()
     {
         bool hasSavedCase = IsEditMode;
+        bool hasAttachmentSelection = AttachmentsDataGrid?.SelectedItem != null;
+        bool hasSavedAttachmentSelection = hasSavedCase && AttachmentsDataGrid?.SelectedItem is Attachment;
+        bool hasCorrespondenceSelection = hasSavedCase && CorrespondencesDataGrid?.SelectedItem is Correspondence;
+        bool hasAuditSelection = hasSavedCase && AuditLogDataGrid?.SelectedItem is AuditLog;
 
+        if (SaveAndAddNewButton != null)
+        {
+            SaveAndAddNewButton.Visibility = hasSavedCase ? Visibility.Collapsed : Visibility.Visible;
+        }
         if (OpenCaseFolderButton != null)
         {
             OpenCaseFolderButton.IsEnabled = hasSavedCase;
+            OpenCaseFolderButton.ToolTip = hasSavedCase
+                ? "فتح مجلد مرفقات هذه القضية على الجهاز"
+                : "احفظ المشكلة أولاً لفتح مجلد مرفقاتها";
         }
         if (BackupAttachmentsZipButton != null)
         {
             BackupAttachmentsZipButton.IsEnabled = hasSavedCase;
+            BackupAttachmentsZipButton.ToolTip = hasSavedCase
+                ? "حفظ جميع مرفقات هذه القضية في ملف مضغوط ZIP"
+                : "احفظ المشكلة أولاً لعمل نسخة مضغوطة من المرفقات";
+        }
+        if (OpenAttachmentFileButton != null)
+        {
+            OpenAttachmentFileButton.IsEnabled = hasAttachmentSelection;
+            OpenAttachmentFileButton.ToolTip = hasAttachmentSelection
+                ? "فتح الملف المحدد مباشرة (Enter)"
+                : "اختر مرفقاً من الجدول لفتحه";
+        }
+        if (OpenAttachmentLocationButton != null)
+        {
+            OpenAttachmentLocationButton.IsEnabled = hasAttachmentSelection;
+            OpenAttachmentLocationButton.ToolTip = hasAttachmentSelection
+                ? "فتح المجلد المحتوي على الملف وتحديده في المستكشف"
+                : "اختر مرفقاً من الجدول لفتح موقعه";
         }
         if (AttachmentDetailsButton != null)
         {
-            AttachmentDetailsButton.IsEnabled = hasSavedCase;
+            AttachmentDetailsButton.IsEnabled = hasSavedAttachmentSelection;
+            AttachmentDetailsButton.ToolTip = !hasSavedCase
+                ? "تفاصيل المرفق متاحة بعد حفظ المشكلة"
+                : hasSavedAttachmentSelection
+                    ? "عرض بيانات ومسار المرفق المحدد"
+                    : "اختر مرفقاً من الجدول لعرض تفاصيله";
         }
         if (AttachmentDetailsContextMenuItem != null)
         {
-            AttachmentDetailsContextMenuItem.IsEnabled = hasSavedCase;
+            AttachmentDetailsContextMenuItem.IsEnabled = hasSavedAttachmentSelection;
         }
         if (RemoveAttachmentButton != null)
         {
+            RemoveAttachmentButton.IsEnabled = hasAttachmentSelection;
             RemoveAttachmentButton.Content = hasSavedCase ? "🗑 حذف مرفق" : "🗑 إزالة";
-            RemoveAttachmentButton.ToolTip = hasSavedCase
-                ? "حذف المرفق المحدد من المشكلة"
-                : "إزالة الملف المحدد من قائمة المرفقات المجهزة قبل الحفظ";
+            RemoveAttachmentButton.ToolTip = !hasAttachmentSelection
+                ? "اختر مرفقاً من الجدول لحذفه أو إزالته"
+                : hasSavedCase
+                    ? "حذف المرفق المحدد من المشكلة"
+                    : "إزالة الملف المحدد من قائمة المرفقات المجهزة قبل الحفظ";
         }
         if (RemoveAttachmentContextMenuItem != null)
         {
+            RemoveAttachmentContextMenuItem.IsEnabled = hasAttachmentSelection;
             RemoveAttachmentContextMenuItem.Header = hasSavedCase ? "🗑 حذف مرفق" : "🗑 إزالة";
         }
         if (AddCorrespondenceButton != null)
         {
             AddCorrespondenceButton.IsEnabled = hasSavedCase;
+            AddCorrespondenceButton.ToolTip = hasSavedCase
+                ? "إضافة مراسلة جديدة برقم سنوي تلقائي"
+                : "احفظ المشكلة أولاً لإضافة مراسلات";
         }
         if (EditCorrespondenceButton != null)
         {
-            EditCorrespondenceButton.IsEnabled = hasSavedCase;
+            EditCorrespondenceButton.IsEnabled = hasCorrespondenceSelection;
+            EditCorrespondenceButton.ToolTip = !hasSavedCase
+                ? "احفظ المشكلة أولاً لإدارة المراسلات"
+                : hasCorrespondenceSelection
+                    ? "تعديل المراسلة المحددة أو تسجيل الرد"
+                    : "اختر مراسلة من الجدول لتعديلها";
+        }
+        if (ViewAuditLogDetailsButton != null)
+        {
+            ViewAuditLogDetailsButton.IsEnabled = hasAuditSelection;
+            ViewAuditLogDetailsButton.ToolTip = hasAuditSelection
+                ? "عرض فروق القيم القديمة والجديدة باللغة العربية (أو انقر مرتين على الصف)"
+                : "اختر حركة من سجل التدقيق لعرض تفاصيلها";
         }
     }
 
@@ -686,6 +1000,11 @@ public partial class CaseDetailWindow : Window
             }
 
             RefreshDraftAttachmentsGrid();
+            if (addedCount > 0)
+            {
+                MarkDirty();
+            }
+            UpdateActionButtonsForMode();
 
             if (skippedDirectories > 0)
             {
@@ -904,6 +1223,8 @@ public partial class CaseDetailWindow : Window
 
             _draftAttachments.Remove(draft);
             RefreshDraftAttachmentsGrid();
+            MarkDirty();
+            UpdateActionButtonsForMode();
             return;
         }
 
@@ -922,7 +1243,14 @@ public partial class CaseDetailWindow : Window
             ? $"هل أنت متأكد من حذف المرفق '{attachment.FileName}'؟\nسيتم حذف السجل وحذف النسخة المحفوظة داخل مجلد مرفقات البرنامج."
             : $"هل أنت متأكد من حذف المرفق '{attachment.FileName}'؟\nسيتم حذف السجل من البرنامج فقط، والملف الأصلي هيفضل موجود في مكانه بدون حذف.";
 
-        if (WpfMessageBox.Show(confirmMessage, "تأكيد الحذف", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (!ArabicConfirmDialog.Confirm(
+            this,
+            "تأكيد حذف المرفق",
+            confirmMessage,
+            confirmButtonText: "نعم، حذف المرفق",
+            cancelButtonText: "إلغاء",
+            tone: ArabicConfirmTone.Danger,
+            isDestructive: true))
         {
             return;
         }
@@ -1313,6 +1641,7 @@ public partial class CaseDetailWindow : Window
         if (!_isLoading)
         {
             ValidationHelper.ValidateRequiredComboBox(StatusComboBox, "الحالة");
+            MarkDirty();
         }
     }
 
@@ -1347,13 +1676,33 @@ public partial class CaseDetailWindow : Window
 
     private async void SaveButton_Click(object sender, RoutedEventArgs e)
     {
+        bool saved = await SaveCaseAsync(openNewAfterSave: false);
+        if (saved && IsLoaded)
+        {
+            _hasUnsavedChanges = false;
+            _bypassCloseGuard = true;
+            CloseSafely(true);
+        }
+    }
+
+    private async void SaveAndAddNewButton_Click(object sender, RoutedEventArgs e)
+    {
+        await SaveCaseAsync(openNewAfterSave: true);
+    }
+
+    private async Task<bool> SaveCaseAsync(bool openNewAfterSave)
+    {
         if (_isSaving || _isProcessingChildAction)
         {
-            return;
+            return false;
         }
 
         _isSaving = true;
         SaveButton.IsEnabled = false;
+        if (SaveAndAddNewButton != null)
+        {
+            SaveAndAddNewButton.IsEnabled = false;
+        }
 
         try
         {
@@ -1364,7 +1713,7 @@ public partial class CaseDetailWindow : Window
                     "خطأ في المستخدم",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
-                return;
+                return false;
             }
 
             bool isNewCase = _currentCase == null;
@@ -1421,14 +1770,28 @@ public partial class CaseDetailWindow : Window
                 RecordInvalid(PriorityComboBox, "• أولوية المشكلة مطلوبة");
             }
 
-            // 6. Received Date (required on new cases / edited dates; preserve untouched legacy null on edit)
+            // 6. Received Date (required & not future; preserve untouched legacy null/date on edit)
             if (IsUnchangedNullLegacyReceivedDate())
             {
                 ValidationHelper.ClearValidationError(ReceivedDatePicker);
             }
-            else if (!ValidationHelper.ValidateRequiredDatePicker(ReceivedDatePicker, "تاريخ الاستلام"))
+            else if (!ValidationHelper.ValidateRequiredNotFutureDatePicker(
+                ReceivedDatePicker,
+                "تاريخ الاستلام",
+                isNewCase ? null : _originalReceivedDate,
+                out var receivedDateError))
             {
-                RecordInvalid(ReceivedDatePicker, "• تاريخ الاستلام مطلوب");
+                RecordInvalid(ReceivedDatePicker, $"• {receivedDateError ?? "تاريخ الاستلام غير صالح"}");
+            }
+
+            // 6b. Last Reading Date (optional & not future; preserve untouched legacy date on edit)
+            if (!ValidationHelper.ValidateDateNotInFuture(
+                LastReadingDatePicker,
+                "تاريخ آخر قراءة",
+                isNewCase ? null : _originalLastReadingDate,
+                out var lastReadingDateError))
+            {
+                RecordInvalid(LastReadingDatePicker, $"• {lastReadingDateError ?? "تاريخ آخر قراءة غير صالح"}");
             }
 
             // 7. Subscriber Number (optional; preserve untouched legacy value; otherwise strict 14-digit canonical format)
@@ -1517,7 +1880,7 @@ public partial class CaseDetailWindow : Window
                 }
                 ValidationHelper.ShowValidationSummary(errors);
                 firstInvalidControl?.Focus();
-                return;
+                return false;
             }
 
             // Non-blocking duplicate SubscriberNumber warning before creating/saving the case
@@ -1532,7 +1895,7 @@ public partial class CaseDetailWindow : Window
                 if (matchingCases.Count > 0 &&
                     !SubscriberNumberInputHelper.ConfirmDuplicateSubscriberNumber(subscriberNumberToSave, matchingCases))
                 {
-                    return;
+                    return false;
                 }
             }
 
@@ -1562,7 +1925,23 @@ public partial class CaseDetailWindow : Window
             }
             else
             {
-                caseToSave = _currentCase!;
+                // Build a detached payload carrying loaded RowVersion so _currentCase is never mutated if save fails/conflicts
+                caseToSave = new Case
+                {
+                    Id = _currentCase!.Id,
+                    CaseNumber = _currentCase.CaseNumber,
+                    RowVersion = _currentCase.RowVersion,
+                    CreatedDate = _currentCase.CreatedDate,
+                    CreatedById = _currentCase.CreatedById,
+                    CreatedBy = null!,
+                    SolvedDate = _currentCase.SolvedDate,
+                    SolvedById = _currentCase.SolvedById,
+                    CustomerName = trimmedCustomerName,
+                    CategoryId = selectedCategory!.Id,
+                    Category = null!,
+                    Status = normalizedStatusToSave,
+                    Priority = normalizedPriorityToSave
+                };
             }
 
             // Populate the case object from the form
@@ -1591,7 +1970,9 @@ public partial class CaseDetailWindow : Window
             {
                 if (isNewCase)
                 {
-                    _currentCase = await _caseService.CreateCaseAsync(caseToSave, App.CurrentUser.Id);
+                    var created = await _caseService.CreateCaseAsync(caseToSave, App.CurrentUser.Id);
+                    _currentCase = created;
+                    CreatedCases.Add(created);
                     if (_draftAttachments.Count > 0 && _currentCase != null && _currentCase.Id > 0)
                     {
                         draftAttachmentFailures = await SaveDraftAttachmentsForNewCaseAsync(_currentCase.Id, App.CurrentUser.Id);
@@ -1600,6 +1981,32 @@ public partial class CaseDetailWindow : Window
                 else
                 {
                     await _caseService.UpdateCaseAsync(caseToSave, App.CurrentUser.Id);
+                    // Sync incremented RowVersion & saved metadata back onto _currentCase to prevent false self-conflicts
+                    _currentCase!.CustomerName = caseToSave.CustomerName;
+                    _currentCase.Title = caseToSave.Title;
+                    _currentCase.SubscriberNumber = caseToSave.SubscriberNumber;
+                    _currentCase.Phone = caseToSave.Phone;
+                    _currentCase.Address = caseToSave.Address;
+                    _currentCase.ReceivedDate = caseToSave.ReceivedDate;
+                    _currentCase.CategoryId = caseToSave.CategoryId;
+                    _currentCase.Status = caseToSave.Status;
+                    _currentCase.Priority = caseToSave.Priority;
+                    _currentCase.ResponsibleEmployeeId = caseToSave.ResponsibleEmployeeId;
+                    _currentCase.ResponsibleEmployee = caseToSave.ResponsibleEmployee;
+                    _currentCase.ProblemDescription = caseToSave.ProblemDescription;
+                    _currentCase.ActionsTaken = caseToSave.ActionsTaken;
+                    _currentCase.LastMeterReading = caseToSave.LastMeterReading;
+                    _currentCase.DebtAmount = caseToSave.DebtAmount;
+                    _currentCase.LastReadingDate = caseToSave.LastReadingDate;
+                    _currentCase.ModifiedDate = caseToSave.ModifiedDate;
+                    _currentCase.ModifiedById = caseToSave.ModifiedById;
+                    _currentCase.SolvedDate = caseToSave.SolvedDate;
+                    _currentCase.SolvedById = caseToSave.SolvedById;
+                    _currentCase.RowVersion = caseToSave.RowVersion;
+                    _originalSubscriberNumber = _currentCase.SubscriberNumber;
+                    _originalPhone = _currentCase.Phone;
+                    _originalReceivedDate = _currentCase.ReceivedDate;
+                    _originalLastReadingDate = _currentCase.LastReadingDate;
                 }
             }
 
@@ -1616,17 +2023,57 @@ public partial class CaseDetailWindow : Window
                     MessageBoxImage.Warning);
             }
 
-            DialogResult = true; // This will close the dialog and indicate success
-            Close();
+            _hasUnsavedChanges = false;
+
+            if (isNewCase && openNewAfterSave)
+            {
+                // Guardrail #1: wrap form reset in _isLoading = true so _hasUnsavedChanges stays cleanly false
+                _isLoading = true;
+                try
+                {
+                    ResetFormForNewCaseInternal();
+                }
+                finally
+                {
+                    _isLoading = false;
+                }
+
+                CustomerNameTextBox.Focus();
+            }
+
+            return true;
+        }
+        catch (CaseConcurrencyConflictException conflictEx)
+        {
+            var reloadNow = ArabicConfirmDialog.Confirm(
+                this,
+                "تعارض في التعديل المتزامن",
+                $"{conflictEx.Message}\n\nهل تريد تحديث البيانات الآن لتحميل أحدث نسخة من قاعدة البيانات؟\n(ملاحظة: الضغط على «إلغاء» يبقي النافذة مفتوحة للاحتفاظ بنص تعديلاتك دون الكتابة فوق البيانات الحديثة.)",
+                confirmButtonText: "تحديث البيانات الآن",
+                cancelButtonText: "إلغاء",
+                tone: ArabicConfirmTone.Warning,
+                isDestructive: false);
+
+            if (reloadNow && _currentCase != null && _currentCase.Id > 0)
+            {
+                await ReloadFullCaseAfterConflictAsync(_currentCase.Id);
+            }
+
+            return false;
         }
         catch (Exception ex)
         {
             WpfMessageBox.Show($"حصل خطأ أثناء حفظ البيانات:\n{ex.Message}", "خطأ في الحفظ", MessageBoxButton.OK, MessageBoxImage.Error);
+            return false;
         }
         finally
         {
             _isSaving = false;
             SaveButton.IsEnabled = true;
+            if (SaveAndAddNewButton != null)
+            {
+                SaveAndAddNewButton.IsEnabled = true;
+            }
         }
     }
 

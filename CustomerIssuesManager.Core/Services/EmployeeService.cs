@@ -18,8 +18,23 @@ namespace CustomerIssuesManager.Core.Services
             Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
         };
 
-        private static string SerializeEmployeeAuditSnapshot(Employee employee)
+        private static string SerializeEmployeeAuditSnapshot(Employee employee, bool? temporaryPasswordAssigned = null)
         {
+            if (temporaryPasswordAssigned.HasValue)
+            {
+                return JsonSerializer.Serialize(new
+                {
+                    EmployeeId = employee.Id,
+                    employee.Name,
+                    employee.Position,
+                    employee.PerformanceNumber,
+                    Role = EmployeeRoles.Normalize(employee.Role),
+                    employee.IsActive,
+                    employee.MustChangePassword,
+                    TemporaryPasswordAssigned = temporaryPasswordAssigned.Value
+                }, ReadableAuditJsonOptions);
+            }
+
             return JsonSerializer.Serialize(new
             {
                 EmployeeId = employee.Id,
@@ -34,25 +49,33 @@ namespace CustomerIssuesManager.Core.Services
         private readonly IDbContextFactory<AppDbContext>? _contextFactory;
         private readonly AppDbContext? _sharedContext;
         private readonly ICurrentUserSession? _currentUserSession;
+        private readonly IPasswordHasher _passwordHasher;
 
         [ActivatorUtilitiesConstructor]
         public EmployeeService(
             IDbContextFactory<AppDbContext> contextFactory,
-            ICurrentUserSession currentUserSession)
+            ICurrentUserSession currentUserSession,
+            IPasswordHasher? passwordHasher = null)
         {
             _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
             _currentUserSession = currentUserSession ?? throw new ArgumentNullException(nameof(currentUserSession));
+            _passwordHasher = passwordHasher ?? new Pbkdf2PasswordHasher();
         }
 
         public EmployeeService(IDbContextFactory<AppDbContext> contextFactory)
         {
             _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
+            _passwordHasher = new Pbkdf2PasswordHasher();
         }
 
-        public EmployeeService(AppDbContext context, ICurrentUserSession? currentUserSession = null)
+        public EmployeeService(
+            AppDbContext context,
+            ICurrentUserSession? currentUserSession = null,
+            IPasswordHasher? passwordHasher = null)
         {
             _sharedContext = context ?? throw new ArgumentNullException(nameof(context));
             _currentUserSession = currentUserSession;
+            _passwordHasher = passwordHasher ?? new Pbkdf2PasswordHasher();
         }
 
         private ValueTask<DbContextLease> AcquireContextAsync()
@@ -98,7 +121,35 @@ namespace CustomerIssuesManager.Core.Services
             }
         }
 
-        public async Task<Employee> CreateEmployeeAsync(Employee employee)
+        public Task<Employee> CreateEmployeeAsync(Employee employee)
+        {
+            return CreateEmployeeInternalAsync(employee, temporaryPasswordAssigned: null);
+        }
+
+        public Task<Employee> CreateEmployeeAsync(Employee employee, string temporaryPassword)
+        {
+            _currentUserSession?.EnsureAdmin();
+
+            if (employee == null)
+            {
+                throw new ArgumentNullException(nameof(employee));
+            }
+
+            var policy = _passwordHasher.ValidatePasswordPolicy(temporaryPassword);
+            if (!policy.IsValid)
+            {
+                throw new ArgumentException(
+                    policy.ErrorMessage ?? "يرجى إدخال كلمة مرور مؤقتة صالحة للموظف الجديد.",
+                    nameof(temporaryPassword));
+            }
+
+            employee.PasswordHash = _passwordHasher.HashPassword(temporaryPassword);
+            employee.MustChangePassword = true;
+
+            return CreateEmployeeInternalAsync(employee, temporaryPasswordAssigned: true);
+        }
+
+        private async Task<Employee> CreateEmployeeInternalAsync(Employee employee, bool? temporaryPasswordAssigned)
         {
             _currentUserSession?.EnsureAdmin();
 
@@ -154,7 +205,7 @@ namespace CustomerIssuesManager.Core.Services
                     PerformedByName = actorName,
                     Timestamp = DateTime.Now,
                     OldValues = null,
-                    NewValues = SerializeEmployeeAuditSnapshot(employee)
+                    NewValues = SerializeEmployeeAuditSnapshot(employee, temporaryPasswordAssigned)
                 });
 
                 await context.SaveChangesAsync();

@@ -74,7 +74,7 @@ public class AuthAndRbacTests : IDisposable
         var hash2 = hasher.HashPassword("Secret#123");
 
         Assert.NotEqual(hash1, hash2); // Unique random salts
-        Assert.StartsWith("v1$PBKDF2-SHA256$100000$", hash1, StringComparison.Ordinal);
+        Assert.StartsWith("v1$PBKDF2-SHA256$600000$", hash1, StringComparison.Ordinal);
         Assert.Equal(5, hash1.Split('$').Length);
 
         Assert.True(hasher.VerifyPassword("Secret#123", hash1));
@@ -235,7 +235,7 @@ public class AuthAndRbacTests : IDisposable
     {
         var (factory, _, _) = await CreateMigratedDatabaseAsync("bootstrap_promote");
         var session = new CurrentUserSession();
-        var authService = new AuthService(factory, new Pbkdf2PasswordHasher(), session);
+        var authService = new AuthService(factory, new Pbkdf2PasswordHasher(iterations: 10_000), session);
 
         Assert.False(await authService.HasActiveAdminAsync());
 
@@ -265,7 +265,7 @@ public class AuthAndRbacTests : IDisposable
             await ctx.SaveChangesAsync();
         }
 
-        var emptyAuthService = new AuthService(emptyFactory, new Pbkdf2PasswordHasher(), new CurrentUserSession());
+        var emptyAuthService = new AuthService(emptyFactory, new Pbkdf2PasswordHasher(iterations: 10_000), new CurrentUserSession());
         Assert.False(await emptyAuthService.HasActiveAdminAsync());
 
         var createdAdmin = await emptyAuthService.CompleteInitialAdminSetupAsync(
@@ -285,7 +285,7 @@ public class AuthAndRbacTests : IDisposable
     {
         var (factory, _, _) = await CreateMigratedDatabaseAsync("auth_lifecycle");
         var session = new CurrentUserSession();
-        var hasher = new Pbkdf2PasswordHasher();
+        var hasher = new Pbkdf2PasswordHasher(iterations: 10_000);
         var authService = new AuthService(factory, hasher, session);
         var employeeService = new EmployeeService(factory, session);
 
@@ -360,7 +360,7 @@ public class AuthAndRbacTests : IDisposable
     {
         var (factory, _, _) = await CreateMigratedDatabaseAsync("last_admin_guard");
         var session = new CurrentUserSession();
-        var authService = new AuthService(factory, new Pbkdf2PasswordHasher(), session);
+        var authService = new AuthService(factory, new Pbkdf2PasswordHasher(iterations: 10_000), session);
         var employeeService = new EmployeeService(factory, session);
 
         var admin1 = await authService.CompleteInitialAdminSetupAsync(1, null, null, null, "Admin1#Pass");
@@ -422,7 +422,7 @@ public class AuthAndRbacTests : IDisposable
     {
         var (factory, dbPath, backupDir) = await CreateMigratedDatabaseAsync("rbac_matrix");
         var session = new CurrentUserSession();
-        var hasher = new Pbkdf2PasswordHasher();
+        var hasher = new Pbkdf2PasswordHasher(iterations: 10_000);
         var authService = new AuthService(factory, hasher, session);
         var employeeService = new EmployeeService(factory, session);
         var backupService = new BackupService(dbPath, backupDir, currentUserSession: session);
@@ -594,7 +594,7 @@ public class AuthAndRbacTests : IDisposable
     {
         var (factory, _, _) = await CreateMigratedDatabaseAsync("audit_no_secrets");
         var session = new CurrentUserSession();
-        var hasher = new Pbkdf2PasswordHasher();
+        var hasher = new Pbkdf2PasswordHasher(iterations: 10_000);
         var authService = new AuthService(factory, hasher, session);
         var employeeService = new EmployeeService(factory, session);
 
@@ -738,7 +738,7 @@ public class AuthAndRbacTests : IDisposable
     {
         var (factory, _, _) = await CreateMigratedDatabaseAsync("last_admin_case_insensitive");
         var session = new CurrentUserSession();
-        var authService = new AuthService(factory, new Pbkdf2PasswordHasher(), session);
+        var authService = new AuthService(factory, new Pbkdf2PasswordHasher(iterations: 10_000), session);
         var employeeService = new EmployeeService(factory, session);
 
         var admin = await authService.CompleteInitialAdminSetupAsync(1, null, null, null, "CaseAdmin#123");
@@ -777,7 +777,7 @@ public class AuthAndRbacTests : IDisposable
         var (factory, _, _) = await CreateMigratedDatabaseAsync("last_admin_concurrent");
         var admin1Session = new CurrentUserSession();
         var admin2Session = new CurrentUserSession();
-        var authService = new AuthService(factory, new Pbkdf2PasswordHasher(), admin1Session);
+        var authService = new AuthService(factory, new Pbkdf2PasswordHasher(iterations: 10_000), admin1Session);
         var setupEmployeeService = new EmployeeService(factory, admin1Session);
         var employeeService = new EmployeeService(factory, admin2Session);
 
@@ -851,7 +851,7 @@ public class AuthAndRbacTests : IDisposable
     {
         var (factory, _, _) = await CreateMigratedDatabaseAsync("last_admin_shared_session_race");
         var sharedSession = new CurrentUserSession();
-        var authService = new AuthService(factory, new Pbkdf2PasswordHasher(), sharedSession);
+        var authService = new AuthService(factory, new Pbkdf2PasswordHasher(iterations: 10_000), sharedSession);
         var employeeService = new EmployeeService(factory, sharedSession);
 
         var admin1 = await authService.CompleteInitialAdminSetupAsync(1, null, null, null, "AdminOne#123");

@@ -6,18 +6,34 @@ using System.Security.Cryptography;
 namespace CustomerIssuesManager.Core.Services;
 
 /// <summary>
-/// تشفير والتحقق من كلمات المرور باستخدام PBKDF2-SHA256 المدمج في .NET 8
-/// الصيغة: v1$PBKDF2-SHA256$100000$&lt;saltBase64&gt;$&lt;hashBase64&gt;
+/// تشفير والتحقق من كلمات المرور باستخدام PBKDF2-SHA256 المدمج في .NET 8 (وفق توصية OWASP بـ 600,000 تكرار)
+/// الصيغة: v1$PBKDF2-SHA256$600000$&lt;saltBase64&gt;$&lt;hashBase64&gt;
 /// </summary>
 public sealed class Pbkdf2PasswordHasher : IPasswordHasher
 {
     public const string FormatVersion = "v1";
     public const string AlgorithmName = "PBKDF2-SHA256";
-    public const int DefaultIterations = 100_000;
+    public const int DefaultIterations = 600_000;
     public const int SaltSizeBytes = 16;
     public const int HashSizeBytes = 32;
     public const int MinimumNonWhitespaceLength = 6;
     private const int MaxAllowedIterations = 5_000_000;
+
+    private readonly int _iterations;
+
+    public Pbkdf2PasswordHasher(int iterations = DefaultIterations)
+    {
+        if (iterations <= 0 || iterations > MaxAllowedIterations)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(iterations),
+                $"عدد تكرارات التشفير يجب أن يكون بين 1 و {MaxAllowedIterations}.");
+        }
+
+        _iterations = iterations;
+    }
+
+    public int Iterations => _iterations;
 
     public PasswordValidationResult ValidatePasswordPolicy(string? password)
     {
@@ -53,7 +69,7 @@ public sealed class Pbkdf2PasswordHasher : IPasswordHasher
         var derivedKey = Rfc2898DeriveBytes.Pbkdf2(
             password,
             salt,
-            DefaultIterations,
+            _iterations,
             HashAlgorithmName.SHA256,
             HashSizeBytes);
 
@@ -61,14 +77,54 @@ public sealed class Pbkdf2PasswordHasher : IPasswordHasher
             "$",
             FormatVersion,
             AlgorithmName,
-            DefaultIterations.ToString(CultureInfo.InvariantCulture),
+            _iterations.ToString(CultureInfo.InvariantCulture),
             Convert.ToBase64String(salt),
             Convert.ToBase64String(derivedKey));
     }
 
+    public bool NeedsRehash(string? storedHash)
+    {
+        if (!TryParseStoredHash(storedHash, out var iterations, out _, out _))
+        {
+            return false;
+        }
+
+        return iterations < _iterations;
+    }
+
     public bool VerifyPassword(string? password, string? storedHash)
     {
-        if (string.IsNullOrEmpty(password) || string.IsNullOrWhiteSpace(storedHash))
+        if (string.IsNullOrEmpty(password))
+        {
+            return false;
+        }
+
+        if (!TryParseStoredHash(storedHash, out var iterations, out var salt, out var expectedHash))
+        {
+            return false;
+        }
+
+        var actualHash = Rfc2898DeriveBytes.Pbkdf2(
+            password,
+            salt,
+            iterations,
+            HashAlgorithmName.SHA256,
+            expectedHash.Length);
+
+        return CryptographicOperations.FixedTimeEquals(actualHash, expectedHash);
+    }
+
+    private static bool TryParseStoredHash(
+        string? storedHash,
+        out int iterations,
+        out byte[] salt,
+        out byte[] expectedHash)
+    {
+        iterations = 0;
+        salt = Array.Empty<byte>();
+        expectedHash = Array.Empty<byte>();
+
+        if (string.IsNullOrWhiteSpace(storedHash))
         {
             return false;
         }
@@ -85,15 +141,13 @@ public sealed class Pbkdf2PasswordHasher : IPasswordHasher
             return false;
         }
 
-        if (!int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var iterations) ||
+        if (!int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out iterations) ||
             iterations <= 0 ||
             iterations > MaxAllowedIterations)
         {
             return false;
         }
 
-        byte[] salt;
-        byte[] expectedHash;
         try
         {
             salt = Convert.FromBase64String(parts[3]);
@@ -109,13 +163,6 @@ public sealed class Pbkdf2PasswordHasher : IPasswordHasher
             return false;
         }
 
-        var actualHash = Rfc2898DeriveBytes.Pbkdf2(
-            password,
-            salt,
-            iterations,
-            HashAlgorithmName.SHA256,
-            expectedHash.Length);
-
-        return CryptographicOperations.FixedTimeEquals(actualHash, expectedHash);
+        return true;
     }
 }

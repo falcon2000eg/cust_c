@@ -19,4 +19,5 @@ public interface IPasswordHasher
     PasswordValidationResult ValidatePasswordPolicy(string? password);
     string HashPassword(string password);
     bool VerifyPassword(string? password, string? storedHash);
+    bool NeedsRehash(string? storedHash);
 }

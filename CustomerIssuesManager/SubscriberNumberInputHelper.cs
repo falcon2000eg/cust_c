@@ -133,14 +133,14 @@ public static class SubscriberNumberInputHelper
         sb.AppendLine();
         sb.Append("هل عايز تكمل وتحفظ المشكلة برضه؟");
 
-        var result = WpfMessageBox.Show(
-            sb.ToString(),
-            "تنبيه: رقم مشترك مكرر",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning,
-            MessageBoxResult.No);
-
-        return result == MessageBoxResult.Yes;
+        return ArabicConfirmDialog.Confirm(
+            owner: null,
+            title: "تنبيه: رقم مشترك مكرر",
+            message: sb.ToString(),
+            confirmButtonText: "نعم، حفظ",
+            cancelButtonText: "إلغاء",
+            tone: ArabicConfirmTone.Warning,
+            isDestructive: false);
     }
 
     private static void OnPreviewTextInput(object sender, TextCompositionEventArgs e)

@@ -149,20 +149,23 @@ namespace CustomerIssuesManager.Services
                 Background = new WpfSolidColorBrush(config.BackgroundColor),
                 BorderBrush = new WpfSolidColorBrush(config.BorderColor),
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(16),
-                MaxWidth = 500,
-                HorizontalAlignment = WpfHorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 20, 0, 0),
+                CornerRadius = new CornerRadius(7),
+                Padding = new Thickness(12, 8, 12, 8),
+                MaxWidth = 370,
+                HorizontalAlignment = WpfHorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(16, 0, 16, 42),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = "اضغط لإخفاء التنبيه",
                 Effect = new DropShadowEffect
                 {
-                    Color = WpfColor.FromArgb(100, 0, 0, 0),
+                    Color = WpfColor.FromArgb(90, 0, 0, 0),
                     Direction = 270,
-                    ShadowDepth = 4,
+                    ShadowDepth = 3,
                     BlurRadius = 8
                 }
             };
+            border.MouseLeftButtonUp += (_, _) => HideNotification();
 
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -171,10 +174,10 @@ namespace CustomerIssuesManager.Services
             var iconText = new TextBlock
             {
                 Text = config.Icon,
-                FontSize = 20,
+                FontSize = 15,
                 Foreground = WpfBrushes.White,
                 VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 0, 12, 0)
+                Margin = new Thickness(0, 1, 8, 0)
             };
             Grid.SetColumn(iconText, 0);
             grid.Children.Add(iconText);
@@ -187,9 +190,9 @@ namespace CustomerIssuesManager.Services
                 Text = config.Title,
                 FontFamily = new System.Windows.Media.FontFamily("Segoe UI"),
                 FontWeight = FontWeights.Bold,
-                FontSize = 14,
+                FontSize = 12.5,
                 Foreground = WpfBrushes.White,
-                Margin = new Thickness(0, 0, 0, 4)
+                Margin = new Thickness(0, 0, 0, 2)
             };
             contentPanel.Children.Add(titleText);
 
@@ -197,10 +200,10 @@ namespace CustomerIssuesManager.Services
             {
                 Text = message,
                 FontFamily = new System.Windows.Media.FontFamily("Segoe UI"),
-                FontSize = 13,
+                FontSize = 12,
                 Foreground = WpfBrushes.White,
                 TextWrapping = TextWrapping.Wrap,
-                LineHeight = 18
+                LineHeight = 16
             };
             contentPanel.Children.Add(_notificationText);
 
@@ -284,21 +287,21 @@ namespace CustomerIssuesManager.Services
         private void AnimateIn(Border notification)
         {
             notification.Opacity = 0;
-            notification.RenderTransform = new TranslateTransform(0, -50);
+            notification.RenderTransform = new TranslateTransform(0, 24);
 
             var opacityAnimation = new DoubleAnimation
             {
                 From = 0,
                 To = 1,
-                Duration = TimeSpan.FromMilliseconds(300),
+                Duration = TimeSpan.FromMilliseconds(220),
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
             };
 
             var translateAnimation = new DoubleAnimation
             {
-                From = -50,
+                From = 24,
                 To = 0,
-                Duration = TimeSpan.FromMilliseconds(300),
+                Duration = TimeSpan.FromMilliseconds(220),
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
             };
 
@@ -312,15 +315,15 @@ namespace CustomerIssuesManager.Services
             {
                 From = 1,
                 To = 0,
-                Duration = TimeSpan.FromMilliseconds(200),
+                Duration = TimeSpan.FromMilliseconds(180),
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
             };
 
             var translateAnimation = new DoubleAnimation
             {
                 From = 0,
-                To = -30,
-                Duration = TimeSpan.FromMilliseconds(200),
+                To = 20,
+                Duration = TimeSpan.FromMilliseconds(180),
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
             };
 

@@ -102,11 +102,13 @@ public partial class App : WpfApplication
             new AuthService(
                 provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
                 provider.GetRequiredService<IPasswordHasher>(),
-                provider.GetRequiredService<ICurrentUserSession>()));
+                provider.GetRequiredService<ICurrentUserSession>(),
+                TimeProvider.System));
         services.AddSingleton<IEmployeeService>(provider =>
             new EmployeeService(
                 provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetRequiredService<ICurrentUserSession>()));
+                provider.GetRequiredService<ICurrentUserSession>(),
+                provider.GetRequiredService<IPasswordHasher>()));
         services.AddSingleton<IBackupService>(provider =>
             new BackupService(
                 provider.GetRequiredService<ICurrentUserSession>(),

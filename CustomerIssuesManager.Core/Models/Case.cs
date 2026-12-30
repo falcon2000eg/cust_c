@@ -103,6 +103,11 @@ public class Case
     [ForeignKey("ResponsibleEmployeeId")]
     public virtual Employee? ResponsibleEmployee { get; set; }
 
+    /// <summary>
+    /// رمز التزامن التفاؤلي (Optimistic Concurrency Token) يزداد بمقدار 1 مع كل تعديل ناجح للحالة
+    /// </summary>
+    public int RowVersion { get; set; } = 1;
+
     // Navigation Properties
     public virtual ICollection<Correspondence> Correspondences { get; set; } = new List<Correspondence>();
     public virtual ICollection<Attachment> Attachments { get; set; } = new List<Attachment>();

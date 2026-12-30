@@ -53,20 +53,26 @@
                 <Button x:Name="EditEmployeeActionButton"
                         Content="✏ تعديل"
                         Style="{StaticResource PrimaryButtonStyle}"
+                        IsEnabled="False"
+                        ToolTipService.ShowOnDisabled="True"
                         Margin="0,2,8,2"
-                        ToolTip="تعديل بيانات وصلاحية الموظف المحدد في الجدول"
+                        ToolTip="اختر موظفاً من الجدول لتعديل بياناته وصلاحيته"
                         Click="EditEmployee_Click"/>
                 <Button x:Name="ResetPasswordActionButton"
                         Content="🔑 إعادة تعيين كلمة المرور"
                         Style="{StaticResource WarningButtonStyle}"
+                        IsEnabled="False"
+                        ToolTipService.ShowOnDisabled="True"
                         Margin="0,2,8,2"
-                        ToolTip="تعيين كلمة مرور مؤقتة للموظف المحدد وإلزامه بتغييرها عند الدخول القادم"
+                        ToolTip="اختر موظفاً من الجدول لتعيين كلمة مرور مؤقتة وإلغاء أي قفل مؤقت"
                         Click="ResetPassword_Click"/>
                 <Button x:Name="DeleteEmployeeActionButton"
-                        Content="🗑 حذف"
+                        Content="🗑 إيقاف الحساب"
                         Style="{StaticResource DangerButtonStyle}"
+                        IsEnabled="False"
+                        ToolTipService.ShowOnDisabled="True"
                         Margin="0,2,8,2"
-                        ToolTip="إيقاف حساب الموظف المحدد في النظام"
+                        ToolTip="اختر موظفاً من الجدول لإيقاف حسابه في النظام"
                         Click="DeleteEmployee_Click"/>
                 <Button x:Name="RefreshEmployeesButton"
                         Content="🔄 تحديث"
@@ -83,7 +89,7 @@
                 Margin="14,12,14,0"
                 x:Name="EmployeeFormPanel"
                 Visibility="Collapsed">
-            <ScrollViewer MaxHeight="190" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer MaxHeight="270" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                     <TextBlock Text="تفاصيل الموظف"
                                Style="{StaticResource SectionHeaderTextStyle}"
@@ -122,6 +128,37 @@
                             </ComboBox>
                         </StackPanel>
                     </Grid>
+
+                    <!-- Temporary Password Panel (Required when creating a new employee) -->
+                    <StackPanel x:Name="NewEmployeePasswordPanel" Visibility="Collapsed" Margin="0,2,0,4">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                <Label Content="كلمة المرور المؤقتة: *" Style="{StaticResource FieldLabelStyle}"/>
+                                <PasswordBox x:Name="TempPasswordBox"
+                                             Padding="6,4"
+                                             Margin="0,0,0,4"
+                                             ToolTip="6 أحرف أو أرقام على الأقل — سيُطلب من الموظف تغييرها عند أول دخول"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                <Label Content="تأكيد كلمة المرور المؤقتة: *" Style="{StaticResource FieldLabelStyle}"/>
+                                <PasswordBox x:Name="ConfirmTempPasswordBox"
+                                             Padding="6,4"
+                                             Margin="0,0,0,4"
+                                             ToolTip="أعد كتابة كلمة المرور المؤقتة للتأكيد"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock Text="سيُجبر الموظف الجديد على تغيير كلمة المرور المؤقتة عند أول تسجيل دخول."
+                                   Style="{StaticResource MutedTextStyle}"
+                                   FontSize="11.5"
+                                   Margin="0,0,0,4"/>
+                    </StackPanel>
 
                     <Grid Margin="0,4,0,0">
                         <Grid.ColumnDefinitions>
@@ -173,7 +210,8 @@
                 <Grid Grid.Row="1">
                     <DataGrid x:Name="EmployeesDataGrid"
                               Style="{StaticResource AppDataGridStyle}"
-                              HorizontalScrollBarVisibility="Auto">
+                              HorizontalScrollBarVisibility="Auto"
+                              SelectionChanged="EmployeesDataGrid_SelectionChanged">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="الاسم" Binding="{Binding Name}" Width="*" MinWidth="140"/>
                             <DataGridTextColumn Header="المنصب" Binding="{Binding Position}" Width="140"/>

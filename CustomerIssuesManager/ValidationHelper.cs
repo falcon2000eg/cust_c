@@ -94,6 +94,52 @@ namespace CustomerIssuesManager
         }
 
         /// <summary>
+        /// Validates that an optional DatePicker does not hold a future date (after DateTime.Today),
+        /// while preserving untouched legacy stored dates.
+        /// </summary>
+        public static bool ValidateDateNotInFuture(
+            WpfDatePicker datePicker,
+            string fieldName,
+            DateTime? originalStoredValue,
+            out string? errorMessage)
+        {
+            var result = CaseDateValidator.ValidateNotFutureDate(
+                datePicker.SelectedDate,
+                fieldName,
+                originalStoredValue);
+
+            if (!result.IsValid)
+            {
+                errorMessage = result.ErrorMessage ?? $"{fieldName} لا يمكن أن يكون في المستقبل.";
+                SetValidationError(datePicker, errorMessage);
+                return false;
+            }
+
+            errorMessage = null;
+            ClearValidationError(datePicker);
+            return true;
+        }
+
+        /// <summary>
+        /// Validates that a required DatePicker is set and not in the future (after DateTime.Today).
+        /// </summary>
+        public static bool ValidateRequiredNotFutureDatePicker(
+            WpfDatePicker datePicker,
+            string fieldName,
+            DateTime? originalStoredValue,
+            out string? errorMessage)
+        {
+            if (datePicker.SelectedDate == null)
+            {
+                errorMessage = $"{fieldName} مطلوب";
+                SetValidationError(datePicker, errorMessage);
+                return false;
+            }
+
+            return ValidateDateNotInFuture(datePicker, fieldName, originalStoredValue, out errorMessage);
+        }
+
+        /// <summary>
         /// Validates subscriber number format (7 two-digit groups joined by slashes)
         /// </summary>
         public static bool ValidateSubscriberNumber(WpfTextBox textBox, bool isRequired = true)

@@ -626,22 +626,14 @@ public class Sprint23DataProtectionTests : IDisposable
 
         await using (var ctx = CreateContext(dbPath))
         {
-            // Migrate up to migration #12 (AddCategoryIsActive), then seed rows, then apply migration #13!
+            // Migrate up to migration #12 (AddCategoryIsActive), then seed rows via raw SQL matching the #12 schema, then apply #13+!
             var migrator = ctx.Database.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>();
             await migrator.MigrateAsync("20261230165117_AddCategoryIsActive");
 
-            ctx.Cases.Add(new Case
-            {
-                Id = 15,
-                CustomerName = "عميل اختبار الترحيل",
-                CategoryId = 1,
-                Category = null!,
-                Status = "جديدة",
-                CreatedDate = DateTime.Now,
-                CreatedById = 1,
-                CreatedBy = null!
-            });
-            await ctx.SaveChangesAsync();
+            await ctx.Database.ExecuteSqlRawAsync("""
+                INSERT INTO "Cases" ("Id", "CustomerName", "CategoryId", "Status", "Priority", "CreatedDate", "CreatedById")
+                VALUES (15, 'عميل اختبار الترحيل', 1, 'جديدة', 'متوسطة', '2026-12-30 10:00:00', 1);
+                """);
 
             ctx.Attachments.AddRange(
                 new Attachment { CaseId = 15, FileName = "a.jpg", FilePath = @"C:\OldApp\Attachments\Case_15\a.jpg", UploadedById = 1 },

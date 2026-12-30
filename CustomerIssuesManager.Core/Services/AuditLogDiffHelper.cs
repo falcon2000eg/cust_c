@@ -60,7 +60,8 @@ public static class AuditLogDiffHelper
     private static readonly HashSet<string> SafePasswordRelatedKeys = new(StringComparer.OrdinalIgnoreCase)
     {
         "MustChangePassword",
-        "PasswordChanged"
+        "PasswordChanged",
+        "TemporaryPasswordAssigned"
     };
 
     private static readonly string[] SensitiveKeySubstrings =
@@ -154,6 +155,11 @@ public static class AuditLogDiffHelper
         ["Role"] = "الصلاحية",
         ["MustChangePassword"] = "إجبار تغيير كلمة المرور",
         ["PasswordChanged"] = "تم تغيير كلمة المرور",
+        ["TemporaryPasswordAssigned"] = "تم تعيين كلمة مرور مؤقتة",
+        ["FailedAttemptsCount"] = "عدد المحاولات الفاشلة",
+        ["RemainingAttempts"] = "المحاولات المتبقية",
+        ["LockoutSeconds"] = "مدة القفل المؤقت (ثانية)",
+        ["IsLockedOut"] = "الحساب مقفول مؤقتاً",
         ["flow"] = "مسار العملية",
         ["mode"] = "طريقة التنفيذ",
 
