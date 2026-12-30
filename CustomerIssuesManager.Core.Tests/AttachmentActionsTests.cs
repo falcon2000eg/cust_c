@@ -176,12 +176,15 @@ public class AttachmentActionsTests : IDisposable
 
         Assert.Equal(targetCase.Id, moved.CaseId);
         Assert.False(File.Exists(managedSourcePath));
-        Assert.True(File.Exists(moved.FilePath));
+        Assert.StartsWith($"Case_{targetCase.Id}/", moved.FilePath, StringComparison.Ordinal);
+
+        string resolvedMovedPath = fileManager.ResolveAttachmentPath(moved.FilePath);
+        Assert.True(File.Exists(resolvedMovedPath));
         Assert.Equal(
             Path.GetFullPath(Path.Combine(attachmentsDir, $"Case_{targetCase.Id}")),
-            Path.GetDirectoryName(moved.FilePath),
+            Path.GetDirectoryName(resolvedMovedPath),
             StringComparer.OrdinalIgnoreCase);
-        Assert.Equal(content, await File.ReadAllBytesAsync(moved.FilePath));
+        Assert.Equal(content, await File.ReadAllBytesAsync(resolvedMovedPath));
 
         var reloadedSource = await caseService.GetCaseByIdAsync(sourceCase.Id);
         var reloadedTarget = await caseService.GetCaseByIdAsync(targetCase.Id);
@@ -243,15 +246,18 @@ public class AttachmentActionsTests : IDisposable
 
         Assert.False(File.Exists(sourceManagedPath));
         Assert.True(File.Exists(existingTargetManagedPath));
-        Assert.True(File.Exists(moved.FilePath));
+        Assert.StartsWith($"Case_{targetCase.Id}/", moved.FilePath, StringComparison.Ordinal);
+
+        string resolvedMovedPath = fileManager.ResolveAttachmentPath(moved.FilePath);
+        Assert.True(File.Exists(resolvedMovedPath));
         Assert.NotEqual(
             Path.GetFullPath(existingTargetManagedPath),
-            Path.GetFullPath(moved.FilePath),
+            Path.GetFullPath(resolvedMovedPath),
             StringComparer.OrdinalIgnoreCase);
 
         Assert.Equal("EXISTING-TARGET-INVOICE-CONTENT", await File.ReadAllTextAsync(existingTargetManagedPath));
-        Assert.Equal("SOURCE-INVOICE-CONTENT", await File.ReadAllTextAsync(moved.FilePath));
-        Assert.Equal(Path.GetFileName(moved.FilePath), moved.FileName);
+        Assert.Equal("SOURCE-INVOICE-CONTENT", await File.ReadAllTextAsync(resolvedMovedPath));
+        Assert.Equal(Path.GetFileName(resolvedMovedPath), moved.FileName);
     }
 
     [Fact]
@@ -304,7 +310,7 @@ public class AttachmentActionsTests : IDisposable
 
         var persisted = Assert.Single(reloadedSource.Attachments);
         Assert.Equal(sourceCase.Id, persisted.CaseId);
-        Assert.Equal(managedSourcePath, persisted.FilePath);
+        Assert.Equal(fileManager.ToStoredManagedPath(managedSourcePath), persisted.FilePath);
         Assert.Empty(reloadedTarget.Attachments);
         Assert.DoesNotContain(reloadedSource.AuditLogs, l => l.ActionType == "نقل مرفق");
         Assert.DoesNotContain(reloadedTarget.AuditLogs, l => l.ActionType == "نقل مرفق");
@@ -455,7 +461,7 @@ public class AttachmentActionsTests : IDisposable
         var reloaded = await caseService.GetCaseByIdAsync(sourceCase.Id);
         var persisted = Assert.Single(reloaded.Attachments);
         Assert.Equal(sourceCase.Id, persisted.CaseId);
-        Assert.Equal(managedPath, persisted.FilePath);
+        Assert.Equal(fileManager.ToStoredManagedPath(managedPath), persisted.FilePath);
         Assert.DoesNotContain(reloaded.AuditLogs, l => l.ActionType == "نقل مرفق");
     }
 
@@ -683,8 +689,11 @@ public class AttachmentActionsTests : IDisposable
 
         Assert.Equal(case2.Id, moved.CaseId);
         Assert.False(File.Exists(copiedPath));
-        Assert.True(File.Exists(moved.FilePath));
-        Assert.StartsWith(Path.GetFullPath(attachmentsDir), moved.FilePath, StringComparison.OrdinalIgnoreCase);
+        Assert.StartsWith($"Case_{case2.Id}/", moved.FilePath, StringComparison.Ordinal);
+
+        var resolvedMovedPath = fileManager.ResolveAttachmentPath(moved.FilePath);
+        Assert.True(File.Exists(resolvedMovedPath));
+        Assert.StartsWith(Path.GetFullPath(attachmentsDir), resolvedMovedPath, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string ReadEntryText(ZipArchiveEntry entry)

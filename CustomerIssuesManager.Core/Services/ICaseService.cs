@@ -15,6 +15,9 @@ namespace CustomerIssuesManager.Core.Services
         Task<Attachment> AddAttachmentAsync(Attachment attachment);
         Task<Attachment> AddAttachmentAsync(Attachment attachment, int? actorId, bool? isCopiedToCaseFolder = null);
         Task<Attachment> MoveAttachmentToCaseAsync(int attachmentId, int targetCaseId, int modifierId);
+        Task<LinkedAttachmentsMigrationResult> MigrateLinkedAttachmentsAsync(
+            int? actorId = null,
+            System.Threading.CancellationToken cancellationToken = default);
         Task<Correspondence> AddCorrespondenceAsync(Correspondence correspondence);
         Task<Correspondence> AddCorrespondenceAsync(Correspondence correspondence, int modifierId, int? authorEmployeeId = null);
         Task<Correspondence> UpdateCorrespondenceAsync(Correspondence correspondenceToUpdate, int modifierId);
@@ -75,5 +78,13 @@ namespace CustomerIssuesManager.Core.Services
             object? newValues = null,
             int? caseId = null,
             int? actorId = null);
+    }
+
+    public sealed class LinkedAttachmentsMigrationResult
+    {
+        public int TotalScanned { get; set; }
+        public int AlreadyManagedCount { get; set; }
+        public int MigratedCount { get; set; }
+        public List<string> MissingOrFailedFiles { get; set; } = new();
     }
 }

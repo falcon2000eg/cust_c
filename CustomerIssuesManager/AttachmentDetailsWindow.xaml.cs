@@ -149,8 +149,9 @@ public partial class AttachmentDetailsWindow : Window
 
     private void OpenFileButton_Click(object sender, RoutedEventArgs e)
     {
-        var filePath = _attachment.FilePath?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(filePath))
+        var savedPath = _attachment.FilePath?.Trim() ?? string.Empty;
+        var resolvedPath = _fileManagerService.ResolveAttachmentPath(savedPath);
+        if (string.IsNullOrWhiteSpace(resolvedPath))
         {
             UpdateFilePresenceState(false);
             WpfMessageBox.Show(
@@ -164,7 +165,7 @@ public partial class AttachmentDetailsWindow : Window
         bool fileExists;
         try
         {
-            fileExists = File.Exists(filePath);
+            fileExists = File.Exists(resolvedPath);
         }
         catch
         {
@@ -178,7 +179,7 @@ public partial class AttachmentDetailsWindow : Window
             WpfMessageBox.Show(
                 $"مش قادرين نلاقي الملف '{_attachment.FileName}'.\n\n" +
                 "ممكن يكون الملف اتمسح أو اتنقل من مكانه، أو كان محفوظ على فلاشة أو قرص خارجي مش متوصل دلوقتي.\n\n" +
-                $"المسار المحفوظ:\n{filePath}",
+                $"المسار المحفوظ:\n{resolvedPath}",
                 "الملف غير موجود",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
@@ -189,7 +190,7 @@ public partial class AttachmentDetailsWindow : Window
         {
             Process.Start(new ProcessStartInfo
             {
-                FileName = filePath,
+                FileName = resolvedPath,
                 UseShellExecute = true
             });
         }
@@ -205,8 +206,9 @@ public partial class AttachmentDetailsWindow : Window
 
     private void OpenFolderButton_Click(object sender, RoutedEventArgs e)
     {
-        var filePath = _attachment.FilePath?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(filePath))
+        var savedPath = _attachment.FilePath?.Trim() ?? string.Empty;
+        var resolvedPath = _fileManagerService.ResolveAttachmentPath(savedPath);
+        if (string.IsNullOrWhiteSpace(resolvedPath))
         {
             UpdateFilePresenceState(false);
             WpfMessageBox.Show(
@@ -219,7 +221,7 @@ public partial class AttachmentDetailsWindow : Window
 
         try
         {
-            string fullPath = Path.GetFullPath(filePath);
+            string fullPath = Path.GetFullPath(resolvedPath);
             bool fileExists = File.Exists(fullPath);
             UpdateFilePresenceState(fileExists);
 
@@ -246,7 +248,7 @@ public partial class AttachmentDetailsWindow : Window
             }
 
             WpfMessageBox.Show(
-                $"تعذر فتح المجلد لأن الملف ومجلده مش موجودين حالياً على الجهاز.\n\nالمسار المحفوظ:\n{filePath}",
+                $"تعذر فتح المجلد لأن الملف ومجلده مش موجودين حالياً على الجهاز.\n\nالمسار المحفوظ:\n{resolvedPath}",
                 "المجلد غير موجود",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);

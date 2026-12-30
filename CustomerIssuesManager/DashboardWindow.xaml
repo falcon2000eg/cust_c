@@ -127,6 +127,38 @@
         <!-- Main Content -->
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="20">
+                <!-- Backup Health Warning Banner (shown on backup failure or >2 days stale) -->
+                <Border x:Name="BackupHealthWarningBanner"
+                        Visibility="Collapsed"
+                        Background="#FEF3C7"
+                        BorderBrush="{StaticResource WarningBrush}"
+                        BorderThickness="1.5"
+                        CornerRadius="6"
+                        Padding="14,10"
+                        Margin="0,0,0,14">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock Text="⚠ تنبيه بخصوص النسخ الاحتياطي"
+                                       FontWeight="Bold"
+                                       Foreground="#92400E"
+                                       Margin="0,0,0,3"/>
+                            <TextBlock x:Name="BackupHealthWarningTextBlock"
+                                       Foreground="#78350F"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <Button x:Name="BackupWarningOpenSettingsButton"
+                                Grid.Column="1"
+                                Content="⚙ إعدادات النسخ الاحتياطي"
+                                Style="{StaticResource WarningButtonStyle}"
+                                VerticalAlignment="Center"
+                                Click="OpenSettings_Click"/>
+                    </Grid>
+                </Border>
+
                 <!-- Statistics Cards Header -->
                 <Grid Margin="0,0,0,16">
                     <Grid.ColumnDefinitions>

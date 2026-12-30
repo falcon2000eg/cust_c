@@ -70,14 +70,20 @@ internal static class AttachmentQuickActionHelper
         return validFiles;
     }
 
-    public static void OpenFile(string? filePath, string? displayFileName = null)
+    public static void OpenFile(
+        string? filePath,
+        string? displayFileName = null,
+        IFileManagerService? fileManagerService = null)
     {
-        var trimmedPath = filePath?.Trim() ?? string.Empty;
+        var rawPath = filePath?.Trim() ?? string.Empty;
+        var resolvedPath = fileManagerService != null && !string.IsNullOrWhiteSpace(rawPath)
+            ? fileManagerService.ResolveAttachmentPath(rawPath)
+            : rawPath;
         var safeName = !string.IsNullOrWhiteSpace(displayFileName)
             ? displayFileName.Trim()
-            : (!string.IsNullOrWhiteSpace(trimmedPath) ? Path.GetFileName(trimmedPath) : "المرفق");
+            : (!string.IsNullOrWhiteSpace(rawPath) ? Path.GetFileName(rawPath) : "المرفق");
 
-        if (string.IsNullOrWhiteSpace(trimmedPath))
+        if (string.IsNullOrWhiteSpace(resolvedPath))
         {
             WpfMessageBox.Show(
                 "المرفق ده ملوش مسار ملف محفوظ.",
@@ -90,7 +96,7 @@ internal static class AttachmentQuickActionHelper
         bool fileExists;
         try
         {
-            fileExists = File.Exists(trimmedPath);
+            fileExists = File.Exists(resolvedPath);
         }
         catch
         {
@@ -102,7 +108,7 @@ internal static class AttachmentQuickActionHelper
             WpfMessageBox.Show(
                 $"مش قادرين نلاقي الملف '{safeName}'.\n\n" +
                 "ممكن يكون الملف اتمسح أو اتنقل من مكانه، أو كان محفوظ على فلاشة أو قرص خارجي مش متوصل دلوقتي.\n\n" +
-                $"المسار المحفوظ:\n{trimmedPath}",
+                $"المسار المحفوظ:\n{resolvedPath}",
                 "الملف غير موجود",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
@@ -113,7 +119,7 @@ internal static class AttachmentQuickActionHelper
         {
             Process.Start(new ProcessStartInfo
             {
-                FileName = trimmedPath,
+                FileName = resolvedPath,
                 UseShellExecute = true
             });
         }
@@ -127,13 +133,19 @@ internal static class AttachmentQuickActionHelper
         }
     }
 
-    public static void OpenFileLocation(string? filePath)
+    public static void OpenFileLocation(
+        string? filePath,
+        IFileManagerService? fileManagerService = null)
     {
-        var trimmedPath = filePath?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(trimmedPath))
+        var rawPath = filePath?.Trim() ?? string.Empty;
+        var resolvedPath = fileManagerService != null && !string.IsNullOrWhiteSpace(rawPath)
+            ? fileManagerService.ResolveAttachmentPath(rawPath)
+            : rawPath;
+
+        if (string.IsNullOrWhiteSpace(resolvedPath))
         {
             WpfMessageBox.Show(
-                "المرفق ده ملوش مسار محفوظ لفتح موقعه.",
+                "المرفق ده ملوش مسار ملف محفوظ لفتح موقعه.",
                 "تعذر فتح موقع الملف",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
@@ -142,7 +154,7 @@ internal static class AttachmentQuickActionHelper
 
         try
         {
-            string fullPath = Path.GetFullPath(trimmedPath);
+            string fullPath = Path.GetFullPath(resolvedPath);
             if (File.Exists(fullPath))
             {
                 Process.Start(new ProcessStartInfo
@@ -166,7 +178,7 @@ internal static class AttachmentQuickActionHelper
             }
 
             WpfMessageBox.Show(
-                $"تعذر فتح موقع الملف لأن الملف ومجلده مش موجودين حالياً على الجهاز.\n\nالمسار المحفوظ:\n{trimmedPath}",
+                $"تعذر فتح موقع الملف لأن الملف ومجلده مش موجودين حالياً على الجهاز.\n\nالمسار المحفوظ:\n{resolvedPath}",
                 "الموقع غير موجود",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
@@ -209,37 +221,41 @@ internal static class AttachmentQuickActionHelper
             string? copiedPathForRollback = null;
             try
             {
-                string storedPath;
+                string physicalPath;
+                string storedDbPath;
                 if (copyToCaseFolder)
                 {
-                    storedPath = await Task.Run(() =>
+                    physicalPath = await Task.Run(() =>
                         fileManagerService.CopyFileToCaseFolder(rawPath, caseId, resolvedDescription));
 
-                    if (string.IsNullOrWhiteSpace(storedPath) || !File.Exists(storedPath))
+                    if (string.IsNullOrWhiteSpace(physicalPath) || !File.Exists(physicalPath))
                     {
                         failures.Add((displayName, "فشل نسخ الملف لمجلد المشكلة."));
                         continue;
                     }
 
-                    copiedPathForRollback = storedPath;
+                    copiedPathForRollback = physicalPath;
+                    storedDbPath = fileManagerService.ToStoredManagedPath(physicalPath);
                 }
                 else
                 {
-                    storedPath = Path.GetFullPath(rawPath);
-                    if (!File.Exists(storedPath))
+                    physicalPath = Path.GetFullPath(rawPath);
+                    if (!File.Exists(physicalPath))
                     {
                         failures.Add((displayName, "الملف الأصلي غير موجود حالياً."));
                         continue;
                     }
+
+                    storedDbPath = physicalPath;
                 }
 
-                var storedFileInfo = fileManagerService.GetFileInfo(storedPath);
+                var storedFileInfo = fileManagerService.GetFileInfo(physicalPath);
                 var attachment = new Attachment
                 {
                     CaseId = caseId,
-                    FileName = Path.GetFileName(storedPath),
-                    FilePath = storedPath,
-                    FileType = Path.GetExtension(storedPath),
+                    FileName = Path.GetFileName(physicalPath),
+                    FilePath = storedDbPath,
+                    FileType = Path.GetExtension(physicalPath),
                     FileSize = storedFileInfo?.Length,
                     Description = resolvedDescription,
                     UploadDate = DateTime.Now,

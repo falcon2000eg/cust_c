@@ -20,7 +20,7 @@ namespace CustomerIssuesManager.Core.Services
         private readonly ICurrentUserSession? _currentUserSession;
         private readonly Action<string>? _openPathAction;
         private readonly Action<string, string, System.Windows.MessageBoxImage>? _notifyAction;
-        private string _attachmentManagementMode = "KeepOriginal";
+        private string _attachmentManagementMode = SettingsService.DefaultAttachmentMode;
         private string _customAttachmentsFolder = "";
         private bool _organizeByDate = true;
 
@@ -178,6 +178,132 @@ namespace CustomerIssuesManager.Core.Services
             }
         }
 
+        public string ResolveAttachmentPath(string? storedPath)
+        {
+            return ResolveAttachmentPathStatic(storedPath, GetManagedAttachmentsBasePath(), _defaultAttachmentsBasePath);
+        }
+
+        internal static string ResolveAttachmentPathStatic(
+            string? storedPath,
+            string managedBasePath,
+            string defaultBasePath)
+        {
+            if (string.IsNullOrWhiteSpace(storedPath))
+                return string.Empty;
+
+            string trimmedPath = storedPath.Trim();
+
+            if (!Path.IsPathFullyQualified(trimmedPath))
+            {
+                if (!TryNormalizeSafeRelativeAttachmentPath(trimmedPath, out string relativeUnderAttachments))
+                {
+                    return string.Empty;
+                }
+
+                string primaryCandidate = Path.GetFullPath(Path.Combine(managedBasePath, relativeUnderAttachments));
+                if (!IsPathInsideDirectory(primaryCandidate, managedBasePath))
+                {
+                    return string.Empty;
+                }
+
+                if (File.Exists(primaryCandidate))
+                {
+                    return primaryCandidate;
+                }
+
+                if (!string.IsNullOrWhiteSpace(defaultBasePath) &&
+                    !string.Equals(Path.GetFullPath(managedBasePath), Path.GetFullPath(defaultBasePath), StringComparison.OrdinalIgnoreCase))
+                {
+                    string fallbackCandidate = Path.GetFullPath(Path.Combine(defaultBasePath, relativeUnderAttachments));
+                    if (IsPathInsideDirectory(fallbackCandidate, defaultBasePath) && File.Exists(fallbackCandidate))
+                    {
+                        return fallbackCandidate;
+                    }
+                }
+
+                return primaryCandidate;
+            }
+
+            string fullPath;
+            try
+            {
+                fullPath = Path.GetFullPath(trimmedPath);
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                return string.Empty;
+            }
+
+            if (File.Exists(fullPath))
+            {
+                return fullPath;
+            }
+
+            // Portability fallback: if a legacy absolute path under .../Attachments/Case_<id>/... was moved to another drive/folder
+            if (TryExtractLegacyManagedRelativeSuffix(fullPath, out string legacyRelative))
+            {
+                string relocatedPrimary = Path.GetFullPath(Path.Combine(managedBasePath, legacyRelative));
+                if (IsPathInsideDirectory(relocatedPrimary, managedBasePath) && File.Exists(relocatedPrimary))
+                {
+                    return relocatedPrimary;
+                }
+
+                if (!string.IsNullOrWhiteSpace(defaultBasePath) &&
+                    !string.Equals(Path.GetFullPath(managedBasePath), Path.GetFullPath(defaultBasePath), StringComparison.OrdinalIgnoreCase))
+                {
+                    string relocatedFallback = Path.GetFullPath(Path.Combine(defaultBasePath, legacyRelative));
+                    if (IsPathInsideDirectory(relocatedFallback, defaultBasePath) && File.Exists(relocatedFallback))
+                    {
+                        return relocatedFallback;
+                    }
+                }
+            }
+
+            return fullPath;
+        }
+
+        public string ToStoredManagedPath(string? filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath))
+                return string.Empty;
+
+            string trimmedPath = filePath.Trim();
+
+            if (!Path.IsPathFullyQualified(trimmedPath))
+            {
+                if (TryNormalizeSafeRelativeAttachmentPath(trimmedPath, out string relativeNormalized) &&
+                    IsManagedRelativeSubpath(relativeNormalized))
+                {
+                    return relativeNormalized;
+                }
+
+                return trimmedPath;
+            }
+
+            string fullPath;
+            try
+            {
+                fullPath = Path.GetFullPath(trimmedPath);
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                return trimmedPath;
+            }
+
+            string managedBase = GetManagedAttachmentsBasePath();
+            if (IsPathInsideDirectory(fullPath, managedBase))
+            {
+                return Path.GetRelativePath(managedBase, fullPath).Replace('\\', '/');
+            }
+
+            if (IsPathInsideDirectory(fullPath, _defaultAttachmentsBasePath))
+            {
+                return Path.GetRelativePath(_defaultAttachmentsBasePath, fullPath).Replace('\\', '/');
+            }
+
+            return trimmedPath;
+        }
+
         public bool IsManagedAttachmentPath(string? filePath)
         {
             if (string.IsNullOrWhiteSpace(filePath))
@@ -185,7 +311,26 @@ namespace CustomerIssuesManager.Core.Services
 
             string trimmedPath = filePath.Trim();
             if (!Path.IsPathFullyQualified(trimmedPath))
-                return false;
+            {
+                if (!TryNormalizeSafeRelativeAttachmentPath(trimmedPath, out string normalizedRelative))
+                {
+                    return false;
+                }
+
+                if (!IsManagedRelativeSubpath(normalizedRelative))
+                {
+                    return false;
+                }
+
+                string resolved = ResolveAttachmentPath(trimmedPath);
+                if (string.IsNullOrWhiteSpace(resolved))
+                {
+                    return false;
+                }
+
+                return IsPathInsideDirectory(resolved, GetManagedAttachmentsBasePath()) ||
+                       IsPathInsideDirectory(resolved, _defaultAttachmentsBasePath);
+            }
 
             string normalizedFilePath;
             try
@@ -211,12 +356,191 @@ namespace CustomerIssuesManager.Core.Services
             if (!IsManagedAttachmentPath(filePath))
                 return false;
 
-            string normalizedPath = Path.GetFullPath(filePath!.Trim());
-            if (!File.Exists(normalizedPath))
+            string resolvedPath = ResolveAttachmentPath(filePath);
+            if (string.IsNullOrWhiteSpace(resolvedPath) || !File.Exists(resolvedPath))
                 return false;
 
-            File.Delete(normalizedPath);
+            if (!IsPathInsideDirectory(resolvedPath, GetManagedAttachmentsBasePath()) &&
+                !IsPathInsideDirectory(resolvedPath, _defaultAttachmentsBasePath))
+            {
+                return false;
+            }
+
+            File.Delete(resolvedPath);
             return true;
+        }
+
+        private static bool TryNormalizeSafeRelativeAttachmentPath(string rawPath, out string normalizedRelative)
+        {
+            normalizedRelative = string.Empty;
+            if (string.IsNullOrWhiteSpace(rawPath))
+                return false;
+
+            if (rawPath.IndexOf('\0') >= 0 || rawPath.Contains(':', StringComparison.Ordinal))
+                return false;
+
+            string normalized = rawPath.Trim().Replace('\\', '/');
+            if (normalized.StartsWith("/", StringComparison.Ordinal))
+                return false;
+
+            var segments = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length == 0)
+                return false;
+
+            foreach (var seg in segments)
+            {
+                if (seg == "." || seg == "..")
+                    return false;
+            }
+
+            // Strip optional leading "Attachments/" folder segment for unified Case_<id>/... resolution
+            if (segments.Length >= 2 &&
+                string.Equals(segments[0], DatabasePathResolver.DefaultAttachmentsFolderName, StringComparison.OrdinalIgnoreCase))
+            {
+                normalizedRelative = string.Join("/", segments.Skip(1));
+                return true;
+            }
+
+            normalizedRelative = string.Join("/", segments);
+            return true;
+        }
+
+        private static bool IsManagedRelativeSubpath(string normalizedRelative)
+        {
+            if (string.IsNullOrWhiteSpace(normalizedRelative))
+                return false;
+
+            var slashIndex = normalizedRelative.IndexOf('/');
+            if (slashIndex <= 5 || slashIndex >= normalizedRelative.Length - 1)
+                return false;
+
+            var firstSegment = normalizedRelative[..slashIndex];
+            if (!firstSegment.StartsWith("Case_", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            var idPart = firstSegment[5..];
+            return idPart.Length > 0 && idPart.All(char.IsAsciiDigit);
+        }
+
+        private static bool TryExtractLegacyManagedRelativeSuffix(string fullPath, out string relativeSuffix)
+        {
+            relativeSuffix = string.Empty;
+            if (string.IsNullOrWhiteSpace(fullPath) || fullPath.Contains("..", StringComparison.Ordinal))
+                return false;
+
+            string normalized = fullPath.Replace('\\', '/');
+            string marker = $"/{DatabasePathResolver.DefaultAttachmentsFolderName}/Case_";
+            int idx = normalized.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+            if (idx < 0)
+                return false;
+
+            string candidate = normalized[(idx + DatabasePathResolver.DefaultAttachmentsFolderName.Length + 2)..];
+            if (TryNormalizeSafeRelativeAttachmentPath(candidate, out string safeRelative) &&
+                IsManagedRelativeSubpath(safeRelative))
+            {
+                relativeSuffix = safeRelative;
+                return true;
+            }
+
+            return false;
+        }
+
+        public Task<ManagedAttachmentsFolderMoveResult> MigrateManagedAttachmentsDirectoryAsync(
+            string previousBasePath,
+            string newBasePath,
+            CancellationToken cancellationToken = default)
+        {
+            _currentUserSession?.EnsureAdmin();
+
+            return Task.Run(() =>
+            {
+                var result = new ManagedAttachmentsFolderMoveResult();
+                if (string.IsNullOrWhiteSpace(previousBasePath) || string.IsNullOrWhiteSpace(newBasePath))
+                {
+                    return result;
+                }
+
+                string fullPrev = Path.GetFullPath(previousBasePath.Trim());
+                string fullNew = Path.GetFullPath(newBasePath.Trim());
+
+                if (string.Equals(
+                        fullPrev.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                        fullNew.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return result;
+                }
+
+                if (!Directory.Exists(fullPrev))
+                {
+                    return result;
+                }
+
+                Directory.CreateDirectory(fullNew);
+
+                foreach (var caseDir in Directory.EnumerateDirectories(fullPrev, "Case_*", SearchOption.TopDirectoryOnly))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    var caseDirName = Path.GetFileName(caseDir);
+                    foreach (var srcFile in Directory.EnumerateFiles(caseDir, "*", SearchOption.AllDirectories))
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+
+                        var relativeInsideCase = Path.GetRelativePath(caseDir, srcFile);
+                        var destFile = Path.Combine(fullNew, caseDirName, relativeInsideCase);
+                        var destDir = Path.GetDirectoryName(destFile);
+
+                        try
+                        {
+                            if (!string.IsNullOrWhiteSpace(destDir))
+                            {
+                                Directory.CreateDirectory(destDir);
+                            }
+
+                            if (File.Exists(destFile))
+                            {
+                                result.SkippedExistingCount++;
+                                continue;
+                            }
+
+                            File.Copy(srcFile, destFile, overwrite: false);
+                            try
+                            {
+                                File.Delete(srcFile);
+                            }
+                            catch (Exception deleteEx)
+                            {
+                                // Destination copy succeeded; record non-fatal note if source is locked
+                                result.FailedFiles.Add($"{caseDirName}/{relativeInsideCase} (تم النسخ لكن تعذر حذف النسخة القديمة: {deleteEx.Message})");
+                                result.MovedFilesCount++;
+                                continue;
+                            }
+
+                            result.MovedFilesCount++;
+                        }
+                        catch (Exception ex)
+                        {
+                            result.FailedFiles.Add($"{caseDirName}/{relativeInsideCase}: {ex.Message}");
+                        }
+                    }
+
+                    // Remove source Case_* directory if now completely empty
+                    try
+                    {
+                        if (!Directory.EnumerateFileSystemEntries(caseDir).Any())
+                        {
+                            Directory.Delete(caseDir, recursive: false);
+                        }
+                    }
+                    catch
+                    {
+                        // Best-effort cleanup of empty source folder
+                    }
+                }
+
+                return result;
+            }, cancellationToken);
         }
 
         private static bool IsPathInsideDirectory(string normalizedFilePath, string directoryPath)
@@ -242,11 +566,12 @@ namespace CustomerIssuesManager.Core.Services
 
         public void OpenFile(string filePath)
         {
-            if (!string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath))
+            string resolvedPath = ResolveAttachmentPath(filePath);
+            if (!string.IsNullOrWhiteSpace(resolvedPath) && File.Exists(resolvedPath))
             {
                 try
                 {
-                    Process.Start(new ProcessStartInfo(filePath) { UseShellExecute = true });
+                    Process.Start(new ProcessStartInfo(resolvedPath) { UseShellExecute = true });
                 }
                 catch (Exception ex)
                 {
@@ -342,8 +667,9 @@ namespace CustomerIssuesManager.Core.Services
 
         public FileInfo? GetFileInfo(string filePath)
         {
-            if (File.Exists(filePath))
-                return new FileInfo(filePath);
+            string resolvedPath = ResolveAttachmentPath(filePath);
+            if (!string.IsNullOrWhiteSpace(resolvedPath) && File.Exists(resolvedPath))
+                return new FileInfo(resolvedPath);
             return null;
         }
 
@@ -404,10 +730,11 @@ namespace CustomerIssuesManager.Core.Services
 
             try
             {
-                if (!File.Exists(filePath))
+                string resolvedPath = ResolveAttachmentPath(filePath);
+                if (string.IsNullOrWhiteSpace(resolvedPath) || !File.Exists(resolvedPath))
                     return null;
 
-                var fileInfo = new FileInfo(filePath);
+                var fileInfo = new FileInfo(resolvedPath);
                 return new FileAttachmentInfo
                 {
                     FileName = fileInfo.Name,
@@ -433,8 +760,8 @@ namespace CustomerIssuesManager.Core.Services
             if (targetCaseId <= 0)
                 throw new ArgumentOutOfRangeException(nameof(targetCaseId), "رقم القضية المستهدفة غير صالح.");
 
-            string normalizedSource = Path.GetFullPath(sourcePath.Trim());
-            if (!File.Exists(normalizedSource))
+            string normalizedSource = ResolveAttachmentPath(sourcePath);
+            if (string.IsNullOrWhiteSpace(normalizedSource) || !File.Exists(normalizedSource))
                 throw new FileNotFoundException(
                     "تعذر نقل المرفق لأن الملف الأصلي غير موجود حالياً في المسار المحفوظ على الجهاز.",
                     normalizedSource);
@@ -550,9 +877,15 @@ namespace CustomerIssuesManager.Core.Services
                     string normalizedSource;
                     try
                     {
-                        normalizedSource = Path.GetFullPath(attachment.FilePath.Trim());
+                        normalizedSource = ResolveAttachmentPath(attachment.FilePath);
                     }
                     catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+                    {
+                        missingFiles.Add(displayLabel);
+                        continue;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(normalizedSource))
                     {
                         missingFiles.Add(displayLabel);
                         continue;
@@ -987,5 +1320,12 @@ namespace CustomerIssuesManager.Core.Services
         public long ZipSizeBytes { get; set; }
         public bool Success { get; set; }
         public string? ErrorMessage { get; set; }
+    }
+
+    public sealed class ManagedAttachmentsFolderMoveResult
+    {
+        public int MovedFilesCount { get; set; }
+        public int SkippedExistingCount { get; set; }
+        public List<string> FailedFiles { get; set; } = new();
     }
 }

@@ -774,7 +774,7 @@ public partial class CaseDetailWindow : Window
             return;
         }
 
-        AttachmentQuickActionHelper.OpenFile(filePath, fileName);
+        AttachmentQuickActionHelper.OpenFile(filePath, fileName, _fileManagerService);
     }
 
     private void OpenAttachmentLocationButton_Click(object sender, RoutedEventArgs e)
@@ -790,7 +790,7 @@ public partial class CaseDetailWindow : Window
             return;
         }
 
-        AttachmentQuickActionHelper.OpenFileLocation(filePath);
+        AttachmentQuickActionHelper.OpenFileLocation(filePath, _fileManagerService);
     }
 
     private void AttachmentsDataGrid_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
@@ -801,7 +801,7 @@ public partial class CaseDetailWindow : Window
             if (filePath != null || fileName != null)
             {
                 e.Handled = true;
-                AttachmentQuickActionHelper.OpenFile(filePath, fileName);
+                AttachmentQuickActionHelper.OpenFile(filePath, fileName, _fileManagerService);
             }
         }
     }
@@ -817,7 +817,7 @@ public partial class CaseDetailWindow : Window
         {
             if (AttachmentsDataGrid.SelectedItem is DraftAttachmentItem draft)
             {
-                AttachmentQuickActionHelper.OpenFile(draft.SourceFilePath, draft.FileName);
+                AttachmentQuickActionHelper.OpenFile(draft.SourceFilePath, draft.FileName, _fileManagerService);
             }
             return;
         }

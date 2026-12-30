@@ -9,8 +9,20 @@ public sealed class BackupValidationResult
 {
     public bool IsValid { get; init; }
     public string? ErrorMessage { get; init; }
+    public bool IsFullZipBackup { get; init; }
+    public int AttachmentCount { get; init; }
+    public string? SummaryDetails { get; init; }
 
-    public static BackupValidationResult Valid() => new() { IsValid = true };
+    public static BackupValidationResult Valid(
+        bool isFullZipBackup = false,
+        int attachmentCount = 0,
+        string? summaryDetails = null) => new()
+    {
+        IsValid = true,
+        IsFullZipBackup = isFullZipBackup,
+        AttachmentCount = attachmentCount,
+        SummaryDetails = summaryDetails
+    };
 
     public static BackupValidationResult Invalid(string errorMessage) => new()
     {
@@ -19,12 +31,61 @@ public sealed class BackupValidationResult
     };
 }
 
+public sealed class BackupManifestAttachmentEntry
+{
+    public string RelativePath { get; init; } = string.Empty;
+    public string EntryName { get; init; } = string.Empty;
+    public long SizeBytes { get; init; }
+    public string Sha256 { get; init; } = string.Empty;
+}
+
+public sealed class BackupManifest
+{
+    public int FormatVersion { get; init; } = 1;
+    public DateTime CreatedAtUtc { get; init; } = DateTime.UtcNow;
+    public string AppVersion { get; init; } = "1.0.0";
+    public string DatabaseFileName { get; init; } = "CustomerIssues.db";
+    public string DatabaseEntryName { get; init; } = "database/CustomerIssues.db";
+    public string DatabaseSha256 { get; init; } = string.Empty;
+    public int AttachmentCount { get; init; }
+    public List<BackupManifestAttachmentEntry> Attachments { get; init; } = new();
+    public List<string> MissingAttachments { get; init; } = new();
+}
+
+public sealed class FullBackupResult
+{
+    public string ZipFilePath { get; init; } = string.Empty;
+    public long SizeBytes { get; init; }
+    public int AttachmentCount { get; init; }
+    public List<string> MissingAttachmentFiles { get; init; } = new();
+    public bool SecondaryCopyAttempted { get; init; }
+    public bool SecondaryCopySucceeded { get; init; }
+    public string? SecondaryCopyPath { get; init; }
+    public string? SecondaryCopyError { get; init; }
+}
+
+public sealed class BackupHealthStatus
+{
+    public bool HasWarning { get; init; }
+    public bool IsStale { get; init; }
+    public bool HasPrimaryFailure { get; init; }
+    public bool HasSecondaryFailure { get; init; }
+    public bool SecondaryFolderConfigured { get; init; }
+    public DateTime? LastSuccessfulBackupUtc { get; init; }
+    public DateTime? LastSecondaryBackupUtc { get; init; }
+    public string? LastPrimaryError { get; init; }
+    public string? LastSecondaryError { get; init; }
+    public string? WarningMessage { get; init; }
+}
+
 public sealed class BackupRestoreResult
 {
     public string RestoredFromPath { get; init; } = string.Empty;
     public string TargetDatabasePath { get; init; } = string.Empty;
     public string? SafetyBackupPath { get; init; }
     public DatabaseMigrationResult? MigrationResult { get; init; }
+    public bool IsFullZipRestore { get; init; }
+    public int RestoredAttachmentsCount { get; init; }
 }
 
 public sealed class BackupFileInfo
@@ -35,6 +96,7 @@ public sealed class BackupFileInfo
     public DateTime CreatedAtUtc { get; init; }
     public DateTime LastWriteTimeUtc { get; init; }
     public bool IsSafetyBackup { get; init; }
+    public bool IsFullZipBackup { get; init; }
 }
 
 public sealed class BackupArtifactsSummary
@@ -61,12 +123,16 @@ public interface IBackupService
     string GetBackupDirectory();
     Task CreateBackupAsync();
     Task CreateAutomaticBackupAsync();
+    Task<FullBackupResult> CreateFullBackupAsync(
+        string? destinationZipPath = null,
+        CancellationToken cancellationToken = default);
     Task<string> CreatePreMigrationBackupAsync(string databasePath, string? backupDirectory = null);
     Task<string> CreatePreMaintenanceBackupAsync(
         string? databasePath = null,
         string? backupDirectory = null,
         CancellationToken cancellationToken = default);
     IReadOnlyList<BackupFileInfo> GetAvailableBackups();
+    BackupHealthStatus GetBackupHealthStatus();
     Task<BackupValidationResult> ValidateBackupFileAsync(string backupFilePath, CancellationToken cancellationToken = default);
     Task<BackupRestoreResult> RestoreBackupAsync(
         string backupFilePath,

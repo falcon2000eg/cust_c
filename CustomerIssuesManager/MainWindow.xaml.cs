@@ -3886,7 +3886,8 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            AttachmentQuickActionHelper.OpenFile(attachment.FilePath, attachment.FileName);
+            var fileManager = _serviceProvider.GetRequiredService<IFileManagerService>();
+            AttachmentQuickActionHelper.OpenFile(attachment.FilePath, attachment.FileName, fileManager);
         }
 
         private void OpenAttachmentLocationButton_Click(object sender, RoutedEventArgs e)
@@ -3901,7 +3902,8 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            AttachmentQuickActionHelper.OpenFileLocation(attachment.FilePath);
+            var fileManager = _serviceProvider.GetRequiredService<IFileManagerService>();
+            AttachmentQuickActionHelper.OpenFileLocation(attachment.FilePath, fileManager);
         }
 
         private void AttachmentsDataGrid_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
@@ -3909,7 +3911,8 @@ namespace CustomerIssuesManager
             if (e.Key == Key.Enter && AttachmentsDataGrid.SelectedItem is Attachment attachment)
             {
                 e.Handled = true;
-                AttachmentQuickActionHelper.OpenFile(attachment.FilePath, attachment.FileName);
+                var fileManager = _serviceProvider.GetRequiredService<IFileManagerService>();
+                AttachmentQuickActionHelper.OpenFile(attachment.FilePath, attachment.FileName, fileManager);
             }
         }
 

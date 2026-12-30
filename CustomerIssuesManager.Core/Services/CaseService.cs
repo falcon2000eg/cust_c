@@ -750,6 +750,17 @@ namespace CustomerIssuesManager.Core.Services
             {
                 attachment.Case = null;
                 attachment.UploadedBy = null;
+
+                var fileManager = GetFileManagerService();
+                bool isManagedCopy = isCopiedToCaseFolder
+                    ?? fileManager.IsManagedAttachmentPath(attachment.FilePath);
+
+                // Normalize managed attachment paths to portable relative format (Case_{id}/{fileName})
+                if (isManagedCopy && !string.IsNullOrWhiteSpace(attachment.FilePath))
+                {
+                    attachment.FilePath = fileManager.ToStoredManagedPath(attachment.FilePath);
+                }
+
                 context.Attachments.Add(attachment);
                 await context.SaveChangesAsync();
 
@@ -759,8 +770,6 @@ namespace CustomerIssuesManager.Core.Services
 
                 if (resolvedActor != null)
                 {
-                    bool isManagedCopy = isCopiedToCaseFolder
-                        ?? GetFileManagerService().IsManagedAttachmentPath(attachment.FilePath);
                     string storageMode = isManagedCopy ? "نسخ" : "ربط";
 
                     context.AuditLogs.Add(new AuditLog
@@ -851,19 +860,20 @@ namespace CustomerIssuesManager.Core.Services
 
             var fileManager = GetFileManagerService();
             string originalPath = attachment.FilePath?.Trim() ?? string.Empty;
+            string resolvedOriginalPhysicalPath = fileManager.ResolveAttachmentPath(originalPath);
             string originalFileName = !string.IsNullOrWhiteSpace(attachment.FileName)
                 ? attachment.FileName.Trim()
                 : Path.GetFileName(originalPath);
             bool isManagedFile = fileManager.IsManagedAttachmentPath(originalPath);
 
-            if (isManagedFile && !File.Exists(originalPath))
+            if (isManagedFile && (string.IsNullOrWhiteSpace(resolvedOriginalPhysicalPath) || !File.Exists(resolvedOriginalPhysicalPath)))
             {
                 throw new FileNotFoundException(
                     $"تعذر نقل المرفق '{originalFileName}' لأن الملف الأصلي غير موجود حالياً داخل مجلد مرفقات القضية.",
-                    originalPath);
+                    resolvedOriginalPhysicalPath);
             }
 
-            string? movedFilePath = null;
+            string? movedPhysicalFilePath = null;
             var startedTransaction = context.Database.CurrentTransaction == null;
             await using var transaction = startedTransaction
                 ? await context.Database.BeginTransactionAsync()
@@ -876,9 +886,9 @@ namespace CustomerIssuesManager.Core.Services
 
                 if (isManagedFile)
                 {
-                    movedFilePath = fileManager.MoveFileToCaseFolder(originalPath, targetCaseId);
-                    finalFilePath = movedFilePath;
-                    finalFileName = Path.GetFileName(movedFilePath);
+                    movedPhysicalFilePath = fileManager.MoveFileToCaseFolder(resolvedOriginalPhysicalPath, targetCaseId);
+                    finalFilePath = fileManager.ToStoredManagedPath(movedPhysicalFilePath);
+                    finalFileName = Path.GetFileName(movedPhysicalFilePath);
                     attachment.FilePath = finalFilePath;
                     attachment.FileName = finalFileName;
                 }
@@ -974,27 +984,28 @@ namespace CustomerIssuesManager.Core.Services
                 }
 
                 // Roll back physical file move if DB save or commit failed after moving on disk
-                if (!string.IsNullOrWhiteSpace(movedFilePath) &&
-                    !string.Equals(movedFilePath, originalPath, StringComparison.OrdinalIgnoreCase) &&
-                    File.Exists(movedFilePath))
+                if (!string.IsNullOrWhiteSpace(movedPhysicalFilePath) &&
+                    !string.IsNullOrWhiteSpace(resolvedOriginalPhysicalPath) &&
+                    !string.Equals(movedPhysicalFilePath, resolvedOriginalPhysicalPath, StringComparison.OrdinalIgnoreCase) &&
+                    File.Exists(movedPhysicalFilePath))
                 {
                     try
                     {
-                        string? originalDir = Path.GetDirectoryName(originalPath);
+                        string? originalDir = Path.GetDirectoryName(resolvedOriginalPhysicalPath);
                         if (!string.IsNullOrWhiteSpace(originalDir) && !Directory.Exists(originalDir))
                         {
                             Directory.CreateDirectory(originalDir);
                         }
 
-                        if (!File.Exists(originalPath))
+                        if (!File.Exists(resolvedOriginalPhysicalPath))
                         {
-                            File.Move(movedFilePath, originalPath, overwrite: false);
+                            File.Move(movedPhysicalFilePath, resolvedOriginalPhysicalPath, overwrite: false);
                         }
                     }
                     catch (Exception rollbackEx)
                     {
                         System.Diagnostics.Debug.WriteLine(
-                            $"Failed to roll back physical move from '{movedFilePath}' to '{originalPath}': {rollbackEx.Message}");
+                            $"Failed to roll back physical move from '{movedPhysicalFilePath}' to '{resolvedOriginalPhysicalPath}': {rollbackEx.Message}");
                     }
                 }
 
@@ -3655,6 +3666,110 @@ namespace CustomerIssuesManager.Core.Services
                 TotalMatchingCount = totalMatched,
                 IsTruncated = totalMatched > matchedLogs.Count
             };
+        }
+
+        public async Task<LinkedAttachmentsMigrationResult> MigrateLinkedAttachmentsAsync(
+            int? actorId = null,
+            System.Threading.CancellationToken cancellationToken = default)
+        {
+            _currentUserSession?.EnsureAdmin();
+
+            var fileManager = GetFileManagerService();
+            var result = new LinkedAttachmentsMigrationResult();
+
+            await using var lease = await AcquireContextAsync();
+            var context = lease.Context;
+
+            var allAttachments = await context.Attachments
+                .OrderBy(a => a.CaseId)
+                .ThenBy(a => a.Id)
+                .ToListAsync(cancellationToken);
+
+            result.TotalScanned = allAttachments.Count;
+
+            foreach (var attachment in allAttachments)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var currentStoredPath = attachment.FilePath?.Trim() ?? string.Empty;
+                if (fileManager.IsManagedAttachmentPath(currentStoredPath))
+                {
+                    // Also normalize any legacy absolute managed path to portable relative format
+                    var normalizedManaged = fileManager.ToStoredManagedPath(currentStoredPath);
+                    if (!string.Equals(currentStoredPath, normalizedManaged, StringComparison.Ordinal))
+                    {
+                        attachment.FilePath = normalizedManaged;
+                    }
+
+                    result.AlreadyManagedCount++;
+                    continue;
+                }
+
+                var label = !string.IsNullOrWhiteSpace(attachment.FileName)
+                    ? attachment.FileName.Trim()
+                    : currentStoredPath;
+
+                var resolvedSource = fileManager.ResolveAttachmentPath(currentStoredPath);
+                if (string.IsNullOrWhiteSpace(resolvedSource) || !File.Exists(resolvedSource))
+                {
+                    result.MissingOrFailedFiles.Add($"قضية #{attachment.CaseId} — {label}: الملف الأصلي غير موجود على الجهاز ({currentStoredPath})");
+                    continue;
+                }
+
+                try
+                {
+                    var copiedPhysicalPath = await Task.Run(
+                        () => fileManager.CopyFileToCaseFolder(resolvedSource, attachment.CaseId, attachment.Description ?? string.Empty),
+                        cancellationToken);
+
+                    if (string.IsNullOrWhiteSpace(copiedPhysicalPath) || !File.Exists(copiedPhysicalPath))
+                    {
+                        result.MissingOrFailedFiles.Add($"قضية #{attachment.CaseId} — {label}: فشل نسخ الملف لمجلد القضية.");
+                        continue;
+                    }
+
+                    attachment.FilePath = fileManager.ToStoredManagedPath(copiedPhysicalPath);
+                    attachment.FileName = Path.GetFileName(copiedPhysicalPath);
+                    attachment.FileSize = new FileInfo(copiedPhysicalPath).Length;
+                    result.MigratedCount++;
+                }
+                catch (Exception ex)
+                {
+                    result.MissingOrFailedFiles.Add($"قضية #{attachment.CaseId} — {label}: {ex.Message}");
+                }
+            }
+
+            if (context.ChangeTracker.HasChanges())
+            {
+                var resolvedActor = await ResolveAuditActorAsync(
+                    context,
+                    actorId ?? _currentUserSession?.CurrentUserId);
+
+                if (resolvedActor != null && result.MigratedCount > 0)
+                {
+                    context.AuditLogs.Add(new AuditLog
+                    {
+                        CaseId = null,
+                        ActionType = "ترحيل المرفقات المربوطة",
+                        ActionDescription = $"تم ترحيل {result.MigratedCount} مرفق مربوط إلى مجلد مرفقات البرنامج (المتعذر/المفقود: {result.MissingOrFailedFiles.Count})",
+                        PerformedById = resolvedActor.Id,
+                        PerformedBy = null!,
+                        PerformedByName = resolvedActor.Name,
+                        Timestamp = DateTime.Now,
+                        OldValues = null,
+                        NewValues = JsonSerializer.Serialize(new
+                        {
+                            MigratedCount = result.MigratedCount,
+                            AlreadyManagedCount = result.AlreadyManagedCount,
+                            FailedCount = result.MissingOrFailedFiles.Count
+                        }, ReadableAuditJsonOptions)
+                    });
+                }
+
+                await context.SaveChangesAsync(cancellationToken);
+            }
+
+            return result;
         }
     }
 }
