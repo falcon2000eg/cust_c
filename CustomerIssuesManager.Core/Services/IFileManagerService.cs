@@ -17,6 +17,7 @@ namespace CustomerIssuesManager.Core.Services
         string ToStoredManagedPath(string? filePath);
         bool IsManagedAttachmentPath(string? filePath);
         bool DeleteManagedFile(string? filePath);
+        bool DeleteManagedCaseFolder(int caseId, out List<string> warnings);
         Task<ManagedAttachmentsFolderMoveResult> MigrateManagedAttachmentsDirectoryAsync(
             string previousBasePath,
             string newBasePath,

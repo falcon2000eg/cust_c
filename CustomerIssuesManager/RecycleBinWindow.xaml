@@ -1,0 +1,263 @@
+<Window x:Class="CustomerIssuesManager.RecycleBinWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="سلة المحذوفات (للمدير فقط)"
+        Height="680" Width="1140"
+        MinHeight="500" MinWidth="800"
+        WindowStartupLocation="CenterOwner"
+        FlowDirection="RightToLeft"
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="13"
+        Background="{StaticResource SurfaceMainBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="16,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="سلة المحذوفات" Style="{StaticResource PageHeaderTextStyle}"/>
+                    <TextBlock Text="استعراض الشكاوى والمراسلات المحذوفة مؤقتاً — يمكنك استرجاعها بكامل مرفقاتها أو حذفها نهائياً (للمدير فقط)"
+                               Style="{StaticResource HeaderSubtitleTextStyle}"
+                               TextWrapping="Wrap"
+                               Margin="0,2,0,0"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="RestoreSelectedButton"
+                            Content="استرجاع المحدد"
+                            Style="{StaticResource SuccessButtonStyle}"
+                            Margin="0,0,8,0"
+                            IsEnabled="False"
+                            ToolTipService.ShowOnDisabled="True"
+                            ToolTip="اختر عنصراً من الجدول أولاً لاسترجاعه"
+                            Click="RestoreSelectedButton_Click"/>
+                    <Button x:Name="PermanentDeleteButton"
+                            Content="حذف نهائي"
+                            Style="{StaticResource DangerButtonStyle}"
+                            Margin="0,0,8,0"
+                            IsEnabled="False"
+                            ToolTipService.ShowOnDisabled="True"
+                            ToolTip="اختر عنصراً من الجدول أولاً لحذفه نهائياً"
+                            Click="PermanentDeleteButton_Click"/>
+                    <Button x:Name="EmptyRecycleBinButton"
+                            Content="تفريغ سلة المحذوفات"
+                            Style="{StaticResource WarningButtonStyle}"
+                            Margin="0,0,8,0"
+                            IsEnabled="False"
+                            ToolTipService.ShowOnDisabled="True"
+                            ToolTip="سلة المحذوفات فارغة حالياً"
+                            Click="EmptyRecycleBinButton_Click"/>
+                    <Button x:Name="RefreshButton"
+                            Content="🔄 تحديث"
+                            Style="{StaticResource CompactDarkHeaderButtonStyle}"
+                            ToolTip="تحديث محتويات سلة المحذوفات"
+                            Click="RefreshButton_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Search & Info Bar -->
+        <Border Grid.Row="1"
+                Background="{StaticResource SurfaceWhiteBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="14,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="بحث سريع:" Style="{StaticResource MutedTextStyle}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBox x:Name="SearchTextBox"
+                             Width="360"
+                             Padding="8,5"
+                             ToolTip="ابحث برقم الشكوى أو اسم العميل أو رقم المشترك أو الرقم السنوي أو اسم من قام بالحذف"
+                             TextChanged="SearchTextBox_TextChanged"/>
+                    <Button x:Name="ClearSearchButton"
+                            Content="مسح البحث"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Padding="10,4"
+                            Margin="8,0,0,0"
+                            Click="ClearSearchButton_Click"/>
+                </StackPanel>
+
+                <TextBlock Grid.Column="1"
+                           Text="ملاحظة: أرقام الشكاوى والمراسلات المحذوفة لا يُعاد استخدامها أبداً حفاظاً على التسلسل الرسمي."
+                           Style="{StaticResource MutedTextStyle}"
+                           VerticalAlignment="Center"
+                           Margin="12,0,0,0"/>
+            </Grid>
+        </Border>
+
+        <!-- Main Tabs -->
+        <TabControl x:Name="RecycleBinTabControl"
+                    Grid.Row="2"
+                    Margin="14,12,14,10"
+                    SelectionChanged="RecycleBinTabControl_SelectionChanged">
+
+            <!-- Tab 1: Deleted Cases -->
+            <TabItem x:Name="DeletedCasesTabItem" Header="الشكاوى المحذوفة (0)">
+                <Border Style="{StaticResource AppCardStyle}" Margin="0,6,0,0">
+                    <Grid>
+                        <DataGrid x:Name="DeletedCasesDataGrid"
+                                  Style="{StaticResource AppDataGridStyle}"
+                                  HorizontalScrollBarVisibility="Auto"
+                                  SelectionMode="Single"
+                                  SelectionChanged="DeletedCasesDataGrid_SelectionChanged">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="رقم الشكوى"
+                                                    Binding="{Binding CaseNumber}"
+                                                    Width="116"
+                                                    ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                <DataGridTextColumn Header="اسم العميل"
+                                                    Binding="{Binding CustomerName}"
+                                                    Width="1.2*"
+                                                    MinWidth="130"/>
+                                <DataGridTextColumn Header="عنوان القضية"
+                                                    Binding="{Binding TitleDisplay}"
+                                                    Width="1.1*"
+                                                    MinWidth="120"/>
+                                <DataGridTextColumn Header="رقم المشترك"
+                                                    Binding="{Binding SubscriberDisplay}"
+                                                    Width="148"
+                                                    ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                <DataGridTextColumn Header="التصنيف"
+                                                    Binding="{Binding CategoryName}"
+                                                    Width="120"/>
+                                <DataGridTextColumn Header="الحالة"
+                                                    Binding="{Binding Status}"
+                                                    Width="92"/>
+                                <DataGridTextColumn Header="المرفقات"
+                                                    Binding="{Binding AttachmentsCount}"
+                                                    Width="72"/>
+                                <DataGridTextColumn Header="المراسلات"
+                                                    Binding="{Binding CorrespondencesCount}"
+                                                    Width="76"/>
+                                <DataGridTextColumn Header="حُذفت بواسطة"
+                                                    Binding="{Binding DeletedByName}"
+                                                    Width="125"/>
+                                <DataGridTextColumn Header="تاريخ الحذف"
+                                                    Binding="{Binding DeletedAtDisplay}"
+                                                    Width="140"
+                                                    ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <Border x:Name="DeletedCasesEmptyPanel"
+                                Style="{StaticResource EmptyStateOverlayStyle}"
+                                Margin="1,28,1,1">
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <TextBlock Text="لا توجد شكاوى محذوفة حالياً"
+                                           Style="{StaticResource EmptyStateTitleStyle}"/>
+                                <TextBlock Text="أي شكوى يتم حذفها ستظهر هنا ويمكن استرجاعها بكامل مرفقاتها ومراسلاتها."
+                                           Style="{StaticResource EmptyStateHintStyle}"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+            </TabItem>
+
+            <!-- Tab 2: Deleted Correspondences -->
+            <TabItem x:Name="DeletedCorrespondencesTabItem" Header="المراسلات المحذوفة (0)">
+                <Border Style="{StaticResource AppCardStyle}" Margin="0,6,0,0">
+                    <Grid>
+                        <DataGrid x:Name="DeletedCorrespondencesDataGrid"
+                                  Style="{StaticResource AppDataGridStyle}"
+                                  HorizontalScrollBarVisibility="Auto"
+                                  SelectionMode="Single"
+                                  SelectionChanged="DeletedCorrespondencesDataGrid_SelectionChanged">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="الرقم السنوي"
+                                                    Binding="{Binding YearlySequenceNumber}"
+                                                    Width="112"
+                                                    ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                <DataGridTextColumn Header="رقم الشكوى"
+                                                    Binding="{Binding CaseNumber}"
+                                                    Width="116"
+                                                    ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                <DataGridTextColumn Header="اسم العميل"
+                                                    Binding="{Binding CustomerName}"
+                                                    Width="1.1*"
+                                                    MinWidth="120"/>
+                                <DataGridTextColumn Header="الموضوع"
+                                                    Binding="{Binding SubjectDisplay}"
+                                                    Width="1.2*"
+                                                    MinWidth="130"/>
+                                <DataGridTextColumn Header="المرسل"
+                                                    Binding="{Binding SenderDisplay}"
+                                                    Width="115"/>
+                                <DataGridTextColumn Header="تاريخ الإرسال"
+                                                    Binding="{Binding SentDateDisplay}"
+                                                    Width="102"
+                                                    ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                <DataGridTextColumn Header="حالة الشكوى الأم"
+                                                    Binding="{Binding ParentCaseStatusDisplay}"
+                                                    Width="128"/>
+                                <DataGridTextColumn Header="حُذفت بواسطة"
+                                                    Binding="{Binding DeletedByName}"
+                                                    Width="125"/>
+                                <DataGridTextColumn Header="تاريخ الحذف"
+                                                    Binding="{Binding DeletedAtDisplay}"
+                                                    Width="140"
+                                                    ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <Border x:Name="DeletedCorrespondencesEmptyPanel"
+                                Style="{StaticResource EmptyStateOverlayStyle}"
+                                Margin="1,28,1,1">
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <TextBlock Text="لا توجد مراسلات محذوفة حالياً"
+                                           Style="{StaticResource EmptyStateTitleStyle}"/>
+                                <TextBlock Text="أي مراسلة يتم حذفها ستظهر هنا ويمكن استرجاعها أو حذفها نهائياً."
+                                           Style="{StaticResource EmptyStateHintStyle}"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+            </TabItem>
+        </TabControl>
+
+        <!-- Footer -->
+        <Border Grid.Row="3"
+                Background="{StaticResource SurfaceWhiteBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="14,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock x:Name="SummaryTextBlock"
+                           Grid.Column="0"
+                           Text="إجمالي العناصر في سلة المحذوفات: 0 شكوى | 0 مراسلة"
+                           Style="{StaticResource MutedTextStyle}"
+                           VerticalAlignment="Center"/>
+
+                <Button x:Name="CloseButton"
+                        Grid.Column="1"
+                        Content="إغلاق"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Padding="18,6"
+                        IsCancel="True"
+                        Click="CloseButton_Click"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

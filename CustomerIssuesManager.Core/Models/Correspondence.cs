@@ -48,4 +48,15 @@ public class Correspondence
     public virtual Employee? CreatedBy { get; set; }
 
     public DateTime CreatedDate { get; set; } = DateTime.Now;
+
+    /// <summary>
+    /// علامة الحذف المؤقت (النقل إلى سلة المحذوفات)
+    /// </summary>
+    public bool IsDeleted { get; set; } = false;
+
+    public DateTime? DeletedAt { get; set; }
+
+    public int? DeletedById { get; set; }
+    [ForeignKey("DeletedById")]
+    public virtual Employee? DeletedBy { get; set; }
 }

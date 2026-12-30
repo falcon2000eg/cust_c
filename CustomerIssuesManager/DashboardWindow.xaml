@@ -84,6 +84,12 @@
                             Style="{StaticResource AccentButtonStyle}"
                             ToolTip="عرض سجل التدقيق العام والبحث فيه وتصديره"
                             Margin="4"/>
+                    <Button x:Name="OpenRecycleBinButton"
+                            Content="🗑 سلة المحذوفات"
+                            Click="OpenRecycleBin_Click"
+                            Style="{StaticResource DangerButtonStyle}"
+                            ToolTip="استعراض الشكاوى والمراسلات المحذوفة واسترجاعها أو حذفها نهائياً (للمدير فقط)"
+                            Margin="4"/>
                     <Button x:Name="OpenSettingsButton"
                             Content="⚙ الإعدادات"
                             Click="OpenSettings_Click"

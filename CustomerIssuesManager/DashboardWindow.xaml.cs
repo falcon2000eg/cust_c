@@ -147,6 +147,12 @@ namespace CustomerIssuesManager
                 OpenAuditLogButton.IsEnabled = isAdmin;
             }
 
+            if (OpenRecycleBinButton != null)
+            {
+                OpenRecycleBinButton.Visibility = adminVisibility;
+                OpenRecycleBinButton.IsEnabled = isAdmin;
+            }
+
             if (OpenSettingsButton != null)
             {
                 OpenSettingsButton.Visibility = adminVisibility;
@@ -651,6 +657,30 @@ namespace CustomerIssuesManager
             catch (Exception ex)
             {
                 _notificationService?.ShowNotification($"خطأ في فتح سجل التدقيق العام: {ex.Message}", NotificationType.Error);
+            }
+        }
+
+        private async void OpenRecycleBin_Click(object sender, RoutedEventArgs e)
+        {
+            if (!EnsureAdminOrShowDenied())
+            {
+                return;
+            }
+
+            try
+            {
+                var recycleBinWindow = _serviceProvider.GetRequiredService<RecycleBinWindow>();
+                recycleBinWindow.Owner = this;
+                recycleBinWindow.ShowDialog();
+
+                if (recycleBinWindow.HasChanges)
+                {
+                    await ReloadAfterDatabaseRestoreAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                _notificationService?.ShowNotification($"خطأ في فتح سلة المحذوفات: {ex.Message}", NotificationType.Error);
             }
         }
 
