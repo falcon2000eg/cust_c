@@ -120,6 +120,36 @@ namespace CustomerIssuesManager.Core.Services
             return DbContextLease.AcquireAsync(_contextFactory, _sharedContext, cancellationToken);
         }
 
+        private int ResolveAuthenticatedActorId(int requestedActorId)
+        {
+            if (_currentUserSession != null)
+            {
+                if (!_currentUserSession.IsAuthenticated || _currentUserSession.CurrentUserId is not int sessionUserId)
+                {
+                    throw new UnauthorizedAccessException("يجب تسجيل الدخول أولاً لتنفيذ هذه العملية.");
+                }
+
+                return sessionUserId;
+            }
+
+            return requestedActorId;
+        }
+
+        private int? ResolveAuthenticatedOptionalActorId(int? requestedActorId)
+        {
+            if (_currentUserSession != null)
+            {
+                if (!_currentUserSession.IsAuthenticated || _currentUserSession.CurrentUserId is not int sessionUserId)
+                {
+                    throw new UnauthorizedAccessException("يجب تسجيل الدخول أولاً لتنفيذ هذه العملية.");
+                }
+
+                return sessionUserId;
+            }
+
+            return requestedActorId;
+        }
+
         private static string GetCorrespondenceLockKey(AppDbContext context)
         {
             var connectionString = context.Database.GetConnectionString();
@@ -305,6 +335,20 @@ namespace CustomerIssuesManager.Core.Services
             if (newCase == null)
                 throw new ArgumentNullException(nameof(newCase));
 
+            creatorId = ResolveAuthenticatedActorId(creatorId);
+
+            var receivedDateCheck = CaseDateValidator.ValidateNotFutureDate(newCase.ReceivedDate, "تاريخ الاستلام");
+            if (!receivedDateCheck.IsValid)
+            {
+                throw new ArgumentException(receivedDateCheck.ErrorMessage, nameof(newCase));
+            }
+
+            var lastReadingDateCheck = CaseDateValidator.ValidateNotFutureDate(newCase.LastReadingDate, "تاريخ آخر قراءة");
+            if (!lastReadingDateCheck.IsValid)
+            {
+                throw new ArgumentException(lastReadingDateCheck.ErrorMessage, nameof(newCase));
+            }
+
             var normalizedTitle = NormalizeOptionalTextWithMaxLength(newCase.Title, MaxCaseTitleLength, "عنوان القضية");
             var normalizedPriority = CasePriorities.Normalize(newCase.Priority);
             var suppliedSolvedDate = newCase.SolvedDate;
@@ -357,6 +401,7 @@ namespace CustomerIssuesManager.Core.Services
 
                         var (caseYear, caseMonth) = CaseNumberHelper.ResolveYearMonth(newCase.CreatedDate, now);
                         newCase.CaseNumber = await ComputeNextCaseNumberAsync(context, caseYear, caseMonth);
+                        newCase.RowVersion = 1;
                         newCase.Title = normalizedTitle;
                         newCase.Priority = normalizedPriority;
                         newCase.CreatedById = creatorId;
@@ -488,6 +533,8 @@ namespace CustomerIssuesManager.Core.Services
             if (caseToUpdate == null)
                 throw new ArgumentNullException(nameof(caseToUpdate));
 
+            modifierId = ResolveAuthenticatedActorId(modifierId);
+
             await using var lease = await AcquireContextAsync();
             var context = lease.Context;
 
@@ -497,6 +544,24 @@ namespace CustomerIssuesManager.Core.Services
                 .FirstOrDefaultAsync(c => c.Id == caseToUpdate.Id);
             if (originalCase == null)
                 throw new ArgumentException($"Case with ID {caseToUpdate.Id} not found", nameof(caseToUpdate));
+
+            var receivedDateCheck = CaseDateValidator.ValidateNotFutureDate(
+                caseToUpdate.ReceivedDate,
+                "تاريخ الاستلام",
+                originalStoredValue: originalCase.ReceivedDate);
+            if (!receivedDateCheck.IsValid)
+            {
+                throw new ArgumentException(receivedDateCheck.ErrorMessage, nameof(caseToUpdate));
+            }
+
+            var lastReadingDateCheck = CaseDateValidator.ValidateNotFutureDate(
+                caseToUpdate.LastReadingDate,
+                "تاريخ آخر قراءة",
+                originalStoredValue: originalCase.LastReadingDate);
+            if (!lastReadingDateCheck.IsValid)
+            {
+                throw new ArgumentException(lastReadingDateCheck.ErrorMessage, nameof(caseToUpdate));
+            }
 
             var modifier = await context.Employees.FindAsync(modifierId);
             if (modifier == null)
@@ -515,6 +580,15 @@ namespace CustomerIssuesManager.Core.Services
             }
 
             var existing = await context.Cases.FirstAsync(c => c.Id == caseToUpdate.Id);
+
+            var expectedRowVersion = caseToUpdate.RowVersion;
+            if (expectedRowVersion != existing.RowVersion)
+            {
+                throw new CaseConcurrencyConflictException(
+                    caseToUpdate.Id,
+                    expectedRowVersion,
+                    existing.RowVersion);
+            }
 
             var normalizedTitle = NormalizeOptionalTextWithMaxLength(caseToUpdate.Title, MaxCaseTitleLength, "عنوان القضية");
             var originalPriority = CasePriorities.Normalize(originalCase.Priority);
@@ -605,23 +679,11 @@ namespace CustomerIssuesManager.Core.Services
             entry.Property(c => c.CreatedDate).IsModified = false;
             entry.Property(c => c.CreatedById).IsModified = false;
 
-            // Update modification metadata
+            // Update modification metadata & advance optimistic concurrency token
             existing.ModifiedById = modifierId;
             existing.ModifiedDate = now;
-
-            // Sync caller reference with saved immutable/service-managed metadata
-            caseToUpdate.CaseNumber = originalCase.CaseNumber;
-            caseToUpdate.Title = normalizedTitle;
-            caseToUpdate.CreatedDate = originalCase.CreatedDate;
-            caseToUpdate.CreatedById = originalCase.CreatedById;
-            caseToUpdate.Priority = normalizedNewPriority;
-            caseToUpdate.ResponsibleEmployee = newResponsibleEmployee;
-            caseToUpdate.ModifiedById = modifierId;
-            caseToUpdate.ModifiedBy = modifier;
-            caseToUpdate.ModifiedDate = now;
-            caseToUpdate.SolvedDate = resolvedSolvedDate;
-            caseToUpdate.SolvedById = resolvedSolvedById;
-            caseToUpdate.SolvedBy = resolvedSolvedBy;
+            entry.Property(c => c.RowVersion).OriginalValue = expectedRowVersion;
+            existing.RowVersion = expectedRowVersion + 1;
 
             var auditLog = new AuditLog
             {
@@ -689,11 +751,39 @@ namespace CustomerIssuesManager.Core.Services
                 context.AuditLogs.Add(responsibleAuditLog);
             }
 
-            await context.SaveChangesAsync();
+            try
+            {
+                await context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                throw new CaseConcurrencyConflictException(
+                    caseToUpdate.Id,
+                    expectedRowVersion,
+                    actualRowVersion: null,
+                    innerException: ex);
+            }
+
+            // Sync caller reference ONLY after database commit succeeds
+            caseToUpdate.CaseNumber = originalCase.CaseNumber;
+            caseToUpdate.Title = normalizedTitle;
+            caseToUpdate.CreatedDate = originalCase.CreatedDate;
+            caseToUpdate.CreatedById = originalCase.CreatedById;
+            caseToUpdate.Priority = normalizedNewPriority;
+            caseToUpdate.ResponsibleEmployee = newResponsibleEmployee;
+            caseToUpdate.ModifiedById = modifierId;
+            caseToUpdate.ModifiedBy = modifier;
+            caseToUpdate.ModifiedDate = now;
+            caseToUpdate.SolvedDate = resolvedSolvedDate;
+            caseToUpdate.SolvedById = resolvedSolvedById;
+            caseToUpdate.SolvedBy = resolvedSolvedBy;
+            caseToUpdate.RowVersion = existing.RowVersion;
         }
 
         public async Task DeleteCaseAsync(int caseId, int deleterId)
         {
+            deleterId = ResolveAuthenticatedActorId(deleterId);
+
             await using var lease = await AcquireContextAsync();
             var context = lease.Context;
 
@@ -737,6 +827,8 @@ namespace CustomerIssuesManager.Core.Services
         {
             if (attachment == null)
                 throw new ArgumentNullException(nameof(attachment));
+
+            actorId = ResolveAuthenticatedOptionalActorId(actorId);
 
             await using var lease = await AcquireContextAsync();
             var context = lease.Context;
@@ -826,6 +918,8 @@ namespace CustomerIssuesManager.Core.Services
 
         public async Task<Attachment> MoveAttachmentToCaseAsync(int attachmentId, int targetCaseId, int modifierId)
         {
+            modifierId = ResolveAuthenticatedActorId(modifierId);
+
             if (attachmentId <= 0)
                 throw new ArgumentException("رقم المرفق غير صالح.", nameof(attachmentId));
 
@@ -1052,6 +1146,8 @@ namespace CustomerIssuesManager.Core.Services
             if (correspondence == null)
                 throw new ArgumentNullException(nameof(correspondence));
 
+            modifierId = ResolveAuthenticatedActorId(modifierId);
+
             int resolvedAuthorId = authorEmployeeId ?? correspondence.CreatedById;
             if (resolvedAuthorId <= 0)
                 throw new ArgumentException("يرجى اختيار كاتب مراسلة صحيح.", nameof(authorEmployeeId));
@@ -1242,6 +1338,8 @@ namespace CustomerIssuesManager.Core.Services
         {
             if (correspondenceToUpdate == null)
                 throw new ArgumentNullException(nameof(correspondenceToUpdate));
+
+            modifierId = ResolveAuthenticatedActorId(modifierId);
 
             if (string.IsNullOrWhiteSpace(correspondenceToUpdate.MessageContent))
                 throw new ArgumentException("محتوى المراسلة مطلوب ولا يمكن أن يكون فارغاً.", nameof(correspondenceToUpdate));
@@ -2423,6 +2521,8 @@ namespace CustomerIssuesManager.Core.Services
 
         public async Task DeleteAttachmentAsync(int attachmentId, int? actorId)
         {
+            actorId = ResolveAuthenticatedOptionalActorId(actorId);
+
             await using var lease = await AcquireContextAsync();
             var context = lease.Context;
 
@@ -2507,6 +2607,8 @@ namespace CustomerIssuesManager.Core.Services
 
         public async Task DeleteCorrespondenceAsync(int correspondenceId, int? deleterId)
         {
+            deleterId = ResolveAuthenticatedOptionalActorId(deleterId);
+
             await using var lease = await AcquireContextAsync();
             var context = lease.Context;
 

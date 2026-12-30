@@ -31,6 +31,13 @@ public class AppDbContext : DbContext
             .Property(c => c.CaseNumber)
             .HasMaxLength(20);
 
+        // رمز التزامن التفاؤلي لحماية التعديل المتزامن على المشاكل
+        modelBuilder.Entity<Case>()
+            .Property(c => c.RowVersion)
+            .IsRequired()
+            .HasDefaultValue(1)
+            .IsConcurrencyToken();
+
         // إعدادات المصادقة والصلاحيات للموظفين
         modelBuilder.Entity<Employee>()
             .Property(e => e.PasswordHash)

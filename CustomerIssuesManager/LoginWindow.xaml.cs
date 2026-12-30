@@ -80,7 +80,7 @@ public partial class LoginWindow : Window
 
             if (preferred.RequiresInitialPasswordSetup)
             {
-                LoginButton.Focus();
+                EmployeeComboBox.Focus();
             }
             else
             {
@@ -107,13 +107,17 @@ public partial class LoginWindow : Window
         {
             FirstTimePasswordNotice.Visibility = Visibility.Visible;
             PasswordInputPanel.Visibility = Visibility.Collapsed;
-            LoginButton.Content = "تعيين كلمة المرور والدخول";
+            LoginButton.Content = "بانتظار كلمة مرور من المدير";
+            LoginButton.IsEnabled = false;
+            LoginButton.ToolTip = "لا يمكن تسجيل الدخول قبل أن يحدد مدير النظام كلمة مرور مؤقتة لهذا الحساب من شاشة إدارة الموظفين.";
         }
         else
         {
             FirstTimePasswordNotice.Visibility = Visibility.Collapsed;
             PasswordInputPanel.Visibility = Visibility.Visible;
             LoginButton.Content = "دخول";
+            LoginButton.IsEnabled = !_isLoggingIn && _employees.Count > 0;
+            LoginButton.ToolTip = "تسجيل الدخول إلى النظام (Enter)";
         }
 
         if (IsLoaded)
@@ -202,8 +206,14 @@ public partial class LoginWindow : Window
             return;
         }
 
+        if (selectedEmployee.RequiresInitialPasswordSetup)
+        {
+            ShowError("الحساب ده لسه مالوش كلمة مرور. اطلب من مدير النظام تعيين كلمة مرور مؤقتة من شاشة «إدارة الموظفين».");
+            return;
+        }
+
         var password = PasswordBox.Password;
-        if (!selectedEmployee.RequiresInitialPasswordSetup && string.IsNullOrEmpty(password))
+        if (string.IsNullOrEmpty(password))
         {
             ShowError("يرجى إدخال كلمة المرور.");
             PasswordBox.Focus();
@@ -224,29 +234,11 @@ public partial class LoginWindow : Window
                     CompleteLogin(result.Employee);
                     break;
 
-                case AuthStatus.RequiresInitialPasswordSetup when result.Employee != null:
-                {
+                case AuthStatus.RequiresInitialPasswordSetup:
                     PasswordBox.Clear();
-                    var setupDialog = new ChangePasswordDialog(
-                        _authService,
-                        _passwordHasher,
-                        result.Employee.Id,
-                        result.Employee.Name,
-                        ChangePasswordMode.FirstTimeSetup)
-                    {
-                        Owner = this
-                    };
-
-                    if (setupDialog.ShowDialog() == true && setupDialog.UpdatedEmployee != null)
-                    {
-                        CompleteLogin(setupDialog.UpdatedEmployee);
-                    }
-                    else
-                    {
-                        await LoadActiveEmployeesAsync(selectedEmployee.Id);
-                    }
+                    ShowError(result.ErrorMessage ?? "الحساب ده لسه مالوش كلمة مرور. اطلب من مدير النظام تعيين كلمة مرور مؤقتة من شاشة «إدارة الموظفين».");
+                    await LoadActiveEmployeesAsync(selectedEmployee.Id);
                     break;
-                }
 
                 case AuthStatus.RequiresPasswordChange when result.Employee != null:
                 {
@@ -272,6 +264,12 @@ public partial class LoginWindow : Window
                     }
                     break;
                 }
+
+                case AuthStatus.LockedOut:
+                    PasswordBox.Clear();
+                    ShowError(result.ErrorMessage ?? "تم إيقاف محاولات الدخول مؤقتاً بسبب تكرار كلمة المرور الخاطئة. يرجى الانتظار ثم المحاولة مرة أخرى.");
+                    PasswordBox.Focus();
+                    break;
 
                 case AuthStatus.InactiveEmployee:
                     PasswordBox.Clear();
@@ -299,7 +297,7 @@ public partial class LoginWindow : Window
             _isLoggingIn = false;
             if (IsLoaded && !_loginSucceeded)
             {
-                LoginButton.IsEnabled = _employees.Count > 0;
+                UpdateSelectedEmployeeUi();
             }
         }
     }

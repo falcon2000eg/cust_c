@@ -99,7 +99,7 @@
                                FontWeight="SemiBold"
                                FontSize="12.5"
                                TextWrapping="Wrap"
-                               Text="لم يتم تعيين كلمة مرور لهذا الحساب بعد. اضغط «دخول» لتعيين كلمة المرور الخاصة بك لأول مرة."/>
+                               Text="الحساب ده لسه مالوش كلمة مرور. اطلب من مدير النظام تعيين كلمة مرور مؤقتة من شاشة «إدارة الموظفين»."/>
                 </Border>
 
                 <StackPanel x:Name="PasswordInputPanel" Margin="0,0,0,14">
@@ -126,6 +126,7 @@
                         Click="LoginButton_Click"
                         Style="{StaticResource SaveButton}"
                         Padding="10"
+                        ToolTipService.ShowOnDisabled="True"
                         ToolTip="تسجيل الدخول إلى النظام (Enter)"
                         Margin="0,4,0,0"/>
 

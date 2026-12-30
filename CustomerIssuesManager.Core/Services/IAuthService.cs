@@ -1,4 +1,5 @@
 using CustomerIssuesManager.Core.Models;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -10,7 +11,8 @@ public enum AuthStatus
     RequiresInitialPasswordSetup,
     RequiresPasswordChange,
     InvalidCredentials,
-    InactiveEmployee
+    InactiveEmployee,
+    LockedOut
 }
 
 public sealed class AuthResult
@@ -18,6 +20,8 @@ public sealed class AuthResult
     public AuthStatus Status { get; init; }
     public Employee? Employee { get; init; }
     public string? ErrorMessage { get; init; }
+    public TimeSpan? LockoutRemaining { get; init; }
+    public int? RemainingAttempts { get; init; }
     public bool IsAuthenticated => Status == AuthStatus.Success;
 
     public static AuthResult Succeeded(Employee employee) => new()
@@ -30,7 +34,7 @@ public sealed class AuthResult
     {
         Status = AuthStatus.RequiresInitialPasswordSetup,
         Employee = employee,
-        ErrorMessage = "هذا الحساب لم يتم تعيين كلمة مرور له بعد. يرجى تعيين كلمة مرور جديدة."
+        ErrorMessage = "الحساب ده لسه مالوش كلمة مرور. اطلب من مدير النظام تعيين كلمة مرور مؤقتة من شاشة «إدارة الموظفين»."
     };
 
     public static AuthResult RequirePasswordChange(Employee employee) => new()
@@ -40,9 +44,18 @@ public sealed class AuthResult
         ErrorMessage = "مطلوب تغيير كلمة المرور قبل المتابعة."
     };
 
-    public static AuthResult Failed(AuthStatus status, string errorMessage) => new()
+    public static AuthResult Failed(AuthStatus status, string errorMessage, int? remainingAttempts = null) => new()
     {
         Status = status,
+        ErrorMessage = errorMessage,
+        RemainingAttempts = remainingAttempts
+    };
+
+    public static AuthResult LockedOut(TimeSpan remaining, string errorMessage) => new()
+    {
+        Status = AuthStatus.LockedOut,
+        LockoutRemaining = remaining,
+        RemainingAttempts = 0,
         ErrorMessage = errorMessage
     };
 }
@@ -81,4 +94,5 @@ public interface IAuthService
     Task<Employee> ChangeOwnPasswordAsync(int employeeId, string currentPassword, string newPassword);
     Task AdminResetPasswordAsync(int targetEmployeeId, string temporaryPassword);
     Task<Employee> UpdateEmployeeRoleAsync(int targetEmployeeId, string newRole);
+    void ClearLoginLockout(int employeeId);
 }

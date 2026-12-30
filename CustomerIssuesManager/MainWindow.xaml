@@ -193,10 +193,10 @@
                             <MenuItem Header="📋 عرض جميع المشاكل" Foreground="{StaticResource TextPrimaryBrush}" Click="ShowAllCases_Click"/>
                             <MenuItem Header="🏠 العودة للوحة التحكم" Foreground="{StaticResource TextPrimaryBrush}" Click="BackToDashboard_Click"/>
                             <Separator/>
-                            <MenuItem Header="🖨 طباعة / معاينة الحالة" Foreground="{StaticResource TextPrimaryBrush}" Click="PrintButton_Click"/>
+                            <MenuItem x:Name="PrintCaseMenuItem" Header="🖨 طباعة / معاينة الحالة" Foreground="{StaticResource TextPrimaryBrush}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="اختر مشكلة من القائمة أولاً لطباعتها" Click="PrintButton_Click"/>
                             <MenuItem Header="📋 طباعة المشاكل المعروضة" Foreground="{StaticResource TextPrimaryBrush}" Click="PrintAllCasesButton_Click"/>
                             <MenuItem Header="📊 تصدير البيانات" Foreground="{StaticResource TextPrimaryBrush}" Click="ExportButton_Click"/>
-                            <MenuItem Header="📄 تصدير الحالة PDF" Foreground="{StaticResource TextPrimaryBrush}" Click="ExportSingleCasePdf_Click"/>
+                            <MenuItem x:Name="ExportSingleCasePdfMenuItem" Header="📄 تصدير الحالة PDF" Foreground="{StaticResource TextPrimaryBrush}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="اختر مشكلة من القائمة أولاً لتصديرها PDF" Click="ExportSingleCasePdf_Click"/>
                             <MenuItem Header="📑 تقرير المشاكل المعروضة PDF" Foreground="{StaticResource TextPrimaryBrush}" Click="ExportFilteredCasesPdf_Click"/>
                             <MenuItem Header="✉ تقرير المراسلات PDF" Foreground="{StaticResource TextPrimaryBrush}" Click="ExportAllCorrespondencesPdf_Click"/>
                             <MenuItem x:Name="BackupMenuItem" Header="💾 نسخة احتياطية" Foreground="{StaticResource TextPrimaryBrush}" Click="BackupButton_Click"/>
@@ -212,6 +212,9 @@
                             <MenuItem x:Name="DeleteCaseMenuItem"
                                       Header="🗑 حذف الحالة"
                                       InputGestureText="Ctrl+Delete"
+                                      IsEnabled="False"
+                                      ToolTipService.ShowOnDisabled="True"
+                                      ToolTip="اختر مشكلة من القائمة أولاً لحذفها"
                                       Foreground="{StaticResource DangerBrush}"
                                       FontWeight="Bold"
                                       Click="DeleteButton_Click"/>
@@ -846,22 +849,28 @@
                             <Button x:Name="SaveButton"
                                     Content="💾 حفظ التغييرات"
                                     Style="{StaticResource SuccessButtonStyle}"
+                                    IsEnabled="False"
+                                    ToolTipService.ShowOnDisabled="True"
                                     Margin="0,2,8,2"
-                                    ToolTip="حفظ التغييرات على المشكلة المحددة (Ctrl+S)"
+                                    ToolTip="اختر مشكلة من القائمة أولاً لتعديلها وحفظ التغييرات (Ctrl+S)"
                                     Click="SaveButton_Click"/>
 
                             <Button x:Name="PrintButton"
                                     Content="🖨 طباعة"
                                     Style="{StaticResource PrimaryButtonStyle}"
+                                    IsEnabled="False"
+                                    ToolTipService.ShowOnDisabled="True"
                                     Margin="0,2,8,2"
-                                    ToolTip="معاينة وطباعة تقرير المشكلة المحددة"
+                                    ToolTip="اختر مشكلة من القائمة أولاً لطباعة تقريرها"
                                     Click="PrintButton_Click"/>
 
                             <Button x:Name="ExportSingleCasePdfButton"
                                     Content="📄 تصدير PDF"
                                     Style="{StaticResource PrimaryButtonStyle}"
+                                    IsEnabled="False"
+                                    ToolTipService.ShowOnDisabled="True"
                                     Margin="0,2,8,2"
-                                    ToolTip="تصدير تقرير المشكلة المحددة بصيغة PDF"
+                                    ToolTip="اختر مشكلة من القائمة أولاً لتصدير تقريرها PDF"
                                     Click="ExportSingleCasePdf_Click"/>
 
                             <Button x:Name="RefreshButton"
@@ -1118,29 +1127,37 @@
                                     <Button x:Name="AttachButton"
                                             Content="📎 إضافة مرفق"
                                             Style="{StaticResource PrimaryButtonStyle}"
+                                            IsEnabled="False"
+                                            ToolTipService.ShowOnDisabled="True"
                                             Margin="0,2,8,2"
-                                            ToolTip="إرفاق ملف أو عدة ملفات بالمشكلة المحددة (أو اسحب الملفات وأفلتها بالأسفل)"
+                                            ToolTip="اختر مشكلة من القائمة أولاً لإضافة مرفقات"
                                             Click="AttachButton_Click"/>
 
                                     <Button x:Name="OpenAttachmentFileButton"
                                             Content="📄 فتح الملف"
                                             Style="{StaticResource SuccessButtonStyle}"
+                                            IsEnabled="False"
+                                            ToolTipService.ShowOnDisabled="True"
                                             Margin="0,2,8,2"
-                                            ToolTip="فتح المرفق المحدد مباشرة (Enter)"
+                                            ToolTip="اختر مرفقاً من الجدول لفتحه مباشرة (Enter)"
                                             Click="OpenAttachmentFileButton_Click"/>
 
                                     <Button x:Name="OpenAttachmentLocationButton"
                                             Content="📂 فتح موقع الملف"
                                             Style="{StaticResource SecondaryButtonStyle}"
+                                            IsEnabled="False"
+                                            ToolTipService.ShowOnDisabled="True"
                                             Margin="0,2,8,2"
-                                            ToolTip="فتح المجلد المحتوي على الملف وتحديده في المستكشف"
+                                            ToolTip="اختر مرفقاً من الجدول لفتح موقعه في المستكشف"
                                             Click="OpenAttachmentLocationButton_Click"/>
 
                                     <Button x:Name="AttachmentDetailsButton"
                                             Content="ℹ تفاصيل المرفق"
                                             Style="{StaticResource SecondaryButtonStyle}"
+                                            IsEnabled="False"
+                                            ToolTipService.ShowOnDisabled="True"
                                             Margin="0,2,8,2"
-                                            ToolTip="عرض بيانات ومسار المرفق المحدد أو فتحه"
+                                            ToolTip="اختر مرفقاً من الجدول لعرض تفاصيله ومساره"
                                             Click="AttachmentDetailsButton_Click"/>
 
                                     <Button x:Name="MoveAttachmentButton"
@@ -1148,7 +1165,8 @@
                                             Style="{StaticResource WarningButtonStyle}"
                                             Margin="0,2,8,2"
                                             IsEnabled="False"
-                                            ToolTip="نقل المرفق المحدد إلى قضية أخرى مع تحديث سجل التدقيق"
+                                            ToolTipService.ShowOnDisabled="True"
+                                            ToolTip="اختر مرفقاً من الجدول لنقله إلى قضية أخرى"
                                             Click="MoveAttachmentButton_Click"/>
 
                                     <Button x:Name="OpenCaseFolderButton"
@@ -1156,7 +1174,8 @@
                                             Style="{StaticResource SuccessButtonStyle}"
                                             Margin="0,2,8,2"
                                             IsEnabled="False"
-                                            ToolTip="فتح مجلد مرفقات القضية المحددة على الجهاز"
+                                            ToolTipService.ShowOnDisabled="True"
+                                            ToolTip="اختر مشكلة من القائمة أولاً لفتح مجلد مرفقاتها"
                                             Click="OpenCaseFolderButton_Click"/>
 
                                     <Button x:Name="BackupAttachmentsZipButton"
@@ -1164,14 +1183,17 @@
                                             Style="{StaticResource AccentButtonStyle}"
                                             Margin="0,2,8,2"
                                             IsEnabled="False"
-                                            ToolTip="حفظ جميع مرفقات هذه القضية في ملف مضغوط ZIP"
+                                            ToolTipService.ShowOnDisabled="True"
+                                            ToolTip="اختر مشكلة من القائمة أولاً لعمل نسخة مضغوطة من مرفقاتها"
                                             Click="BackupAttachmentsZipButton_Click"/>
 
                                     <Button x:Name="DeleteAttachmentButton"
                                             Content="🗑 حذف مرفق"
                                             Style="{StaticResource DangerButtonStyle}"
+                                            IsEnabled="False"
+                                            ToolTipService.ShowOnDisabled="True"
                                             Margin="0,2,0,2"
-                                            ToolTip="حذف المرفق المحدد من المشكلة"
+                                            ToolTip="اختر مرفقاً من الجدول لحذفه"
                                             Click="DeleteAttachmentButton_Click"/>
                                 </WrapPanel>
 
@@ -1183,6 +1205,7 @@
                                               PreviewDragOver="AttachmentsDropTarget_PreviewDragOver"
                                               Drop="AttachmentsDropTarget_Drop"
                                               PreviewKeyDown="AttachmentsDataGrid_PreviewKeyDown"
+                                              SelectionChanged="AttachmentsDataGrid_SelectionChanged"
                                               MouseDoubleClick="AttachmentsDataGrid_MouseDoubleClick">
                                         <DataGrid.ContextMenu>
                                             <ContextMenu FlowDirection="RightToLeft">
@@ -1240,29 +1263,37 @@
                                     <Button x:Name="AddCorrespondenceButton"
                                             Content="✉ إضافة مراسلة"
                                             Style="{StaticResource PrimaryButtonStyle}"
+                                            IsEnabled="False"
+                                            ToolTipService.ShowOnDisabled="True"
                                             Margin="0,2,8,2"
-                                            ToolTip="إضافة مراسلة جديدة برقم سنوي تلقائي"
+                                            ToolTip="اختر مشكلة من القائمة أولاً لإضافة مراسلة"
                                             Click="CorrespondenceButton_Click"/>
 
                                     <Button x:Name="EditCorrespondenceButton"
                                             Content="✏ تعديل مراسلة"
                                             Style="{StaticResource WarningButtonStyle}"
+                                            IsEnabled="False"
+                                            ToolTipService.ShowOnDisabled="True"
                                             Margin="0,2,8,2"
-                                            ToolTip="تعديل بيانات المراسلة المحددة أو تسجيل الرد"
+                                            ToolTip="اختر مراسلة من الجدول لتعديلها أو تسجيل الرد"
                                             Click="EditCorrespondenceButton_Click"/>
 
                                     <Button x:Name="DeleteCorrespondenceButton"
                                             Content="🗑 حذف مراسلة"
                                             Style="{StaticResource DangerButtonStyle}"
+                                            IsEnabled="False"
+                                            ToolTipService.ShowOnDisabled="True"
                                             Margin="0,2,8,2"
-                                            ToolTip="حذف المراسلة المحددة"
+                                            ToolTip="اختر مراسلة من الجدول لحذفها"
                                             Click="DeleteCorrespondenceButton_Click"/>
 
                                     <Button x:Name="ExportCaseCorrespondencesPdfButton"
                                             Content="📄 تصدير المراسلات PDF"
                                             Style="{StaticResource SuccessButtonStyle}"
+                                            IsEnabled="False"
+                                            ToolTipService.ShowOnDisabled="True"
                                             Margin="0,2,0,2"
-                                            ToolTip="تصدير مراسلات هذه المشكلة بصيغة PDF"
+                                            ToolTip="اختر مشكلة من القائمة أولاً لتصدير مراسلاتها PDF"
                                             Click="ExportCaseCorrespondencesPdf_Click"/>
                                 </WrapPanel>
 
@@ -1271,6 +1302,7 @@
                                               Style="{StaticResource AppDataGridStyle}"
                                               HorizontalScrollBarVisibility="Auto"
                                               VerticalScrollBarVisibility="Auto"
+                                              SelectionChanged="CorrespondencesDataGrid_SelectionChanged"
                                               MouseDoubleClick="CorrespondencesDataGrid_MouseDoubleClick">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="الرقم السنوي" Binding="{Binding YearlySequenceNumber}" Width="115" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
@@ -1316,7 +1348,9 @@
                                     <Button x:Name="ViewCaseAuditDetailsButton"
                                             Content="👁 عرض تفاصيل الحركة"
                                             Style="{StaticResource PrimaryButtonStyle}"
-                                            ToolTip="عرض فروق القيم القديمة والجديدة باللغة العربية (أو انقر مرتين على الصف)"
+                                            IsEnabled="False"
+                                            ToolTipService.ShowOnDisabled="True"
+                                            ToolTip="اختر حركة من سجل التدقيق لعرض تفاصيلها"
                                             Click="ViewCaseAuditDetailsButton_Click"/>
                                 </StackPanel>
 
@@ -1324,6 +1358,7 @@
                                     <DataGrid x:Name="AuditLogDataGrid"
                                               Style="{StaticResource AppDataGridStyle}"
                                               HorizontalScrollBarVisibility="Auto"
+                                              SelectionChanged="AuditLogDataGrid_SelectionChanged"
                                               MouseDoubleClick="AuditLogDataGrid_MouseDoubleClick">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="نوع الإجراء" Binding="{Binding ActionType}" Width="125"/>

@@ -32,6 +32,8 @@ namespace CustomerIssuesManager
         private bool _isInitializing;
         private string _existingYearlyNumber = string.Empty;
         private DateTime _existingSentDate = DateTime.Today;
+        private DateTime? _existingDateReceived;
+        private DateTime? _existingResponseDate;
         private int? _existingAuthorId;
         private Employee? _existingAuthor;
         private int _yearlyNumberRequestVersion;
@@ -94,9 +96,11 @@ namespace CustomerIssuesManager
             ReceiverTextBox.Text = correspondence.Receiver ?? string.Empty;
             SubjectTextBox.Text = correspondence.Subject ?? string.Empty;
             MessageContentTextBox.Text = correspondence.MessageContent ?? string.Empty;
-            DateReceivedPicker.SelectedDate = NormalizeOptionalDate(correspondence.DateReceived);
+            _existingDateReceived = NormalizeOptionalDate(correspondence.DateReceived);
+            _existingResponseDate = NormalizeOptionalDate(correspondence.ResponseDate);
+            DateReceivedPicker.SelectedDate = _existingDateReceived;
             ResponseContentTextBox.Text = correspondence.ResponseContent ?? string.Empty;
-            ResponseDatePicker.SelectedDate = NormalizeOptionalDate(correspondence.ResponseDate);
+            ResponseDatePicker.SelectedDate = _existingResponseDate;
             SaveButton.Content = "حفظ التعديلات";
         }
 
@@ -168,7 +172,7 @@ namespace CustomerIssuesManager
             return DateTime.Today.Year;
         }
 
-        private static int MaxAllowedSentYear => DateTime.Today.Year + 2;
+        private static int MaxAllowedSentYear => DateTime.Today.Year;
 
         private static bool IsSentYearWithinBounds(int year)
         {
@@ -259,6 +263,18 @@ namespace CustomerIssuesManager
                 }
 
                 var pickedDate = SentDatePicker.SelectedDate.Value.Date;
+                var sentFutureCheck = CaseDateValidator.ValidateNotFutureDate(pickedDate, "تاريخ الإرسال");
+                if (!sentFutureCheck.IsValid)
+                {
+                    WpfMessageBox.Show(
+                        sentFutureCheck.ErrorMessage ?? "تاريخ الإرسال لا يمكن أن يكون في المستقبل.",
+                        "تاريخ غير صالح",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    SentDatePicker.Focus();
+                    return;
+                }
+
                 if (!IsSentYearWithinBounds(pickedDate.Year))
                 {
                     WpfMessageBox.Show(
@@ -323,15 +339,47 @@ namespace CustomerIssuesManager
                 return;
             }
 
+            var candidateDateReceived = NormalizeOptionalDate(DateReceivedPicker.SelectedDate);
+            var receivedDateCheck = CaseDateValidator.ValidateNotFutureDate(
+                candidateDateReceived,
+                "تاريخ الاستلام",
+                _isEditMode ? _existingDateReceived : null);
+            if (!receivedDateCheck.IsValid)
+            {
+                WpfMessageBox.Show(
+                    receivedDateCheck.ErrorMessage ?? "تاريخ الاستلام لا يمكن أن يكون في المستقبل.",
+                    "تاريخ غير صالح",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                DateReceivedPicker.Focus();
+                return;
+            }
+
+            var candidateResponseDate = NormalizeOptionalDate(ResponseDatePicker.SelectedDate);
+            var responseDateCheck = CaseDateValidator.ValidateNotFutureDate(
+                candidateResponseDate,
+                "تاريخ الرد",
+                _isEditMode ? _existingResponseDate : null);
+            if (!responseDateCheck.IsValid)
+            {
+                WpfMessageBox.Show(
+                    responseDateCheck.ErrorMessage ?? "تاريخ الرد لا يمكن أن يكون في المستقبل.",
+                    "تاريخ غير صالح",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                ResponseDatePicker.Focus();
+                return;
+            }
+
             ManualReferenceNumber = NormalizeOptionalText(ManualReferenceNumberTextBox.Text);
             SelectedAuthorEmployeeId = selectedAuthor.Id.Value;
             Sender = SenderTextBox.Text.Trim();
             Receiver = NormalizeOptionalText(ReceiverTextBox.Text);
             Subject = NormalizeOptionalText(SubjectTextBox.Text);
             MessageContent = MessageContentTextBox.Text.Trim();
-            DateReceived = NormalizeOptionalDate(DateReceivedPicker.SelectedDate);
+            DateReceived = candidateDateReceived;
             ResponseContent = NormalizeOptionalText(ResponseContentTextBox.Text);
-            ResponseDate = NormalizeOptionalDate(ResponseDatePicker.SelectedDate);
+            ResponseDate = candidateResponseDate;
             DialogResult = true;
             Close();
         }

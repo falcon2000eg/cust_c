@@ -152,11 +152,38 @@ public partial class ManageCategoriesWindow : Window
     private void UpdateActionButtonsState()
     {
         var selected = CategoriesDataGrid?.SelectedItem as CategorySummary;
+        bool hasSelection = selected != null;
+
+        if (EditCategoryButton != null)
+        {
+            EditCategoryButton.IsEnabled = hasSelection;
+            EditCategoryButton.ToolTip = hasSelection
+                ? $"تعديل التصنيف '{selected!.CategoryName}'"
+                : "اختر تصنيفاً من الجدول لتعديله";
+        }
+
         if (ToggleActiveButton != null)
         {
+            ToggleActiveButton.IsEnabled = hasSelection;
             ToggleActiveButton.Content = selected is { IsActive: false }
                 ? "✅ إعادة تفعيل"
                 : "⏸ تعطيل (أرشفة)";
+            ToggleActiveButton.ToolTip = !hasSelection
+                ? "اختر تصنيفاً من الجدول لأرشفته أو إعادة تفعيله"
+                : selected!.IsActive
+                    ? $"تعطيل (أرشفة) التصنيف '{selected.CategoryName}'"
+                    : $"إعادة تفعيل التصنيف '{selected.CategoryName}'";
+        }
+
+        if (DeleteCategoryButton != null)
+        {
+            bool canDelete = hasSelection && selected!.CaseCount == 0;
+            DeleteCategoryButton.IsEnabled = canDelete;
+            DeleteCategoryButton.ToolTip = !hasSelection
+                ? "اختر تصنيفاً غير مرتبط بمشاكل لحذفه"
+                : canDelete
+                    ? $"حذف التصنيف '{selected!.CategoryName}' نهائياً"
+                    : $"لا يمكن حذف التصنيف '{selected!.CategoryName}' لأنه مرتبط بـ {selected.CaseCount} مشكلة — يمكنك تعطيله بدلاً من الحذف";
         }
     }
 
@@ -363,13 +390,16 @@ public partial class ManageCategoriesWindow : Window
             ? $"هل تريد إعادة تفعيل التصنيف '{selected.CategoryName}' ليظهر مجدداً عند إضافة الحالات الجديدة؟"
             : $"هل تريد تعطيل (أرشفة) التصنيف '{selected.CategoryName}'؟\nلن يظهر عند إضافة حالات جديدة، لكن ستظل جميع المشاكل المرتبطة به ({selected.CaseCount} مشكلة) محفوظة دون أي تغيير.";
 
-        var confirm = WpfMessageBox.Show(
-            confirmMsg,
+        var confirmed = ArabicConfirmDialog.Confirm(
+            this,
             $"تأكيد {actionLabel}",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
+            confirmMsg,
+            confirmButtonText: targetActive ? "نعم، إعادة تفعيل" : "نعم، تعطيل",
+            cancelButtonText: "إلغاء",
+            tone: targetActive ? ArabicConfirmTone.Question : ArabicConfirmTone.Warning,
+            isDestructive: !targetActive);
 
-        if (confirm != MessageBoxResult.Yes)
+        if (!confirmed)
         {
             return;
         }
@@ -422,14 +452,16 @@ public partial class ManageCategoriesWindow : Window
             return;
         }
 
-        var confirm = WpfMessageBox.Show(
-            $"هل أنت متأكد من حذف التصنيف '{selected.CategoryName}' نهائياً؟\n(لا توجد أي مشاكل مرتبطة به حالياً).",
+        var confirmed = ArabicConfirmDialog.Confirm(
+            this,
             "تأكيد الحذف",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning,
-            MessageBoxResult.No);
+            $"هل أنت متأكد من حذف التصنيف '{selected.CategoryName}' نهائياً؟\n(لا توجد أي مشاكل مرتبطة به حالياً).",
+            confirmButtonText: "نعم، حذف نهائي",
+            cancelButtonText: "إلغاء",
+            tone: ArabicConfirmTone.Danger,
+            isDestructive: true);
 
-        if (confirm != MessageBoxResult.Yes)
+        if (!confirmed)
         {
             return;
         }

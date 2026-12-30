@@ -110,6 +110,44 @@ namespace CustomerIssuesManager
             }
         }
 
+        private void UpdateSelectionActionButtons()
+        {
+            var selected = EmployeesDataGrid?.SelectedItem as Employee;
+            bool hasSelection = selected != null;
+
+            if (EditEmployeeActionButton != null)
+            {
+                EditEmployeeActionButton.IsEnabled = hasSelection;
+                EditEmployeeActionButton.ToolTip = hasSelection
+                    ? $"تعديل بيانات وصلاحية الموظف '{selected!.Name}'"
+                    : "اختر موظفاً من الجدول لتعديل بياناته وصلاحيته";
+            }
+
+            if (ResetPasswordActionButton != null)
+            {
+                ResetPasswordActionButton.IsEnabled = hasSelection;
+                ResetPasswordActionButton.ToolTip = hasSelection
+                    ? $"تعيين كلمة مرور مؤقتة للموظف '{selected!.Name}' وإلغاء أي قفل مؤقت"
+                    : "اختر موظفاً من الجدول لتعيين كلمة مرور مؤقتة وإلغاء أي قفل مؤقت";
+            }
+
+            if (DeleteEmployeeActionButton != null)
+            {
+                bool canDeactivate = hasSelection && selected!.IsActive;
+                DeleteEmployeeActionButton.IsEnabled = canDeactivate;
+                DeleteEmployeeActionButton.ToolTip = !hasSelection
+                    ? "اختر موظفاً من الجدول لإيقاف حسابه في النظام"
+                    : canDeactivate
+                        ? $"إيقاف حساب الموظف '{selected!.Name}' في النظام"
+                        : "هذا الحساب موقوف بالفعل (يمكنك إعادة تفعيله من «تعديل»)";
+            }
+        }
+
+        private void EmployeesDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            UpdateSelectionActionButtons();
+        }
+
         private async Task LoadEmployees()
         {
             using var _ = BusyScope.Enter(RefreshEmployeesButton);
@@ -122,6 +160,7 @@ namespace CustomerIssuesManager
                     EmployeesDataGrid.ItemsSource = null;
                     EmployeesDataGrid.ItemsSource = snapshot;
                     UpdateEmployeesEmptyState(snapshot.Count);
+                    UpdateSelectionActionButtons();
                 });
             }
             catch (Exception ex)
@@ -161,6 +200,9 @@ namespace CustomerIssuesManager
                 NameTextBox.Text = string.Empty;
                 PositionTextBox.Text = string.Empty;
                 PerformanceNumberTextBox.Text = string.Empty;
+                TempPasswordBox.Clear();
+                ConfirmTempPasswordBox.Clear();
+                NewEmployeePasswordPanel.Visibility = Visibility.Visible;
                 IsActiveCheckBox.IsChecked = true;
                 SelectRoleInComboBox(EmployeeRoles.Employee);
                 
@@ -168,6 +210,7 @@ namespace CustomerIssuesManager
                 EmployeeFormPanel.Visibility = Visibility.Visible;
                 AddButton.Content = "إضافة";
                 AddButton.Tag = null; // New employee
+                NameTextBox.Focus();
             }
             catch (Exception ex)
             {
@@ -193,6 +236,9 @@ namespace CustomerIssuesManager
                     NameTextBox.Text = selectedEmployee.Name;
                     PositionTextBox.Text = selectedEmployee.Position ?? string.Empty;
                     PerformanceNumberTextBox.Text = selectedEmployee.PerformanceNumber;
+                    TempPasswordBox.Clear();
+                    ConfirmTempPasswordBox.Clear();
+                    NewEmployeePasswordPanel.Visibility = Visibility.Collapsed;
                     IsActiveCheckBox.IsChecked = selectedEmployee.IsActive;
                     SelectRoleInComboBox(selectedEmployee.Role);
                     
@@ -299,7 +345,33 @@ namespace CustomerIssuesManager
                     }
                     else
                     {
-                        // Add new employee (PasswordHash stays null so they set password on first login)
+                        var tempPassword = TempPasswordBox.Password;
+                        var confirmTempPassword = ConfirmTempPasswordBox.Password;
+
+                        var passwordPolicy = _passwordHasher.ValidatePasswordPolicy(tempPassword);
+                        if (!passwordPolicy.IsValid)
+                        {
+                            WpfMessageBox.Show(
+                                passwordPolicy.ErrorMessage ?? "يرجى إدخال كلمة مرور مؤقتة صالحة للموظف الجديد.",
+                                "كلمة مرور مؤقتة مطلوبة",
+                                MessageBoxButton.OK,
+                                MessageBoxImage.Warning);
+                            TempPasswordBox.Focus();
+                            return;
+                        }
+
+                        if (!string.Equals(tempPassword, confirmTempPassword, StringComparison.Ordinal))
+                        {
+                            WpfMessageBox.Show(
+                                "كلمة المرور المؤقتة وتأكيدها غير متطابقتين.",
+                                "تنبيه",
+                                MessageBoxButton.OK,
+                                MessageBoxImage.Warning);
+                            ConfirmTempPasswordBox.Focus();
+                            ConfirmTempPasswordBox.SelectAll();
+                            return;
+                        }
+
                         var employee = new Employee
                         {
                             Name = NameTextBox.Text.Trim(),
@@ -310,11 +382,16 @@ namespace CustomerIssuesManager
                             CreatedDate = DateTime.Now
                         };
 
-                        await _employeeService.CreateEmployeeAsync(employee);
-                        _notificationService.ShowNotification("تم إضافة الموظف بنجاح (سيقوم بتعيين كلمة المرور عند أول دخول)", NotificationType.Success);
+                        await _employeeService.CreateEmployeeAsync(employee, tempPassword);
+                        TempPasswordBox.Clear();
+                        ConfirmTempPasswordBox.Clear();
+                        _notificationService.ShowNotification(
+                            "تم إضافة الموظف وتعيين كلمة مرور مؤقتة بنجاح (سيُطلب منه تغييرها عند أول دخول)",
+                            NotificationType.Success);
                     }
 
                     // Hide form and reload data
+                    NewEmployeePasswordPanel.Visibility = Visibility.Collapsed;
                     EmployeeFormPanel.Visibility = Visibility.Collapsed;
                     AddButton.Tag = null;
                     await LoadEmployees();
@@ -342,13 +419,16 @@ namespace CustomerIssuesManager
             {
                 if (EmployeesDataGrid.SelectedItem is Employee selectedEmployee)
                 {
-                    var result = WpfMessageBox.Show(
-                        $"هل أنت متأكد من إيقاف حساب الموظف '{selectedEmployee.Name}'؟",
-                        "تأكيد الإيقاف",
-                        MessageBoxButton.YesNo,
-                        MessageBoxImage.Warning);
+                    var confirmed = ArabicConfirmDialog.Confirm(
+                        this,
+                        "تأكيد إيقاف الحساب",
+                        $"هل أنت متأكد من إيقاف حساب الموظف '{selectedEmployee.Name}'؟\n\nلن يتمكن الموظف من تسجيل الدخول حتى تتم إعادة تفعيل حسابه بواسطة مدير النظام.",
+                        confirmButtonText: "نعم، إيقاف الحساب",
+                        cancelButtonText: "إلغاء",
+                        tone: ArabicConfirmTone.Danger,
+                        isDestructive: true);
 
-                    if (result == MessageBoxResult.Yes)
+                    if (confirmed)
                     {
                         using (BusyScope.Enter(DeleteEmployeeActionButton))
                         {
@@ -381,6 +461,9 @@ namespace CustomerIssuesManager
         {
             _editingEmployee = null;
             AddButton.Tag = null;
+            TempPasswordBox.Clear();
+            ConfirmTempPasswordBox.Clear();
+            NewEmployeePasswordPanel.Visibility = Visibility.Collapsed;
             EmployeeFormPanel.Visibility = Visibility.Collapsed;
         }
 
@@ -399,6 +482,7 @@ namespace CustomerIssuesManager
 
                 EmployeesDataGrid.ItemsSource = filteredEmployees;
                 UpdateEmployeesEmptyState(filteredEmployees.Count);
+                UpdateSelectionActionButtons();
             }
             catch (Exception ex)
             {

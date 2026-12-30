@@ -162,6 +162,12 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Property<int?>("ResponsibleEmployeeId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1);
+
                     b.Property<int?>("SolvedById")
                         .HasColumnType("INTEGER");
 
