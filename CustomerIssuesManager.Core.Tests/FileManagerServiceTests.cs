@@ -138,9 +138,14 @@ public class FileManagerServiceTests : IDisposable
     public void ResolveBasePath_ResolvesRelativePathsAgainstAppContextBaseDirectoryNotCurrentDirectory()
     {
         string alternateCwd = Path.Combine(_tempRoot, "AlternateWorkingDir");
+        string isolatedAppBase = Path.Combine(_tempRoot, "IsolatedApp");
+        string isolatedLocalAppData = Path.Combine(_tempRoot, "IsolatedLocalAppData");
         Directory.CreateDirectory(alternateCwd);
+        Directory.CreateDirectory(isolatedAppBase);
+        Directory.CreateDirectory(isolatedLocalAppData);
 
         string originalCwd = Environment.CurrentDirectory;
+        using var pathScope = CustomerIssuesManager.Core.Data.DatabasePathResolver.UseTestPathOverrides(isolatedAppBase, isolatedLocalAppData);
         try
         {
             Environment.CurrentDirectory = alternateCwd;
@@ -148,7 +153,7 @@ public class FileManagerServiceTests : IDisposable
             string resolvedDefault = FileManagerService.ResolveBasePath("Attachments");
             string resolvedBlank = FileManagerService.ResolveBasePath("   ");
             string resolvedNull = FileManagerService.ResolveBasePath(null);
-            string expected = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "Attachments"));
+            string expected = CustomerIssuesManager.Core.Data.DatabasePathResolver.AttachmentsPath;
 
             Assert.Equal(expected, resolvedDefault, StringComparer.OrdinalIgnoreCase);
             Assert.Equal(expected, resolvedBlank, StringComparer.OrdinalIgnoreCase);

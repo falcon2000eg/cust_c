@@ -1,3 +1,4 @@
+using CustomerIssuesManager.Core.Data;
 using System;
 using System.Collections.Concurrent;
 using System.IO;
@@ -31,7 +32,7 @@ public sealed class SingleInstanceGuard : IDisposable
     public static string BuildMutexName(string? scopeDirectory = null)
     {
         var rawScope = string.IsNullOrWhiteSpace(scopeDirectory)
-            ? AppContext.BaseDirectory
+            ? DatabasePathResolver.DataRootPath
             : scopeDirectory.Trim();
 
         string normalizedScope;

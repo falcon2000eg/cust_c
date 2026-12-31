@@ -42,10 +42,30 @@ namespace CustomerIssuesManager
             Closed += DiagnosticWindow_Closed;
             PreviewKeyDown += DiagnosticWindow_PreviewKeyDown;
 
+            LoadStoragePathsSummary();
+
             LogMessage("🔍 تم فتح نافذة التشخيص");
             LogMessage($"⏰ الوقت: {DateDisplayFormatter.FormatDateTimeWithSeconds(DateTime.Now)}");
+            LogMessage($"🗂 وضع التخزين: {DatabasePathResolver.StorageModeDisplayName}");
+            LogMessage($"📁 مجلد البيانات الرئيسي: {DatabasePathResolver.DataRootPath}");
             LogMessage("📋 اضغط على أحد أزرار الاختبار بالأسفل لفحص قاعدة البيانات أو الخدمات.");
             LogMessage(string.Empty);
+        }
+
+        private void LoadStoragePathsSummary()
+        {
+            var settingsService = _serviceProvider.GetService<ISettingsService>();
+            var fileManagerService = _serviceProvider.GetService<IFileManagerService>();
+            var backupService = _serviceProvider.GetService<IBackupService>();
+
+            StorageModeTextBox.Text = DatabasePathResolver.StorageModeDisplayName;
+            DataRootPathTextBox.Text = DatabasePathResolver.DataRootPath;
+            DatabasePathTextBox.Text = DatabasePathResolver.ResolveDatabasePath(settingsService?.GetDatabasePath());
+            AttachmentsPathTextBox.Text = fileManagerService?.GetManagedAttachmentsBasePath()
+                ?? DatabasePathResolver.AttachmentsPath;
+            BackupsPathTextBox.Text = backupService?.GetBackupDirectory()
+                ?? DatabasePathResolver.BackupsPath;
+            LogsPathTextBox.Text = ResolveLogsDirectory();
         }
 
         private bool IsCurrentUserAdmin()
@@ -227,7 +247,31 @@ namespace CustomerIssuesManager
 
         private string ResolveLogsDirectory()
         {
-            return _loggingService?.LogDirectory ?? Path.Combine(AppContext.BaseDirectory, "Logs");
+            return _loggingService?.LogDirectory ?? DatabasePathResolver.LogsPath;
+        }
+
+        private void OpenDataFolderButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var dataRoot = DatabasePathResolver.DataRootPath;
+                Directory.CreateDirectory(dataRoot);
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = dataRoot,
+                    UseShellExecute = true
+                });
+                LogMessage($"📂 تم فتح مجلد البيانات الرئيسي: {dataRoot}");
+            }
+            catch (Exception ex)
+            {
+                LogMessage($"❌ تعذر فتح مجلد البيانات: {ex.Message}");
+                WpfMessageBox.Show(
+                    $"تعذر فتح مجلد البيانات في مستكشف الملفات:\n{ex.Message}",
+                    "خطأ في فتح المجلد",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
         }
 
         private string ResolveTodayLogFilePath()

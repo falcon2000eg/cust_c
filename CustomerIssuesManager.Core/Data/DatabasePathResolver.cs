@@ -1,41 +1,198 @@
 using Microsoft.Data.Sqlite;
 using System;
 using System.IO;
+using System.Threading;
 
 namespace CustomerIssuesManager.Core.Data;
 
 /// <summary>
-/// يوفر المسار الموحد لقاعدة بيانات SQLite وسلسلة الاتصال الخاصة بها.
+/// يوفر المصدر الموحد لوضع التخزين (القياسي أو المحمول) ومسارات البيانات وسلسلة اتصال SQLite.
 /// </summary>
 public static class DatabasePathResolver
 {
     public const string DefaultDatabaseFileName = "CustomerIssues.db";
     public const string DefaultBackupsFolderName = "Backups";
     public const string DefaultAttachmentsFolderName = "Attachments";
+    public const string DefaultLogsFolderName = "Logs";
+    public const string DefaultSettingsFileName = "settings.json";
+    public const string AppDataFolderName = "CustomerIssuesManager";
+    public const string PortableModeMarkerFileName = "portable.mode";
+
+    public const string StandardModeArabicLabel = "الوضع القياسي (مجلد بيانات المستخدم)";
+    public const string PortableModeArabicLabel = "الوضع المحمول (Portable Mode)";
+
+    private sealed record PathOverrides(string? AppBaseDirectory, string? LocalAppDataDirectory);
+
+    private static readonly AsyncLocal<PathOverrides?> TestPathOverrides = new();
+    private static string? _testProcessFallbackAppBase;
+    private static string? _testProcessFallbackLocalAppData;
+
+    /// <summary>
+    /// مسار احتياطي معزول على مستوى عملية الاختبار فقط لمنع أي اختبار من لمس %LocalAppData% الحقيقي.
+    /// </summary>
+    internal static void SetTestProcessFallbackPaths(string? appBaseDirectory, string? localAppDataDirectory)
+    {
+        _testProcessFallbackAppBase = string.IsNullOrWhiteSpace(appBaseDirectory)
+            ? null
+            : NormalizeDirectory(appBaseDirectory);
+        _testProcessFallbackLocalAppData = string.IsNullOrWhiteSpace(localAppDataDirectory)
+            ? null
+            : NormalizeDirectory(localAppDataDirectory);
+    }
+
+    private sealed class TestOverrideScope : IDisposable
+    {
+        private readonly PathOverrides? _previous;
+        private int _disposed;
+
+        public TestOverrideScope(PathOverrides? previous)
+        {
+            _previous = previous;
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+            {
+                TestPathOverrides.Value = _previous;
+            }
+        }
+    }
+
+    /// <summary>
+    /// يعيّن مسارات بديلة معزولة على مستوى الـ AsyncLocal لاختبارات الوحدة فقط،
+    /// ويستعيد القيم السابقة تلقائياً عند Dispose.
+    /// </summary>
+    public static IDisposable UseTestPathOverrides(string? appBaseDirectory, string? localAppDataDirectory)
+    {
+        var previous = TestPathOverrides.Value;
+        var normalizedBase = string.IsNullOrWhiteSpace(appBaseDirectory)
+            ? null
+            : NormalizeDirectory(appBaseDirectory);
+        var normalizedLocalAppData = string.IsNullOrWhiteSpace(localAppDataDirectory)
+            ? null
+            : NormalizeDirectory(localAppDataDirectory);
+
+        TestPathOverrides.Value = new PathOverrides(normalizedBase, normalizedLocalAppData);
+        return new TestOverrideScope(previous);
+    }
+
+    public static string AppBaseDirectory =>
+        NormalizeDirectory(
+            TestPathOverrides.Value?.AppBaseDirectory
+            ?? _testProcessFallbackAppBase
+            ?? AppContext.BaseDirectory);
+
+    public static string LocalApplicationDataPath
+    {
+        get
+        {
+            var overridePath = TestPathOverrides.Value?.LocalAppDataDirectory
+                ?? _testProcessFallbackLocalAppData;
+            if (!string.IsNullOrWhiteSpace(overridePath))
+            {
+                return NormalizeDirectory(overridePath);
+            }
+
+            var systemLocalAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (!string.IsNullOrWhiteSpace(systemLocalAppData))
+            {
+                return NormalizeDirectory(systemLocalAppData);
+            }
+
+            var fallbackAppData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            return !string.IsNullOrWhiteSpace(fallbackAppData)
+                ? NormalizeDirectory(fallbackAppData)
+                : AppBaseDirectory;
+        }
+    }
+
+    public static bool IsPortableMode => IsPortableModeEnabled(AppBaseDirectory);
+
+    public static string DataRootPath => GetDataRootPath(AppBaseDirectory, LocalApplicationDataPath);
+
+    public static string DatabasePath => GetDefaultDatabasePath(DataRootPath);
+
+    public static string AttachmentsPath => GetDefaultAttachmentsDirectory(DataRootPath);
+
+    public static string BackupsPath => GetDefaultBackupsDirectory(DataRootPath);
+
+    public static string LogsPath => GetLogsDirectory(DataRootPath);
+
+    public static string SettingsFilePath => GetSettingsFilePath(DataRootPath);
+
+    public static string StorageModeDisplayName =>
+        IsPortableMode ? PortableModeArabicLabel : StandardModeArabicLabel;
+
+    public static bool IsPortableModeEnabled(string? appBaseDirectory = null)
+    {
+        var resolvedBase = string.IsNullOrWhiteSpace(appBaseDirectory)
+            ? AppBaseDirectory
+            : NormalizeDirectory(appBaseDirectory);
+
+        var markerPath = Path.Combine(resolvedBase, PortableModeMarkerFileName);
+        return File.Exists(markerPath);
+    }
+
+    public static string GetDataRootPath(string? appBaseDirectory = null, string? localAppDataDirectory = null)
+    {
+        var resolvedBase = string.IsNullOrWhiteSpace(appBaseDirectory)
+            ? AppBaseDirectory
+            : NormalizeDirectory(appBaseDirectory);
+
+        if (IsPortableModeEnabled(resolvedBase))
+        {
+            return resolvedBase;
+        }
+
+        var resolvedLocalAppData = string.IsNullOrWhiteSpace(localAppDataDirectory)
+            ? LocalApplicationDataPath
+            : NormalizeDirectory(localAppDataDirectory);
+
+        if (string.IsNullOrWhiteSpace(resolvedLocalAppData))
+        {
+            return resolvedBase;
+        }
+
+        return Path.GetFullPath(Path.Combine(resolvedLocalAppData, AppDataFolderName));
+    }
 
     public static string GetDefaultDatabasePath(string? baseDirectory = null)
     {
-        var rootDirectory = string.IsNullOrWhiteSpace(baseDirectory)
-            ? AppContext.BaseDirectory
-            : baseDirectory;
-
+        var rootDirectory = ResolveRootDirectory(baseDirectory);
         return Path.GetFullPath(Path.Combine(rootDirectory, DefaultDatabaseFileName));
     }
 
     public static string GetDefaultBackupsDirectory(string? baseDirectory = null)
     {
-        var rootDirectory = string.IsNullOrWhiteSpace(baseDirectory)
-            ? AppContext.BaseDirectory
-            : baseDirectory;
-
+        var rootDirectory = ResolveRootDirectory(baseDirectory);
         return Path.GetFullPath(Path.Combine(rootDirectory, DefaultBackupsFolderName));
+    }
+
+    public static string GetLogsDirectory(string? baseDirectory = null)
+    {
+        var rootDirectory = ResolveRootDirectory(baseDirectory);
+        return Path.GetFullPath(Path.Combine(rootDirectory, DefaultLogsFolderName));
+    }
+
+    public static string GetSettingsFilePath(string? baseDirectory = null)
+    {
+        var rootDirectory = ResolveRootDirectory(baseDirectory);
+        return Path.GetFullPath(Path.Combine(rootDirectory, DefaultSettingsFileName));
+    }
+
+    public static void EnsureDataDirectoriesExist(string? dataRootDirectory = null)
+    {
+        var root = ResolveRootDirectory(dataRootDirectory);
+        Directory.CreateDirectory(root);
+        Directory.CreateDirectory(GetDefaultAttachmentsDirectory(root));
+        Directory.CreateDirectory(GetDefaultBackupsDirectory(root));
+        Directory.CreateDirectory(GetLogsDirectory(root));
     }
 
     public static string ResolveBackupsDirectory(string? configuredPath = null, string? baseDirectory = null)
     {
-        var rootDirectory = string.IsNullOrWhiteSpace(baseDirectory)
-            ? AppContext.BaseDirectory
-            : baseDirectory;
+        var rootDirectory = ResolveRootDirectory(baseDirectory);
 
         if (string.IsNullOrWhiteSpace(configuredPath))
         {
@@ -60,10 +217,7 @@ public static class DatabasePathResolver
 
     public static string GetDefaultAttachmentsDirectory(string? baseDirectory = null)
     {
-        var rootDirectory = string.IsNullOrWhiteSpace(baseDirectory)
-            ? AppContext.BaseDirectory
-            : baseDirectory;
-
+        var rootDirectory = ResolveRootDirectory(baseDirectory);
         return Path.GetFullPath(Path.Combine(rootDirectory, DefaultAttachmentsFolderName));
     }
 
@@ -72,9 +226,7 @@ public static class DatabasePathResolver
         string? baseDirectory = null,
         string defaultRelativeFolder = DefaultAttachmentsFolderName)
     {
-        var rootDirectory = string.IsNullOrWhiteSpace(baseDirectory)
-            ? AppContext.BaseDirectory
-            : baseDirectory;
+        var rootDirectory = ResolveRootDirectory(baseDirectory);
 
         var fallbackFolder = string.IsNullOrWhiteSpace(defaultRelativeFolder)
             ? DefaultAttachmentsFolderName
@@ -100,9 +252,7 @@ public static class DatabasePathResolver
 
     public static string ResolveDatabasePath(string? configuredPath = null, string? baseDirectory = null)
     {
-        var rootDirectory = string.IsNullOrWhiteSpace(baseDirectory)
-            ? AppContext.BaseDirectory
-            : baseDirectory;
+        var rootDirectory = ResolveRootDirectory(baseDirectory);
 
         if (string.IsNullOrWhiteSpace(configuredPath))
         {
@@ -153,7 +303,7 @@ public static class DatabasePathResolver
     }
 
     /// <summary>
-    /// يحوّل المسار إلى مسار نسبي محمول إذا كان يقع داخل مجلد البرنامج الأساسي،
+    /// يحوّل المسار إلى مسار نسبي محمول إذا كان يقع داخل مجلد البيانات الأساسي،
     /// ويُبقي المسارات الخارجية المطلقة كما هي بدون تغيير.
     /// </summary>
     public static string ToPortableRelativePathIfUnderBase(string? path, string? baseDirectory = null)
@@ -164,8 +314,7 @@ public static class DatabasePathResolver
         }
 
         var trimmed = path.Trim();
-        var rootDirectory = Path.GetFullPath(
-            string.IsNullOrWhiteSpace(baseDirectory) ? AppContext.BaseDirectory : baseDirectory)
+        var rootDirectory = Path.GetFullPath(ResolveRootDirectory(baseDirectory))
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
         try
@@ -192,5 +341,18 @@ public static class DatabasePathResolver
         {
             return trimmed;
         }
+    }
+
+    private static string ResolveRootDirectory(string? baseDirectory)
+    {
+        return string.IsNullOrWhiteSpace(baseDirectory)
+            ? DataRootPath
+            : NormalizeDirectory(baseDirectory);
+    }
+
+    private static string NormalizeDirectory(string directory)
+    {
+        return Path.GetFullPath(directory.Trim())
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
     }
 }

@@ -496,27 +496,16 @@ public class AuthAndRbacTests : IDisposable
         Assert.Throws<UnauthorizedAccessException>(() => backupService.CleanupOldBackups());
 
         // SettingsService writes blocked for Employee (reads still allowed)
-        var settingsPath = Path.Combine(AppContext.BaseDirectory, "settings.json");
-        string? originalSettingsJson = File.Exists(settingsPath) ? File.ReadAllText(settingsPath) : null;
-        try
-        {
-            var settingsService = new SettingsService(session);
-            _ = settingsService.GetDatabasePath();
-            _ = settingsService.GetAutoBackup();
+        var settingsPath = Path.Combine(_tempRoot, "rbac_settings.json");
+        var settingsService = new SettingsService(settingsPath, session);
+        _ = settingsService.GetDatabasePath();
+        _ = settingsService.GetAutoBackup();
 
-            Assert.Throws<UnauthorizedAccessException>(() => settingsService.SetShowNotifications(false));
-            Assert.Throws<UnauthorizedAccessException>(() => settingsService.SetAutoBackup(false));
-            Assert.Throws<UnauthorizedAccessException>(() => settingsService.SetBackupCount(5));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => settingsService.LoadSettingsFromJsonAsync("{}"));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => settingsService.ImportSettingsAsync("missing.json"));
-        }
-        finally
-        {
-            if (originalSettingsJson != null)
-                File.WriteAllText(settingsPath, originalSettingsJson);
-            else if (File.Exists(settingsPath))
-                File.Delete(settingsPath);
-        }
+        Assert.Throws<UnauthorizedAccessException>(() => settingsService.SetShowNotifications(false));
+        Assert.Throws<UnauthorizedAccessException>(() => settingsService.SetAutoBackup(false));
+        Assert.Throws<UnauthorizedAccessException>(() => settingsService.SetBackupCount(5));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => settingsService.LoadSettingsFromJsonAsync("{}"));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => settingsService.ImportSettingsAsync("missing.json"));
 
         // 3. Employee SUCCEEDS on all allowed operations (cases, delete case, correspondences, attachments, lookups, audit logs, own password)
         var categories = (await caseService.GetAllCategoriesAsync()).ToList();
@@ -682,6 +671,10 @@ public class AuthAndRbacTests : IDisposable
     [Fact]
     public async Task DependencyInjection_AllNewAuthAndRbacServices_ValidateScopesAndOnBuild()
     {
+        using var pathScope = DatabasePathResolver.UseTestPathOverrides(
+            Path.Combine(_tempRoot, "di_auth_app"),
+            Path.Combine(_tempRoot, "di_auth_localappdata"));
+
         var dbPath = Path.Combine(_tempRoot, "di_auth_rbac.db");
         var services = new ServiceCollection();
 

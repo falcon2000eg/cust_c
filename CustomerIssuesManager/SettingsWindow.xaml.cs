@@ -154,6 +154,9 @@ namespace CustomerIssuesManager
         {
             try
             {
+                // Display active storage mode & resolved runtime data paths (read-only)
+                RefreshStorageModeAndPathsDisplay();
+
                 // Display active resolved database path (read-only)
                 DatabasePathTextBox.Text = DatabasePathResolver.ResolveDatabasePath(_settingsService.GetDatabasePath());
 
@@ -178,6 +181,39 @@ namespace CustomerIssuesManager
             catch (Exception ex)
             {
                 _notificationService.ShowNotification($"خطأ في تحميل الإعدادات: {ex.Message}", NotificationType.Error);
+            }
+        }
+
+        private void RefreshStorageModeAndPathsDisplay()
+        {
+            StorageModeTextBox.Text = DatabasePathResolver.StorageModeDisplayName;
+            DataRootPathTextBox.Text = DatabasePathResolver.DataRootPath;
+            StorageDatabasePathTextBox.Text = DatabasePathResolver.ResolveDatabasePath(_settingsService.GetDatabasePath());
+            StorageAttachmentsPathTextBox.Text = _fileManagerService.GetManagedAttachmentsBasePath();
+            StorageBackupsPathTextBox.Text = _backupService.GetBackupDirectory();
+            StorageLogsPathTextBox.Text = _serviceProvider?.GetService<ILoggingService>()?.LogDirectory
+                ?? DatabasePathResolver.LogsPath;
+        }
+
+        private void OpenDataRootFolder_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var dataRoot = DatabasePathResolver.DataRootPath;
+                Directory.CreateDirectory(dataRoot);
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = dataRoot,
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex)
+            {
+                WpfMessageBox.Show(
+                    $"تعذر فتح مجلد البيانات في مستكشف الملفات:\n{ex.Message}",
+                    "خطأ في فتح المجلد",
+                    WpfMessageBoxButton.OK,
+                    WpfMessageBoxImage.Warning);
             }
         }
 
@@ -643,7 +679,7 @@ namespace CustomerIssuesManager
             {
                 Title = "اختر ملف نسخة احتياطية لفحص سلامته",
                 Filter = "ملفات النسخ الاحتياطية|*.zip;*.db|نسخة كاملة (ZIP)|*.zip|قاعدة بيانات فقط (DB)|*.db|جميع الملفات|*.*",
-                InitialDirectory = Directory.Exists(backupsDir) ? backupsDir : AppContext.BaseDirectory
+                InitialDirectory = Directory.Exists(backupsDir) ? backupsDir : DatabasePathResolver.DataRootPath
             };
 
             if (openFileDialog.ShowDialog(this) != true)
@@ -759,7 +795,7 @@ namespace CustomerIssuesManager
             {
                 Title = "اختر ملف النسخة الاحتياطية للاستعادة",
                 Filter = "ملفات النسخ الاحتياطية|*.zip;*.db|نسخة كاملة (ZIP)|*.zip|قاعدة بيانات فقط (DB)|*.db|جميع الملفات|*.*",
-                InitialDirectory = Directory.Exists(backupsDir) ? backupsDir : AppContext.BaseDirectory
+                InitialDirectory = Directory.Exists(backupsDir) ? backupsDir : DatabasePathResolver.DataRootPath
             };
 
             if (openFileDialog.ShowDialog(this) != true)
@@ -1434,6 +1470,7 @@ namespace CustomerIssuesManager
                     }
                 }
 
+                RefreshStorageModeAndPathsDisplay();
                 RefreshBackupHealthSummary();
                 _notificationService.ShowNotification("تم حفظ الإعدادات بنجاح", NotificationType.Success);
             }

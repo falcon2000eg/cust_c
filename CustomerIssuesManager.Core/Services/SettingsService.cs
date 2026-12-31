@@ -31,7 +31,7 @@ namespace CustomerIssuesManager.Core.Services
         [ActivatorUtilitiesConstructor]
         public SettingsService(ICurrentUserSession currentUserSession, ILoggingService? loggingService = null)
             : this(
-                Path.Combine(AppContext.BaseDirectory, "settings.json"),
+                DatabasePathResolver.SettingsFilePath,
                 currentUserSession,
                 loggingService,
                 requireSession: true)
@@ -40,7 +40,7 @@ namespace CustomerIssuesManager.Core.Services
 
         public SettingsService()
             : this(
-                Path.Combine(AppContext.BaseDirectory, "settings.json"),
+                DatabasePathResolver.SettingsFilePath,
                 currentUserSession: null,
                 loggingService: null,
                 requireSession: false)
@@ -53,7 +53,7 @@ namespace CustomerIssuesManager.Core.Services
             ILoggingService? loggingService = null)
             : this(
                 string.IsNullOrWhiteSpace(settingsFilePath)
-                    ? Path.Combine(AppContext.BaseDirectory, "settings.json")
+                    ? DatabasePathResolver.SettingsFilePath
                     : Path.GetFullPath(settingsFilePath.Trim()),
                 currentUserSession,
                 loggingService,
@@ -364,7 +364,7 @@ namespace CustomerIssuesManager.Core.Services
         #endregion
 
         #region Private Methods
-        private static AppSettings CreateDefaultSettings(string databasePath)
+        private AppSettings CreateDefaultSettings(string databasePath)
         {
             return new AppSettings
             {
@@ -385,27 +385,27 @@ namespace CustomerIssuesManager.Core.Services
         private string GetSettingsBaseDirectory()
         {
             var dir = Path.GetDirectoryName(_settingsFilePath);
-            return string.IsNullOrWhiteSpace(dir) ? AppContext.BaseDirectory : dir;
+            return string.IsNullOrWhiteSpace(dir) ? DatabasePathResolver.DataRootPath : dir;
         }
 
-        private static string NormalizeConfiguredDatabasePath(string? path)
+        private string NormalizeConfiguredDatabasePath(string? path)
         {
             if (string.IsNullOrWhiteSpace(path))
             {
                 return DatabasePathResolver.DefaultDatabaseFileName;
             }
 
-            return DatabasePathResolver.ToPortableRelativePathIfUnderBase(path);
+            return DatabasePathResolver.ToPortableRelativePathIfUnderBase(path, GetSettingsBaseDirectory());
         }
 
-        private static string NormalizeConfiguredAttachmentsFolder(string? folderPath)
+        private string NormalizeConfiguredAttachmentsFolder(string? folderPath)
         {
             if (string.IsNullOrWhiteSpace(folderPath))
             {
                 return string.Empty;
             }
 
-            var portable = DatabasePathResolver.ToPortableRelativePathIfUnderBase(folderPath);
+            var portable = DatabasePathResolver.ToPortableRelativePathIfUnderBase(folderPath, GetSettingsBaseDirectory());
             if (string.Equals(portable, DatabasePathResolver.DefaultAttachmentsFolderName, StringComparison.OrdinalIgnoreCase))
             {
                 return string.Empty;
@@ -552,7 +552,7 @@ namespace CustomerIssuesManager.Core.Services
             }
 
             var fileName = Path.GetFileName(fullPath);
-            var tempPath = Path.Combine(directory ?? AppContext.BaseDirectory, $"{fileName}.{Guid.NewGuid():N}.tmp");
+            var tempPath = Path.Combine(directory ?? DatabasePathResolver.DataRootPath, $"{fileName}.{Guid.NewGuid():N}.tmp");
 
             try
             {

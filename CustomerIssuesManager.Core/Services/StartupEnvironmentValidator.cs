@@ -42,7 +42,7 @@ public static class StartupEnvironmentValidator
         bool hasReadOnlyOrPermission = false;
 
         var resolvedBaseDir = string.IsNullOrWhiteSpace(baseDirectory)
-            ? AppContext.BaseDirectory
+            ? DatabasePathResolver.DataRootPath
             : baseDirectory.Trim();
 
         try
@@ -53,22 +53,22 @@ public static class StartupEnvironmentValidator
         {
             issues.Add(new StartupEnvironmentIssue
             {
-                Area = "مجلد البرنامج",
+                Area = "مجلد البيانات",
                 TargetPath = resolvedBaseDir,
-                Description = $"مسار مجلد التشغيل غير صالح: {ex.Message}"
+                Description = $"مسار مجلد البيانات غير صالح: {ex.Message}"
             });
             return BuildResult(issues, hasMissingExplicitDb: false, hasReadOnlyOrPermission: true);
         }
 
-        // 1. Probe application base directory
+        // 1. Probe active data root directory (DataRootPath in Standard Mode, AppBaseDirectory in Portable Mode)
         if (!TryProbeDirectoryWriteAccess(resolvedBaseDir, out var baseError))
         {
             hasReadOnlyOrPermission = true;
             issues.Add(new StartupEnvironmentIssue
             {
-                Area = "مجلد البرنامج",
+                Area = "مجلد البيانات",
                 TargetPath = resolvedBaseDir,
-                Description = $"لا توجد صلاحية كتابة داخل مجلد البرنامج ({baseError})."
+                Description = $"لا توجد صلاحية كتابة داخل مجلد البيانات ({baseError})."
             });
         }
         probedDirectories.Add(resolvedBaseDir);
@@ -175,6 +175,14 @@ public static class StartupEnvironmentValidator
         ProbeOptionalDataDirectory(
             areaName: "مجلد النسخ الاحتياطي",
             resolvedPath: DatabasePathResolver.ResolveBackupsDirectory(configuredBackupsDirectory, resolvedBaseDir),
+            probedDirectories,
+            issues,
+            ref hasReadOnlyOrPermission);
+
+        // 5. Check Logs directory
+        ProbeOptionalDataDirectory(
+            areaName: "مجلد السجلات",
+            resolvedPath: DatabasePathResolver.GetLogsDirectory(resolvedBaseDir),
             probedDirectories,
             issues,
             ref hasReadOnlyOrPermission);
@@ -387,8 +395,8 @@ public static class StartupEnvironmentValidator
         sb.AppendLine("الحلول المقترحة:");
         if (hasReadOnlyOrPermission)
         {
-            sb.AppendLine("1) انقل مجلد البرنامج بالكامل إلى مكان عليه صلاحية كتابة (مثل D:\\CustomerIssuesManager أو مجلد المستندات) بعيداً عن Program Files أو الأقراص المحمية.");
-            sb.AppendLine("2) اضغط كليك يمين على مجلد البرنامج وملف قاعدة البيانات وتأكد من إلغاء علامة «للقراءة فقط» (Read-Only).");
+            sb.AppendLine("1) تأكد من وجود صلاحية كتابة على مجلد البيانات الموضح بالأعلى (أو انقل مجلد البرنامج لمكان عليه صلاحية كتابة إذا كنت تستخدم الوضع المحمول).");
+            sb.AppendLine("2) اضغط كليك يمين على مجلد البيانات وملف قاعدة البيانات وتأكد من إلغاء علامة «للقراءة فقط» (Read-Only).");
         }
 
         if (hasMissingExplicitDb)

@@ -617,6 +617,10 @@ public class AttachmentActionsTests : IDisposable
             CustomAttachmentsFolder = attachmentsDir
         };
 
+        using var pathScope = DatabasePathResolver.UseTestPathOverrides(
+            Path.Combine(scenarioDir, "app"),
+            Path.Combine(scenarioDir, "localappdata"));
+
         var services = new ServiceCollection();
         services.AddSingleton<ICurrentUserSession, CurrentUserSession>();
         services.AddSingleton<ISettingsService>(settings);
