@@ -318,6 +318,19 @@ namespace CustomerIssuesManager
                                 : "⏳ عرض المتأخرة";
                         }
 
+                        if (SlaSummaryLabel != null)
+                        {
+                            SlaSummaryLabel.Text =
+                                $"متأخرة عن SLA: {statistics.OverdueSlaCasesCount} | قريبة الانتهاء: {statistics.DueSoonSlaCasesCount}";
+                        }
+
+                        if (OpenOverdueSlaButtonText != null)
+                        {
+                            OpenOverdueSlaButtonText.Text = statistics.OverdueSlaCasesCount > 0
+                                ? $"متأخرة SLA ({statistics.OverdueSlaCasesCount})"
+                                : "المطلوب مني (SLA)";
+                        }
+
                         // Update detailed information
                         if (AverageResolutionTimeLabel != null)
                         {
@@ -640,6 +653,42 @@ namespace CustomerIssuesManager
         private async void OpenPendingCorrespondences_Click(object sender, RoutedEventArgs e)
         {
             await OpenPendingCorrespondencesInternalAsync(startWithOverdueExpectedReply: false);
+        }
+
+        private async void OpenMyWork_Click(object sender, RoutedEventArgs e)
+        {
+            await OpenMyWorkInternalAsync(startOnOverdueSla: false);
+        }
+
+        private async void OpenOverdueSlaButton_Click(object sender, RoutedEventArgs e)
+        {
+            await OpenMyWorkInternalAsync(startOnOverdueSla: true);
+        }
+
+        private async Task OpenMyWorkInternalAsync(bool startOnOverdueSla)
+        {
+            try
+            {
+                var myWorkWindow = _serviceProvider.GetRequiredService<MyWorkWindow>();
+                if (startOnOverdueSla)
+                {
+                    myWorkWindow.StartOnOverdueSlaTab();
+                }
+
+                myWorkWindow.Owner = this;
+                var dialogResult = myWorkWindow.ShowDialog();
+
+                if (dialogResult == true && myWorkWindow.SelectedCaseIdToOpen is int targetCaseId && targetCaseId > 0)
+                {
+                    await OpenCaseDetailFromDashboardAsync(
+                        targetCaseId,
+                        myWorkWindow.SelectedCorrespondenceIdToOpen);
+                }
+            }
+            catch (Exception ex)
+            {
+                _notificationService?.ShowNotification($"تعذر فتح نافذة «المطلوب مني»: {ex.Message}", NotificationType.Error);
+            }
         }
 
         private async Task OpenPendingCorrespondencesInternalAsync(bool startWithOverdueExpectedReply)

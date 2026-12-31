@@ -1,0 +1,272 @@
+<UserControl x:Class="CustomerIssuesManager.Controls.CaseActionsTimelinePanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:CustomerIssuesManager"
+             FlowDirection="RightToLeft"
+             FontFamily="{StaticResource AppFontFamily}"
+             FontSize="{StaticResource FontSizeBody}">
+    <Grid Margin="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Read-Preserved Legacy ActionsTaken Banner (Collapsed when empty) -->
+        <Border x:Name="LegacyActionsTakenBanner"
+                Grid.Row="0"
+                Visibility="Collapsed"
+                Background="{StaticResource SurfaceCardBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="10,7"
+                Margin="0,0,0,8">
+            <Expander x:Name="LegacyActionsExpander"
+                      IsExpanded="False"
+                      Foreground="{StaticResource TextPrimaryBrush}"
+                      FontWeight="SemiBold"
+                      FontSize="{StaticResource FontSizeBodyCompact}"
+                      AutomationProperties.Name="ملاحظات الإجراءات المسجّلة سابقاً">
+                <Expander.Header>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}"
+                              Data="{StaticResource IconInfoGeometry}"
+                              Fill="{StaticResource PrimaryBrush}"
+                              Margin="0,0,6,0"/>
+                        <TextBlock Text="ملاحظات الإجراءات المسجّلة سابقاً (النص التاريخي)"
+                                   Style="{StaticResource CardTitleTextStyle}"
+                                   FontSize="{StaticResource FontSizeBodyCompact}"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Expander.Header>
+                <TextBlock x:Name="LegacyActionsTakenTextBlock"
+                           Style="{StaticResource CompactBodyTextStyle}"
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           TextWrapping="Wrap"
+                           Margin="0,6,0,2"/>
+            </Expander>
+        </Border>
+
+        <!-- Toolbar -->
+        <WrapPanel Grid.Row="1"
+                   Orientation="Horizontal"
+                   HorizontalAlignment="Right"
+                   Margin="0,0,0,8">
+            <Button x:Name="AddActionButton"
+                    Style="{StaticResource SuccessButtonStyle}"
+                    IsEnabled="False"
+                    ToolTipService.ShowOnDisabled="True"
+                    Margin="0,2,8,2"
+                    AutomationProperties.Name="إضافة إجراء جديد"
+                    ToolTip="إضافة إجراء جديد إلى السجل الزمني للشكوى"
+                    Click="AddActionButton_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconAddGeometry}" Margin="0,0,6,0"/>
+                    <TextBlock Text="إضافة إجراء" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="EditActionButton"
+                    Style="{StaticResource PrimaryButtonStyle}"
+                    IsEnabled="False"
+                    ToolTipService.ShowOnDisabled="True"
+                    Margin="0,2,8,2"
+                    AutomationProperties.Name="تعديل الإجراء المحدد"
+                    ToolTip="اختر إجراءً من الجدول لتعديله"
+                    Click="EditActionButton_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconEditGeometry}" Margin="0,0,6,0"/>
+                    <TextBlock Text="تعديل" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="DeleteActionButton"
+                    Style="{StaticResource DangerButtonStyle}"
+                    IsEnabled="False"
+                    ToolTipService.ShowOnDisabled="True"
+                    Margin="0,2,8,2"
+                    AutomationProperties.Name="حذف الإجراء المحدد"
+                    ToolTip="اختر إجراءً من الجدول لحذفه"
+                    Click="DeleteActionButton_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconDeleteGeometry}" Margin="0,0,6,0"/>
+                    <TextBlock Text="حذف" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="RefreshActionsButton"
+                    Style="{StaticResource SecondaryButtonStyle}"
+                    IsEnabled="False"
+                    ToolTipService.ShowOnDisabled="True"
+                    Margin="0,2,0,2"
+                    AutomationProperties.Name="تحديث السجل الزمني"
+                    ToolTip="إعادة تحميل إجراءات السجل الزمني"
+                    Click="RefreshActionsButton_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconRefreshGeometry}" Margin="0,0,6,0"/>
+                    <TextBlock Text="تحديث" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+        </WrapPanel>
+
+        <!-- Inline Collapsible Add/Edit Action Form -->
+        <Border x:Name="ActionFormPanel"
+                Grid.Row="2"
+                Style="{StaticResource AppSubtleCardStyle}"
+                Margin="0,0,0,10"
+                Visibility="Collapsed"
+                PreviewKeyDown="ActionFormPanel_PreviewKeyDown">
+            <StackPanel>
+                <TextBlock x:Name="ActionFormTitleTextBlock"
+                           Text="إضافة إجراء جديد"
+                           Style="{StaticResource CardTitleTextStyle}"
+                           Margin="0,0,0,8"/>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.2*"/>
+                        <ColumnDefinition Width="1*"/>
+                        <ColumnDefinition Width="1.2*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Margin="0,0,8,6">
+                        <Label Content="نوع الإجراء: *" Target="{Binding ElementName=ActionTypeComboBox}" Style="{StaticResource CompactFieldLabelStyle}"/>
+                        <ComboBox x:Name="ActionTypeComboBox"
+                                  FontSize="{StaticResource FontSizeBodyCompact}"
+                                  AutomationProperties.Name="نوع الإجراء"
+                                  local:ValidationHelper.InlineErrorTarget="{Binding ElementName=ActionTypeErrorText}"
+                                  SelectionChanged="FormInput_Changed"/>
+                        <TextBlock x:Name="ActionTypeErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Margin="4,0,8,6">
+                        <Label Content="تاريخ الإجراء: *" Target="{Binding ElementName=ActionDatePicker}" Style="{StaticResource CompactFieldLabelStyle}"/>
+                        <DatePicker x:Name="ActionDatePicker"
+                                    FontSize="{StaticResource FontSizeBodyCompact}"
+                                    AutomationProperties.Name="تاريخ الإجراء"
+                                    local:ValidationHelper.InlineErrorTarget="{Binding ElementName=ActionDateErrorText}"
+                                    SelectedDateChanged="ActionDatePicker_SelectedDateChanged"/>
+                        <TextBlock x:Name="ActionDateErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Margin="4,0,0,6">
+                        <Label Content="الموظف المنفذ:" Target="{Binding ElementName=PerformedByComboBox}" Style="{StaticResource CompactFieldLabelStyle}"/>
+                        <ComboBox x:Name="PerformedByComboBox"
+                                  FontSize="{StaticResource FontSizeBodyCompact}"
+                                  DisplayMemberPath="Name"
+                                  SelectedValuePath="Id"
+                                  AutomationProperties.Name="الموظف المنفذ"
+                                  SelectionChanged="FormInput_Changed"/>
+                    </StackPanel>
+                </Grid>
+
+                <StackPanel Margin="0,2,0,8">
+                    <Label Content="تفاصيل وملاحظات الإجراء: *" Target="{Binding ElementName=ActionNotesTextBox}" Style="{StaticResource CompactFieldLabelStyle}"/>
+                    <TextBox x:Name="ActionNotesTextBox"
+                             Height="66"
+                             Padding="6,4"
+                             MaxLength="2000"
+                             TextWrapping="Wrap"
+                             AcceptsReturn="True"
+                             VerticalScrollBarVisibility="Auto"
+                             AutomationProperties.Name="تفاصيل وملاحظات الإجراء"
+                             local:ValidationHelper.InlineErrorTarget="{Binding ElementName=ActionNotesErrorText}"
+                             TextChanged="ActionNotesTextBox_TextChanged"/>
+                    <TextBlock x:Name="ActionNotesErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                    <Button x:Name="SaveActionButton"
+                            Style="{StaticResource SuccessButtonStyle}"
+                            Margin="0,0,8,0"
+                            AutomationProperties.Name="حفظ الإجراء"
+                            Click="SaveActionButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconSaveGeometry}" Margin="0,0,6,0"/>
+                            <TextBlock x:Name="SaveActionButtonText" Text="حفظ الإجراء" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="CancelActionFormButton"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Content="إلغاء"
+                            AutomationProperties.Name="إلغاء نموذج الإجراء"
+                            Click="CancelActionFormButton_Click"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Timeline DataGrid + Empty State -->
+        <Grid Grid.Row="3">
+            <DataGrid x:Name="ActionsDataGrid"
+                      Style="{StaticResource AppDataGridStyle}"
+                      HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollBarVisibility="Auto"
+                      AutomationProperties.Name="جدول السجل الزمني لإجراءات الشكوى"
+                      SelectionChanged="ActionsDataGrid_SelectionChanged"
+                      MouseDoubleClick="ActionsDataGrid_MouseDoubleClick">
+                <DataGrid.RowDetailsTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource AppRowDetailsBorderStyle}">
+                            <TextBlock Style="{StaticResource CompactBodyTextStyle}" TextWrapping="Wrap">
+                                <Run Text="تفاصيل الإجراء: " FontWeight="Bold"/>
+                                <Run Text="{Binding Notes, TargetNullValue='—'}"/>
+                            </TextBlock>
+                        </Border>
+                    </DataTemplate>
+                </DataGrid.RowDetailsTemplate>
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="التاريخ"
+                                        Binding="{Binding ActionDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}"
+                                        Width="106"
+                                        MinWidth="102"
+                                        ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTemplateColumn Header="نوع الإجراء" Width="136" MinWidth="128" SortMemberPath="ActionType">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Border Background="{StaticResource SurfaceSelectedBrush}"
+                                        BorderBrush="{StaticResource PrimaryBrush}"
+                                        BorderThickness="0.75"
+                                        CornerRadius="9"
+                                        Padding="8,1.5"
+                                        HorizontalAlignment="Left"
+                                        VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding ActionType}"
+                                               Style="{StaticResource CompactBadgeTextStyle}"
+                                               Foreground="{StaticResource PrimaryBrush}"/>
+                                </Border>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="الموظف المنفذ"
+                                        Binding="{Binding PerformedBy.Name, TargetNullValue='—'}"
+                                        Width="135"
+                                        MinWidth="120"
+                                        ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="تفاصيل الإجراء"
+                                        Binding="{Binding Notes}"
+                                        Width="*"
+                                        MinWidth="220"
+                                        ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <Border x:Name="ActionsEmptyStatePanel"
+                    Style="{StaticResource EmptyStateOverlayStyle}"
+                    Margin="1,28,1,1">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppEmptyStateIconPathStyle}"
+                          Data="{StaticResource IconTimelineGeometry}"
+                          Margin="0,0,0,8"/>
+                    <TextBlock x:Name="ActionsEmptyStateTitleTextBlock"
+                               Text="اختر شكوى من القائمة لعرض السجل الزمني للإجراءات"
+                               Style="{StaticResource EmptyStateTitleStyle}"/>
+                    <TextBlock x:Name="ActionsEmptyStateHintTextBlock"
+                               Text=""
+                               Style="{StaticResource EmptyStateHintStyle}"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

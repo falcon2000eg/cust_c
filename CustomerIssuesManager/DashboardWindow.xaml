@@ -99,6 +99,21 @@
                             ToolTip="الانتقال الفوري لشاشة إدارة الشكاوى اليومية"
                             Margin="0,2,6,2"/>
 
+                    <Button x:Name="OpenMyWorkButton"
+                            Click="OpenMyWork_Click"
+                            Style="{StaticResource AccentButtonStyle}"
+                            FontWeight="Bold"
+                            TabIndex="1"
+                            AutomationProperties.Name="المطلوب مني"
+                            AutomationProperties.HelpText="فتح قائمة العمل اليومي للشكاوى المتأخرة والعاجلة والمراسلات المستحقة"
+                            ToolTip="قائمة العمل اليومي: الشكاوى المتأخرة عن SLA والعاجلة والمراسلات المستحقة"
+                            Margin="0,2,6,2">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconMyWorkGeometry}" Margin="0,0,6,0"/>
+                            <TextBlock Text="المطلوب مني" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
                     <Button x:Name="OpenPendingCorrespondencesButton"
                             Content="⏳ المراسلات المنتظرة"
                             Click="OpenPendingCorrespondences_Click"
@@ -493,6 +508,35 @@
                                         AutomationProperties.Name="عرض المراسلات المتأخرة عن الموعد المتوقع"
                                         ToolTip="فتح قائمة المراسلات التي تجاوزت موعد الرد المتوقع"
                                         Click="OpenOverdueRepliesButton_Click"/>
+                            </Grid>
+
+                            <Separator Margin="0,10"/>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                    <TextBlock x:Name="SlaSummaryLabel"
+                                               Text="متأخرة عن SLA: 0 | قريبة الانتهاء: 0"
+                                               FontWeight="SemiBold"
+                                               Foreground="{StaticResource TextPrimaryBrush}"
+                                               TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <Button Grid.Column="1"
+                                        x:Name="OpenOverdueSlaButton"
+                                        Style="{StaticResource AccentButtonStyle}"
+                                        Padding="10,4"
+                                        FontSize="{StaticResource FontSizeCaption}"
+                                        AutomationProperties.Name="عرض الشكاوى المتأخرة عن SLA في المطلوب مني"
+                                        ToolTip="فتح شاشة المطلوب مني لعرض الشكاوى المتأخرة عن مهلة الاستجابة"
+                                        Click="OpenOverdueSlaButton_Click">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconSlaClockGeometry}" Margin="0,0,5,0"/>
+                                        <TextBlock x:Name="OpenOverdueSlaButtonText" Text="المطلوب مني (SLA)" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </Grid>
                         </StackPanel>
                     </Border>

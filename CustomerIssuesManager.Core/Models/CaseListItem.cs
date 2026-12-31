@@ -20,6 +20,7 @@ public sealed class CaseListItem
     public int CategoryId { get; set; }
     public string CategoryName { get; set; } = string.Empty;
     public string? CategoryColorCode { get; set; }
+    public int? CategorySlaTargetDays { get; set; }
     public string Status { get; set; } = string.Empty;
     public string Priority { get; set; } = CasePriorities.Default;
     public DateTime? ReceivedDate { get; set; }
@@ -64,6 +65,7 @@ public sealed class CaseListItem
             CategoryId = c.CategoryId,
             CategoryName = c.Category?.CategoryName ?? string.Empty,
             CategoryColorCode = c.Category?.ColorCode,
+            CategorySlaTargetDays = c.Category?.SlaTargetDays,
             Status = c.Status ?? string.Empty,
             Priority = CasePriorities.Normalize(c.Priority),
             ReceivedDate = c.ReceivedDate,

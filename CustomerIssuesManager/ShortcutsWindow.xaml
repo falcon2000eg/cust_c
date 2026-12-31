@@ -166,6 +166,19 @@
                             </Grid>
                         </Border>
 
+                        <Border Style="{StaticResource ShortcutRowStyle}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="فتح قائمة العمل اليومي «المطلوب مني»" Style="{StaticResource DescTextStyle}"/>
+                                <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}" Margin="10,0,0,0">
+                                    <TextBlock Text="Ctrl + Shift + M" Style="{StaticResource KeyTextStyle}"/>
+                                </Border>
+                            </Grid>
+                        </Border>
+
                         <Border Style="{StaticResource ShortcutRowStyle}" BorderThickness="0">
                             <Grid>
                                 <Grid.ColumnDefinitions>

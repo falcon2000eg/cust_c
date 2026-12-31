@@ -50,6 +50,17 @@
                                FontSize="13"
                                Foreground="{StaticResource PrimaryBrush}"/>
                 </Border>
+                <Border x:Name="SlaHeaderBadgeBorder"
+                        Visibility="Collapsed"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="10,2"
+                        Margin="10,0,0,0"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="SlaHeaderBadgeTextBlock"
+                               Text=""
+                               Style="{StaticResource CompactBadgeTextStyle}"/>
+                </Border>
             </StackPanel>
         </Border>
 
@@ -321,6 +332,10 @@
                                                     Visibility="Collapsed"/>
                     </StackPanel>
                 </ScrollViewer>
+            </TabItem>
+
+            <TabItem x:Name="CaseActionsTabItem" Header="السجل الزمني للإجراءات">
+                <controls:CaseActionsTimelinePanel x:Name="CaseActionsPanel"/>
             </TabItem>
 
             <TabItem x:Name="AttachmentsTabItem" Header="المرفقات">

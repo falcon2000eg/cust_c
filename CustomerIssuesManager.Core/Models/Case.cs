@@ -137,4 +137,5 @@ public class Case
     public virtual ICollection<Correspondence> Correspondences { get; set; } = new List<Correspondence>();
     public virtual ICollection<Attachment> Attachments { get; set; } = new List<Attachment>();
     public virtual ICollection<AuditLog> AuditLogs { get; set; } = new List<AuditLog>();
+    public virtual ICollection<CaseAction> CaseActions { get; set; } = new List<CaseAction>();
 }

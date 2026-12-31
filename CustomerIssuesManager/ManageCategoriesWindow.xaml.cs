@@ -231,6 +231,7 @@ public partial class ManageCategoriesWindow : Window
             FormTitleTextBlock.Text = "إضافة تصنيف جديد";
             CategoryNameTextBox.Text = string.Empty;
             DescriptionTextBox.Text = string.Empty;
+            SlaTargetDaysTextBox.Text = string.Empty;
             ColorCodeTextBox.Text = CaseService.DefaultCategoryColorCode;
             IsActiveCheckBox.IsChecked = true;
             IsActiveCheckBox.IsEnabled = false;
@@ -241,6 +242,9 @@ public partial class ManageCategoriesWindow : Window
             FormTitleTextBlock.Text = $"تعديل التصنيف: {categoryToEdit.CategoryName}";
             CategoryNameTextBox.Text = categoryToEdit.CategoryName;
             DescriptionTextBox.Text = categoryToEdit.Description ?? string.Empty;
+            SlaTargetDaysTextBox.Text = categoryToEdit.SlaTargetDays.HasValue
+                ? categoryToEdit.SlaTargetDays.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                : string.Empty;
             ColorCodeTextBox.Text = string.IsNullOrWhiteSpace(categoryToEdit.ColorCode)
                 ? CaseService.DefaultCategoryColorCode
                 : categoryToEdit.ColorCode;
@@ -249,6 +253,8 @@ public partial class ManageCategoriesWindow : Window
             SaveCategoryButton.Content = "💾 تحديث";
         }
 
+        ValidationHelper.ClearValidationError(CategoryNameTextBox);
+        ValidationHelper.ClearValidationError(SlaTargetDaysTextBox);
         CategoryFormPanel.Visibility = Visibility.Visible;
         UpdateColorPreview();
         CategoryNameTextBox.Focus();
@@ -316,6 +322,10 @@ public partial class ManageCategoriesWindow : Window
         {
             ValidationHelper.ClearValidationError(CategoryNameTextBox);
         }
+        else if (sender == SlaTargetDaysTextBox)
+        {
+            ValidationHelper.ClearValidationError(SlaTargetDaysTextBox);
+        }
 
         UpdateColorPreview();
     }
@@ -340,6 +350,29 @@ public partial class ManageCategoriesWindow : Window
             return;
         }
 
+        int? slaTargetDays = null;
+        var rawSlaText = SlaTargetDaysTextBox.Text?.Trim();
+        if (!string.IsNullOrWhiteSpace(rawSlaText))
+        {
+            var normalizedDigits = CaseNumberHelper.NormalizeDigits(rawSlaText);
+            if (!int.TryParse(normalizedDigits, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int parsedDays))
+            {
+                ValidationHelper.SetFieldError(SlaTargetDaysTextBox, "يرجى إدخال عدد أيام صحيح بين 1 و 365 أو ترك الحقل فارغاً.");
+                ValidationHelper.FocusFirstInvalidControl(SlaTargetDaysTextBox);
+                return;
+            }
+
+            var (slaValid, slaError) = CaseSlaHelper.ValidateSlaTargetDays(parsedDays);
+            if (!slaValid)
+            {
+                ValidationHelper.SetFieldError(SlaTargetDaysTextBox, slaError ?? "قيمة SLA غير صالحة.");
+                ValidationHelper.FocusFirstInvalidControl(SlaTargetDaysTextBox);
+                return;
+            }
+
+            slaTargetDays = parsedDays;
+        }
+
         var description = DescriptionTextBox.Text?.Trim();
         var colorCode = ColorCodeTextBox.Text?.Trim();
         var isActive = IsActiveCheckBox.IsChecked ?? true;
@@ -351,12 +384,12 @@ public partial class ManageCategoriesWindow : Window
             {
                 if (_editingCategory == null)
                 {
-                    await _caseService.CreateCategoryAsync(name, description, colorCode, actorId);
+                    await _caseService.CreateCategoryAsync(name, description, colorCode, actorId, slaTargetDays);
                     _notificationService.ShowNotification($"تمت إضافة التصنيف '{name}' بنجاح", NotificationType.Success);
                 }
                 else
                 {
-                    await _caseService.UpdateCategoryAsync(_editingCategory.Id, name, description, colorCode, isActive, actorId);
+                    await _caseService.UpdateCategoryAsync(_editingCategory.Id, name, description, colorCode, isActive, actorId, slaTargetDays);
                     _notificationService.ShowNotification($"تم تحديث التصنيف '{name}' بنجاح", NotificationType.Success);
                 }
 

@@ -1,7 +1,9 @@
+using CustomerIssuesManager.Core.Services;
+
 namespace CustomerIssuesManager.Core.Models;
 
 /// <summary>
-/// ملخص تصنيف المشاكل شاملاً عدد المشاكل المرتبطة به لشاشة إدارة التصنيفات.
+/// ملخص تصنيف الشكاوى شاملاً عدد الشكاوى المرتبطة به ومدة الاستجابة المستهدفة لشاشة إدارة التصنيفات.
 /// </summary>
 public sealed class CategorySummary
 {
@@ -10,7 +12,9 @@ public sealed class CategorySummary
     public string? Description { get; set; }
     public string? ColorCode { get; set; }
     public bool IsActive { get; set; } = true;
+    public int? SlaTargetDays { get; set; }
     public int CaseCount { get; set; }
 
     public string StatusDisplay => IsActive ? "نشط" : "غير نشط";
+    public string SlaDisplay => CaseSlaHelper.FormatSlaDaysLabel(SlaTargetDays);
 }

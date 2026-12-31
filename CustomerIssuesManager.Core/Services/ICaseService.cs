@@ -30,8 +30,8 @@ namespace CustomerIssuesManager.Core.Services
         Task<IEnumerable<IssueCategory>> GetAllCategoriesAsync();
         Task<List<IssueCategory>> GetActiveCategoriesAsync();
         Task<List<CategorySummary>> GetCategorySummariesAsync();
-        Task<IssueCategory> CreateCategoryAsync(string categoryName, string? description = null, string? colorCode = null, int? actorId = null);
-        Task<IssueCategory> UpdateCategoryAsync(int categoryId, string categoryName, string? description, string? colorCode, bool isActive, int? actorId = null);
+        Task<IssueCategory> CreateCategoryAsync(string categoryName, string? description = null, string? colorCode = null, int? actorId = null, int? slaTargetDays = null);
+        Task<IssueCategory> UpdateCategoryAsync(int categoryId, string categoryName, string? description, string? colorCode, bool isActive, int? actorId = null, int? slaTargetDays = null);
         Task<IssueCategory> ToggleCategoryActiveAsync(int categoryId, bool isActive, int? actorId = null);
         Task DeleteCategoryAsync(int categoryId, int? actorId = null);
         Task<IEnumerable<Case>> SearchCasesAsync(string searchTerm);

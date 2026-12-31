@@ -21,6 +21,8 @@ namespace CustomerIssuesManager.Core.Models
         public int TotalCorrespondences { get; set; }
         public int PendingReplyCorrespondencesCount { get; set; }
         public int OverdueExpectedReplyCorrespondencesCount { get; set; }
+        public int OverdueSlaCasesCount { get; set; }
+        public int DueSoonSlaCasesCount { get; set; }
         public int TotalCustomers { get; set; }
         public int ActiveCasesUnderOneYear { get; set; }
         public int ActiveCasesOneToThreeYears { get; set; }

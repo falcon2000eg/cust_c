@@ -17,6 +17,7 @@
             <converters:SafeDateDisplayConverter x:Key="SafeDateDisplayConverter"/>
             <converters:CaseMonthGroupConverter x:Key="CaseMonthGroupConverter"/>
             <converters:CaseMonthGroupHeaderConverter x:Key="CaseMonthGroupHeaderConverter"/>
+            <converters:CaseSlaBadgeConverter x:Key="CaseSlaBadgeConverter"/>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

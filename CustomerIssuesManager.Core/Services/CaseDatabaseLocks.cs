@@ -24,6 +24,9 @@ internal static class CaseDatabaseLocks
     public static ConcurrentDictionary<string, SemaphoreSlim> CategoryOperationLocks { get; } =
         new(StringComparer.OrdinalIgnoreCase);
 
+    public static ConcurrentDictionary<string, SemaphoreSlim> CaseActionOperationLocks { get; } =
+        new(StringComparer.OrdinalIgnoreCase);
+
     public static string GetDatabaseLockKey(AppDbContext context)
     {
         var connectionString = context.Database.GetConnectionString();
