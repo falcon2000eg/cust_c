@@ -45,6 +45,7 @@ namespace CustomerIssuesManager
             LoadStoragePathsSummary();
 
             LogMessage("🔍 تم فتح نافذة التشخيص");
+            LogMessage($"🏷 إصدار البرنامج: {AppVersionHelper.GetDisplayVersion()}");
             LogMessage($"⏰ الوقت: {DateDisplayFormatter.FormatDateTimeWithSeconds(DateTime.Now)}");
             LogMessage($"🗂 وضع التخزين: {DatabasePathResolver.StorageModeDisplayName}");
             LogMessage($"📁 مجلد البيانات الرئيسي: {DatabasePathResolver.DataRootPath}");
