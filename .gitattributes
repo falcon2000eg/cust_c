@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Preserve UTF-8 BOM bytes in Git and enforce CRLF on all platforms for Inno Setup 6 Arabic scripts
+*.iss text eol=crlf
