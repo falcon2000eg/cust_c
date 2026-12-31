@@ -64,6 +64,134 @@
                     </StackPanel>
                 </GroupBox>
 
+                <!-- Storage Mode & Active Data Paths -->
+                <GroupBox Header="وضع التخزين ومسارات البيانات"
+                          Margin="0,0,0,14"
+                          FontWeight="SemiBold"
+                          BorderBrush="{StaticResource AccentBrush}"
+                          BorderThickness="1.5">
+                    <StackPanel Margin="10">
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="وضع التخزين النشط:"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,10,0"/>
+                            <TextBox x:Name="StorageModeTextBox"
+                                     Grid.Column="1"
+                                     IsReadOnly="True"
+                                     Background="{StaticResource SurfaceMainBrush}"
+                                     FontWeight="SemiBold"
+                                     Foreground="{StaticResource PrimaryBrush}"
+                                     Padding="8,5"
+                                     Margin="0,0,10,0"
+                                     ToolTip="يحدد هل يتم حفظ البيانات في مجلد بيانات المستخدم (الوضع القياسي) أم بجانب ملف البرنامج (الوضع المحمول)"/>
+                            <Button x:Name="OpenDataRootFolderButton"
+                                    Grid.Column="2"
+                                    Content="📂 فتح مجلد البيانات"
+                                    MinWidth="155"
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    ToolTip="فتح مجلد البيانات الرئيسي النشط في مستكشف الملفات"
+                                    Click="OpenDataRootFolder_Click"/>
+                        </Grid>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Grid.Column="0"
+                                       Text="مجلد البيانات الرئيسي:"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,8,6"/>
+                            <TextBox x:Name="DataRootPathTextBox"
+                                     Grid.Row="0" Grid.Column="1"
+                                     IsReadOnly="True"
+                                     Background="{StaticResource SurfaceMainBrush}"
+                                     FontWeight="Normal"
+                                     FlowDirection="LeftToRight"
+                                     Padding="8,4"
+                                     Margin="0,0,0,6"/>
+
+                            <TextBlock Grid.Row="1" Grid.Column="0"
+                                       Text="قاعدة البيانات:"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,8,6"/>
+                            <TextBox x:Name="StorageDatabasePathTextBox"
+                                     Grid.Row="1" Grid.Column="1"
+                                     IsReadOnly="True"
+                                     Background="{StaticResource SurfaceMainBrush}"
+                                     FontWeight="Normal"
+                                     FlowDirection="LeftToRight"
+                                     Padding="8,4"
+                                     Margin="0,0,0,6"/>
+
+                            <TextBlock Grid.Row="2" Grid.Column="0"
+                                       Text="مجلد المرفقات:"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,8,6"/>
+                            <TextBox x:Name="StorageAttachmentsPathTextBox"
+                                     Grid.Row="2" Grid.Column="1"
+                                     IsReadOnly="True"
+                                     Background="{StaticResource SurfaceMainBrush}"
+                                     FontWeight="Normal"
+                                     FlowDirection="LeftToRight"
+                                     Padding="8,4"
+                                     Margin="0,0,0,6"/>
+
+                            <TextBlock Grid.Row="3" Grid.Column="0"
+                                       Text="مجلد النسخ الاحتياطي:"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,8,6"/>
+                            <TextBox x:Name="StorageBackupsPathTextBox"
+                                     Grid.Row="3" Grid.Column="1"
+                                     IsReadOnly="True"
+                                     Background="{StaticResource SurfaceMainBrush}"
+                                     FontWeight="Normal"
+                                     FlowDirection="LeftToRight"
+                                     Padding="8,4"
+                                     Margin="0,0,0,6"/>
+
+                            <TextBlock Grid.Row="4" Grid.Column="0"
+                                       Text="مجلد السجلات (Logs):"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,8,0"/>
+                            <TextBox x:Name="StorageLogsPathTextBox"
+                                     Grid.Row="4" Grid.Column="1"
+                                     IsReadOnly="True"
+                                     Background="{StaticResource SurfaceMainBrush}"
+                                     FontWeight="Normal"
+                                     FlowDirection="LeftToRight"
+                                     Padding="8,4"/>
+                        </Grid>
+
+                        <TextBlock Text="ملاحظة: لتشغيل البرنامج في الوضع المحمول (حفظ البيانات بجانب ملف التشغيل على فلاشة مثلاً)، أنشئ ملفاً فارغاً باسم portable.mode داخل مجلد البرنامج قبل التشغيل."
+                                   Style="{StaticResource MutedTextStyle}"
+                                   FontWeight="Normal"
+                                   Margin="0,8,0,0"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                </GroupBox>
+
                 <!-- Database Settings -->
                 <GroupBox Header="إعدادات قاعدة البيانات"
                           Margin="0,0,0,14"

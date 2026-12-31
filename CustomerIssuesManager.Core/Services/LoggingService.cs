@@ -1,3 +1,4 @@
+using CustomerIssuesManager.Core.Data;
 using System;
 using System.Globalization;
 using System.IO;
@@ -17,7 +18,7 @@ namespace CustomerIssuesManager.Core.Services
         private readonly object _lockObject = new();
 
         public LoggingService()
-            : this(Path.Combine(AppContext.BaseDirectory, "Logs"), DefaultRetentionDays, null)
+            : this(DatabasePathResolver.LogsPath, DefaultRetentionDays, null)
         {
         }
 
@@ -27,7 +28,7 @@ namespace CustomerIssuesManager.Core.Services
             Func<DateTime>? nowProvider = null)
         {
             _logDirectory = string.IsNullOrWhiteSpace(logDirectory)
-                ? Path.Combine(AppContext.BaseDirectory, "Logs")
+                ? DatabasePathResolver.LogsPath
                 : Path.GetFullPath(logDirectory);
             _retentionDays = retentionDays > 0 ? retentionDays : DefaultRetentionDays;
             _nowProvider = nowProvider ?? (() => DateTime.Now);

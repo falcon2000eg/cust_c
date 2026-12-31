@@ -77,8 +77,15 @@ namespace CustomerIssuesManager.Core.Tests
         [Fact]
         public async Task SettingsService_LegacyJsonWithDarkMode_DeserializesCleanlyOnStartupAndImport()
         {
-            var settingsPath = Path.Combine(AppContext.BaseDirectory, "settings.json");
-            string? backupContent = File.Exists(settingsPath) ? File.ReadAllText(settingsPath) : null;
+            var tempDir = Path.Combine(Path.GetTempPath(), "CIM_SettingsTests_" + Guid.NewGuid().ToString("N"));
+            var appBase = Path.Combine(tempDir, "App");
+            var localAppData = Path.Combine(tempDir, "LocalAppData");
+            Directory.CreateDirectory(appBase);
+            Directory.CreateDirectory(localAppData);
+
+            using var pathScope = CustomerIssuesManager.Core.Data.DatabasePathResolver.UseTestPathOverrides(appBase, localAppData);
+            var settingsPath = CustomerIssuesManager.Core.Data.DatabasePathResolver.SettingsFilePath;
+            Directory.CreateDirectory(Path.GetDirectoryName(settingsPath)!);
 
             try
             {
@@ -114,22 +121,20 @@ namespace CustomerIssuesManager.Core.Tests
             }
             finally
             {
-                if (backupContent != null)
-                {
-                    File.WriteAllText(settingsPath, backupContent);
-                }
-                else if (File.Exists(settingsPath))
-                {
-                    File.Delete(settingsPath);
-                }
+                try { Directory.Delete(tempDir, recursive: true); } catch { }
             }
         }
 
         [Fact]
         public void SettingsService_ResetToDefaults_EnforcesAdminRbacAndPreservesActiveDatabasePath()
         {
-            var settingsPath = Path.Combine(AppContext.BaseDirectory, "settings.json");
-            string? backupContent = File.Exists(settingsPath) ? File.ReadAllText(settingsPath) : null;
+            var tempDir = Path.Combine(Path.GetTempPath(), "CIM_SettingsTests_" + Guid.NewGuid().ToString("N"));
+            var appBase = Path.Combine(tempDir, "App");
+            var localAppData = Path.Combine(tempDir, "LocalAppData");
+            Directory.CreateDirectory(appBase);
+            Directory.CreateDirectory(localAppData);
+
+            using var pathScope = CustomerIssuesManager.Core.Data.DatabasePathResolver.UseTestPathOverrides(appBase, localAppData);
 
             try
             {
@@ -183,14 +188,7 @@ namespace CustomerIssuesManager.Core.Tests
             }
             finally
             {
-                if (backupContent != null)
-                {
-                    File.WriteAllText(settingsPath, backupContent);
-                }
-                else if (File.Exists(settingsPath))
-                {
-                    File.Delete(settingsPath);
-                }
+                try { Directory.Delete(tempDir, recursive: true); } catch { }
             }
         }
     }

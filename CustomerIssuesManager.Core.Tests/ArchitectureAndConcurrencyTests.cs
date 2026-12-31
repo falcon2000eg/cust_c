@@ -462,6 +462,10 @@ public class ArchitectureAndConcurrencyTests : IDisposable
             CustomAttachmentsFolder = Path.Combine(_tempRoot, "Attachments")
         };
 
+        using var pathScope = DatabasePathResolver.UseTestPathOverrides(
+            Path.Combine(_tempRoot, "di_app"),
+            Path.Combine(_tempRoot, "di_localappdata"));
+
         var services = new ServiceCollection();
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
         services.AddSingleton<ICurrentUserSession, CurrentUserSession>();

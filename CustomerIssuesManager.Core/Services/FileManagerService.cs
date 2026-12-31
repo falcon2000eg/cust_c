@@ -234,6 +234,33 @@ namespace CustomerIssuesManager.Core.Services
                 return string.Empty;
             }
 
+            // In Standard Mode, if a legacy absolute path points inside AppBaseDirectory\Attachments\Case_<id>\...,
+            // prefer the migrated copy inside the active managed Attachments directory so it remains writable/managed
+            // even while original legacy files stay untouched in a read-only installation folder.
+            if (!DatabasePathResolver.IsPortableMode)
+            {
+                var legacyAttachmentsRoot = DatabasePathResolver.GetDefaultAttachmentsDirectory(DatabasePathResolver.AppBaseDirectory);
+                if (IsPathInsideDirectory(fullPath, legacyAttachmentsRoot) &&
+                    TryExtractLegacyManagedRelativeSuffix(fullPath, out string migratedRelative))
+                {
+                    string migratedPrimary = Path.GetFullPath(Path.Combine(managedBasePath, migratedRelative));
+                    if (IsPathInsideDirectory(migratedPrimary, managedBasePath) && File.Exists(migratedPrimary))
+                    {
+                        return migratedPrimary;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(defaultBasePath) &&
+                        !string.Equals(Path.GetFullPath(managedBasePath), Path.GetFullPath(defaultBasePath), StringComparison.OrdinalIgnoreCase))
+                    {
+                        string migratedFallback = Path.GetFullPath(Path.Combine(defaultBasePath, migratedRelative));
+                        if (IsPathInsideDirectory(migratedFallback, defaultBasePath) && File.Exists(migratedFallback))
+                        {
+                            return migratedFallback;
+                        }
+                    }
+                }
+            }
+
             if (File.Exists(fullPath))
             {
                 return fullPath;
@@ -347,6 +374,22 @@ namespace CustomerIssuesManager.Core.Services
 
             if (IsPathInsideDirectory(normalizedFilePath, _defaultAttachmentsBasePath))
                 return true;
+
+            // Legacy absolute attachment path migrated from AppBaseDirectory\Attachments into the active managed folder
+            if (!DatabasePathResolver.IsPortableMode)
+            {
+                var legacyAttachmentsRoot = DatabasePathResolver.GetDefaultAttachmentsDirectory(DatabasePathResolver.AppBaseDirectory);
+                if (IsPathInsideDirectory(normalizedFilePath, legacyAttachmentsRoot))
+                {
+                    var resolved = ResolveAttachmentPath(trimmedPath);
+                    if (!string.IsNullOrWhiteSpace(resolved) &&
+                        (IsPathInsideDirectory(resolved, GetManagedAttachmentsBasePath()) ||
+                         IsPathInsideDirectory(resolved, _defaultAttachmentsBasePath)))
+                    {
+                        return true;
+                    }
+                }
+            }
 
             return false;
         }

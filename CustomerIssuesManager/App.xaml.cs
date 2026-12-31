@@ -8,6 +8,7 @@ using QuestPDF.Infrastructure;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -56,8 +57,10 @@ public partial class App : WpfApplication
         // Keep explicit shutdown during startup/splash/auth transitions; restored to OnLastWindowClose once Dashboard opens
         this.ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
-        // Add global exception handling (single subscription)
+        // Add global exception handling (all loggers write strictly to DatabasePathResolver.LogsPath)
         this.DispatcherUnhandledException += App_DispatcherUnhandledException;
+        TaskScheduler.UnobservedTaskException += TaskScheduler_UnobservedTaskException;
+        AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
 
         IServiceCollection services = new ServiceCollection();
 
@@ -280,6 +283,40 @@ public partial class App : WpfApplication
         }
     }
 
+    private void TaskScheduler_UnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
+    {
+        TryLogCrashException("Unobserved task exception occurred", e.Exception);
+        e.SetObserved();
+    }
+
+    private void CurrentDomain_UnhandledException(object sender, UnhandledExceptionEventArgs e)
+    {
+        var ex = e.ExceptionObject as Exception
+            ?? new Exception($"Unhandled non-Exception error: {e.ExceptionObject}");
+        TryLogCrashException($"AppDomain unhandled exception (IsTerminating={e.IsTerminating})", ex);
+    }
+
+    private void TryLogCrashException(string contextMessage, Exception exception)
+    {
+        try
+        {
+            var loggingService = _serviceProvider?.GetService<ILoggingService>();
+            if (loggingService != null)
+            {
+                loggingService.LogCritical(contextMessage, exception);
+                return;
+            }
+
+            // Fallback strictly to DatabasePathResolver.LogsPath (never AppContext.BaseDirectory in Standard Mode)
+            var fallbackLogger = new LoggingService(DatabasePathResolver.LogsPath);
+            fallbackLogger.LogCritical(contextMessage, exception);
+        }
+        catch
+        {
+            System.Diagnostics.Debug.WriteLine($"{contextMessage}: {exception}");
+        }
+    }
+
     private void App_DispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         // Prevent cascading modal dialogs if another UI/layout exception fires while handling or shutting down
@@ -297,15 +334,7 @@ public partial class App : WpfApplication
             System.Diagnostics.Debug.WriteLine($"Unhandled Exception: {e.Exception.Message}");
             System.Diagnostics.Debug.WriteLine($"Stack Trace: {e.Exception.StackTrace}");
 
-            try
-            {
-                var loggingService = _serviceProvider.GetRequiredService<ILoggingService>();
-                loggingService.LogError("Unhandled exception occurred", e.Exception);
-            }
-            catch
-            {
-                // If logging fails, just continue
-            }
+            TryLogCrashException("Unhandled dispatcher exception occurred", e.Exception);
 
             System.Windows.MessageBox.Show(
                 $"حدث خطأ غير متوقع:\n{e.Exception.Message}\n\nسيتم إغلاق التطبيق.",
@@ -341,9 +370,11 @@ public partial class App : WpfApplication
         {
             base.OnStartup(e);
 
-            // 1. Single-Instance Guard (MUST run BEFORE any disk writes, auto-backup, or SQLite initialization)
+            var dataRootPath = DatabasePathResolver.DataRootPath;
+
+            // 1. Single-Instance Guard scoped to Active Data Root (MUST run BEFORE any disk writes or SQLite initialization)
             if (!SingleInstanceGuard.TryAcquire(
-                    AppContext.BaseDirectory,
+                    dataRootPath,
                     out _singleInstanceGuard,
                     out bool recoveredAbandonedMutex))
             {
@@ -357,10 +388,53 @@ public partial class App : WpfApplication
                 return;
             }
 
-            // 2. Startup Write-Permission & Path Integrity Probe (BEFORE any disk write, auto-backup, or SQLite migration)
+            // 2. Ensure user-scoped data root directory exists in Standard Mode before migration & validation
+            if (!DatabasePathResolver.IsPortableMode)
+            {
+                try
+                {
+                    Directory.CreateDirectory(dataRootPath);
+                }
+                catch (Exception dirEx)
+                {
+                    System.Windows.MessageBox.Show(
+                        $"تعذر إنشاء مجلد بيانات المستخدم:\n{dataRootPath}\n\nالتفاصيل: {dirEx.Message}\n\nتأكد من توفر صلاحية الكتابة على مجلد المستخدم ثم أعد المحاولة.",
+                        "خطأ في صلاحيات مجلد البيانات",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Error);
+                    Shutdown(1);
+                    return;
+                }
+            }
+
+            // 3. Safe Non-Destructive First-Run Legacy Data Migration (Standard Mode only, BEFORE reading settings.json or opening SQLite)
+            var legacyMigrationResult = LegacyDataMigrationService.MigrateIfNeeded();
+            if (!legacyMigrationResult.Succeeded)
+            {
+                try
+                {
+                    var earlyLogger = _serviceProvider.GetRequiredService<ILoggingService>();
+                    earlyLogger.LogCritical(
+                        $"First-run legacy migration failed: {legacyMigrationResult.TechnicalError ?? legacyMigrationResult.ErrorMessage}");
+                }
+                catch
+                {
+                    // Ignore logging failures if LogsPath is not writable yet
+                }
+
+                System.Windows.MessageBox.Show(
+                    legacyMigrationResult.ErrorMessage ?? "تعذر نقل البيانات القديمة إلى مجلد بيانات المستخدم.",
+                    "خطأ في نقل البيانات القديمة",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+                Shutdown(1);
+                return;
+            }
+
+            // 4. Startup Write-Permission & Path Integrity Probe on Active Data Root (NEVER probes read-only Program Files in Standard Mode)
             var settingsService = _serviceProvider.GetRequiredService<ISettingsService>();
             var envCheck = StartupEnvironmentValidator.Validate(
-                baseDirectory: AppContext.BaseDirectory,
+                baseDirectory: dataRootPath,
                 configuredDatabasePath: settingsService.GetDatabasePath(),
                 configuredAttachmentsFolder: settingsService.GetCustomAttachmentsFolder(),
                 configuredBackupsDirectory: DatabasePathResolver.DefaultBackupsFolderName);
@@ -374,7 +448,7 @@ public partial class App : WpfApplication
                 }
                 catch
                 {
-                    // Logging itself may fail when the base directory is read-only; ignore and show user dialog cleanly.
+                    // Logging itself may fail when the active data directory is read-only; ignore and show user dialog cleanly.
                 }
 
                 System.Windows.MessageBox.Show(
@@ -382,16 +456,45 @@ public partial class App : WpfApplication
                     "مشكلة في صلاحيات الكتابة أو مسارات البيانات",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
-                Shutdown();
+                Shutdown(1);
                 return;
             }
 
+            DatabasePathResolver.EnsureDataDirectoriesExist(dataRootPath);
+
             var loggingService = _serviceProvider.GetRequiredService<ILoggingService>();
-            loggingService.LogInformation("Application starting...");
+            loggingService.LogInformation(
+                $"Application starting... StorageMode='{DatabasePathResolver.StorageModeDisplayName}', DataRoot='{dataRootPath}', AppBase='{DatabasePathResolver.AppBaseDirectory}'.");
 
             if (recoveredAbandonedMutex)
             {
                 loggingService.LogWarning("Recovered abandoned single-instance mutex from a previous unexpected termination.");
+            }
+
+            if (legacyMigrationResult.DidMigrate)
+            {
+                loggingService.LogInformation(
+                    $"First-run legacy migration applied (status={legacyMigrationResult.Status}, dbCopied={legacyMigrationResult.DatabaseCopied}, " +
+                    $"settingsCopied={legacyMigrationResult.SettingsCopied}, attachmentsCopied={legacyMigrationResult.AttachmentsCopiedCount}, " +
+                    $"backupsCopied={legacyMigrationResult.BackupsCopiedCount}, warnings={legacyMigrationResult.Warnings.Count}).");
+
+                foreach (var warning in legacyMigrationResult.Warnings)
+                {
+                    loggingService.LogWarning($"Legacy migration warning: {warning}");
+                }
+
+                if (!string.IsNullOrWhiteSpace(legacyMigrationResult.UserSummaryMessage))
+                {
+                    System.Windows.MessageBox.Show(
+                        legacyMigrationResult.UserSummaryMessage,
+                        legacyMigrationResult.Warnings.Count > 0
+                            ? "تم نقل البيانات القديمة مع تنبيهات"
+                            : "تم نقل البيانات بنجاح",
+                        MessageBoxButton.OK,
+                        legacyMigrationResult.Warnings.Count > 0
+                            ? MessageBoxImage.Warning
+                            : MessageBoxImage.Information);
+                }
             }
 
             var settingsLoadWarning = settingsService.GetLastLoadWarning();

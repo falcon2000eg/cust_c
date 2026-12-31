@@ -709,7 +709,7 @@ public class BackupService : IBackupService
             }
         }
 
-        var targetDirectory = Path.GetDirectoryName(targetDbPath) ?? AppContext.BaseDirectory;
+        var targetDirectory = Path.GetDirectoryName(targetDbPath) ?? DatabasePathResolver.DataRootPath;
         var stagedDbPath = Path.Combine(targetDirectory, $".restore_staging_{Guid.NewGuid():N}.db");
         var targetReplaced = false;
 
@@ -826,7 +826,7 @@ public class BackupService : IBackupService
     {
         var targetDbPath = ResolveDatabasePath();
         DatabasePathResolver.EnsureDatabaseDirectoryExists(targetDbPath);
-        var targetDbDirectory = Path.GetDirectoryName(targetDbPath) ?? AppContext.BaseDirectory;
+        var targetDbDirectory = Path.GetDirectoryName(targetDbPath) ?? DatabasePathResolver.DataRootPath;
         var targetAttachmentsDir = ResolveManagedAttachmentsDirectory();
         var attachmentsParentDir = Path.GetDirectoryName(targetAttachmentsDir) ?? targetDbDirectory;
         Directory.CreateDirectory(attachmentsParentDir);
