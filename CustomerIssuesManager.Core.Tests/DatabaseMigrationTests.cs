@@ -1,4 +1,5 @@
 using CustomerIssuesManager.Core.Data;
+using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -67,7 +68,7 @@ public class DatabaseMigrationTests : IDisposable
         Assert.Contains(appliedHistory.Keys, id => id.EndsWith("_AddCaseConcurrencyVersion", StringComparison.Ordinal));
         Assert.Contains(appliedHistory.Keys, id => id.EndsWith("_AddSoftDeleteAndSequenceCounters", StringComparison.Ordinal));
         Assert.Contains(appliedHistory.Keys, id => id.EndsWith("_AddCustomersRegistryAndReplyTracking", StringComparison.Ordinal));
-        Assert.All(appliedHistory.Values, v => Assert.Equal("8.0.0", v));
+        Assert.All(appliedHistory.Values, v => Assert.Equal(DatabaseMigrationService.EfCoreProductVersion, v));
 
         var admin = await context.Employees.SingleAsync(e => e.Id == 1);
         Assert.Equal("1", admin.PerformanceNumber);
@@ -171,7 +172,7 @@ public class DatabaseMigrationTests : IDisposable
 
         var appliedHistory = await GetMigrationHistoryAsync(dbPath);
         Assert.Equal(16, appliedHistory.Count);
-        Assert.All(appliedHistory.Values, v => Assert.Equal("8.0.0", v));
+        Assert.All(appliedHistory.Values, v => Assert.Equal(DatabaseMigrationService.EfCoreProductVersion, v));
 
         Assert.True(await ColumnExistsAsync(dbPath, "Attachments", "FileSize"));
         Assert.True(await IsColumnNullableAsync(dbPath, "AuditLogs", "CaseId"));
@@ -457,6 +458,137 @@ public class DatabaseMigrationTests : IDisposable
 
         var customAbsolute = Path.Combine(_tempRoot, "custom", "MyIssues.db");
         Assert.Equal(Path.GetFullPath(customAbsolute), DatabasePathResolver.ResolveDatabasePath(customAbsolute, baseDir));
+    }
+
+    [Fact]
+    public async Task EfCore10UpgradeGate_FreshAndExistingEf8Databases_MigrateAndRunCrudSoftDeleteCleanly()
+    {
+        var dbPath = Path.Combine(_tempRoot, "ef10_upgrade_gate.db");
+        var backupDir = Path.Combine(_tempRoot, "backups_ef10_gate");
+        var backupService = new BackupService(dbPath, backupDir);
+        var migrationService = new DatabaseMigrationService(backupService);
+
+        // Scenario A: Fresh SQLite DB — all 16 existing migrations apply cleanly under EF Core 10
+        // with zero PendingModelChangesWarning exceptions
+        await using (var freshContext = CreateContext(dbPath))
+        {
+            var freshResult = await migrationService.InitializeDatabaseAsync(freshContext, backupDir);
+            Assert.False(freshResult.WasLegacyBootstrapped);
+            Assert.False(freshResult.BackupCreated);
+            Assert.Equal(16, freshResult.AppliedMigrations.Count);
+        }
+
+        var freshHistory = await GetMigrationHistoryAsync(dbPath);
+        Assert.Equal(16, freshHistory.Count);
+        Assert.All(freshHistory.Values, v => Assert.Equal(DatabaseMigrationService.EfCoreProductVersion, v));
+
+        // Core CRUD + Sprint 25 global query filters (soft-delete) on the freshly migrated DB
+        int firstCaseId;
+        await using (var crudContext = CreateContext(dbPath))
+        {
+            var caseService = new CaseService(crudContext);
+            var createdCase = await caseService.CreateCaseAsync(new Case
+            {
+                CustomerName = "عميل اختبار ترقية EF10",
+                SubscriberNumber = "01/09/15/15/01/01/00",
+                Phone = "01001234567",
+                CategoryId = 1,
+                Category = null!,
+                Status = "جديدة",
+                Priority = CasePriorities.Default,
+                CreatedById = 1,
+                CreatedBy = null!
+            }, 1);
+
+            firstCaseId = createdCase.Id;
+            Assert.False(string.IsNullOrWhiteSpace(createdCase.CaseNumber));
+            Assert.NotNull(createdCase.CustomerId);
+
+            var addedCorr = await caseService.AddCorrespondenceAsync(new Correspondence
+            {
+                CaseId = firstCaseId,
+                Sender = "خدمة العملاء",
+                MessageContent = "مراسلة اختبار ترقية EF Core 10",
+                SentDate = new DateTime(2026, 6, 15),
+                CreatedById = 1,
+                CreatedBy = null!
+            }, 1);
+            Assert.False(string.IsNullOrWhiteSpace(addedCorr.YearlySequenceNumber));
+            Assert.NotEmpty(await crudContext.SequenceCounters.AsNoTracking().ToListAsync());
+
+            // Soft-delete the case and verify global query filters hide both Case and Correspondence
+            await crudContext.Cases.Where(c => c.Id == firstCaseId).LoadAsync();
+            var trackedCase = await crudContext.Cases.SingleAsync(c => c.Id == firstCaseId);
+            trackedCase.IsDeleted = true;
+            trackedCase.DeletedAt = new DateTime(2026, 6, 16);
+            trackedCase.DeletedById = 1;
+            await crudContext.SaveChangesAsync();
+        }
+
+        await using (var filterCheckContext = CreateContext(dbPath))
+        {
+            Assert.Empty(await filterCheckContext.Cases.AsNoTracking().ToListAsync());
+            Assert.Empty(await filterCheckContext.Correspondences.AsNoTracking().ToListAsync());
+
+            var deletedCase = await filterCheckContext.Cases.IgnoreQueryFilters().AsNoTracking().SingleAsync(c => c.Id == firstCaseId);
+            Assert.True(deletedCase.IsDeleted);
+            var hiddenCorr = await filterCheckContext.Correspondences.IgnoreQueryFilters().AsNoTracking().SingleAsync(co => co.CaseId == firstCaseId);
+            Assert.False(hiddenCorr.IsDeleted);
+        }
+
+        // Scenario B: Simulate an existing production DB already migrated under EF Core 8.0.0
+        // (all 16 __EFMigrationsHistory rows stamped with ProductVersion = "8.0.0")
+        var cs = new SqliteConnectionStringBuilder(DatabasePathResolver.BuildConnectionString(dbPath))
+        {
+            Pooling = false
+        }.ToString();
+        await using (var conn = new SqliteConnection(cs))
+        {
+            await conn.OpenAsync();
+            await using var updateCmd = conn.CreateCommand();
+            updateCmd.CommandText = "UPDATE \"__EFMigrationsHistory\" SET \"ProductVersion\" = '8.0.0';";
+            var updatedRows = await updateCmd.ExecuteNonQueryAsync();
+            Assert.Equal(16, updatedRows);
+        }
+        SqliteConnection.ClearAllPools();
+
+        await using (var ef8DbContext = CreateContext(dbPath))
+        {
+            var upgradeResult = await migrationService.InitializeDatabaseAsync(ef8DbContext, backupDir);
+            Assert.False(upgradeResult.WasLegacyBootstrapped);
+            Assert.False(upgradeResult.BackupCreated);
+            Assert.Empty(upgradeResult.AppliedMigrations);
+        }
+
+        // Existing EF 8 history rows remain untouched and no migrations were re-applied
+        var existingHistory = await GetMigrationHistoryAsync(dbPath);
+        Assert.Equal(16, existingHistory.Count);
+        Assert.All(existingHistory.Values, v => Assert.Equal("8.0.0", v));
+
+        // Core CRUD + soft-delete queries continue to succeed on the EF 8-origin DB under EF Core 10
+        await using (var postUpgradeContext = CreateContext(dbPath))
+        {
+            var caseService = new CaseService(postUpgradeContext);
+            var secondCase = await caseService.CreateCaseAsync(new Case
+            {
+                CustomerName = "عميل بعد الترقية من EF8",
+                SubscriberNumber = "01/09/15/15/01/01/00",
+                CategoryId = 1,
+                Category = null!,
+                Status = "جديدة",
+                Priority = CasePriorities.Default,
+                CreatedById = 1,
+                CreatedBy = null!
+            }, 1);
+
+            Assert.NotEqual(firstCaseId, secondCase.Id);
+            var activeCases = await postUpgradeContext.Cases.AsNoTracking().ToListAsync();
+            Assert.Single(activeCases);
+            Assert.Equal(secondCase.Id, activeCases[0].Id);
+
+            var allCasesIncludingDeleted = await postUpgradeContext.Cases.IgnoreQueryFilters().AsNoTracking().ToListAsync();
+            Assert.Equal(2, allCasesIncludingDeleted.Count);
+        }
     }
 
     private static AppDbContext CreateContext(string dbPath)

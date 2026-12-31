@@ -82,8 +82,8 @@ public sealed class ExtraFieldsTests : IDisposable
 
         var freshHistory = await GetMigrationHistoryAsync(freshDbPath);
         var extraMigrationEntry = Assert.Single(freshHistory, kv => kv.Key.EndsWith("_AddCaseTitleAndCorrespondenceRef", StringComparison.Ordinal));
-        Assert.Equal("8.0.0", extraMigrationEntry.Value);
-        Assert.All(freshHistory.Values, v => Assert.Equal("8.0.0", v));
+        Assert.Equal(DatabaseMigrationService.EfCoreProductVersion, extraMigrationEntry.Value);
+        Assert.All(freshHistory.Values, v => Assert.Equal(DatabaseMigrationService.EfCoreProductVersion, v));
 
         // 2. Legacy database migrated forward preserves existing rows with Title = null and ManualReferenceNumber = null
         var legacyDbPath = Path.Combine(_tempRoot, "legacy_extra.db");

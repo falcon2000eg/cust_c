@@ -16,7 +16,7 @@ public class DatabaseMigrationService : IDatabaseMigrationService
     public const string InitialCreateMigrationId = "20250720151844_InitialCreate";
     public const string AddEnhancedCategoriesMigrationId = "20250720162632_AddEnhancedCategories";
     public const string SyncExistingSchemaMigrationSuffix = "_SyncExistingSchema";
-    public const string EfCoreProductVersion = "8.0.0";
+    public const string EfCoreProductVersion = "10.0.16";
 
     private readonly IBackupService _backupService;
     private readonly IDbContextFactory<AppDbContext>? _contextFactory;
