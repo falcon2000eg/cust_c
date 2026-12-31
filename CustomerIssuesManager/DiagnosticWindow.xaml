@@ -234,7 +234,7 @@
                         Content="⚙ اختبار الخدمات"
                         Style="{StaticResource WarningButtonStyle}"
                         Margin="0,2,8,2"
-                        ToolTip="التحقق من جاهزية خدمات المشاكل والمصادقة والموظفين والنسخ الاحتياطي"
+                        ToolTip="التحقق من جاهزية خدمات الشكاوى والمصادقة والموظفين والنسخ الاحتياطي"
                         Click="TestServicesButton_Click"/>
                 <Button x:Name="ViewTodayLogButton"
                         Content="📄 عرض سجل اليوم"

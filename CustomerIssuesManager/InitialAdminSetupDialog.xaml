@@ -135,9 +135,10 @@
 
                 <Button x:Name="CancelButton"
                         Content="خروج من البرنامج"
-                        Style="{StaticResource DangerButtonStyle}"
+                        Style="{StaticResource SecondaryButtonStyle}"
                         MinWidth="135"
                         IsCancel="True"
+                        AutomationProperties.Name="خروج من البرنامج"
                         ToolTip="إلغاء الإعداد الأولي والخروج من البرنامج (Esc)"
                         Margin="0,2,0,2"
                         Click="CancelButton_Click"/>

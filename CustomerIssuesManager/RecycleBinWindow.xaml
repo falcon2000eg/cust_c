@@ -127,10 +127,11 @@
                                                     Binding="{Binding CustomerName}"
                                                     Width="1.2*"
                                                     MinWidth="130"/>
-                                <DataGridTextColumn Header="عنوان القضية"
+                                <DataGridTextColumn Header="موضوع الشكوى"
                                                     Binding="{Binding TitleDisplay}"
                                                     Width="1.1*"
-                                                    MinWidth="120"/>
+                                                    MinWidth="145"
+                                                    ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
                                 <DataGridTextColumn Header="رقم المشترك"
                                                     Binding="{Binding SubscriberDisplay}"
                                                     Width="148"

@@ -256,94 +256,68 @@ namespace CustomerIssuesManager
 
         private void SaveButton_Click(object sender, RoutedEventArgs e)
         {
+            System.Windows.Controls.Control? firstInvalid = null;
+
             if (!_isEditMode)
             {
                 if (!SentDatePicker.SelectedDate.HasValue)
                 {
-                    WpfMessageBox.Show(
-                        "يرجى اختيار تاريخ الإرسال.",
-                        "بيانات ناقصة",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
-                    SentDatePicker.Focus();
-                    return;
+                    ValidationHelper.SetFieldError(SentDatePicker, "يرجى اختيار تاريخ الإرسال.");
+                    firstInvalid ??= SentDatePicker;
                 }
-
-                var pickedDate = SentDatePicker.SelectedDate.Value.Date;
-                var sentFutureCheck = CaseDateValidator.ValidateNotFutureDate(pickedDate, "تاريخ الإرسال");
-                if (!sentFutureCheck.IsValid)
+                else
                 {
-                    WpfMessageBox.Show(
-                        sentFutureCheck.ErrorMessage ?? "تاريخ الإرسال لا يمكن أن يكون في المستقبل.",
-                        "تاريخ غير صالح",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
-                    SentDatePicker.Focus();
-                    return;
+                    var pickedDate = SentDatePicker.SelectedDate.Value.Date;
+                    var sentFutureCheck = CaseDateValidator.ValidateNotFutureDate(pickedDate, "تاريخ الإرسال");
+                    if (!sentFutureCheck.IsValid)
+                    {
+                        ValidationHelper.SetFieldError(SentDatePicker, sentFutureCheck.ErrorMessage ?? "تاريخ الإرسال لا يمكن أن يكون في المستقبل.");
+                        firstInvalid ??= SentDatePicker;
+                    }
+                    else if (!IsSentYearWithinBounds(pickedDate.Year))
+                    {
+                        ValidationHelper.SetFieldError(SentDatePicker, $"يرجى اختيار تاريخ بين سنة {MinAllowedSentYear} وسنة {MaxAllowedSentYear}.");
+                        firstInvalid ??= SentDatePicker;
+                    }
+                    else
+                    {
+                        ValidationHelper.ClearValidationError(SentDatePicker);
+                        SentDate = pickedDate;
+                    }
                 }
-
-                if (!IsSentYearWithinBounds(pickedDate.Year))
-                {
-                    WpfMessageBox.Show(
-                        $"تاريخ الإرسال غير صالح. يرجى اختيار تاريخ بين سنة {MinAllowedSentYear} وسنة {MaxAllowedSentYear}.",
-                        "تاريخ غير صالح",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
-                    SentDatePicker.Focus();
-                    return;
-                }
-
-                SentDate = pickedDate;
             }
             else
             {
+                ValidationHelper.ClearValidationError(SentDatePicker);
                 SentDate = _existingSentDate;
             }
 
-            if (AuthorEmployeeComboBox.SelectedItem is not EmployeePickerOption selectedAuthor ||
+            var selectedAuthor = AuthorEmployeeComboBox.SelectedItem as EmployeePickerOption;
+            if (selectedAuthor == null ||
                 !selectedAuthor.Id.HasValue ||
                 selectedAuthor.Id.Value <= 0)
             {
-                WpfMessageBox.Show(
-                    "يرجى اختيار كاتب المراسلة.",
-                    "بيانات ناقصة",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-                AuthorEmployeeComboBox.Focus();
-                return;
+                ValidationHelper.SetFieldError(AuthorEmployeeComboBox, "يرجى اختيار كاتب المراسلة.");
+                firstInvalid ??= AuthorEmployeeComboBox;
+            }
+            else if (!_isEditMode && !selectedAuthor.IsActive)
+            {
+                ValidationHelper.SetFieldError(AuthorEmployeeComboBox, "لا يمكن اختيار موظف غير نشط ككاتب لمراسلة جديدة.");
+                firstInvalid ??= AuthorEmployeeComboBox;
+            }
+            else
+            {
+                ValidationHelper.ClearValidationError(AuthorEmployeeComboBox);
             }
 
-            if (!_isEditMode && !selectedAuthor.IsActive)
+            if (!ValidationHelper.ValidateRequiredField(SenderTextBox, "المرسل"))
             {
-                WpfMessageBox.Show(
-                    "لا يمكن اختيار موظف غير نشط ككاتب لمراسلة جديدة. يرجى اختيار موظف نشط.",
-                    "اختيار غير صالح",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-                AuthorEmployeeComboBox.Focus();
-                return;
+                firstInvalid ??= SenderTextBox;
             }
 
-            if (string.IsNullOrWhiteSpace(SenderTextBox.Text))
+            if (!ValidationHelper.ValidateRequiredField(MessageContentTextBox, "محتوى المراسلة"))
             {
-                WpfMessageBox.Show(
-                    "يرجى إدخال اسم المرسل.",
-                    "بيانات ناقصة",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-                SenderTextBox.Focus();
-                return;
-            }
-
-            if (string.IsNullOrWhiteSpace(MessageContentTextBox.Text))
-            {
-                WpfMessageBox.Show(
-                    "يرجى إدخال محتوى المراسلة.",
-                    "بيانات ناقصة",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-                MessageContentTextBox.Focus();
-                return;
+                firstInvalid ??= MessageContentTextBox;
             }
 
             var candidateDateReceived = NormalizeOptionalDate(DateReceivedPicker.SelectedDate);
@@ -353,13 +327,12 @@ namespace CustomerIssuesManager
                 _isEditMode ? _existingDateReceived : null);
             if (!receivedDateCheck.IsValid)
             {
-                WpfMessageBox.Show(
-                    receivedDateCheck.ErrorMessage ?? "تاريخ الاستلام لا يمكن أن يكون في المستقبل.",
-                    "تاريخ غير صالح",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-                DateReceivedPicker.Focus();
-                return;
+                ValidationHelper.SetFieldError(DateReceivedPicker, receivedDateCheck.ErrorMessage ?? "تاريخ الاستلام لا يمكن أن يكون في المستقبل.");
+                firstInvalid ??= DateReceivedPicker;
+            }
+            else
+            {
+                ValidationHelper.ClearValidationError(DateReceivedPicker);
             }
 
             var candidateResponseDate = NormalizeOptionalDate(ResponseDatePicker.SelectedDate);
@@ -369,12 +342,17 @@ namespace CustomerIssuesManager
                 _isEditMode ? _existingResponseDate : null);
             if (!responseDateCheck.IsValid)
             {
-                WpfMessageBox.Show(
-                    responseDateCheck.ErrorMessage ?? "تاريخ الرد لا يمكن أن يكون في المستقبل.",
-                    "تاريخ غير صالح",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-                ResponseDatePicker.Focus();
+                ValidationHelper.SetFieldError(ResponseDatePicker, responseDateCheck.ErrorMessage ?? "تاريخ الرد لا يمكن أن يكون في المستقبل.");
+                firstInvalid ??= ResponseDatePicker;
+            }
+            else
+            {
+                ValidationHelper.ClearValidationError(ResponseDatePicker);
+            }
+
+            if (firstInvalid != null)
+            {
+                ValidationHelper.FocusFirstInvalidControl(firstInvalid);
                 return;
             }
 
@@ -401,7 +379,7 @@ namespace CustomerIssuesManager
             }
 
             ManualReferenceNumber = NormalizeOptionalText(ManualReferenceNumberTextBox.Text);
-            SelectedAuthorEmployeeId = selectedAuthor.Id.Value;
+            SelectedAuthorEmployeeId = selectedAuthor!.Id!.Value;
             Sender = SenderTextBox.Text.Trim();
             Receiver = NormalizeOptionalText(ReceiverTextBox.Text);
             Subject = NormalizeOptionalText(SubjectTextBox.Text);

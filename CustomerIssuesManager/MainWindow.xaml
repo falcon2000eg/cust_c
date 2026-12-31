@@ -1,7 +1,8 @@
 <Window x:Class="CustomerIssuesManager.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="نظام إدارة مشاكل العملاء"
+        xmlns:local="clr-namespace:CustomerIssuesManager"
+        Title="نظام إدارة شكاوى العملاء"
         WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
@@ -150,35 +151,48 @@
                 <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
                     <!-- Primary Actions -->
                     <Button x:Name="AddButton"
-                            Content="➕ إضافة حالة جديدة"
+                            Content="➕ إضافة شكوى جديدة"
                             Style="{StaticResource SuccessButtonStyle}"
                             Margin="0,2,8,2"
-                            ToolTip="إضافة حالة جديدة (Ctrl+N)"
+                            AutomationProperties.Name="إضافة شكوى جديدة"
+                            AutomationProperties.HelpText="فتح نافذة إضافة شكوى جديدة (Ctrl+N)"
+                            ToolTip="إضافة شكوى جديدة (Ctrl+N)"
                             Click="AddButton_Click"/>
                     <Button x:Name="AdvancedSearchButton"
                             Content="🔍 البحث المتقدم"
                             Style="{StaticResource PrimaryButtonStyle}"
                             Margin="0,2,8,2"
+                            AutomationProperties.Name="البحث المتقدم"
                             ToolTip="فتح نافذة البحث المتقدم بمعايير متعددة"
                             Click="AdvancedSearchButton_Click"/>
                     <Button x:Name="PendingCorrespondencesButton"
                             Content="⏳ مراسلات بانتظار الرد"
                             Style="{StaticResource WarningButtonStyle}"
                             Margin="0,2,8,2"
+                            AutomationProperties.Name="مراسلات بانتظار الرد"
                             ToolTip="متابعة المراسلات التي لم يُسجَّل لها رد بعد والانتقال لشكواها أو تسجيل الرد"
                             Click="PendingCorrespondencesButton_Click"/>
                     <Button x:Name="CustomersRegistryButton"
                             Content="👤 سجل المشتركين"
                             Style="{StaticResource PrimaryButtonStyle}"
                             Margin="0,2,8,2"
+                            AutomationProperties.Name="سجل المشتركين"
                             ToolTip="فتح سجل المشتركين والبحث في تاريخ شكاوى كل مشترك"
                             Click="CustomersRegistryButton_Click"/>
+                    <Button x:Name="SettingsButton"
+                            Content="⚙ الإعدادات"
+                            Style="{StaticResource CompactDarkHeaderButtonStyle}"
+                            Margin="0,2,8,2"
+                            AutomationProperties.Name="إعدادات النظام"
+                            ToolTip="فتح إعدادات النظام والنسخ الاحتياطي"
+                            Click="SettingsButton_Click"/>
 
-                    <!-- Exit Button -->
+                    <!-- Exit Button (neutral color — never red) -->
                     <Button x:Name="ExitButton"
                             Content="🚪 خروج"
-                            Style="{StaticResource DangerButtonStyle}"
+                            Style="{StaticResource SecondaryButtonStyle}"
                             Margin="0,2,8,2"
+                            AutomationProperties.Name="خروج من البرنامج"
                             ToolTip="إغلاق البرنامج"
                             Click="Exit_Click"/>
 
@@ -192,20 +206,21 @@
                                   Foreground="{StaticResource HeaderTextBrush}"
                                   Background="{StaticResource DarkControlBrush}"
                                   Padding="10,6"
+                                  AutomationProperties.Name="المزيد من الأدوات والخيارات"
                                   ToolTip="خيارات وأدوات إضافية (طباعة، تصدير، حساب المستخدم، إعدادات)">
                             <MenuItem x:Name="ManageEmployeesMenuItem" Header="👥 إدارة الموظفين" Foreground="{StaticResource TextPrimaryBrush}" Click="ManageEmployeesButton_Click"/>
                             <MenuItem x:Name="ManageCategoriesMenuItem" Header="🏷 إدارة التصنيفات" Foreground="{StaticResource TextPrimaryBrush}" Click="ManageCategoriesButton_Click"/>
                             <MenuItem x:Name="AuditLogMenuItem" Header="📜 سجل التدقيق العام" Foreground="{StaticResource TextPrimaryBrush}" Click="AuditLogMenuItem_Click"/>
                             <MenuItem x:Name="RecycleBinMenuItem" Header="🗑 سلة المحذوفات" Foreground="{StaticResource TextPrimaryBrush}" Click="RecycleBinMenuItem_Click"/>
                             <MenuItem Header="👤 سجل المشتركين" Foreground="{StaticResource TextPrimaryBrush}" Click="CustomersRegistryButton_Click"/>
-                            <MenuItem Header="📋 عرض جميع المشاكل" Foreground="{StaticResource TextPrimaryBrush}" Click="ShowAllCases_Click"/>
+                            <MenuItem Header="📋 عرض جميع الشكاوى" Foreground="{StaticResource TextPrimaryBrush}" Click="ShowAllCases_Click"/>
                             <MenuItem Header="🏠 العودة للوحة التحكم" Foreground="{StaticResource TextPrimaryBrush}" Click="BackToDashboard_Click"/>
                             <Separator/>
-                            <MenuItem x:Name="PrintCaseMenuItem" Header="🖨 طباعة / معاينة الحالة" Foreground="{StaticResource TextPrimaryBrush}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="اختر مشكلة من القائمة أولاً لطباعتها" Click="PrintButton_Click"/>
-                            <MenuItem Header="📋 طباعة المشاكل المعروضة" Foreground="{StaticResource TextPrimaryBrush}" Click="PrintAllCasesButton_Click"/>
+                            <MenuItem x:Name="PrintCaseMenuItem" Header="🖨 طباعة / معاينة الشكوى" Foreground="{StaticResource TextPrimaryBrush}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="اختر شكوى من القائمة أولاً لطباعتها" Click="PrintButton_Click"/>
+                            <MenuItem Header="📋 طباعة الشكاوى المعروضة" Foreground="{StaticResource TextPrimaryBrush}" Click="PrintAllCasesButton_Click"/>
                             <MenuItem Header="📊 تصدير البيانات" Foreground="{StaticResource TextPrimaryBrush}" Click="ExportButton_Click"/>
-                            <MenuItem x:Name="ExportSingleCasePdfMenuItem" Header="📄 تصدير الحالة PDF" Foreground="{StaticResource TextPrimaryBrush}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="اختر مشكلة من القائمة أولاً لتصديرها PDF" Click="ExportSingleCasePdf_Click"/>
-                            <MenuItem Header="📑 تقرير المشاكل المعروضة PDF" Foreground="{StaticResource TextPrimaryBrush}" Click="ExportFilteredCasesPdf_Click"/>
+                            <MenuItem x:Name="ExportSingleCasePdfMenuItem" Header="📄 تصدير الشكوى PDF" Foreground="{StaticResource TextPrimaryBrush}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="اختر شكوى من القائمة أولاً لتصديرها PDF" Click="ExportSingleCasePdf_Click"/>
+                            <MenuItem Header="📑 تقرير الشكاوى المعروضة PDF" Foreground="{StaticResource TextPrimaryBrush}" Click="ExportFilteredCasesPdf_Click"/>
                             <MenuItem Header="✉ تقرير المراسلات PDF" Foreground="{StaticResource TextPrimaryBrush}" Click="ExportAllCorrespondencesPdf_Click"/>
                             <MenuItem x:Name="BackupMenuItem" Header="💾 نسخة احتياطية" Foreground="{StaticResource TextPrimaryBrush}" Click="BackupButton_Click"/>
                             <Separator/>
@@ -218,11 +233,11 @@
                             <MenuItem Header="ℹ حول" Foreground="{StaticResource TextPrimaryBrush}" Click="About_Click"/>
                             <Separator/>
                             <MenuItem x:Name="DeleteCaseMenuItem"
-                                      Header="🗑 حذف الحالة"
+                                      Header="🗑 حذف الشكوى"
                                       InputGestureText="Ctrl+Delete"
                                       IsEnabled="False"
                                       ToolTipService.ShowOnDisabled="True"
-                                      ToolTip="اختر مشكلة من القائمة أولاً لحذفها"
+                                      ToolTip="اختر شكوى من القائمة أولاً لنقلها إلى سلة المحذوفات"
                                       Foreground="{StaticResource DangerBrush}"
                                       FontWeight="Bold"
                                       Click="DeleteButton_Click"/>
@@ -290,38 +305,287 @@
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
-                    <!-- Quick Filter Chips & Monthly Grouping Toggle -->
+                    <!-- Top Quick Search & Collapsible Filters -->
                     <Border Grid.Row="0"
                             Background="{StaticResource SurfaceWhiteBrush}"
                             BorderBrush="{StaticResource BorderSubtleBrush}"
                             BorderThickness="0,0,0,1"
                             CornerRadius="8,8,0,0"
-                            Padding="8,7">
+                            Padding="10,9">
+                        <StackPanel>
+                            <!-- Quick Search at Top of Complaints List with Truthful Formal Arabic Placeholder -->
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Grid Grid.Column="0">
+                                    <TextBox x:Name="QuickSearchBox"
+                                             Style="{StaticResource AppSearchBoxStyle}"
+                                             AutomationProperties.Name="البحث السريع في الشكاوى"
+                                             AutomationProperties.HelpText="ابحث برقم الشكوى أو اسم العميل أو موضوع الشكوى أو رقم المشترك أو رقم الهاتف أو التصنيف (Ctrl+F)"
+                                             ToolTip="بحث سريع برقم الشكوى أو اسم العميل أو موضوع الشكوى أو رقم المشترك أو رقم الهاتف أو التصنيف (Ctrl+F) — اضغط Enter للفتح السريع"
+                                             TextChanged="QuickSearchBox_TextChanged"
+                                             KeyDown="QuickSearchBox_KeyDown"/>
+                                    <TextBlock x:Name="QuickSearchPlaceholderTextBlock"
+                                               Text="ابحث برقم الشكوى أو اسم العميل أو الموضوع أو رقم المشترك أو الهاتف..."
+                                               Style="{StaticResource SearchPlaceholderTextStyle}"/>
+                                </Grid>
+
+                                <Button Grid.Column="1"
+                                        x:Name="QuickSearchButton"
+                                        Content="🔍"
+                                        Style="{StaticResource PrimaryButtonStyle}"
+                                        Padding="12,6"
+                                        Margin="6,0,0,0"
+                                        AutomationProperties.Name="تنفيذ البحث السريع"
+                                        ToolTip="تنفيذ البحث السريع"
+                                        Click="QuickSearchButton_Click"/>
+                            </Grid>
+
+                            <CheckBox x:Name="FullTextSearchCheckBox"
+                                      Content="بحث شامل (الوصف والإجراءات وعنوان السكن)"
+                                      IsChecked="False"
+                                      FontSize="11.5"
+                                      FontWeight="SemiBold"
+                                      Foreground="{StaticResource TextSecondaryBrush}"
+                                      VerticalContentAlignment="Center"
+                                      Margin="0,0,0,5"
+                                      AutomationProperties.Name="تفعيل البحث الشامل في الوصف والإجراءات وعنوان السكن"
+                                      ToolTip="عند التفعيل، يشمل البحث السريع وصف الشكوى والإجراءات المتخذة وعنوان السكن بالإضافة للحقول الأساسية ورقم الهاتف"
+                                      Checked="FullTextSearchCheckBox_Changed"
+                                      Unchecked="FullTextSearchCheckBox_Changed"/>
+
+                            <!-- Advanced Filters (Collapsible) -->
+                            <Expander x:Name="AdvancedFiltersExpander"
+                                      Header="فلاتر متقدمة"
+                                      IsExpanded="False"
+                                      Foreground="{StaticResource TextPrimaryBrush}"
+                                      FontWeight="SemiBold"
+                                      FontSize="12.5">
+                                <ScrollViewer MaxHeight="200"
+                                              VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel Margin="0,6,0,0">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+
+                                            <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,6,6">
+                                                <Label Content="حالة الشكوى" Target="{Binding ElementName=StatusFilterComboBox}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                                <ComboBox x:Name="StatusFilterComboBox"
+                                                          FontSize="12.5"
+                                                          AutomationProperties.Name="تصفية حسب حالة الشكوى"
+                                                          SelectionChanged="StatusFilterComboBox_SelectionChanged"/>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="0" Grid.Column="1" Margin="6,0,0,6">
+                                                <Label Content="التصنيف" Target="{Binding ElementName=CategoryFilterComboBox}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                                <ComboBox x:Name="CategoryFilterComboBox"
+                                                          FontSize="12.5"
+                                                          AutomationProperties.Name="تصفية حسب التصنيف"
+                                                          SelectionChanged="CategoryFilterComboBox_SelectionChanged"/>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,6,6">
+                                                <Label Content="الأولوية" Target="{Binding ElementName=PriorityFilterComboBox}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                                <ComboBox x:Name="PriorityFilterComboBox"
+                                                          FontSize="12.5"
+                                                          AutomationProperties.Name="تصفية حسب الأولوية"
+                                                          SelectionChanged="PriorityFilterComboBox_SelectionChanged"/>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="1" Grid.Column="1" Margin="6,0,0,6">
+                                                <Label Content="الموظف المسؤول" Target="{Binding ElementName=ResponsibleEmployeeFilterComboBox}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                                <ComboBox x:Name="ResponsibleEmployeeFilterComboBox"
+                                                          FontSize="12.5"
+                                                          AutomationProperties.Name="تصفية حسب الموظف المسؤول"
+                                                          SelectionChanged="ResponsibleEmployeeFilterComboBox_SelectionChanged"/>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,6,0">
+                                                <Label Content="السنة" Target="{Binding ElementName=YearComboBox}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                                <ComboBox x:Name="YearComboBox"
+                                                          FontSize="12.5"
+                                                          AutomationProperties.Name="تصفية حسب السنة"
+                                                          SelectionChanged="YearComboBox_SelectionChanged"/>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="2" Grid.Column="1" Margin="6,0,0,0">
+                                                <Label Content="الشهر" Target="{Binding ElementName=MonthComboBox}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                                <ComboBox x:Name="MonthComboBox"
+                                                          FontSize="12.5"
+                                                          AutomationProperties.Name="تصفية حسب الشهر"
+                                                          SelectionChanged="MonthComboBox_SelectionChanged"/>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Grid Margin="0,8,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <Label Grid.Column="0"
+                                                   Content="عمر النشطة:"
+                                                   Target="{Binding ElementName=AgingFilterComboBox}"
+                                                   Style="{StaticResource MutedFieldLabelStyle}"
+                                                   FontSize="12"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,8,0"/>
+
+                                            <ComboBox Grid.Column="1"
+                                                      x:Name="AgingFilterComboBox"
+                                                      FontSize="12.5"
+                                                      AutomationProperties.Name="تصفية الشكاوى النشطة حسب العمر"
+                                                      ToolTip="تصفية الشكاوى النشطة حسب شريحة العمر (أقل من سنة، 1–3 سنوات، 3–5 سنوات، أكثر من 5 سنوات)"
+                                                      SelectionChanged="AgingFilterComboBox_SelectionChanged"/>
+                                        </Grid>
+
+                                        <Grid Margin="0,8,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <Label Grid.Column="0"
+                                                   Content="نطاق البحث:"
+                                                   Target="{Binding ElementName=SearchTypeComboBox}"
+                                                   Style="{StaticResource MutedFieldLabelStyle}"
+                                                   FontSize="12"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,8,0"/>
+
+                                            <ComboBox Grid.Column="1"
+                                                      x:Name="SearchTypeComboBox"
+                                                      FontSize="12.5"
+                                                      AutomationProperties.Name="نطاق البحث السريع"
+                                                      SelectionChanged="SearchTypeComboBox_SelectionChanged"/>
+                                        </Grid>
+
+                                        <Grid Margin="0,8,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                                                <Label Content="البحث بالرقم السنوي" Target="{Binding ElementName=YearlyNumberSearchBox}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                                <TextBox x:Name="YearlyNumberSearchBox"
+                                                         Style="{StaticResource AppSearchBoxStyle}"
+                                                         FlowDirection="LeftToRight"
+                                                         TextAlignment="Right"
+                                                         AutomationProperties.Name="البحث بالرقم السنوي للمراسلة"
+                                                         ToolTip="أدخل الرقم السنوي للمراسلة مثل 2026-0001"/>
+                                            </StackPanel>
+
+                                            <Button Grid.Column="1"
+                                                    x:Name="YearlyNumberSearchButton"
+                                                    Content="🔍"
+                                                    Style="{StaticResource PrimaryButtonStyle}"
+                                                    Padding="12,6"
+                                                    VerticalAlignment="Bottom"
+                                                    AutomationProperties.Name="بحث بالرقم السنوي"
+                                                    ToolTip="البحث عن المراسلات بالرقم السنوي"
+                                                    Click="YearlyNumberSearch_Click"/>
+                                        </Grid>
+
+                                        <Grid Margin="0,8,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <Label Grid.Column="0"
+                                                   Content="ترتيب:"
+                                                   Target="{Binding ElementName=SortComboBox}"
+                                                   Style="{StaticResource MutedFieldLabelStyle}"
+                                                   FontSize="12"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,8,0"/>
+
+                                            <ComboBox Grid.Column="1"
+                                                      x:Name="SortComboBox"
+                                                      FontSize="12.5"
+                                                      AutomationProperties.Name="ترتيب قائمة الشكاوى"
+                                                      SelectionChanged="SortComboBox_SelectionChanged"/>
+                                        </Grid>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Expander>
+
+                            <!-- Search Results Summary & Clear Filters Action -->
+                            <Grid Margin="0,6,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock Grid.Column="0"
+                                           x:Name="SearchResultsSummary"
+                                           Text="جاري تحميل الشكاوى..."
+                                           Style="{StaticResource MutedTextStyle}"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"/>
+
+                                <Button Grid.Column="1"
+                                        x:Name="ClearFiltersButton"
+                                        Content="🧹 مسح الفلاتر"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        FontSize="11.5"
+                                        Padding="8,4"
+                                        Margin="6,0,0,0"
+                                        IsEnabled="False"
+                                        AutomationProperties.Name="مسح الفلاتر النشطة"
+                                        ToolTip="مسح نص البحث وجميع الفلاتر النشطة"
+                                        Click="ClearFiltersButton_Click"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Quick Filter Chips & Monthly Grouping Toggle -->
+                    <Border Grid.Row="1"
+                            Background="{StaticResource SurfaceMainBrush}"
+                            BorderBrush="{StaticResource BorderSubtleBrush}"
+                            BorderThickness="0,0,0,1"
+                            Padding="8,6">
                         <StackPanel>
                             <WrapPanel Orientation="Horizontal" Margin="0,0,0,4">
                                 <Button x:Name="ChipActiveButton"
                                         Content="النشطة (0)"
                                         Style="{StaticResource QuickFilterChipStyle}"
-                                        ToolTip="عرض المشاكل النشطة (غير محلولة وغير مغلقة)"
+                                        AutomationProperties.Name="تصفية الشكاوى النشطة"
+                                        ToolTip="عرض الشكاوى النشطة (غير محلولة وغير مغلقة)"
                                         Click="ChipActiveButton_Click"/>
                                 <Button x:Name="ChipUrgentButton"
                                         Content="عاجلة (0)"
                                         Style="{StaticResource QuickFilterChipStyle}"
-                                        ToolTip="عرض المشاكل ذات الأولوية العاجلة"
+                                        AutomationProperties.Name="تصفية الشكاوى العاجلة"
+                                        ToolTip="عرض الشكاوى ذات الأولوية العاجلة"
                                         Click="ChipUrgentButton_Click"/>
                                 <Button x:Name="ChipCurrentMonthButton"
                                         Content="الشهر الحالي (0)"
                                         Style="{StaticResource QuickFilterChipStyle}"
-                                        ToolTip="عرض مشاكل الشهر الحالي فقط"
+                                        AutomationProperties.Name="تصفية شكاوى الشهر الحالي"
+                                        ToolTip="عرض شكاوى الشهر الحالي فقط"
                                         Click="ChipCurrentMonthButton_Click"/>
                                 <Button x:Name="ChipAllButton"
                                         Content="الكل (0)"
                                         Style="{StaticResource QuickFilterChipActiveStyle}"
-                                        ToolTip="عرض جميع المشاكل"
+                                        AutomationProperties.Name="عرض جميع الشكاوى"
+                                        ToolTip="عرض جميع الشكاوى"
                                         Click="ChipAllButton_Click"/>
                             </WrapPanel>
 
@@ -333,14 +597,15 @@
                                       Foreground="{StaticResource TextSecondaryBrush}"
                                       VerticalContentAlignment="Center"
                                       Margin="2,2,0,0"
-                                      ToolTip="تجميع المشاكل حسب الشهر والسنة مع إمكانية الطي والفتح السريع"
+                                      AutomationProperties.Name="تجميع الشكاوى حسب الشهر"
+                                      ToolTip="تجميع الشكاوى حسب الشهر والسنة مع إمكانية الطي والفتح السريع"
                                       Checked="MonthlyGroupingCheckBox_Changed"
                                       Unchecked="MonthlyGroupingCheckBox_Changed"/>
                         </StackPanel>
                     </Border>
 
-                    <!-- Cases List + Empty State Overlay (UI #9) -->
-                    <Grid Grid.Row="1" Margin="6">
+                    <!-- Cases List + Empty State Overlay (Preserves VirtualizingStackPanel Recycling) -->
+                    <Grid Grid.Row="2" Margin="6">
                         <ListBox x:Name="CasesListBox"
                                  Background="Transparent"
                                  BorderThickness="0"
@@ -350,6 +615,7 @@
                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                                  VirtualizingPanel.VirtualizationMode="Recycling"
                                  HorizontalContentAlignment="Stretch"
+                                 AutomationProperties.Name="قائمة الشكاوى"
                                  SelectionChanged="CasesListBox_SelectionChanged">
                             <ListBox.GroupStyle>
                                 <GroupStyle>
@@ -420,7 +686,7 @@
                                                      VerticalAlignment="Top"
                                                      Margin="0,6,8,0"/>
 
-                                            <!-- Compact Scannable Case Info -->
+                                            <!-- Compact Scannable Complaint Info -->
                                             <StackPanel Grid.Column="1">
                                                 <!-- Row 1: Prominent LTR CaseNumber Badge + CustomerName -->
                                                 <Grid>
@@ -464,6 +730,7 @@
                                                                FontSize="13.5"
                                                                Foreground="{StaticResource TextPrimaryBrush}"
                                                                TextTrimming="CharacterEllipsis"
+                                                               ToolTip="{Binding CustomerName}"
                                                                VerticalAlignment="Center"/>
                                                 </Grid>
 
@@ -496,6 +763,7 @@
                                                            FontSize="11.5"
                                                            Foreground="{StaticResource TextSecondaryBrush}"
                                                            TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding Title}"
                                                            Margin="0,2,0,0">
                                                     <TextBlock.Style>
                                                         <Style TargetType="TextBlock">
@@ -561,7 +829,7 @@
                                                 </TextBlock>
                                             </StackPanel>
 
-                                            <!-- Quick Actions -->
+                                            <!-- Quick Actions (explicit Arabic ToolTips + AutomationProperties) -->
                                             <StackPanel Grid.Column="2"
                                                         Orientation="Horizontal"
                                                         VerticalAlignment="Center">
@@ -569,12 +837,18 @@
                                                         Style="{StaticResource QuickIconButtonStyle}"
                                                         Click="QuickView_Click"
                                                         Tag="{Binding Id}"
-                                                        ToolTip="عرض تفاصيل المشكلة"/>
+                                                        ToolTipService.Placement="Top"
+                                                        AutomationProperties.Name="عرض تفاصيل الشكوى"
+                                                        AutomationProperties.HelpText="فتح نافذة تفاصيل الشكوى"
+                                                        ToolTip="عرض تفاصيل الشكوى"/>
                                                 <Button Content="✏"
                                                         Style="{StaticResource QuickIconButtonStyle}"
                                                         Click="QuickEdit_Click"
                                                         Tag="{Binding Id}"
-                                                        ToolTip="تعديل سريع للمشكلة"/>
+                                                        ToolTipService.Placement="Top"
+                                                        AutomationProperties.Name="تعديل سريع للشكوى"
+                                                        AutomationProperties.HelpText="فتح نافذة تعديل بيانات الشكوى"
+                                                        ToolTip="تعديل سريع للشكوى"/>
                                             </StackPanel>
                                         </Grid>
                                     </Border>
@@ -587,237 +861,14 @@
                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <TextBlock Text="📋" FontSize="30" HorizontalAlignment="Center" Margin="0,0,0,8"/>
                                 <TextBlock x:Name="CasesEmptyStateTitleTextBlock"
-                                           Text="لا توجد مشاكل معروضة حالياً"
+                                           Text="لا توجد شكاوى معروضة حالياً"
                                            Style="{StaticResource EmptyStateTitleStyle}"/>
                                 <TextBlock x:Name="CasesEmptyStateHintTextBlock"
-                                           Text="جرّب تعديل كلمات البحث أو إضافة حالة جديدة."
+                                           Text="جرّب تعديل كلمات البحث أو إضافة شكوى جديدة."
                                            Style="{StaticResource EmptyStateHintStyle}"/>
                             </StackPanel>
                         </Border>
                     </Grid>
-
-                    <!-- Enhanced Search Interface -->
-                    <Border Grid.Row="2"
-                            Background="{StaticResource SurfaceWhiteBrush}"
-                            BorderBrush="{StaticResource BorderSubtleBrush}"
-                            BorderThickness="0,1,0,0"
-                            CornerRadius="0,0,8,8"
-                            Padding="12">
-                        <StackPanel>
-                            <!-- Quick Search -->
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-
-                                <TextBox Grid.Column="0"
-                                         x:Name="QuickSearchBox"
-                                         Style="{StaticResource AppSearchBoxStyle}"
-                                         ToolTip="بحث سريع برقم الشكوى أو اسم العميل أو عنوان القضية أو رقم المشترك أو رقم الهاتف أو التصنيف (Ctrl+F) — اضغط Enter للفتح السريع"
-                                         TextChanged="QuickSearchBox_TextChanged"
-                                         KeyDown="QuickSearchBox_KeyDown"/>
-
-                                <Button Grid.Column="1"
-                                        x:Name="QuickSearchButton"
-                                        Content="🔍"
-                                        Style="{StaticResource PrimaryButtonStyle}"
-                                        Padding="12,6"
-                                        Margin="6,0,0,0"
-                                        ToolTip="تنفيذ البحث السريع"
-                                        Click="QuickSearchButton_Click"/>
-                            </Grid>
-
-                            <CheckBox x:Name="FullTextSearchCheckBox"
-                                      Content="بحث شامل (الوصف والإجراءات والعنوان)"
-                                      IsChecked="False"
-                                      FontSize="11.5"
-                                      FontWeight="SemiBold"
-                                      Foreground="{StaticResource TextSecondaryBrush}"
-                                      VerticalContentAlignment="Center"
-                                      Margin="0,0,0,6"
-                                      ToolTip="عند التفعيل، يشمل البحث السريع وصف المشكلة والإجراءات المتخذة والعنوان بالإضافة للحقول الأساسية ورقم الهاتف"
-                                      Checked="FullTextSearchCheckBox_Changed"
-                                      Unchecked="FullTextSearchCheckBox_Changed"/>
-
-                            <!-- Advanced Filters (Collapsible) -->
-                            <Expander x:Name="AdvancedFiltersExpander"
-                                      Header="فلاتر متقدمة"
-                                      IsExpanded="False"
-                                      Foreground="{StaticResource TextPrimaryBrush}"
-                                      FontWeight="SemiBold"
-                                      FontSize="13">
-                                <ScrollViewer MaxHeight="210"
-                                              VerticalScrollBarVisibility="Auto"
-                                              HorizontalScrollBarVisibility="Disabled">
-                                    <StackPanel Margin="0,8,0,0">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <Grid.RowDefinitions>
-                                                <RowDefinition Height="Auto"/>
-                                                <RowDefinition Height="Auto"/>
-                                                <RowDefinition Height="Auto"/>
-                                            </Grid.RowDefinitions>
-
-                                            <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,6,6">
-                                                <Label Content="حالة المشكلة" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
-                                                <ComboBox x:Name="StatusFilterComboBox"
-                                                          FontSize="12.5"
-                                                          SelectionChanged="StatusFilterComboBox_SelectionChanged"/>
-                                            </StackPanel>
-
-                                            <StackPanel Grid.Row="0" Grid.Column="1" Margin="6,0,0,6">
-                                                <Label Content="التصنيف" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
-                                                <ComboBox x:Name="CategoryFilterComboBox"
-                                                          FontSize="12.5"
-                                                          SelectionChanged="CategoryFilterComboBox_SelectionChanged"/>
-                                            </StackPanel>
-
-                                            <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,6,6">
-                                                <Label Content="الأولوية" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
-                                                <ComboBox x:Name="PriorityFilterComboBox"
-                                                          FontSize="12.5"
-                                                          SelectionChanged="PriorityFilterComboBox_SelectionChanged"/>
-                                            </StackPanel>
-
-                                            <StackPanel Grid.Row="1" Grid.Column="1" Margin="6,0,0,6">
-                                                <Label Content="الموظف المسؤول" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
-                                                <ComboBox x:Name="ResponsibleEmployeeFilterComboBox"
-                                                          FontSize="12.5"
-                                                          SelectionChanged="ResponsibleEmployeeFilterComboBox_SelectionChanged"/>
-                                            </StackPanel>
-
-                                            <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,6,0">
-                                                <Label Content="السنة" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
-                                                <ComboBox x:Name="YearComboBox"
-                                                          FontSize="12.5"
-                                                          SelectionChanged="YearComboBox_SelectionChanged"/>
-                                            </StackPanel>
-
-                                            <StackPanel Grid.Row="2" Grid.Column="1" Margin="6,0,0,0">
-                                                <Label Content="الشهر" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
-                                                <ComboBox x:Name="MonthComboBox"
-                                                          FontSize="12.5"
-                                                          SelectionChanged="MonthComboBox_SelectionChanged"/>
-                                            </StackPanel>
-                                        </Grid>
-
-                                        <Grid Margin="0,8,0,0">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-
-                                            <Label Grid.Column="0"
-                                                   Content="عمر النشطة:"
-                                                   Style="{StaticResource MutedFieldLabelStyle}"
-                                                   FontSize="12"
-                                                   VerticalAlignment="Center"
-                                                   Margin="0,0,8,0"/>
-
-                                            <ComboBox Grid.Column="1"
-                                                      x:Name="AgingFilterComboBox"
-                                                      FontSize="12.5"
-                                                      ToolTip="تصفية الحالات النشطة حسب شريحة العمر (أقل من سنة، 1–3 سنوات، 3–5 سنوات، أكثر من 5 سنوات)"
-                                                      SelectionChanged="AgingFilterComboBox_SelectionChanged"/>
-                                        </Grid>
-
-                                        <Grid Margin="0,8,0,0">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-
-                                            <Label Grid.Column="0"
-                                                   Content="نوع البحث:"
-                                                   Style="{StaticResource MutedFieldLabelStyle}"
-                                                   FontSize="12"
-                                                   VerticalAlignment="Center"
-                                                   Margin="0,0,8,0"/>
-
-                                            <ComboBox Grid.Column="1"
-                                                      x:Name="SearchTypeComboBox"
-                                                      FontSize="12.5"
-                                                      SelectionChanged="SearchTypeComboBox_SelectionChanged"/>
-                                        </Grid>
-
-                                        <Grid Margin="0,8,0,0">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-
-                                            <StackPanel Grid.Column="0" Margin="0,0,6,0">
-                                                <Label Content="البحث بالرقم السنوي" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
-                                                <TextBox x:Name="YearlyNumberSearchBox"
-                                                         Style="{StaticResource AppSearchBoxStyle}"
-                                                         FlowDirection="LeftToRight"
-                                                         TextAlignment="Right"
-                                                         ToolTip="أدخل الرقم السنوي للمراسلة مثل 2026-0001"/>
-                                            </StackPanel>
-
-                                            <Button Grid.Column="1"
-                                                    x:Name="YearlyNumberSearchButton"
-                                                    Content="🔍"
-                                                    Style="{StaticResource PrimaryButtonStyle}"
-                                                    Padding="12,6"
-                                                    VerticalAlignment="Bottom"
-                                                    ToolTip="البحث عن المراسلات بالرقم السنوي"
-                                                    Click="YearlyNumberSearch_Click"/>
-                                        </Grid>
-
-                                        <Grid Margin="0,8,0,0">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-
-                                            <Label Grid.Column="0"
-                                                   Content="ترتيب:"
-                                                   Style="{StaticResource MutedFieldLabelStyle}"
-                                                   FontSize="12"
-                                                   VerticalAlignment="Center"
-                                                   Margin="0,0,8,0"/>
-
-                                            <ComboBox Grid.Column="1"
-                                                      x:Name="SortComboBox"
-                                                      FontSize="12.5"
-                                                      SelectionChanged="SortComboBox_SelectionChanged"/>
-                                        </Grid>
-                                    </StackPanel>
-                                </ScrollViewer>
-                            </Expander>
-
-                            <!-- Search Results Summary & Clear Filters Action -->
-                            <Grid Margin="0,8,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-
-                                <TextBlock Grid.Column="0"
-                                           x:Name="SearchResultsSummary"
-                                           Text="جاري تحميل المشاكل..."
-                                           Style="{StaticResource MutedTextStyle}"
-                                           VerticalAlignment="Center"
-                                           TextTrimming="CharacterEllipsis"/>
-
-                                <Button Grid.Column="1"
-                                        x:Name="ClearFiltersButton"
-                                        Content="🧹 مسح الفلاتر"
-                                        Style="{StaticResource SecondaryButtonStyle}"
-                                        FontSize="11.5"
-                                        Padding="8,4"
-                                        Margin="6,0,0,0"
-                                        IsEnabled="False"
-                                        ToolTip="مسح نص البحث وجميع الفلاتر النشطة"
-                                        Click="ClearFiltersButton_Click"/>
-                            </Grid>
-                        </StackPanel>
-                    </Border>
                 </Grid>
             </Border>
 
@@ -858,7 +909,7 @@
                                         ToolTip="انقر لنسخ رقم الشكوى"
                                         Click="HeaderCaseNumberButton_Click"/>
                                 <TextBlock x:Name="CustomerNameLabel"
-                                           Text="اختر حالة من القائمة"
+                                           Text="اختر شكوى من القائمة"
                                            Style="{StaticResource PageHeaderTextStyle}"
                                            TextAlignment="Center"
                                            TextTrimming="CharacterEllipsis"
@@ -875,7 +926,7 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Display Action Toolbar -->
+                    <!-- Display Action Toolbar (Complaint-record actions only; Settings moved to global header) -->
                     <Border Grid.Row="1"
                             Background="{StaticResource SurfaceCardBrush}"
                             BorderBrush="{StaticResource BorderGridBrush}"
@@ -892,7 +943,8 @@
                                     IsEnabled="False"
                                     ToolTipService.ShowOnDisabled="True"
                                     Margin="0,2,8,2"
-                                    ToolTip="اختر مشكلة من القائمة أولاً لتعديلها وحفظ التغييرات (Ctrl+S)"
+                                    AutomationProperties.Name="حفظ تغييرات الشكوى"
+                                    ToolTip="اختر شكوى من القائمة أولاً لتعديلها وحفظ التغييرات (Ctrl+S)"
                                     Click="SaveButton_Click"/>
 
                             <Button x:Name="PrintButton"
@@ -901,7 +953,8 @@
                                     IsEnabled="False"
                                     ToolTipService.ShowOnDisabled="True"
                                     Margin="0,2,8,2"
-                                    ToolTip="اختر مشكلة من القائمة أولاً لطباعة تقريرها"
+                                    AutomationProperties.Name="طباعة الشكوى المحددة"
+                                    ToolTip="اختر شكوى من القائمة أولاً لطباعة تقريرها"
                                     Click="PrintButton_Click"/>
 
                             <Button x:Name="ExportSingleCasePdfButton"
@@ -910,22 +963,17 @@
                                     IsEnabled="False"
                                     ToolTipService.ShowOnDisabled="True"
                                     Margin="0,2,8,2"
-                                    ToolTip="اختر مشكلة من القائمة أولاً لتصدير تقريرها PDF"
+                                    AutomationProperties.Name="تصدير الشكوى المحددة بصيغة PDF"
+                                    ToolTip="اختر شكوى من القائمة أولاً لتصدير تقريرها PDF"
                                     Click="ExportSingleCasePdf_Click"/>
 
                             <Button x:Name="RefreshButton"
                                     Content="🔄 إعادة تحميل"
                                     Style="{StaticResource SecondaryButtonStyle}"
-                                    Margin="0,2,8,2"
+                                    Margin="0,2,0,2"
+                                    AutomationProperties.Name="إعادة تحميل قائمة الشكاوى"
                                     ToolTip="تحديث البيانات وإعادة تحميل القائمة (F5)"
                                     Click="RefreshButton_Click"/>
-
-                            <Button x:Name="SettingsButton"
-                                    Content="⚙ الإعدادات"
-                                    Style="{StaticResource SecondaryButtonStyle}"
-                                    Margin="0,2,0,2"
-                                    ToolTip="فتح إعدادات النظام والنسخ الاحتياطي"
-                                    Click="SettingsButton_Click"/>
                         </WrapPanel>
                     </Border>
 
@@ -944,10 +992,29 @@
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
+                                    <!-- Inline Form Validation Banner (Collapsed when valid) -->
+                                    <Border Grid.Row="0"
+                                            x:Name="FormValidationSummaryBanner"
+                                            Visibility="Collapsed"
+                                            Background="#FEE2E2"
+                                            BorderBrush="{StaticResource DangerBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Padding="10,7"
+                                            Margin="0,0,0,12">
+                                        <TextBlock x:Name="FormValidationSummaryTextBlock"
+                                                   Foreground="{StaticResource DangerBrush}"
+                                                   FontWeight="SemiBold"
+                                                   FontSize="12.5"
+                                                   TextWrapping="Wrap"
+                                                   AutomationProperties.LiveSetting="Assertive"/>
+                                    </Border>
+
                                     <!-- Customer Data Section -->
-                                    <GroupBox Grid.Row="0"
+                                    <GroupBox Grid.Row="1"
                                               Header="بيانات العميل"
                                               FontWeight="SemiBold"
                                               Margin="0,0,0,16">
@@ -963,14 +1030,15 @@
                                                 <RowDefinition Height="Auto"/>
                                             </Grid.RowDefinitions>
 
-                                            <StackPanel Grid.Column="0" Grid.Row="0" Margin="0,0,10,0">
-                                                <Label Content="اسم العميل: *" Style="{StaticResource FieldLabelStyle}"/>
-                                                <TextBox x:Name="CustomerNameTextBox" FontWeight="Normal" Padding="6,4" Margin="0,0,0,10"/>
+                                            <StackPanel Grid.Column="0" Grid.Row="0" Margin="0,0,10,8">
+                                                <Label Content="اسم العميل: *" Target="{Binding ElementName=CustomerNameTextBox}" Style="{StaticResource FieldLabelStyle}"/>
+                                                <TextBox x:Name="CustomerNameTextBox" FontWeight="Normal" Padding="6,4" TabIndex="0" AutomationProperties.Name="اسم العميل" local:ValidationHelper.InlineErrorTarget="{Binding ElementName=CustomerNameErrorText}"/>
+                                                <TextBlock x:Name="CustomerNameErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                                             </StackPanel>
 
-                                            <StackPanel Grid.Column="1" Grid.Row="0" Margin="10,0,0,0">
-                                                <Label Content="رقم المشترك:" Style="{StaticResource MutedFieldLabelStyle}"/>
-                                                <Grid Margin="0,0,0,10">
+                                            <StackPanel Grid.Column="1" Grid.Row="0" Margin="10,0,0,8">
+                                                <Label Content="رقم المشترك:" Target="{Binding ElementName=SubscriberNumberTextBox}" Style="{StaticResource MutedFieldLabelStyle}"/>
+                                                <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="*"/>
                                                         <ColumnDefinition Width="Auto"/>
@@ -979,9 +1047,12 @@
                                                              x:Name="SubscriberNumberTextBox"
                                                              FontWeight="Normal"
                                                              Padding="6,4"
+                                                             TabIndex="1"
                                                              FlowDirection="LeftToRight"
                                                              TextAlignment="Right"
-                                                             ToolTip="الصيغة: 01/09/15/15/01/01/00"/>
+                                                             AutomationProperties.Name="رقم المشترك"
+                                                             ToolTip="الصيغة: 01/09/15/15/01/01/00"
+                                                             local:ValidationHelper.InlineErrorTarget="{Binding ElementName=SubscriberNumberErrorText}"/>
                                                     <Button Grid.Column="1"
                                                             x:Name="ViewSubscriberProfileButton"
                                                             Content="👤 ملف المشترك"
@@ -991,38 +1062,44 @@
                                                             Margin="6,0,0,0"
                                                             IsEnabled="False"
                                                             ToolTipService.ShowOnDisabled="True"
-                                                            ToolTip="اختر مشكلة تحتوي على رقم مشترك لعرض ملف المشترك وسجل شكاواه"
+                                                            AutomationProperties.Name="عرض ملف المشترك"
+                                                            ToolTip="اختر شكوى تحتوي على رقم مشترك لعرض ملف المشترك وسجل شكاواه"
                                                             Click="ViewSubscriberProfileButton_Click"/>
                                                 </Grid>
+                                                <TextBlock x:Name="SubscriberNumberErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                                             </StackPanel>
 
-                                            <StackPanel Grid.Column="0" Grid.Row="1" Margin="0,0,10,0">
-                                                <Label Content="رقم الهاتف:" Style="{StaticResource MutedFieldLabelStyle}"/>
-                                                <TextBox x:Name="PhoneTextBox" FontWeight="Normal" FlowDirection="LeftToRight" TextAlignment="Right" Padding="6,4" Margin="0,0,0,10"/>
+                                            <StackPanel Grid.Column="0" Grid.Row="1" Margin="0,0,10,8">
+                                                <Label Content="رقم الهاتف:" Target="{Binding ElementName=PhoneTextBox}" Style="{StaticResource MutedFieldLabelStyle}"/>
+                                                <TextBox x:Name="PhoneTextBox" FontWeight="Normal" FlowDirection="LeftToRight" TextAlignment="Right" Padding="6,4" TabIndex="2" AutomationProperties.Name="رقم الهاتف" local:ValidationHelper.InlineErrorTarget="{Binding ElementName=PhoneErrorText}"/>
+                                                <TextBlock x:Name="PhoneErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                                             </StackPanel>
 
-                                            <StackPanel Grid.Column="1" Grid.Row="1" Margin="10,0,0,0">
-                                                <Label Content="العنوان:" Style="{StaticResource MutedFieldLabelStyle}"/>
-                                                <TextBox x:Name="AddressTextBox" FontWeight="Normal" Padding="6,4" Margin="0,0,0,10"/>
+                                            <StackPanel Grid.Column="1" Grid.Row="1" Margin="10,0,0,8">
+                                                <Label Content="عنوان السكن:" Target="{Binding ElementName=AddressTextBox}" Style="{StaticResource MutedFieldLabelStyle}"/>
+                                                <TextBox x:Name="AddressTextBox" FontWeight="Normal" Padding="6,4" TabIndex="3" AutomationProperties.Name="عنوان السكن"/>
                                             </StackPanel>
 
-                                            <StackPanel Grid.Column="0" Grid.Row="2" Margin="0,0,10,0">
-                                                <Label Content="تصنيف المشكلة: *" Style="{StaticResource FieldLabelStyle}"/>
-                                                <ComboBox x:Name="CategoryComboBox" FontWeight="Normal" Margin="0,0,0,10" DisplayMemberPath="DisplayName" SelectedValuePath="Id"/>
+                                            <StackPanel Grid.Column="0" Grid.Row="2" Margin="0,0,10,8">
+                                                <Label Content="تصنيف الشكوى: *" Target="{Binding ElementName=CategoryComboBox}" Style="{StaticResource FieldLabelStyle}"/>
+                                                <ComboBox x:Name="CategoryComboBox" FontWeight="Normal" TabIndex="4" DisplayMemberPath="DisplayName" SelectedValuePath="Id" AutomationProperties.Name="تصنيف الشكوى" local:ValidationHelper.InlineErrorTarget="{Binding ElementName=CategoryErrorText}"/>
+                                                <TextBlock x:Name="CategoryErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                                             </StackPanel>
 
-                                            <StackPanel Grid.Column="1" Grid.Row="2" Margin="10,0,0,0">
-                                                <Label Content="حالة المشكلة: *" Style="{StaticResource FieldLabelStyle}"/>
-                                                <ComboBox x:Name="StatusComboBox" FontWeight="Normal" Margin="0,0,0,10" SelectionChanged="StatusComboBox_SelectionChanged"/>
+                                            <StackPanel Grid.Column="1" Grid.Row="2" Margin="10,0,0,8">
+                                                <Label Content="حالة الشكوى: *" Target="{Binding ElementName=StatusComboBox}" Style="{StaticResource FieldLabelStyle}"/>
+                                                <ComboBox x:Name="StatusComboBox" FontWeight="Normal" TabIndex="5" SelectionChanged="StatusComboBox_SelectionChanged" AutomationProperties.Name="حالة الشكوى" local:ValidationHelper.InlineErrorTarget="{Binding ElementName=StatusErrorText}"/>
+                                                <TextBlock x:Name="StatusErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                                             </StackPanel>
 
-                                            <StackPanel Grid.Column="0" Grid.Row="3" Margin="0,0,10,0">
-                                                <Label Content="الأولوية: *" Style="{StaticResource FieldLabelStyle}"/>
-                                                <ComboBox x:Name="PriorityComboBox" FontWeight="Normal" Margin="0,0,0,10" SelectionChanged="PriorityComboBox_SelectionChanged"/>
+                                            <StackPanel Grid.Column="0" Grid.Row="3" Margin="0,0,10,4">
+                                                <Label Content="الأولوية: *" Target="{Binding ElementName=PriorityComboBox}" Style="{StaticResource FieldLabelStyle}"/>
+                                                <ComboBox x:Name="PriorityComboBox" FontWeight="Normal" TabIndex="6" SelectionChanged="PriorityComboBox_SelectionChanged" AutomationProperties.Name="الأولوية" local:ValidationHelper.InlineErrorTarget="{Binding ElementName=PriorityErrorText}"/>
+                                                <TextBlock x:Name="PriorityErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                                             </StackPanel>
 
-                                            <StackPanel Grid.Column="1" Grid.Row="3" Margin="10,0,0,0">
-                                                <Label Content="رقم الشكوى (تلقائي):" Style="{StaticResource MutedFieldLabelStyle}"/>
+                                            <StackPanel Grid.Column="1" Grid.Row="3" Margin="10,0,0,4">
+                                                <Label Content="رقم الشكوى (تلقائي):" Target="{Binding ElementName=CaseNumberTextBox}" Style="{StaticResource MutedFieldLabelStyle}"/>
                                                 <TextBox x:Name="CaseNumberTextBox"
                                                          IsReadOnly="True"
                                                          IsTabStop="False"
@@ -1033,15 +1110,15 @@
                                                          FlowDirection="LeftToRight"
                                                          TextAlignment="Right"
                                                          Padding="6,4"
-                                                         ToolTip="رقم الشكوى الرسمي التلقائي — غير قابل للتعديل"
-                                                         Margin="0,0,0,10"/>
+                                                         AutomationProperties.Name="رقم الشكوى الرسمي التلقائي"
+                                                         ToolTip="رقم الشكوى الرسمي التلقائي — غير قابل للتعديل"/>
                                             </StackPanel>
                                         </Grid>
                                     </GroupBox>
 
-                                    <!-- Problem Data Section -->
-                                    <GroupBox Grid.Row="1"
-                                              Header="بيانات المشكلة"
+                                    <!-- Complaint Data Section -->
+                                    <GroupBox Grid.Row="2"
+                                              Header="بيانات الشكوى"
                                               FontWeight="SemiBold"
                                               Margin="0,0,0,16">
                                         <Grid Margin="10">
@@ -1052,35 +1129,45 @@
                                                 <RowDefinition Height="Auto"/>
                                             </Grid.RowDefinitions>
 
-                                            <StackPanel Grid.Row="0" Margin="0,0,0,10">
-                                                <Label Content="عنوان القضية (اختياري):" Style="{StaticResource MutedFieldLabelStyle}"/>
+                                            <StackPanel Grid.Row="0" Margin="0,0,0,8">
+                                                <Label Content="موضوع الشكوى (اختياري):" Target="{Binding ElementName=TitleTextBox}" Style="{StaticResource MutedFieldLabelStyle}"/>
                                                 <TextBox x:Name="TitleTextBox"
                                                          FontWeight="Normal"
                                                          MaxLength="200"
                                                          Padding="6,4"
-                                                         ToolTip="عنوان مختصر للقضية (اختياري - حتى 200 حرف)"/>
+                                                         TabIndex="7"
+                                                         AutomationProperties.Name="موضوع الشكوى"
+                                                         ToolTip="موضوع مختصر للشكوى (اختياري - حتى 200 حرف)"
+                                                         local:ValidationHelper.InlineErrorTarget="{Binding ElementName=TitleErrorText}"/>
+                                                <TextBlock x:Name="TitleErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                                             </StackPanel>
 
-                                            <StackPanel Grid.Row="1" Margin="0,0,0,10">
-                                                <Label Content="وصف المشكلة: *" Style="{StaticResource FieldLabelStyle}"/>
+                                            <StackPanel Grid.Row="1" Margin="0,0,0,8">
+                                                <Label Content="وصف الشكوى: *" Target="{Binding ElementName=ProblemDescriptionTextBox}" Style="{StaticResource FieldLabelStyle}"/>
                                                 <TextBox x:Name="ProblemDescriptionTextBox"
                                                          FontWeight="Normal"
                                                          Padding="6,4"
                                                          Height="80"
+                                                         TabIndex="8"
                                                          TextWrapping="Wrap"
                                                          AcceptsReturn="True"
-                                                         VerticalScrollBarVisibility="Auto"/>
+                                                         VerticalScrollBarVisibility="Auto"
+                                                         AutomationProperties.Name="وصف الشكوى"
+                                                         local:ValidationHelper.InlineErrorTarget="{Binding ElementName=ProblemDescriptionErrorText}"/>
+                                                <TextBlock x:Name="ProblemDescriptionErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                                             </StackPanel>
 
-                                            <StackPanel Grid.Row="2" Margin="0,0,0,10">
-                                                <Label Content="الإجراءات المتخذة:" Style="{StaticResource MutedFieldLabelStyle}"/>
+                                            <StackPanel Grid.Row="2" Margin="0,0,0,8">
+                                                <Label Content="الإجراءات المتخذة:" Target="{Binding ElementName=ActionsTakenTextBox}" Style="{StaticResource MutedFieldLabelStyle}"/>
                                                 <TextBox x:Name="ActionsTakenTextBox"
                                                          FontWeight="Normal"
                                                          Padding="6,4"
                                                          Height="80"
+                                                         TabIndex="9"
                                                          TextWrapping="Wrap"
                                                          AcceptsReturn="True"
-                                                         VerticalScrollBarVisibility="Auto"/>
+                                                         VerticalScrollBarVisibility="Auto"
+                                                         AutomationProperties.Name="الإجراءات المتخذة"/>
                                             </StackPanel>
 
                                             <Grid Grid.Row="3">
@@ -1089,21 +1176,23 @@
                                                     <ColumnDefinition Width="*"/>
                                                 </Grid.ColumnDefinitions>
 
-                                                <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                                                    <Label Content="آخر قراءة عداد:" Style="{StaticResource MutedFieldLabelStyle}"/>
-                                                    <TextBox x:Name="LastMeterReadingTextBox" FontWeight="Normal" FlowDirection="LeftToRight" TextAlignment="Right" Padding="6,4" Margin="0,0,0,10"/>
+                                                <StackPanel Grid.Column="0" Margin="0,0,10,4">
+                                                    <Label Content="آخر قراءة عداد:" Target="{Binding ElementName=LastMeterReadingTextBox}" Style="{StaticResource MutedFieldLabelStyle}"/>
+                                                    <TextBox x:Name="LastMeterReadingTextBox" FontWeight="Normal" FlowDirection="LeftToRight" TextAlignment="Right" Padding="6,4" TabIndex="10" AutomationProperties.Name="آخر قراءة عداد" local:ValidationHelper.InlineErrorTarget="{Binding ElementName=LastMeterReadingErrorText}"/>
+                                                    <TextBlock x:Name="LastMeterReadingErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                                                 </StackPanel>
 
-                                                <StackPanel Grid.Column="1" Margin="10,0,0,0">
-                                                    <Label Content="تاريخ آخر قراءة:" Style="{StaticResource MutedFieldLabelStyle}"/>
-                                                    <DatePicker x:Name="LastReadingDatePicker" FontWeight="Normal" Margin="0,0,0,10"/>
+                                                <StackPanel Grid.Column="1" Margin="10,0,0,4">
+                                                    <Label Content="تاريخ آخر قراءة:" Target="{Binding ElementName=LastReadingDatePicker}" Style="{StaticResource MutedFieldLabelStyle}"/>
+                                                    <DatePicker x:Name="LastReadingDatePicker" FontWeight="Normal" TabIndex="11" AutomationProperties.Name="تاريخ آخر قراءة" local:ValidationHelper.InlineErrorTarget="{Binding ElementName=LastReadingDateErrorText}"/>
+                                                    <TextBlock x:Name="LastReadingDateErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                                                 </StackPanel>
                                             </Grid>
                                         </Grid>
                                     </GroupBox>
 
                                     <!-- Financial Data Section -->
-                                    <GroupBox Grid.Row="2"
+                                    <GroupBox Grid.Row="3"
                                               Header="البيانات المالية"
                                               FontWeight="SemiBold"
                                               Margin="0,0,0,16">
@@ -1113,20 +1202,22 @@
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
 
-                                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                                                <Label Content="المديونية:" Style="{StaticResource MutedFieldLabelStyle}"/>
-                                                <TextBox x:Name="DebtAmountTextBox" FontWeight="Normal" FlowDirection="LeftToRight" TextAlignment="Right" Padding="6,4" Margin="0,0,0,10"/>
+                                            <StackPanel Grid.Column="0" Margin="0,0,10,4">
+                                                <Label Content="المديونية:" Target="{Binding ElementName=DebtAmountTextBox}" Style="{StaticResource MutedFieldLabelStyle}"/>
+                                                <TextBox x:Name="DebtAmountTextBox" FontWeight="Normal" FlowDirection="LeftToRight" TextAlignment="Right" Padding="6,4" TabIndex="12" AutomationProperties.Name="مبلغ المديونية" local:ValidationHelper.InlineErrorTarget="{Binding ElementName=DebtAmountErrorText}"/>
+                                                <TextBlock x:Name="DebtAmountErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                                             </StackPanel>
 
-                                            <StackPanel Grid.Column="1" Margin="10,0,0,0">
-                                                <Label Content="تاريخ الاستلام: *" Style="{StaticResource FieldLabelStyle}"/>
-                                                <DatePicker x:Name="ReceivedDatePicker" FontWeight="Normal" Margin="0,0,0,10"/>
+                                            <StackPanel Grid.Column="1" Margin="10,0,0,4">
+                                                <Label Content="تاريخ الاستلام: *" Target="{Binding ElementName=ReceivedDatePicker}" Style="{StaticResource FieldLabelStyle}"/>
+                                                <DatePicker x:Name="ReceivedDatePicker" FontWeight="Normal" TabIndex="13" AutomationProperties.Name="تاريخ الاستلام" local:ValidationHelper.InlineErrorTarget="{Binding ElementName=ReceivedDateErrorText}"/>
+                                                <TextBlock x:Name="ReceivedDateErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                                             </StackPanel>
                                         </Grid>
                                     </GroupBox>
 
                                     <!-- Employee Data Section -->
-                                    <GroupBox Grid.Row="3"
+                                    <GroupBox Grid.Row="4"
                                               Header="بيانات الموظفين"
                                               FontWeight="SemiBold">
                                         <Grid Margin="10">
@@ -1140,26 +1231,28 @@
                                             </Grid.RowDefinitions>
 
                                             <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,10,0">
-                                                <Label Content="أنشأ بواسطة:" Style="{StaticResource MutedFieldLabelStyle}"/>
+                                                <Label Content="أنشئت بواسطة:" Style="{StaticResource MutedFieldLabelStyle}"/>
                                                 <ComboBox x:Name="CreatedByComboBox" IsEnabled="False" FontWeight="Normal" Margin="0,0,0,10" DisplayMemberPath="Name" SelectedValuePath="Id"/>
                                             </StackPanel>
 
                                             <StackPanel Grid.Row="0" Grid.Column="1" Margin="10,0,0,0">
-                                                <Label Content="الموظف المسؤول:" Style="{StaticResource FieldLabelStyle}"/>
+                                                <Label Content="الموظف المسؤول:" Target="{Binding ElementName=ResponsibleEmployeeComboBox}" Style="{StaticResource FieldLabelStyle}"/>
                                                 <ComboBox x:Name="ResponsibleEmployeeComboBox"
                                                           FontWeight="Normal"
                                                           Margin="0,0,0,10"
+                                                          TabIndex="14"
                                                           DisplayMemberPath="DisplayName"
+                                                          AutomationProperties.Name="الموظف المسؤول"
                                                           SelectionChanged="ResponsibleEmployeeComboBox_SelectionChanged"/>
                                             </StackPanel>
 
                                             <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,10,0">
-                                                <Label Content="عدل بواسطة:" Style="{StaticResource MutedFieldLabelStyle}"/>
+                                                <Label Content="عُدّلت بواسطة:" Style="{StaticResource MutedFieldLabelStyle}"/>
                                                 <ComboBox x:Name="ModifiedByComboBox" IsEnabled="False" FontWeight="Normal" Margin="0,0,0,10" DisplayMemberPath="Name" SelectedValuePath="Id"/>
                                             </StackPanel>
 
                                             <StackPanel Grid.Row="1" Grid.Column="1" Margin="10,0,0,0">
-                                                <Label Content="حل بواسطة:" Style="{StaticResource MutedFieldLabelStyle}"/>
+                                                <Label Content="حُلّت بواسطة:" Style="{StaticResource MutedFieldLabelStyle}"/>
                                                 <ComboBox x:Name="SolvedByComboBox" IsEnabled="False" FontWeight="Normal" Margin="0,0,0,10" DisplayMemberPath="Name" SelectedValuePath="Id"/>
                                             </StackPanel>
                                         </Grid>
@@ -1187,7 +1280,7 @@
                                             IsEnabled="False"
                                             ToolTipService.ShowOnDisabled="True"
                                             Margin="0,2,8,2"
-                                            ToolTip="اختر مشكلة من القائمة أولاً لإضافة مرفقات"
+                                            ToolTip="اختر شكوى من القائمة أولاً لإضافة مرفقات"
                                             Click="AttachButton_Click"/>
 
                                     <Button x:Name="OpenAttachmentFileButton"
@@ -1218,21 +1311,23 @@
                                             Click="AttachmentDetailsButton_Click"/>
 
                                     <Button x:Name="MoveAttachmentButton"
-                                            Content="↪ نقل لقضية أخرى"
+                                            Content="↪ نقل لشكوى أخرى"
                                             Style="{StaticResource WarningButtonStyle}"
                                             Margin="0,2,8,2"
                                             IsEnabled="False"
                                             ToolTipService.ShowOnDisabled="True"
-                                            ToolTip="اختر مرفقاً من الجدول لنقله إلى قضية أخرى"
+                                            AutomationProperties.Name="نقل المرفق إلى شكوى أخرى"
+                                            ToolTip="اختر مرفقاً من الجدول لنقله إلى شكوى أخرى"
                                             Click="MoveAttachmentButton_Click"/>
 
                                     <Button x:Name="OpenCaseFolderButton"
-                                            Content="📂 فتح مجلد القضية"
+                                            Content="📂 فتح مجلد الشكوى"
                                             Style="{StaticResource SuccessButtonStyle}"
                                             Margin="0,2,8,2"
                                             IsEnabled="False"
                                             ToolTipService.ShowOnDisabled="True"
-                                            ToolTip="اختر مشكلة من القائمة أولاً لفتح مجلد مرفقاتها"
+                                            AutomationProperties.Name="فتح مجلد مرفقات الشكوى"
+                                            ToolTip="اختر شكوى من القائمة أولاً لفتح مجلد مرفقاتها"
                                             Click="OpenCaseFolderButton_Click"/>
 
                                     <Button x:Name="BackupAttachmentsZipButton"
@@ -1241,7 +1336,7 @@
                                             Margin="0,2,8,2"
                                             IsEnabled="False"
                                             ToolTipService.ShowOnDisabled="True"
-                                            ToolTip="اختر مشكلة من القائمة أولاً لعمل نسخة مضغوطة من مرفقاتها"
+                                            ToolTip="اختر شكوى من القائمة أولاً لعمل نسخة مضغوطة من مرفقاتها"
                                             Click="BackupAttachmentsZipButton_Click"/>
 
                                     <Button x:Name="DeleteAttachmentButton"
@@ -1269,18 +1364,18 @@
                                                 <MenuItem Header="📄 فتح الملف" Click="OpenAttachmentFileButton_Click"/>
                                                 <MenuItem Header="📂 فتح موقع الملف" Click="OpenAttachmentLocationButton_Click"/>
                                                 <MenuItem Header="ℹ تفاصيل المرفق" Click="AttachmentDetailsButton_Click"/>
-                                                <MenuItem Header="↪ نقل لقضية أخرى" Click="MoveAttachmentButton_Click"/>
+                                                <MenuItem Header="↪ نقل لشكوى أخرى" Click="MoveAttachmentButton_Click"/>
                                                 <Separator/>
                                                 <MenuItem Header="🗑 حذف مرفق" Click="DeleteAttachmentButton_Click"/>
                                             </ContextMenu>
                                         </DataGrid.ContextMenu>
                                         <DataGrid.Columns>
-                                            <DataGridTextColumn Header="اسم الملف" Binding="{Binding FileName}" Width="*" MinWidth="160"/>
-                                            <DataGridTextColumn Header="النوع" Binding="{Binding FileType}" Width="90"/>
-                                            <DataGridTextColumn Header="الحجم" Binding="{Binding FormattedFileSize}" Width="100" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                                            <DataGridTextColumn Header="الوصف" Binding="{Binding Description}" Width="0.8*" MinWidth="120"/>
-                                            <DataGridTextColumn Header="تاريخ الرفع" Binding="{Binding UploadDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="115" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                                            <DataGridTextColumn Header="رفع بواسطة" Binding="{Binding UploadedBy.Name}" Width="120"/>
+                                            <DataGridTextColumn Header="اسم الملف" Binding="{Binding FileName}" Width="*" MinWidth="170" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                                            <DataGridTextColumn Header="النوع" Binding="{Binding FileType}" Width="90" MinWidth="80"/>
+                                            <DataGridTextColumn Header="الحجم" Binding="{Binding FormattedFileSize}" Width="100" MinWidth="92" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                            <DataGridTextColumn Header="الوصف" Binding="{Binding Description}" Width="0.8*" MinWidth="130" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                                            <DataGridTextColumn Header="تاريخ الرفع" Binding="{Binding UploadDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="115" MinWidth="104" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                            <DataGridTextColumn Header="رفع بواسطة" Binding="{Binding UploadedBy.Name}" Width="120" MinWidth="110" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
                                         </DataGrid.Columns>
                                     </DataGrid>
 
@@ -1293,7 +1388,7 @@
                                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <TextBlock Text="📎" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
                                             <TextBlock x:Name="AttachmentsEmptyStateTitleTextBlock"
-                                                       Text="اختر مشكلة من القائمة لعرض مرفقاتها"
+                                                       Text="اختر شكوى من القائمة لعرض مرفقاتها"
                                                        Style="{StaticResource EmptyStateTitleStyle}"/>
                                             <TextBlock x:Name="AttachmentsEmptyStateHintTextBlock"
                                                        Text=""
@@ -1323,7 +1418,7 @@
                                             IsEnabled="False"
                                             ToolTipService.ShowOnDisabled="True"
                                             Margin="0,2,8,2"
-                                            ToolTip="اختر مشكلة من القائمة أولاً لإضافة مراسلة"
+                                            ToolTip="اختر شكوى من القائمة أولاً لإضافة مراسلة"
                                             Click="CorrespondenceButton_Click"/>
 
                                     <Button x:Name="EditCorrespondenceButton"
@@ -1350,7 +1445,7 @@
                                             IsEnabled="False"
                                             ToolTipService.ShowOnDisabled="True"
                                             Margin="0,2,0,2"
-                                            ToolTip="اختر مشكلة من القائمة أولاً لتصدير مراسلاتها PDF"
+                                            ToolTip="اختر شكوى من القائمة أولاً لتصدير مراسلاتها PDF"
                                             Click="ExportCaseCorrespondencesPdf_Click"/>
                                 </WrapPanel>
 
@@ -1361,20 +1456,36 @@
                                               VerticalScrollBarVisibility="Auto"
                                               SelectionChanged="CorrespondencesDataGrid_SelectionChanged"
                                               MouseDoubleClick="CorrespondencesDataGrid_MouseDoubleClick">
+                                        <DataGrid.RowDetailsTemplate>
+                                            <DataTemplate>
+                                                <Border Style="{StaticResource AppRowDetailsBorderStyle}">
+                                                    <StackPanel>
+                                                        <TextBlock Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4">
+                                                            <Run Text="محتوى المراسلة: " FontWeight="Bold"/>
+                                                            <Run Text="{Binding MessageContent, TargetNullValue='—'}"/>
+                                                        </TextBlock>
+                                                        <TextBlock Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap">
+                                                            <Run Text="محتوى الرد: " FontWeight="Bold"/>
+                                                            <Run Text="{Binding ResponseContent, TargetNullValue='—'}"/>
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </DataGrid.RowDetailsTemplate>
                                         <DataGrid.Columns>
-                                            <DataGridTextColumn Header="الرقم السنوي" Binding="{Binding YearlySequenceNumber}" Width="115" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                                            <DataGridTextColumn Header="الرقم المرجعي" Binding="{Binding ManualReferenceNumber, TargetNullValue='—'}" Width="125" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                                            <DataGridTextColumn Header="الموضوع" Binding="{Binding Subject, TargetNullValue=''}" Width="150"/>
-                                            <DataGridTextColumn Header="المرسل" Binding="{Binding Sender, TargetNullValue=''}" Width="120"/>
-                                            <DataGridTextColumn Header="المستلم" Binding="{Binding Receiver, TargetNullValue=''}" Width="120"/>
-                                            <DataGridTextColumn Header="المحتوى" Binding="{Binding MessageContent}" Width="*" MinWidth="220"/>
-                                            <DataGridTextColumn Header="تاريخ الإرسال" Binding="{Binding SentDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=DateTime}" Width="135" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                                            <DataGridTextColumn Header="تحتاج رد" Binding="{Binding RequiresReplyDisplay}" Width="70"/>
-                                            <DataGridTextColumn Header="الرد المتوقع" Binding="{Binding ExpectedReplyDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="105" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                                            <DataGridTextColumn Header="تاريخ الاستلام" Binding="{Binding DateReceived, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="110" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                                            <DataGridTextColumn Header="محتوى الرد" Binding="{Binding ResponseContent, TargetNullValue=''}" Width="180"/>
-                                            <DataGridTextColumn Header="تاريخ الرد" Binding="{Binding ResponseDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="110" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                                            <DataGridTextColumn Header="كاتب المراسلة" Binding="{Binding CreatedBy.Name, TargetNullValue='—'}" Width="120"/>
+                                            <DataGridTextColumn Header="الرقم السنوي" Binding="{Binding YearlySequenceNumber}" Width="115" MinWidth="108" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                            <DataGridTextColumn Header="الرقم المرجعي" Binding="{Binding ManualReferenceNumber, TargetNullValue='—'}" Width="125" MinWidth="115" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                            <DataGridTextColumn Header="الموضوع" Binding="{Binding Subject, TargetNullValue=''}" Width="150" MinWidth="135" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                                            <DataGridTextColumn Header="المرسل" Binding="{Binding Sender, TargetNullValue=''}" Width="120" MinWidth="110" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                                            <DataGridTextColumn Header="المستلم" Binding="{Binding Receiver, TargetNullValue=''}" Width="120" MinWidth="110" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                                            <DataGridTextColumn Header="المحتوى" Binding="{Binding MessageContent}" Width="*" MinWidth="220" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                                            <DataGridTextColumn Header="تاريخ الإرسال" Binding="{Binding SentDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=DateTime}" Width="138" MinWidth="134" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                            <DataGridTextColumn Header="تحتاج رد" Binding="{Binding RequiresReplyDisplay}" Width="80" MinWidth="76"/>
+                                            <DataGridTextColumn Header="الرد المتوقع" Binding="{Binding ExpectedReplyDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="108" MinWidth="104" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                            <DataGridTextColumn Header="تاريخ الاستلام" Binding="{Binding DateReceived, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="110" MinWidth="104" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                            <DataGridTextColumn Header="محتوى الرد" Binding="{Binding ResponseContent, TargetNullValue=''}" Width="180" MinWidth="160" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                                            <DataGridTextColumn Header="تاريخ الرد" Binding="{Binding ResponseDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="110" MinWidth="104" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                            <DataGridTextColumn Header="كاتب المراسلة" Binding="{Binding CreatedBy.Name, TargetNullValue='—'}" Width="120" MinWidth="110" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
                                         </DataGrid.Columns>
                                     </DataGrid>
 
@@ -1384,7 +1495,7 @@
                                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <TextBlock Text="✉" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
                                             <TextBlock x:Name="CorrespondencesEmptyStateTitleTextBlock"
-                                                       Text="اختر مشكلة من القائمة لعرض مراسلاتها"
+                                                       Text="اختر شكوى من القائمة لعرض مراسلاتها"
                                                        Style="{StaticResource EmptyStateTitleStyle}"/>
                                             <TextBlock x:Name="CorrespondencesEmptyStateHintTextBlock"
                                                        Text=""
@@ -1419,11 +1530,21 @@
                                               HorizontalScrollBarVisibility="Auto"
                                               SelectionChanged="AuditLogDataGrid_SelectionChanged"
                                               MouseDoubleClick="AuditLogDataGrid_MouseDoubleClick">
+                                        <DataGrid.RowDetailsTemplate>
+                                            <DataTemplate>
+                                                <Border Style="{StaticResource AppRowDetailsBorderStyle}">
+                                                    <TextBlock Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap">
+                                                        <Run Text="الوصف الكامل: " FontWeight="Bold"/>
+                                                        <Run Text="{Binding ActionDescription, TargetNullValue='—'}"/>
+                                                    </TextBlock>
+                                                </Border>
+                                            </DataTemplate>
+                                        </DataGrid.RowDetailsTemplate>
                                         <DataGrid.Columns>
-                                            <DataGridTextColumn Header="نوع الإجراء" Binding="{Binding ActionType}" Width="125"/>
-                                            <DataGridTextColumn Header="الوصف" Binding="{Binding ActionDescription}" Width="*" MinWidth="180"/>
-                                            <DataGridTextColumn Header="نفذ بواسطة" Binding="{Binding PerformedBy.Name}" Width="120"/>
-                                            <DataGridTextColumn Header="التاريخ" Binding="{Binding Timestamp, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=DateTime}" Width="145" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                                            <DataGridTextColumn Header="نوع الإجراء" Binding="{Binding ActionType}" Width="130" MinWidth="120"/>
+                                            <DataGridTextColumn Header="الوصف" Binding="{Binding ActionDescription}" Width="*" MinWidth="220" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                                            <DataGridTextColumn Header="نُفذ بواسطة" Binding="{Binding PerformedBy.Name}" Width="125" MinWidth="115" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                                            <DataGridTextColumn Header="التاريخ" Binding="{Binding Timestamp, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=DateTime}" Width="145" MinWidth="138" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                                         </DataGrid.Columns>
                                     </DataGrid>
 
@@ -1433,7 +1554,7 @@
                                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <TextBlock Text="🕒" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
                                             <TextBlock x:Name="AuditLogEmptyStateTitleTextBlock"
-                                                       Text="اختر مشكلة من القائمة لعرض سجل التدقيق"
+                                                       Text="اختر شكوى من القائمة لعرض سجل التدقيق"
                                                        Style="{StaticResource EmptyStateTitleStyle}"/>
                                             <TextBlock x:Name="AuditLogEmptyStateHintTextBlock"
                                                        Text=""
@@ -1494,7 +1615,7 @@
 
                 <TextBlock Grid.Column="2"
                            x:Name="CasesCountLabel"
-                           Text="المشاكل: 0"
+                           Text="الشكاوى: 0"
                            Style="{StaticResource BodyTextStyle}"
                            FontSize="12.5"
                            FontWeight="SemiBold"

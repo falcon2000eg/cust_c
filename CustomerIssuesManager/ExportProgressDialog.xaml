@@ -75,10 +75,11 @@
                 Padding="14,10">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                 <Button x:Name="CancelExportButton"
-                        Content="❌ إلغاء التصدير"
-                        Style="{StaticResource DangerButtonStyle}"
+                        Content="إلغاء التصدير"
+                        Style="{StaticResource SecondaryButtonStyle}"
                         MinWidth="140"
                         ToolTipService.ShowOnDisabled="True"
+                        AutomationProperties.Name="إلغاء عملية التصدير"
                         ToolTip="إيقاف عملية التصدير وحذف أي ملف مؤقت"
                         Click="CancelExportButton_Click"/>
             </StackPanel>

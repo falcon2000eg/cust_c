@@ -417,18 +417,29 @@ public partial class RecycleBinWindow : Window
                 return;
             }
 
-            var confirmed = ArabicConfirmDialog.Confirm(
-                this,
-                "تأكيد الحذف النهائي",
-                $"تحذير شديد: أنت على وشك الحذف النهائي للشكوى رقم '{selectedCase.CaseNumber}' الخاصة بالعميل '{selectedCase.CustomerName}'.\n\n" +
-                $"• سيتم حذف الشكوى وجميع مراسلاتها ({selectedCase.CorrespondencesCount}) وسجلات مرفقاتها ({selectedCase.AttachmentsCount}) نهائياً ولا يمكن التراجع.\n" +
-                "• سيتم حذف ملفات المرفقات المدارة من القرص الصلب مع الإبقاء على سجل التدقيق.\n" +
-                "• لن يُعاد استخدام رقم الشكوى أبداً.\n\n" +
-                "هل أنت متأكد من الحذف النهائي؟",
-                confirmButtonText: "نعم، حذف نهائي",
-                cancelButtonText: "إلغاء",
-                tone: ArabicConfirmTone.Danger,
-                isDestructive: true);
+            _isBusy = true;
+            UpdateActionButtonsState();
+            bool confirmed;
+            try
+            {
+                confirmed = ArabicConfirmDialog.Confirm(
+                    this,
+                    "تأكيد الحذف النهائي",
+                    $"تحذير شديد: أنت على وشك الحذف النهائي للشكوى رقم '{selectedCase.CaseNumber}' الخاصة بالعميل '{selectedCase.CustomerName}'.\n\n" +
+                    $"• سيتم حذف الشكوى وجميع مراسلاتها ({selectedCase.CorrespondencesCount}) وسجلات مرفقاتها ({selectedCase.AttachmentsCount}) نهائياً ولا يمكن التراجع.\n" +
+                    "• سيتم حذف ملفات المرفقات المدارة من القرص الصلب مع الإبقاء على سجل التدقيق.\n" +
+                    "• لن يُعاد استخدام رقم الشكوى أبداً.\n\n" +
+                    "هل أنت متأكد من الحذف النهائي؟",
+                    confirmButtonText: "نعم، حذف نهائي",
+                    cancelButtonText: "إلغاء",
+                    tone: ArabicConfirmTone.Danger,
+                    isDestructive: true);
+            }
+            finally
+            {
+                _isBusy = false;
+                UpdateActionButtonsState();
+            }
 
             if (!confirmed)
             {
@@ -462,16 +473,27 @@ public partial class RecycleBinWindow : Window
                 return;
             }
 
-            var confirmed = ArabicConfirmDialog.Confirm(
-                this,
-                "تأكيد الحذف النهائي للمراسلة",
-                $"تحذير: أنت على وشك الحذف النهائي للمراسلة رقم '{selectedCorr.YearlySequenceNumber}'.\n\n" +
-                "لا يمكن التراجع عن الحذف النهائي، ولن يُعاد استخدام الرقم السنوي للمراسلة.\n\n" +
-                "هل أنت متأكد من الحذف النهائي؟",
-                confirmButtonText: "نعم، حذف نهائي",
-                cancelButtonText: "إلغاء",
-                tone: ArabicConfirmTone.Danger,
-                isDestructive: true);
+            _isBusy = true;
+            UpdateActionButtonsState();
+            bool confirmed;
+            try
+            {
+                confirmed = ArabicConfirmDialog.Confirm(
+                    this,
+                    "تأكيد الحذف النهائي للمراسلة",
+                    $"تحذير: أنت على وشك الحذف النهائي للمراسلة رقم '{selectedCorr.YearlySequenceNumber}'.\n\n" +
+                    "لا يمكن التراجع عن الحذف النهائي، ولن يُعاد استخدام الرقم السنوي للمراسلة.\n\n" +
+                    "هل أنت متأكد من الحذف النهائي؟",
+                    confirmButtonText: "نعم، حذف نهائي",
+                    cancelButtonText: "إلغاء",
+                    tone: ArabicConfirmTone.Danger,
+                    isDestructive: true);
+            }
+            finally
+            {
+                _isBusy = false;
+                UpdateActionButtonsState();
+            }
 
             if (!confirmed)
             {
@@ -499,19 +521,30 @@ public partial class RecycleBinWindow : Window
             return;
         }
 
-        var confirmed = ArabicConfirmDialog.Confirm(
-            this,
-            "تأكيد تفريغ سلة المحذوفات",
-            $"تحذير شديد: أنت على وشك تفريغ سلة المحذوفات بالكامل!\n\n" +
-            $"• عدد الشكاوى التي سيتم حذفها نهائياً: {_allDeletedCases.Count}\n" +
-            $"• عدد المراسلات المحذوفة: {_allDeletedCorrespondences.Count}\n" +
-            "• سيتم حذف جميع ملفات المرفقات المدارة للشكاوى المحذوفة من القرص الصلب مع الاحتفاظ بسجل التدقيق.\n" +
-            "• هذه العملية نهائية ولا يمكن التراجع عنها أبداً.\n\n" +
-            "هل أنت متأكد من تفريغ سلة المحذوفات؟",
-            confirmButtonText: "نعم، تفريغ نهائي",
-            cancelButtonText: "إلغاء",
-            tone: ArabicConfirmTone.Danger,
-            isDestructive: true);
+        _isBusy = true;
+        UpdateActionButtonsState();
+        bool confirmed;
+        try
+        {
+            confirmed = ArabicConfirmDialog.Confirm(
+                this,
+                "تأكيد تفريغ سلة المحذوفات",
+                $"تحذير شديد: أنت على وشك تفريغ سلة المحذوفات بالكامل!\n\n" +
+                $"• عدد الشكاوى التي سيتم حذفها نهائياً: {_allDeletedCases.Count}\n" +
+                $"• عدد المراسلات المحذوفة: {_allDeletedCorrespondences.Count}\n" +
+                "• سيتم حذف جميع ملفات المرفقات المدارة للشكاوى المحذوفة من القرص الصلب مع الاحتفاظ بسجل التدقيق.\n" +
+                "• هذه العملية نهائية ولا يمكن التراجع عنها أبداً.\n\n" +
+                "هل أنت متأكد من تفريغ سلة المحذوفات؟",
+                confirmButtonText: "نعم، تفريغ نهائي",
+                cancelButtonText: "إلغاء",
+                tone: ArabicConfirmTone.Danger,
+                isDestructive: true);
+        }
+        finally
+        {
+            _isBusy = false;
+            UpdateActionButtonsState();
+        }
 
         if (!confirmed)
         {

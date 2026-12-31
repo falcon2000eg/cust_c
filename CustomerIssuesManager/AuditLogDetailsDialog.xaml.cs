@@ -58,11 +58,11 @@ public partial class AuditLogDetailsDialog : Window
         }
         else if (_auditLog.CaseId.HasValue)
         {
-            CaseScopeTextBlock.Text = $"قضية رقم #{_auditLog.CaseId.Value}";
+            CaseScopeTextBlock.Text = $"شكوى رقم #{_auditLog.CaseId.Value}";
         }
         else
         {
-            CaseScopeTextBlock.Text = "نظام عام (غير مرتبط بقضية محددة)";
+            CaseScopeTextBlock.Text = "نظام عام (غير مرتبط بشكوى محددة)";
         }
 
         DescriptionTextBlock.Text = string.IsNullOrWhiteSpace(_auditLog.ActionDescription)
@@ -133,7 +133,7 @@ public partial class AuditLogDetailsDialog : Window
             sb.AppendLine($"نوع الإجراء: {ActionTypeTextBlock.Text}");
             sb.AppendLine($"التاريخ والوقت: {TimestampTextBlock.Text}");
             sb.AppendLine($"نُفذ بواسطة: {PerformedByTextBlock.Text}");
-            sb.AppendLine($"النطاق / القضية: {CaseScopeTextBlock.Text}");
+            sb.AppendLine($"النطاق / الشكوى: {CaseScopeTextBlock.Text}");
             sb.AppendLine($"الوصف: {DescriptionTextBlock.Text}");
             sb.AppendLine();
 

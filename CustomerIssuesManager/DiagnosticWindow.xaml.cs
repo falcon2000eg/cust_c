@@ -170,7 +170,7 @@ namespace CustomerIssuesManager
 
                 LogMessage("📋 جاري قراءة إحصائيات الجداول...");
                 var caseCount = await context.Cases.AsNoTracking().CountAsync();
-                LogMessage($"✅ عدد المشاكل المسجلة: {caseCount}");
+                LogMessage($"✅ عدد الشكاوى المسجلة: {caseCount}");
 
                 var categoryCount = await context.IssueCategories.AsNoTracking().CountAsync();
                 LogMessage($"✅ عدد التصنيفات: {categoryCount}");
@@ -195,10 +195,10 @@ namespace CustomerIssuesManager
             {
                 using var scope = _serviceProvider.CreateScope();
 
-                LogMessage("📋 اختبار خدمة المشاكل...");
+                LogMessage("📋 اختبار خدمة الشكاوى...");
                 var caseService = scope.ServiceProvider.GetRequiredService<ICaseService>();
                 var cases = await caseService.GetAllCasesAsync();
-                LogMessage($"✅ تم تحميل {cases.Count()} مشكلة بنجاح");
+                LogMessage($"✅ تم تحميل {cases.Count()} شكوى بنجاح");
 
                 LogMessage("🔐 اختبار خدمة المصادقة...");
                 _ = scope.ServiceProvider.GetRequiredService<IAuthService>();

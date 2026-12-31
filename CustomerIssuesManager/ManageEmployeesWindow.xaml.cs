@@ -23,6 +23,7 @@ namespace CustomerIssuesManager
         private List<Employee> _allEmployees = new();
         private Employee? _editingEmployee;
         private bool _isClosingDueToDemotion;
+        private bool _isActionInProgress;
 
         public ManageEmployeesWindow(
             IEmployeeService employeeService,
@@ -360,16 +361,53 @@ namespace CustomerIssuesManager
 
             try
             {
-                // Validate inputs
-                if (string.IsNullOrWhiteSpace(NameTextBox.Text))
+                // Validate inputs with inline error messages & focus first invalid
+                System.Windows.Controls.Control? firstInvalid = null;
+                if (!ValidationHelper.ValidateRequiredField(NameTextBox, "اسم الموظف"))
                 {
-                    WpfMessageBox.Show("يرجى إدخال اسم الموظف", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
+                    firstInvalid ??= NameTextBox;
                 }
 
-                if (string.IsNullOrWhiteSpace(PerformanceNumberTextBox.Text))
+                if (!ValidationHelper.ValidateRequiredField(PerformanceNumberTextBox, "رقم الأداء"))
                 {
-                    WpfMessageBox.Show("يرجى إدخال رقم الأداء", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    firstInvalid ??= PerformanceNumberTextBox;
+                }
+
+                bool isNewEmployee = AddButton.Tag is not int;
+                string tempPassword = TempPasswordBox.Password;
+                string confirmTempPassword = ConfirmTempPasswordBox.Password;
+                if (isNewEmployee)
+                {
+                    var passwordPolicy = _passwordHasher.ValidatePasswordPolicy(tempPassword);
+                    if (!passwordPolicy.IsValid)
+                    {
+                        ValidationHelper.SetFieldError(TempPasswordBox, passwordPolicy.ErrorMessage ?? "يرجى إدخال كلمة مرور مؤقتة صالحة.");
+                        firstInvalid ??= TempPasswordBox;
+                    }
+                    else
+                    {
+                        ValidationHelper.ClearValidationError(TempPasswordBox);
+                    }
+
+                    if (!string.Equals(tempPassword, confirmTempPassword, StringComparison.Ordinal))
+                    {
+                        ValidationHelper.SetFieldError(ConfirmTempPasswordBox, "كلمة المرور المؤقتة وتأكيدها غير متطابقتين.");
+                        firstInvalid ??= ConfirmTempPasswordBox;
+                    }
+                    else
+                    {
+                        ValidationHelper.ClearValidationError(ConfirmTempPasswordBox);
+                    }
+                }
+                else
+                {
+                    ValidationHelper.ClearValidationError(TempPasswordBox);
+                    ValidationHelper.ClearValidationError(ConfirmTempPasswordBox);
+                }
+
+                if (firstInvalid != null)
+                {
+                    ValidationHelper.FocusFirstInvalidControl(firstInvalid);
                     return;
                 }
 
@@ -402,33 +440,6 @@ namespace CustomerIssuesManager
                     }
                     else
                     {
-                        var tempPassword = TempPasswordBox.Password;
-                        var confirmTempPassword = ConfirmTempPasswordBox.Password;
-
-                        var passwordPolicy = _passwordHasher.ValidatePasswordPolicy(tempPassword);
-                        if (!passwordPolicy.IsValid)
-                        {
-                            WpfMessageBox.Show(
-                                passwordPolicy.ErrorMessage ?? "يرجى إدخال كلمة مرور مؤقتة صالحة للموظف الجديد.",
-                                "كلمة مرور مؤقتة مطلوبة",
-                                MessageBoxButton.OK,
-                                MessageBoxImage.Warning);
-                            TempPasswordBox.Focus();
-                            return;
-                        }
-
-                        if (!string.Equals(tempPassword, confirmTempPassword, StringComparison.Ordinal))
-                        {
-                            WpfMessageBox.Show(
-                                "كلمة المرور المؤقتة وتأكيدها غير متطابقتين.",
-                                "تنبيه",
-                                MessageBoxButton.OK,
-                                MessageBoxImage.Warning);
-                            ConfirmTempPasswordBox.Focus();
-                            ConfirmTempPasswordBox.SelectAll();
-                            return;
-                        }
-
                         var employee = new Employee
                         {
                             Name = NameTextBox.Text.Trim(),
@@ -466,12 +477,18 @@ namespace CustomerIssuesManager
 
         private async void DeleteEmployee_Click(object sender, RoutedEventArgs e)
         {
+            if (_isActionInProgress)
+            {
+                return;
+            }
+
             if (!_currentUserSession.IsAdmin)
             {
                 WpfMessageBox.Show(CurrentUserSession.AdminOnlyErrorMessage, "صلاحيات غير كافية", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
+            _isActionInProgress = true;
             try
             {
                 if (EmployeesDataGrid.SelectedItem is Employee selectedEmployee)
@@ -501,7 +518,7 @@ namespace CustomerIssuesManager
                 }
                 else
                 {
-                    WpfMessageBox.Show("يرجى اختيار موظف للحذف", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    WpfMessageBox.Show("يرجى اختيار موظف لإيقاف حسابه", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException)
@@ -510,7 +527,11 @@ namespace CustomerIssuesManager
             }
             catch (Exception ex)
             {
-                _notificationService.ShowNotification($"خطأ في حذف الموظف: {ex.Message}", NotificationType.Error);
+                _notificationService.ShowNotification($"خطأ في إيقاف حساب الموظف: {ex.Message}", NotificationType.Error);
+            }
+            finally
+            {
+                _isActionInProgress = false;
             }
         }
 

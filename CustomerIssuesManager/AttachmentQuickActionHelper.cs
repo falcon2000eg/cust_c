@@ -230,7 +230,7 @@ internal static class AttachmentQuickActionHelper
 
                     if (string.IsNullOrWhiteSpace(physicalPath) || !File.Exists(physicalPath))
                     {
-                        failures.Add((displayName, "فشل نسخ الملف لمجلد المشكلة."));
+                        failures.Add((displayName, "فشل نسخ الملف إلى مجلد الشكوى."));
                         continue;
                     }
 

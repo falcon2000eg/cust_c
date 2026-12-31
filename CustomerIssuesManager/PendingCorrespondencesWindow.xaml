@@ -129,6 +129,7 @@
                     <TextBox Grid.Column="0"
                              x:Name="SearchTextBox"
                              Style="{StaticResource AppSearchBoxStyle}"
+                             AutomationProperties.Name="بحث في المراسلات المنتظرة"
                              ToolTip="بحث برقم الشكوى أو الرقم السنوي أو اسم العميل أو رقم المشترك أو المرسل أو المستلم أو الموضوع"
                              TextChanged="SearchTextBox_TextChanged"/>
 
@@ -182,10 +183,33 @@
                       Style="{StaticResource AppDataGridStyle}"
                       HorizontalScrollBarVisibility="Auto"
                       VerticalScrollBarVisibility="Auto"
+                      AutomationProperties.Name="جدول المراسلات بانتظار الرد"
                       SelectionChanged="PendingDataGrid_SelectionChanged"
                       MouseDoubleClick="PendingDataGrid_MouseDoubleClick">
+                <DataGrid.RowDetailsTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource AppRowDetailsBorderStyle}">
+                            <StackPanel>
+                                <TextBlock Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4">
+                                    <Run Text="الموضوع: " FontWeight="Bold"/>
+                                    <Run Text="{Binding Subject, TargetNullValue='—'}"/>
+                                </TextBlock>
+                                <TextBlock Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" FontSize="12">
+                                    <Run Text="المرسل: " FontWeight="Bold"/>
+                                    <Run Text="{Binding Sender, TargetNullValue='—'}"/>
+                                    <Run Text="   •   المستلم: " FontWeight="Bold"/>
+                                    <Run Text="{Binding Receiver, TargetNullValue='—'}"/>
+                                    <Run Text="   •   الرقم المرجعي: " FontWeight="Bold"/>
+                                    <Run Text="{Binding ManualReferenceNumber, TargetNullValue='—'}"/>
+                                    <Run Text="   •   حالة الموعد: " FontWeight="Bold"/>
+                                    <Run Text="{Binding ExpectedReplyStatusLabel, TargetNullValue='—'}"/>
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </DataGrid.RowDetailsTemplate>
                 <DataGrid.Columns>
-                    <DataGridTemplateColumn Header="أيام الانتظار" SortMemberPath="WaitingDays" Width="102">
+                    <DataGridTemplateColumn Header="أيام الانتظار" SortMemberPath="WaitingDays" Width="116" MinWidth="112">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <Border CornerRadius="10"
@@ -215,19 +239,19 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="رقم الشكوى" Binding="{Binding CaseNumber}" Width="112" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                    <DataGridTextColumn Header="الرقم السنوي" Binding="{Binding YearlySequenceNumber}" Width="102" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                    <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="1.1*" MinWidth="130"/>
-                    <DataGridTextColumn Header="رقم المشترك" Binding="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}" Width="148" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                    <DataGridTextColumn Header="المرسل" Binding="{Binding Sender, TargetNullValue='—'}" Width="105"/>
-                    <DataGridTextColumn Header="المستلم" Binding="{Binding Receiver, TargetNullValue='—'}" Width="105"/>
-                    <DataGridTextColumn Header="الموضوع" Binding="{Binding Subject, TargetNullValue='—'}" Width="1.2*" MinWidth="140"/>
-                    <DataGridTextColumn Header="الرقم المرجعي" Binding="{Binding ManualReferenceNumber, TargetNullValue='—'}" Width="105" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                    <DataGridTextColumn Header="تاريخ الإرسال" Binding="{Binding SentDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="98" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                    <DataGridTextColumn Header="الرد المتوقع" Binding="{Binding ExpectedReplyDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="98" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                    <DataGridTextColumn Header="حالة الموعد" Binding="{Binding ExpectedReplyStatusLabel}" Width="105"/>
-                    <DataGridTextColumn Header="حالة الشكوى" Binding="{Binding CaseStatus}" Width="88"/>
-                    <DataGridTextColumn Header="الأولوية" Binding="{Binding CasePriority}" Width="78"/>
+                    <DataGridTextColumn Header="رقم الشكوى" Binding="{Binding CaseNumber}" Width="118" MinWidth="114" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="الرقم السنوي" Binding="{Binding YearlySequenceNumber}" Width="108" MinWidth="104" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="1.1*" MinWidth="140" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="رقم المشترك" Binding="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}" Width="154" MinWidth="150" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="المرسل" Binding="{Binding Sender, TargetNullValue='—'}" Width="115" MinWidth="110" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="المستلم" Binding="{Binding Receiver, TargetNullValue='—'}" Width="115" MinWidth="110" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="الموضوع" Binding="{Binding Subject, TargetNullValue='—'}" Width="1.25*" MinWidth="165" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="الرقم المرجعي" Binding="{Binding ManualReferenceNumber, TargetNullValue='—'}" Width="115" MinWidth="110" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="تاريخ الإرسال" Binding="{Binding SentDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="108" MinWidth="104" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="الرد المتوقع" Binding="{Binding ExpectedReplyDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="108" MinWidth="104" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="حالة الموعد" Binding="{Binding ExpectedReplyStatusLabel}" Width="120" MinWidth="115"/>
+                    <DataGridTextColumn Header="حالة الشكوى" Binding="{Binding CaseStatus}" Width="96" MinWidth="92"/>
+                    <DataGridTextColumn Header="الأولوية" Binding="{Binding CasePriority}" Width="84" MinWidth="80"/>
                 </DataGrid.Columns>
             </DataGrid>
 

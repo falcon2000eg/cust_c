@@ -25,6 +25,7 @@ public partial class ManageCategoriesWindow : Window
     private List<CategorySummary> _allCategories = new();
     private CategorySummary? _editingCategory;
     private bool _isClosingDueToDemotion;
+    private bool _isActionInProgress;
 
     public bool HasChanges { get; private set; }
 
@@ -311,11 +312,21 @@ public partial class ManageCategoriesWindow : Window
 
     private void FormField_Changed(object sender, TextChangedEventArgs e)
     {
+        if (sender == CategoryNameTextBox)
+        {
+            ValidationHelper.ClearValidationError(CategoryNameTextBox);
+        }
+
         UpdateColorPreview();
     }
 
     private async void SaveCategoryButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_isActionInProgress)
+        {
+            return;
+        }
+
         if (!_currentUserSession.IsAdmin)
         {
             WpfMessageBox.Show(CurrentUserSession.AdminOnlyErrorMessage, "صلاحيات غير كافية", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -323,10 +334,9 @@ public partial class ManageCategoriesWindow : Window
         }
 
         var name = CategoryNameTextBox.Text?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(name))
+        if (!ValidationHelper.ValidateRequiredField(CategoryNameTextBox, "اسم التصنيف"))
         {
-            WpfMessageBox.Show("يرجى إدخال اسم التصنيف.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
-            CategoryNameTextBox.Focus();
+            ValidationHelper.FocusFirstInvalidControl(CategoryNameTextBox);
             return;
         }
 
@@ -387,8 +397,8 @@ public partial class ManageCategoriesWindow : Window
         var targetActive = !selected.IsActive;
         var actionLabel = targetActive ? "إعادة تفعيل" : "تعطيل (أرشفة)";
         var confirmMsg = targetActive
-            ? $"هل تريد إعادة تفعيل التصنيف '{selected.CategoryName}' ليظهر مجدداً عند إضافة الحالات الجديدة؟"
-            : $"هل تريد تعطيل (أرشفة) التصنيف '{selected.CategoryName}'؟\nلن يظهر عند إضافة حالات جديدة، لكن ستظل جميع المشاكل المرتبطة به ({selected.CaseCount} مشكلة) محفوظة دون أي تغيير.";
+            ? $"هل تريد إعادة تفعيل التصنيف '{selected.CategoryName}' ليظهر مجدداً عند إضافة الشكاوى الجديدة؟"
+            : $"هل تريد تعطيل (أرشفة) التصنيف '{selected.CategoryName}'؟\nلن يظهر عند إضافة شكاوى جديدة، لكن ستظل جميع الشكاوى المرتبطة به ({selected.CaseCount} شكوى) محفوظة دون أي تغيير.";
 
         var confirmed = ArabicConfirmDialog.Confirm(
             this,
@@ -430,6 +440,11 @@ public partial class ManageCategoriesWindow : Window
 
     private async void DeleteCategoryButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_isActionInProgress)
+        {
+            return;
+        }
+
         if (!_currentUserSession.IsAdmin)
         {
             WpfMessageBox.Show(CurrentUserSession.AdminOnlyErrorMessage, "صلاحيات غير كافية", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -445,29 +460,30 @@ public partial class ManageCategoriesWindow : Window
         if (selected.CaseCount > 0)
         {
             WpfMessageBox.Show(
-                $"لا يمكن حذف التصنيف '{selected.CategoryName}' لأنه مرتبط بـ {selected.CaseCount} مشكلة حالياً.\n\nيُنصح بتعطيله (أرشفته) بدلاً من الحذف للحفاظ على المشاكل القديمة.",
+                $"لا يمكن حذف التصنيف '{selected.CategoryName}' لأنه مرتبط بـ {selected.CaseCount} شكوى حالياً.\n\nيُنصح بتعطيله (أرشفته) بدلاً من الحذف للحفاظ على الشكاوى السابقة.",
                 "لا يمكن الحذف",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
             return;
         }
 
-        var confirmed = ArabicConfirmDialog.Confirm(
-            this,
-            "تأكيد الحذف",
-            $"هل أنت متأكد من حذف التصنيف '{selected.CategoryName}' نهائياً؟\n(لا توجد أي مشاكل مرتبطة به حالياً).",
-            confirmButtonText: "نعم، حذف نهائي",
-            cancelButtonText: "إلغاء",
-            tone: ArabicConfirmTone.Danger,
-            isDestructive: true);
-
-        if (!confirmed)
-        {
-            return;
-        }
-
+        _isActionInProgress = true;
         try
         {
+            var confirmed = ArabicConfirmDialog.Confirm(
+                this,
+                "تأكيد الحذف",
+                $"هل أنت متأكد من حذف التصنيف '{selected.CategoryName}' نهائياً؟\n(لا توجد أي شكاوى مرتبطة به حالياً).",
+                confirmButtonText: "نعم، حذف نهائي",
+                cancelButtonText: "إلغاء",
+                tone: ArabicConfirmTone.Danger,
+                isDestructive: true);
+
+            if (!confirmed)
+            {
+                return;
+            }
+
             using (BusyScope.Enter(DeleteCategoryButton, ToggleActiveButton, EditCategoryButton))
             {
                 await _caseService.DeleteCategoryAsync(selected.Id, _currentUserSession.CurrentUserId);
@@ -487,6 +503,10 @@ public partial class ManageCategoriesWindow : Window
         catch (Exception ex)
         {
             _notificationService.ShowNotification($"خطأ أثناء حذف التصنيف: {ex.Message}", NotificationType.Error);
+        }
+        finally
+        {
+            _isActionInProgress = false;
         }
     }
 

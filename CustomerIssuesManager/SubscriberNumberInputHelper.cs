@@ -131,7 +131,7 @@ public static class SubscriberNumberInputHelper
         }
 
         sb.AppendLine();
-        sb.Append("هل عايز تكمل وتحفظ المشكلة برضه؟");
+        sb.Append("هل ترغب في المتابعة وحفظ الشكوى رغم ذلك؟");
 
         return ArabicConfirmDialog.Confirm(
             owner: null,

@@ -1,6 +1,7 @@
 <Window x:Class="CustomerIssuesManager.ManageEmployeesWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:CustomerIssuesManager"
         Title="إدارة الموظفين"
         Height="600" Width="820"
         MinHeight="460" MinWidth="620"
@@ -113,24 +114,26 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,8,0">
-                            <Label Content="الاسم: *" Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBox x:Name="NameTextBox" Padding="6,4" Margin="0,0,0,8"/>
+                        <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,8,4">
+                            <Label Content="الاسم: *" Target="{Binding ElementName=NameTextBox}" Style="{StaticResource FieldLabelStyle}"/>
+                            <TextBox x:Name="NameTextBox" Padding="6,4" TabIndex="0" AutomationProperties.Name="اسم الموظف" local:ValidationHelper.InlineErrorTarget="{Binding ElementName=NameErrorText}"/>
+                            <TextBlock x:Name="NameErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                         </StackPanel>
 
-                        <StackPanel Grid.Row="0" Grid.Column="1" Margin="8,0,0,0">
-                            <Label Content="المنصب:" Style="{StaticResource MutedFieldLabelStyle}"/>
-                            <TextBox x:Name="PositionTextBox" Padding="6,4" Margin="0,0,0,8"/>
+                        <StackPanel Grid.Row="0" Grid.Column="1" Margin="8,0,0,4">
+                            <Label Content="المنصب:" Target="{Binding ElementName=PositionTextBox}" Style="{StaticResource MutedFieldLabelStyle}"/>
+                            <TextBox x:Name="PositionTextBox" Padding="6,4" TabIndex="1" AutomationProperties.Name="منصب الموظف"/>
                         </StackPanel>
 
-                        <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,8,0">
-                            <Label Content="رقم الأداء: *" Style="{StaticResource FieldLabelStyle}"/>
-                            <TextBox x:Name="PerformanceNumberTextBox" FlowDirection="LeftToRight" TextAlignment="Right" Padding="6,4" Margin="0,0,0,8"/>
+                        <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,8,4">
+                            <Label Content="رقم الأداء: *" Target="{Binding ElementName=PerformanceNumberTextBox}" Style="{StaticResource FieldLabelStyle}"/>
+                            <TextBox x:Name="PerformanceNumberTextBox" FlowDirection="LeftToRight" TextAlignment="Right" Padding="6,4" TabIndex="2" AutomationProperties.Name="رقم الأداء" local:ValidationHelper.InlineErrorTarget="{Binding ElementName=PerformanceNumberErrorText}"/>
+                            <TextBlock x:Name="PerformanceNumberErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                         </StackPanel>
 
-                        <StackPanel Grid.Row="1" Grid.Column="1" Margin="8,0,0,0">
-                            <Label Content="الصلاحية: *" Style="{StaticResource FieldLabelStyle}"/>
-                            <ComboBox x:Name="RoleComboBox" Padding="6,4" Margin="0,0,0,8">
+                        <StackPanel Grid.Row="1" Grid.Column="1" Margin="8,0,0,4">
+                            <Label Content="الصلاحية: *" Target="{Binding ElementName=RoleComboBox}" Style="{StaticResource FieldLabelStyle}"/>
+                            <ComboBox x:Name="RoleComboBox" Padding="6,4" TabIndex="3" AutomationProperties.Name="صلاحية الموظف">
                                 <ComboBoxItem Content="موظف" Tag="Employee"/>
                                 <ComboBoxItem Content="مدير النظام" Tag="Admin"/>
                             </ComboBox>
@@ -146,19 +149,25 @@
                             </Grid.ColumnDefinitions>
 
                             <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                                <Label Content="كلمة المرور المؤقتة: *" Style="{StaticResource FieldLabelStyle}"/>
+                                <Label Content="كلمة المرور المؤقتة: *" Target="{Binding ElementName=TempPasswordBox}" Style="{StaticResource FieldLabelStyle}"/>
                                 <PasswordBox x:Name="TempPasswordBox"
                                              Padding="6,4"
-                                             Margin="0,0,0,4"
-                                             ToolTip="6 أحرف أو أرقام على الأقل — سيُطلب من الموظف تغييرها عند أول دخول"/>
+                                             TabIndex="4"
+                                             AutomationProperties.Name="كلمة المرور المؤقتة"
+                                             ToolTip="6 أحرف أو أرقام على الأقل — سيُطلب من الموظف تغييرها عند أول دخول"
+                                             local:ValidationHelper.InlineErrorTarget="{Binding ElementName=TempPasswordErrorText}"/>
+                                <TextBlock x:Name="TempPasswordErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                             </StackPanel>
 
                             <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                                <Label Content="تأكيد كلمة المرور المؤقتة: *" Style="{StaticResource FieldLabelStyle}"/>
+                                <Label Content="تأكيد كلمة المرور المؤقتة: *" Target="{Binding ElementName=ConfirmTempPasswordBox}" Style="{StaticResource FieldLabelStyle}"/>
                                 <PasswordBox x:Name="ConfirmTempPasswordBox"
                                              Padding="6,4"
-                                             Margin="0,0,0,4"
-                                             ToolTip="أعد كتابة كلمة المرور المؤقتة للتأكيد"/>
+                                             TabIndex="5"
+                                             AutomationProperties.Name="تأكيد كلمة المرور المؤقتة"
+                                             ToolTip="أعد كتابة كلمة المرور المؤقتة للتأكيد"
+                                             local:ValidationHelper.InlineErrorTarget="{Binding ElementName=ConfirmTempPasswordErrorText}"/>
+                                <TextBlock x:Name="ConfirmTempPasswordErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                             </StackPanel>
                         </Grid>
 

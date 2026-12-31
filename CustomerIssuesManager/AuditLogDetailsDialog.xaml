@@ -56,7 +56,7 @@
                 <TextBlock Grid.Row="1" Grid.Column="0" Text="نُفذ بواسطة:" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,8,6"/>
                 <TextBlock Grid.Row="1" Grid.Column="1" x:Name="PerformedByTextBlock" Text="" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,14,6" TextWrapping="Wrap"/>
 
-                <TextBlock Grid.Row="1" Grid.Column="2" Text="النطاق / القضية:" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,8,6"/>
+                <TextBlock Grid.Row="1" Grid.Column="2" Text="النطاق / الشكوى:" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,8,6"/>
                 <TextBlock Grid.Row="1" Grid.Column="3" x:Name="CaseScopeTextBlock" Text="" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,6" TextWrapping="Wrap"/>
 
                 <TextBlock Grid.Row="2" Grid.Column="0" Text="الوصف:" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,8,0"/>

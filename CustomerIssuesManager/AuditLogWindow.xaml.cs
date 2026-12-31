@@ -36,7 +36,7 @@ public partial class AuditLogWindow : Window
         public required AuditLog Source { get; init; }
         public string TimestampDisplay => DateDisplayFormatter.FormatDateTimeWithSeconds(Source.Timestamp, "—");
         public string ActionDisplay => AuditLogDiffHelper.GetArabicActionTypeLabel(Source.ActionType);
-        public string ScopeDisplay => Source.CaseId.HasValue ? $"قضية #{Source.CaseId.Value}" : "نظام عام";
+        public string ScopeDisplay => Source.CaseId.HasValue ? $"شكوى #{Source.CaseId.Value}" : "نظام عام";
         public string PerformerDisplay => !string.IsNullOrWhiteSpace(Source.PerformedByName)
             ? Source.PerformedByName.Trim()
             : (!string.IsNullOrWhiteSpace(Source.PerformedBy?.Name) ? Source.PerformedBy.Name.Trim() : "غير محدد");

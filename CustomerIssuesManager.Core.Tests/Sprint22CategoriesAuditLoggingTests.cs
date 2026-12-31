@@ -542,7 +542,7 @@ public class Sprint22CategoriesAuditLoggingTests : IDisposable
         Assert.DoesNotContain(diff.Rows, r => r.FieldKey == "CustomerName");
 
         var statusRow = Assert.Single(diff.Rows, r => r.FieldKey == "Status");
-        Assert.Equal("حالة المشكلة", statusRow.FieldLabel);
+        Assert.Equal("حالة الشكوى", statusRow.FieldLabel);
         Assert.Equal("جديدة", statusRow.OldValue);
         Assert.Equal("تم حلها", statusRow.NewValue);
         Assert.Equal(AuditDiffChangeType.Modified, statusRow.ChangeType);

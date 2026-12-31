@@ -29,7 +29,7 @@
 
                 <StackPanel Grid.Column="0">
                     <TextBlock Text="سجل التدقيق العام" Style="{StaticResource PageHeaderTextStyle}"/>
-                    <TextBlock Text="متابعة كافة حركات النظام والمشاكل والموظفين والتصنيفات والنسخ الاحتياطي مع عرض الفروق وتصدير CSV"
+                    <TextBlock Text="متابعة كافة حركات النظام والشكاوى والموظفين والتصنيفات والنسخ الاحتياطي مع عرض الفروق وتصدير CSV"
                                Style="{StaticResource HeaderSubtitleTextStyle}"
                                TextWrapping="Wrap"
                                Margin="0,2,0,0"/>
@@ -79,35 +79,41 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                        <TextBlock Text="بحث نصي:" Style="{StaticResource MutedTextStyle}" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                        <Label Content="بحث نصي:" Target="{Binding ElementName=SearchTextBox}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
                         <TextBox x:Name="SearchTextBox"
                                  Padding="8,5"
-                                 ToolTip="ابحث في الوصف أو اسم الموظف أو تفاصيل التغيير أو رقم القضية"
+                                 TabIndex="0"
+                                 AutomationProperties.Name="بحث نصي في سجل التدقيق"
+                                 ToolTip="ابحث في الوصف أو اسم الموظف أو تفاصيل التغيير أو رقم الشكوى"
                                  KeyDown="SearchTextBox_KeyDown"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Margin="0,0,8,0">
-                        <TextBlock Text="نوع الإجراء:" Style="{StaticResource MutedTextStyle}" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                        <Label Content="نوع الإجراء:" Target="{Binding ElementName=ActionTypeComboBox}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
                         <ComboBox x:Name="ActionTypeComboBox"
                                   DisplayMemberPath="DisplayName"
+                                  TabIndex="1"
+                                  AutomationProperties.Name="تصفية حسب نوع الإجراء"
                                   Padding="6,4"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="2" Margin="0,0,8,0">
-                        <TextBlock Text="الموظف المنفذ:" Style="{StaticResource MutedTextStyle}" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                        <Label Content="الموظف المنفذ:" Target="{Binding ElementName=EmployeeComboBox}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
                         <ComboBox x:Name="EmployeeComboBox"
                                   DisplayMemberPath="DisplayName"
+                                  TabIndex="2"
+                                  AutomationProperties.Name="تصفية حسب الموظف المنفذ"
                                   Padding="6,4"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="3" Margin="0,0,8,0">
-                        <TextBlock Text="من تاريخ:" Style="{StaticResource MutedTextStyle}" FontWeight="SemiBold" Margin="0,0,0,3"/>
-                        <DatePicker x:Name="FromDatePicker" Width="135"/>
+                        <Label Content="من تاريخ:" Target="{Binding ElementName=FromDatePicker}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                        <DatePicker x:Name="FromDatePicker" Width="140" TabIndex="3" AutomationProperties.Name="من تاريخ"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="4">
-                        <TextBlock Text="إلى تاريخ:" Style="{StaticResource MutedTextStyle}" FontWeight="SemiBold" Margin="0,0,0,3"/>
-                        <DatePicker x:Name="ToDatePicker" Width="135"/>
+                        <Label Content="إلى تاريخ:" Target="{Binding ElementName=ToDatePicker}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                        <DatePicker x:Name="ToDatePicker" Width="140" TabIndex="4" AutomationProperties.Name="إلى تاريخ"/>
                     </StackPanel>
                 </Grid>
 
@@ -147,25 +153,52 @@
                 <DataGrid x:Name="AuditLogsDataGrid"
                           Style="{StaticResource AppDataGridStyle}"
                           HorizontalScrollBarVisibility="Auto"
+                          AutomationProperties.Name="جدول سجل التدقيق العام"
                           MouseDoubleClick="AuditLogsDataGrid_MouseDoubleClick">
+                    <DataGrid.RowDetailsTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource AppRowDetailsBorderStyle}">
+                                <StackPanel>
+                                    <TextBlock Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,3">
+                                        <Run Text="الوصف الكامل: " FontWeight="Bold"/>
+                                        <Run Text="{Binding DescriptionDisplay}"/>
+                                    </TextBlock>
+                                    <TextBlock Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" FontSize="12">
+                                        <Run Text="النطاق: " FontWeight="Bold"/>
+                                        <Run Text="{Binding ScopeDisplay}"/>
+                                        <Run Text="   •   نُفذ بواسطة: " FontWeight="Bold"/>
+                                        <Run Text="{Binding PerformerDisplay}"/>
+                                        <Run Text="   •   انقر مرتين لعرض جدول الفروق الكامل"/>
+                                    </TextBlock>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </DataGrid.RowDetailsTemplate>
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="التاريخ والوقت"
                                             Binding="{Binding TimestampDisplay}"
-                                            Width="148"
+                                            Width="160"
+                                            MinWidth="156"
                                             ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                         <DataGridTextColumn Header="نوع الإجراء"
                                             Binding="{Binding ActionDisplay}"
-                                            Width="150"/>
-                        <DataGridTextColumn Header="النطاق / القضية"
+                                            Width="160"
+                                            MinWidth="150"
+                                            ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="النطاق / الشكوى"
                                             Binding="{Binding ScopeDisplay}"
-                                            Width="110"/>
+                                            Width="122"
+                                            MinWidth="115"/>
                         <DataGridTextColumn Header="نُفذ بواسطة"
                                             Binding="{Binding PerformerDisplay}"
-                                            Width="135"/>
+                                            Width="145"
+                                            MinWidth="135"
+                                            ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
                         <DataGridTextColumn Header="الوصف"
                                             Binding="{Binding DescriptionDisplay}"
                                             Width="*"
-                                            MinWidth="240"/>
+                                            MinWidth="260"
+                                            ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
                     </DataGrid.Columns>
                 </DataGrid>
 

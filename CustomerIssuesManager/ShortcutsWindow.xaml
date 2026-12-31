@@ -57,7 +57,7 @@
         <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="18,14">
             <StackPanel>
                 <TextBlock Text="⌨ اختصارات لوحة المفاتيح" Style="{StaticResource PageHeaderTextStyle}"/>
-                <TextBlock Text="الاختصارات الفعّالة والمربوطة داخل البرنامج لتسريع الشغل اليومي"
+                <TextBlock Text="الاختصارات الفعّالة والمربوطة داخل البرنامج لتسريع العمل اليومي"
                            Style="{StaticResource HeaderSubtitleTextStyle}"
                            TextWrapping="Wrap"
                            Margin="0,3,0,0"/>
@@ -68,7 +68,7 @@
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="18,14">
             <StackPanel>
                 <!-- Main Window Shortcuts -->
-                <TextBlock Text="شاشة إدارة المشاكل (النافذة الرئيسية)" Style="{StaticResource SectionHeaderTextStyle}" Margin="0,4,0,8"/>
+                <TextBlock Text="شاشة إدارة الشكاوى (النافذة الرئيسية)" Style="{StaticResource SectionHeaderTextStyle}" Margin="0,4,0,8"/>
                 <Border Background="{StaticResource SurfaceWhiteBrush}"
                         BorderBrush="{StaticResource BorderSubtleBrush}"
                         BorderThickness="1"
@@ -94,7 +94,7 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="إضافة حالة / مشكلة جديدة" Style="{StaticResource DescTextStyle}"/>
+                                <TextBlock Grid.Column="0" Text="إضافة شكوى جديدة" Style="{StaticResource DescTextStyle}"/>
                                 <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}" Margin="10,0,0,0">
                                     <TextBlock Text="Ctrl + N" Style="{StaticResource KeyTextStyle}"/>
                                 </Border>
@@ -107,7 +107,7 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="حفظ التغييرات على الحالة المحددة" Style="{StaticResource DescTextStyle}"/>
+                                <TextBlock Grid.Column="0" Text="حفظ التغييرات على الشكوى المحددة" Style="{StaticResource DescTextStyle}"/>
                                 <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}" Margin="10,0,0,0">
                                     <TextBlock Text="Ctrl + S" Style="{StaticResource KeyTextStyle}"/>
                                 </Border>
@@ -120,7 +120,7 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="حذف الحالة المحددة نهائياً (يعمل خارج حقول الكتابة فقط)" Style="{StaticResource DescTextStyle}"/>
+                                <TextBlock Grid.Column="0" Text="نقل الشكوى المحددة إلى سلة المحذوفات (يعمل خارج حقول الكتابة فقط)" Style="{StaticResource DescTextStyle}"/>
                                 <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}" Margin="10,0,0,0">
                                     <TextBlock Text="Ctrl + Delete" Style="{StaticResource KeyTextStyle}"/>
                                 </Border>
@@ -133,7 +133,7 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="تحديث البيانات وإعادة تحميل قائمة المشاكل" Style="{StaticResource DescTextStyle}"/>
+                                <TextBlock Grid.Column="0" Text="تحديث البيانات وإعادة تحميل قائمة الشكاوى" Style="{StaticResource DescTextStyle}"/>
                                 <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}" Margin="10,0,0,0">
                                     <TextBlock Text="F5" Style="{StaticResource KeyTextStyle}"/>
                                 </Border>
@@ -146,7 +146,7 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="الانتقال إلى الحالة السابقة في القائمة" Style="{StaticResource DescTextStyle}"/>
+                                <TextBlock Grid.Column="0" Text="الانتقال إلى الشكوى السابقة في القائمة" Style="{StaticResource DescTextStyle}"/>
                                 <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}" Margin="10,0,0,0">
                                     <TextBlock Text="Ctrl + ↑" Style="{StaticResource KeyTextStyle}"/>
                                 </Border>
@@ -159,7 +159,7 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="الانتقال إلى الحالة التالية في القائمة" Style="{StaticResource DescTextStyle}"/>
+                                <TextBlock Grid.Column="0" Text="الانتقال إلى الشكوى التالية في القائمة" Style="{StaticResource DescTextStyle}"/>
                                 <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}" Margin="10,0,0,0">
                                     <TextBlock Text="Ctrl + ↓" Style="{StaticResource KeyTextStyle}"/>
                                 </Border>
@@ -172,7 +172,7 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="مسح التحديد الحالي للحالة" Style="{StaticResource DescTextStyle}"/>
+                                <TextBlock Grid.Column="0" Text="مسح التحديد الحالي للشكوى" Style="{StaticResource DescTextStyle}"/>
                                 <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}" Margin="10,0,0,0">
                                     <TextBlock Text="Esc" Style="{StaticResource KeyTextStyle}"/>
                                 </Border>
@@ -194,7 +194,7 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="إغلاق النافذة الحوارية الحالية (تفاصيل المشكلة، جميع المشاكل، المراسلات، المرفقات، المعاينة، الاختصارات) أو الخروج من شاشة الدخول" Style="{StaticResource DescTextStyle}"/>
+                                <TextBlock Grid.Column="0" Text="إغلاق النافذة الحوارية الحالية (تفاصيل الشكوى، جميع الشكاوى، المراسلات، المرفقات، المعاينة، الاختصارات) أو الخروج من شاشة الدخول" Style="{StaticResource DescTextStyle}"/>
                                 <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}" Margin="10,0,0,0">
                                     <TextBlock Text="Esc" Style="{StaticResource KeyTextStyle}"/>
                                 </Border>

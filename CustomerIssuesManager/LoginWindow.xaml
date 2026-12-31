@@ -60,7 +60,7 @@
                 <Grid>
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="36,0">
                         <TextBlock Text="🔐 تسجيل الدخول" Style="{StaticResource PageHeaderTextStyle}" HorizontalAlignment="Center"/>
-                        <TextBlock Text="نظام إدارة مشاكل العملاء" Style="{StaticResource HeaderSubtitleTextStyle}" HorizontalAlignment="Center" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                        <TextBlock Text="نظام إدارة شكاوى العملاء" Style="{StaticResource HeaderSubtitleTextStyle}" HorizontalAlignment="Center" TextWrapping="Wrap" Margin="0,2,0,0"/>
                     </StackPanel>
 
                     <Button x:Name="CloseHeaderButton"
@@ -76,12 +76,14 @@
 
             <!-- Login Form -->
             <StackPanel Grid.Row="1" Margin="30,22,30,24">
-                <Label Content="اختر الموظف: *" Style="{StaticResource FieldLabelStyle}"/>
+                <Label Content="اختر الموظف: *" Target="{Binding ElementName=EmployeeComboBox}" Style="{StaticResource FieldLabelStyle}"/>
                 <ComboBox x:Name="EmployeeComboBox"
                           DisplayMemberPath="DisplayLabel"
                           SelectedValuePath="Id"
                           Padding="8,6"
                           FontSize="14"
+                          TabIndex="0"
+                          AutomationProperties.Name="اختيار حساب الموظف"
                           SelectionChanged="EmployeeComboBox_SelectionChanged"
                           ToolTip="اختر حسابك من قائمة الموظفين النشطين"
                           Margin="0,0,0,12"/>
@@ -99,14 +101,16 @@
                                FontWeight="SemiBold"
                                FontSize="12.5"
                                TextWrapping="Wrap"
-                               Text="الحساب ده لسه مالوش كلمة مرور. اطلب من مدير النظام تعيين كلمة مرور مؤقتة من شاشة «إدارة الموظفين»."/>
+                               Text="لم يتم تعيين كلمة مرور لهذا الحساب بعد. يرجى الطلب من مدير النظام تعيين كلمة مرور مؤقتة من شاشة «إدارة الموظفين»."/>
                 </Border>
 
                 <StackPanel x:Name="PasswordInputPanel" Margin="0,0,0,14">
-                    <Label Content="كلمة المرور: *" Style="{StaticResource FieldLabelStyle}"/>
+                    <Label Content="كلمة المرور: *" Target="{Binding ElementName=PasswordBox}" Style="{StaticResource FieldLabelStyle}"/>
                     <PasswordBox x:Name="PasswordBox"
                                  Padding="8,6"
                                  FontSize="14"
+                                 TabIndex="1"
+                                 AutomationProperties.Name="كلمة المرور"
                                  ToolTip="أدخل كلمة المرور الخاصة بك ثم اضغط Enter"/>
                 </StackPanel>
 
@@ -123,19 +127,23 @@
                 <Button x:Name="LoginButton"
                         Content="دخول"
                         IsDefault="True"
+                        TabIndex="2"
                         Click="LoginButton_Click"
                         Style="{StaticResource SaveButton}"
                         Padding="10"
                         ToolTipService.ShowOnDisabled="True"
+                        AutomationProperties.Name="تسجيل الدخول"
                         ToolTip="تسجيل الدخول إلى النظام (Enter)"
                         Margin="0,4,0,0"/>
 
                 <Button x:Name="ExitButton"
                         Content="خروج"
                         IsCancel="True"
+                        TabIndex="3"
                         Click="ExitButton_Click"
-                        Style="{StaticResource DeleteButton}"
+                        Style="{StaticResource SecondaryButtonStyle}"
                         Padding="10"
+                        AutomationProperties.Name="إغلاق البرنامج"
                         ToolTip="إغلاق البرنامج (Esc)"
                         Margin="0,10,0,0"/>
             </StackPanel>

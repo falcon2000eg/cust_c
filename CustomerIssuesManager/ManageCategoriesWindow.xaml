@@ -1,7 +1,8 @@
 <Window x:Class="CustomerIssuesManager.ManageCategoriesWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="إدارة تصنيفات المشاكل"
+        xmlns:local="clr-namespace:CustomerIssuesManager"
+        Title="إدارة تصنيفات الشكاوى"
         Height="640" Width="920"
         MinHeight="480" MinWidth="680"
         WindowStartupLocation="CenterOwner"
@@ -22,8 +23,8 @@
         <!-- Header -->
         <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="16,12">
             <StackPanel>
-                <TextBlock Text="إدارة تصنيفات المشاكل" Style="{StaticResource PageHeaderTextStyle}"/>
-                <TextBlock Text="إضافة وتعديل وأرشفة تصنيفات الشكاوى مع حماية الحالات القديمة ومعاينة ألوان WCAG AA"
+                <TextBlock Text="إدارة تصنيفات الشكاوى" Style="{StaticResource PageHeaderTextStyle}"/>
+                <TextBlock Text="إضافة وتعديل وأرشفة تصنيفات الشكاوى مع الحفاظ على الشكاوى السابقة ومعاينة ألوان عالية التباين"
                            Style="{StaticResource HeaderSubtitleTextStyle}"
                            TextWrapping="Wrap"
                            Margin="0,2,0,0"/>
@@ -47,7 +48,8 @@
                             Content="➕ إضافة تصنيف"
                             Style="{StaticResource SuccessButtonStyle}"
                             Margin="0,2,6,2"
-                            ToolTip="إضافة تصنيف مشاكل جديد"
+                            AutomationProperties.Name="إضافة تصنيف شكاوى جديد"
+                            ToolTip="إضافة تصنيف شكاوى جديد"
                             Click="AddCategoryButton_Click"/>
                     <Button x:Name="EditCategoryButton"
                             Content="✏ تعديل"
@@ -71,7 +73,8 @@
                             IsEnabled="False"
                             ToolTipService.ShowOnDisabled="True"
                             Margin="0,2,6,2"
-                            ToolTip="اختر تصنيفاً غير مرتبط بمشاكل لحذفه"
+                            AutomationProperties.Name="حذف التصنيف المحدد"
+                            ToolTip="اختر تصنيفاً غير مرتبط بشكاوى لحذفه"
                             Click="DeleteCategoryButton_Click"/>
                     <Button x:Name="RefreshButton"
                             Content="🔄 تحديث"
@@ -116,18 +119,24 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                        <TextBlock Text="اسم التصنيف: *" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,4"/>
+                        <Label Content="اسم التصنيف: *" Target="{Binding ElementName=CategoryNameTextBox}" Style="{StaticResource FieldLabelStyle}"/>
                         <TextBox x:Name="CategoryNameTextBox"
                                  Padding="8,5"
                                  MaxLength="120"
+                                 TabIndex="0"
+                                 AutomationProperties.Name="اسم التصنيف"
+                                 local:ValidationHelper.InlineErrorTarget="{Binding ElementName=CategoryNameErrorText}"
                                  TextChanged="FormField_Changed"/>
+                        <TextBlock x:Name="CategoryNameErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Margin="0,0,10,0">
-                        <TextBlock Text="الوصف:" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,4"/>
+                        <Label Content="الوصف:" Target="{Binding ElementName=DescriptionTextBox}" Style="{StaticResource MutedFieldLabelStyle}"/>
                         <TextBox x:Name="DescriptionTextBox"
                                  Padding="8,5"
-                                 MaxLength="300"/>
+                                 MaxLength="300"
+                                 TabIndex="1"
+                                 AutomationProperties.Name="وصف التصنيف"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="2" VerticalAlignment="Bottom">
@@ -135,12 +144,14 @@
                                   Content="تصنيف نشط"
                                   IsChecked="True"
                                   FontWeight="SemiBold"
+                                  TabIndex="2"
                                   Margin="0,0,0,7"
-                                  ToolTip="التصنيفات غير النشطة لا تظهر عند إضافة حالة جديدة لكنها تظل محفوظة للحالات القديمة"/>
+                                  AutomationProperties.Name="تفعيل التصنيف"
+                                  ToolTip="التصنيفات غير النشطة لا تظهر عند إضافة شكوى جديدة لكنها تظل محفوظة للشكاوى السابقة"/>
                     </StackPanel>
                 </Grid>
 
-                <!-- Color Picker & Live WCAG AA Preview -->
+                <!-- Color Picker & Live High-Contrast Preview -->
                 <Grid Margin="0,10,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -148,7 +159,7 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0">
-                        <TextBlock Text="لون التصنيف (ألوان عالية التباين WCAG AA):"
+                        <TextBlock Text="لون التصنيف (ألوان عالية التباين):"
                                    FontWeight="SemiBold"
                                    Foreground="{StaticResource TextSecondaryBrush}"
                                    Margin="0,0,0,6"/>
@@ -259,9 +270,10 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="عدد المشاكل المرتبطة"
+                        <DataGridTextColumn Header="عدد الشكاوى المرتبطة"
                                             Binding="{Binding CaseCount}"
-                                            Width="145"
+                                            Width="150"
+                                            MinWidth="140"
                                             ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                     </DataGrid.Columns>
                 </DataGrid>
