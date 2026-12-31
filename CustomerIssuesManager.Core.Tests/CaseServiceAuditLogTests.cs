@@ -58,7 +58,7 @@ public class CaseServiceAuditLogTests : IDisposable
                 SubscriberNumber = "01/09/15/15/01/01/00",
                 CategoryId = category.Id,
                 Category = category,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedById = employee.Id,
                 CreatedBy = employee,
                 ProblemDescription = "وصف تجريبي"
@@ -67,7 +67,7 @@ public class CaseServiceAuditLogTests : IDisposable
             var created = await caseService.CreateCaseAsync(newCase, employee.Id);
             createdCaseId = created.Id;
 
-            created.Status = "قيد التنفيذ";
+            created.Status = CaseStatuses.InProgress;
             await caseService.UpdateCaseAsync(created, employee.Id);
         }
 
@@ -144,7 +144,7 @@ public class CaseServiceAuditLogTests : IDisposable
                 SubscriberNumber = "02/03/04/05/06/07/08",
                 CategoryId = category.Id,
                 Category = category,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedById = employee.Id,
                 CreatedBy = employee
             }, employee.Id);
@@ -237,7 +237,7 @@ public class CaseServiceAuditLogTests : IDisposable
                     Address = "القاهرة - مدينة نصر",
                     CategoryId = categoryId,
                     Category = null!,
-                    Status = "جديدة",
+                    Status = CaseStatuses.New,
                     Priority = CasePriorities.Medium,
                     ProblemDescription = $"وصف المشكلة رقم {i}",
                     ReceivedDate = DateTime.Today,
@@ -252,7 +252,7 @@ public class CaseServiceAuditLogTests : IDisposable
                 var loaded = await caseService.GetCaseByIdAsync(created.Id);
                 Assert.NotNull(loaded);
 
-                loaded.Status = "قيد التنفيذ";
+                loaded.Status = CaseStatuses.InProgress;
                 loaded.ActionsTaken = $"تم فحص الحالة رقم {i}";
                 await caseService.UpdateCaseAsync(loaded, modifierId: 1);
             }

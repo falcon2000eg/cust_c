@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 using System.Windows.Documents;
 using CustomerIssuesManager.Core.Models;
 
-namespace CustomerIssuesManager.Core.Services
+namespace CustomerIssuesManager.Services
 {
     public enum PrintStatus
     {

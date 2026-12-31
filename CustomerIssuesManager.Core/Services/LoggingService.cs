@@ -21,7 +21,20 @@ namespace CustomerIssuesManager.Core.Services
         private readonly int _startupRotatedLogFilesCount;
 
         public LoggingService()
-            : this(DatabasePathResolver.LogsPath, DefaultRetentionDays, null, ExtendedRetentionDays)
+            : this(DatabasePathResolver.LogsPath, DefaultRetentionDays, (Func<DateTime>?)null, ExtendedRetentionDays)
+        {
+        }
+
+        public LoggingService(
+            string logDirectory,
+            TimeProvider timeProvider,
+            int retentionDays = DefaultRetentionDays,
+            int extendedRetentionDays = ExtendedRetentionDays)
+            : this(
+                logDirectory,
+                retentionDays,
+                nowProvider: () => (timeProvider ?? TimeProvider.System).GetLocalNow().DateTime,
+                extendedRetentionDays: extendedRetentionDays)
         {
         }
 
@@ -38,7 +51,7 @@ namespace CustomerIssuesManager.Core.Services
             _extendedRetentionDays = extendedRetentionDays >= _retentionDays
                 ? extendedRetentionDays
                 : Math.Max(_retentionDays, ExtendedRetentionDays);
-            _nowProvider = nowProvider ?? (() => DateTime.Now);
+            _nowProvider = nowProvider ?? (() => TimeProvider.System.GetLocalNow().DateTime);
 
             try
             {

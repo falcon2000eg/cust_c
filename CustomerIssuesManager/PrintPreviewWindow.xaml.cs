@@ -1,5 +1,6 @@
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
+using CustomerIssuesManager.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;

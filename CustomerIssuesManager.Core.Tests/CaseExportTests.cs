@@ -81,7 +81,7 @@ public class CaseExportTests : IDisposable
         string customerName = "أحمد محمد",
         string? subscriberNumber = "01091515010100",
         string categoryName = "مشكلة فواتير",
-        string status = "تم حلها",
+        string status = CaseStatuses.Solved,
         string priority = CasePriorities.Default,
         DateTime? createdDate = null,
         DateTime? modifiedDate = null,
@@ -173,7 +173,7 @@ public class CaseExportTests : IDisposable
             customerName: "سارة محمود",
             subscriberNumber: "01091515010100",
             categoryName: "انقطاع خدمة",
-            status: "تم حلها",
+            status: CaseStatuses.Solved,
             priority: CasePriorities.Urgent,
             createdDate: new DateTime(2025, 3, 15, 10, 30, 0),
             modifiedDate: new DateTime(2025, 3, 16, 14, 45, 0),
@@ -210,7 +210,7 @@ public class CaseExportTests : IDisposable
             "سارة محمود",
             "01/09/15/15/01/01/00",
             "انقطاع خدمة",
-            "تم حلها",
+            CaseStatuses.Solved,
             "عاجلة",
             "2025-03-15 10:30",
             "2025-03-16 14:45",
@@ -241,7 +241,7 @@ public class CaseExportTests : IDisposable
             customerName: "سارة محمود",
             subscriberNumber: "01091515010100",
             categoryName: "انقطاع خدمة",
-            status: "تم حلها",
+            status: CaseStatuses.Solved,
             priority: CasePriorities.Urgent,
             createdDate: new DateTime(2025, 3, 15, 10, 30, 0),
             modifiedDate: new DateTime(2025, 3, 16, 14, 45, 0),
@@ -286,7 +286,7 @@ public class CaseExportTests : IDisposable
             "سارة محمود",
             "01/09/15/15/01/01/00",
             "انقطاع خدمة",
-            "تم حلها",
+            CaseStatuses.Solved,
             "عاجلة",
             "2025-03-15 10:30",
             "2025-03-16 14:45",
@@ -496,7 +496,7 @@ public class CaseExportTests : IDisposable
             SubscriberNumber = "01091515010100",
             CategoryId = category.Id,
             Category = category,
-            Status = "قيد التنفيذ",
+            Status = CaseStatuses.InProgress,
             CreatedById = creator.Id,
             CreatedBy = creator,
             ModifiedById = modifier.Id,
@@ -512,7 +512,7 @@ public class CaseExportTests : IDisposable
             SubscriberNumber = "02030405060708",
             CategoryId = category.Id,
             Category = category,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = creator.Id,
             CreatedBy = creator,
             CreatedDate = new DateTime(2025, 4, 3, 9, 0, 0)
@@ -561,31 +561,31 @@ public class CaseExportTests : IDisposable
             customerName: "أحمد علي",
             subscriberNumber: "01/09/15/15/01/01/00",
             categoryName: "فواتير",
-            status: "تم حلها",
+            status: CaseStatuses.Solved,
             createdDate: new DateTime(2025, 2, 10, 9, 0, 0));
         var c2 = CreateSampleCase(
             customerName: "أحمد حسن",
             subscriberNumber: "02/03/04/05/06/07/08",
             categoryName: "عدادات",
-            status: "تم حلها",
+            status: CaseStatuses.Solved,
             createdDate: new DateTime(2025, 5, 10, 9, 0, 0));
         var c3 = CreateSampleCase(
             customerName: "منى سعيد",
             subscriberNumber: "01/09/15/15/01/01/99",
             categoryName: "فواتير",
-            status: "جديدة",
+            status: CaseStatuses.New,
             createdDate: new DateTime(2024, 8, 1, 9, 0, 0));
         var c4 = CreateSampleCase(
             customerName: "يوسف طارق",
             subscriberNumber: "05/06/07/08/09/10/11",
             categoryName: "فواتير",
-            status: "تم حلها",
+            status: CaseStatuses.Solved,
             createdDate: new DateTime(2025, 11, 20, 9, 0, 0));
         var c5 = CreateSampleCase(
             customerName: "بدون تاريخ",
             subscriberNumber: null,
             categoryName: "فواتير",
-            status: "تم حلها",
+            status: CaseStatuses.Solved,
             createdDate: DateTime.MinValue);
 
         var allCases = new[] { c1, c2, c3, c4, c5 };
@@ -596,7 +596,7 @@ public class CaseExportTests : IDisposable
             searchText: "أحمد",
             searchType: "اسم العميل",
             yearFilter: "2025",
-            statusFilter: "تم حلها",
+            statusFilter: CaseStatuses.Solved,
             categoryFilter: "فواتير");
         Assert.Single(combined);
         Assert.Equal("أحمد علي", combined[0].CustomerName);
@@ -607,7 +607,7 @@ public class CaseExportTests : IDisposable
             searchText: "",
             searchType: "الكل",
             yearFilter: "2025",
-            statusFilter: "تم حلها",
+            statusFilter: CaseStatuses.Solved,
             categoryFilter: "فواتير");
         Assert.Equal(2, afterClearingQuickSearch.Count);
         Assert.Equal(new[] { "أحمد علي", "يوسف طارق" }, afterClearingQuickSearch.Select(c => c.CustomerName).ToArray());
@@ -618,7 +618,7 @@ public class CaseExportTests : IDisposable
             searchText: "٠١٠٩١٥١٥",
             searchType: "رقم المشترك",
             yearFilter: "الكل",
-            statusFilter: "جديدة",
+            statusFilter: CaseStatuses.New,
             categoryFilter: "الكل");
         Assert.Single(subscriberFiltered);
         Assert.Equal("منى سعيد", subscriberFiltered[0].CustomerName);
@@ -629,7 +629,7 @@ public class CaseExportTests : IDisposable
             searchText: "غير موجود",
             searchType: "الكل",
             yearFilter: "2025",
-            statusFilter: "مغلقة",
+            statusFilter: CaseStatuses.Closed,
             categoryFilter: "عدادات");
         Assert.Empty(noMatch);
 
@@ -676,7 +676,7 @@ public class CaseExportTests : IDisposable
                 SubscriberNumber = "01/02/03/04/05/06/07",
                 CategoryId = catBilling.Id,
                 Category = catBilling,
-                Status = "تم حلها",
+                Status = CaseStatuses.Solved,
                 CreatedById = creator.Id,
                 CreatedBy = creator,
                 ModifiedById = modifier.Id,
@@ -693,7 +693,7 @@ public class CaseExportTests : IDisposable
                 SubscriberNumber = "09/08/07/06/05/04/03",
                 CategoryId = catMeter.Id,
                 Category = catMeter,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedById = creator.Id,
                 CreatedBy = creator,
                 CreatedDate = new DateTime(2024, 1, 15, 8, 0, 0)
@@ -704,7 +704,7 @@ public class CaseExportTests : IDisposable
 
         var criteria = new SearchCriteria
         {
-            Status = "تم حلها",
+            Status = CaseStatuses.Solved,
             Category = "فواتير",
             Year = 2025,
             DateField = DateFieldTypes.CreatedDate
@@ -798,7 +798,7 @@ public class CaseExportTests : IDisposable
                 CustomerName = "تاريخ MinValue",
                 CategoryId = cat.Id,
                 Category = cat,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedDate = DateTime.MinValue,
                 CreatedById = emp.Id,
                 CreatedBy = emp
@@ -808,7 +808,7 @@ public class CaseExportTests : IDisposable
                 CustomerName = "سنة 1",
                 CategoryId = cat.Id,
                 Category = cat,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedDate = new DateTime(1, 6, 15, 10, 0, 0),
                 CreatedById = emp.Id,
                 CreatedBy = emp
@@ -818,7 +818,7 @@ public class CaseExportTests : IDisposable
                 CustomerName = "سنة صالحة",
                 CategoryId = cat.Id,
                 Category = cat,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedDate = new DateTime(2025, 8, 20, 9, 0, 0),
                 CreatedById = emp.Id,
                 CreatedBy = emp

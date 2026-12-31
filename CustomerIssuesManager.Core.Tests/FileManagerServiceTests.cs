@@ -311,17 +311,10 @@ public class FileManagerServiceTests : IDisposable
     {
         string managedBase = Path.Combine(_tempRoot, "Attachments");
         string? launchedPath = null;
-        string? notifiedMessage = null;
-        string? notifiedTitle = null;
 
         var service = new FileManagerService(
             managedBase,
-            openPathAction: path => launchedPath = path,
-            notifyAction: (msg, title, _) =>
-            {
-                notifiedMessage = msg;
-                notifiedTitle = title;
-            });
+            openPathAction: path => launchedPath = path);
 
         // Unsaved case ID (0) and non-existent case folder (999)
         Assert.False(service.CaseFolderExists(0));
@@ -337,10 +330,12 @@ public class FileManagerServiceTests : IDisposable
         Assert.Null(launchedPath);
 
         // OpenCaseFolder must also NOT launch Explorer or open the parent Attachments folder
-        service.OpenCaseFolder(999);
+        var openResult = service.OpenCaseFolder(999);
+        Assert.False(openResult.Succeeded);
+        Assert.Equal(OperationSeverity.Warning, openResult.Severity);
         Assert.Null(launchedPath);
-        Assert.False(string.IsNullOrWhiteSpace(notifiedMessage));
-        Assert.False(string.IsNullOrWhiteSpace(notifiedTitle));
+        Assert.False(string.IsNullOrWhiteSpace(openResult.ErrorMessage));
+        Assert.False(string.IsNullOrWhiteSpace(openResult.ErrorTitle));
         Assert.False(Directory.Exists(service.GetCaseFolderPath(999)));
     }
 
@@ -349,12 +344,10 @@ public class FileManagerServiceTests : IDisposable
     {
         string managedBase = Path.Combine(_tempRoot, "Attachments");
         string? launchedPath = null;
-        bool notified = false;
 
         var service = new FileManagerService(
             managedBase,
-            openPathAction: path => launchedPath = path,
-            notifyAction: (_, _, _) => notified = true);
+            openPathAction: path => launchedPath = path);
 
         string createdFolder = service.CreateCaseFolder(caseId: 55);
         Assert.True(service.CaseFolderExists(55));
@@ -364,7 +357,11 @@ public class FileManagerServiceTests : IDisposable
         Assert.True(opened);
         Assert.Null(errorMessage);
         Assert.Equal(Path.GetFullPath(createdFolder), launchedPath, StringComparer.OrdinalIgnoreCase);
-        Assert.False(notified);
+
+        launchedPath = null;
+        var openResult = service.OpenCaseFolder(55);
+        Assert.True(openResult.Succeeded);
+        Assert.Equal(Path.GetFullPath(createdFolder), launchedPath, StringComparer.OrdinalIgnoreCase);
     }
 
     [Fact]

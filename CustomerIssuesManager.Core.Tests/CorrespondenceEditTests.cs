@@ -61,7 +61,7 @@ public class CorrespondenceEditTests : IDisposable
                 SubscriberNumber = "01/09/15/15/01/01/00",
                 CategoryId = category.Id,
                 Category = category,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedById = employee.Id,
                 CreatedBy = employee
             }, employee.Id);
@@ -193,7 +193,7 @@ public class CorrespondenceEditTests : IDisposable
                 SubscriberNumber = "02/03/04/05/06/07/08",
                 CategoryId = category.Id,
                 Category = category,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedById = employee.Id,
                 CreatedBy = employee
             }, employee.Id);
@@ -255,7 +255,7 @@ public class CorrespondenceEditTests : IDisposable
                 SubscriberNumber = "03/04/05/06/07/08/09",
                 CategoryId = category.Id,
                 Category = category,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedById = employee.Id,
                 CreatedBy = employee
             }, employee.Id);
@@ -372,7 +372,7 @@ public class CorrespondenceEditTests : IDisposable
                 SubscriberNumber = "01/09/15/15/01/01/00",
                 CategoryId = category.Id,
                 Category = category,
-                Status = "قيد التنفيذ",
+                Status = CaseStatuses.InProgress,
                 CreatedById = employee.Id,
                 CreatedBy = employee
             }, employee.Id);
@@ -384,7 +384,7 @@ public class CorrespondenceEditTests : IDisposable
                 SubscriberNumber = "02/03/04/05/06/07/08",
                 CategoryId = category.Id,
                 Category = category,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedById = employee.Id,
                 CreatedBy = employee
             }, employee.Id);

@@ -157,7 +157,7 @@ public class Sprint28BUiTerminologyAndFormattingTests
                     {
                         CustomerName = $"مشترك {i + 1}",
                         ProblemDescription = "وصف شكوى",
-                        Status = "جديدة",
+                        Status = CaseStatuses.New,
                         Priority = "عادية",
                         CategoryId = cat.Id,
                         Category = cat,
@@ -208,7 +208,7 @@ public class Sprint28BUiTerminologyAndFormattingTests
             SubscriberNumber = "01/09/15/15/01/01/00",
             Phone = "01012345678",
             Address = "شارع النيل عمارة 9",
-            Status = "قيد التنفيذ",
+            Status = CaseStatuses.InProgress,
             Priority = "عاجلة",
             ProblemDescription = "تراكم فروق استهلاك غير مبرر",
             ActionsTaken = "تم إرسال فني لإجراء المعاينة الميدانية",
@@ -236,8 +236,8 @@ public class Sprint28BUiTerminologyAndFormattingTests
         // Both unified UI search types and backward-compatible legacy aliases work
         Assert.True(CaseFilterHelper.MatchesFilter(sample, "تعديل قراءة", "موضوع الشكوى", "الكل", "الكل", "الكل"));
         Assert.True(CaseFilterHelper.MatchesFilter(sample, "تعديل قراءة", "عنوان القضية", "الكل", "الكل", "الكل"));
-        Assert.True(CaseFilterHelper.MatchesFilter(sample, "قيد التنفيذ", "حالة الشكوى", "الكل", "الكل", "الكل"));
-        Assert.True(CaseFilterHelper.MatchesFilter(sample, "قيد التنفيذ", "حالة المشكلة", "الكل", "الكل", "الكل"));
+        Assert.True(CaseFilterHelper.MatchesFilter(sample, CaseStatuses.InProgress, "حالة الشكوى", "الكل", "الكل", "الكل"));
+        Assert.True(CaseFilterHelper.MatchesFilter(sample, CaseStatuses.InProgress, "حالة المشكلة", "الكل", "الكل", "الكل"));
     }
 
     [Fact]

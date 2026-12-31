@@ -23,8 +23,8 @@ namespace CustomerIssuesManager.Core.Services
             string newBasePath,
             CancellationToken cancellationToken = default);
         bool IsCopyMode(string? attachmentManagementMode);
-        void OpenFile(string filePath);
-        void OpenCaseFolder(int caseId);
+        OperationResult OpenFile(string filePath);
+        OperationResult OpenCaseFolder(int caseId);
         string GetCaseFolderPath(int caseId);
         bool CaseFolderExists(int caseId);
         bool TryOpenCaseFolder(int caseId, out string? errorMessage);
@@ -34,7 +34,6 @@ namespace CustomerIssuesManager.Core.Services
         // New methods from Python version
         string GetFileType(string fileName);
         string FormatFileSize(long bytes);
-        string? SelectAndCopyFile(int caseId, string description = "");
         FileAttachmentInfo? GetAttachmentInfo(string filePath, string description = "");
         bool MoveFileToCase(string sourcePath, int targetCaseId, string description = "");
         string MoveFileToCaseFolder(string sourcePath, int targetCaseId);

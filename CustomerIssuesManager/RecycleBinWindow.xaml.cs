@@ -48,7 +48,7 @@ public partial class RecycleBinWindow : Window
         public string DeletedAtDisplay => DateDisplayFormatter.FormatDateTime(Source.DeletedAt, "—");
     }
 
-    private readonly ICaseService _caseService;
+    private readonly IRecycleBinService _recycleBinService;
     private readonly ICurrentUserSession _currentUserSession;
     private readonly NotificationService _notificationService;
 
@@ -60,11 +60,11 @@ public partial class RecycleBinWindow : Window
     public bool HasChanges { get; private set; }
 
     public RecycleBinWindow(
-        ICaseService caseService,
+        IRecycleBinService recycleBinService,
         ICurrentUserSession currentUserSession)
     {
         InitializeComponent();
-        _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
+        _recycleBinService = recycleBinService ?? throw new ArgumentNullException(nameof(recycleBinService));
         _currentUserSession = currentUserSession ?? throw new ArgumentNullException(nameof(currentUserSession));
         _notificationService = new NotificationService(this);
 
@@ -155,8 +155,8 @@ public partial class RecycleBinWindow : Window
         {
             using (BusyScope.Enter(RefreshButton, RestoreSelectedButton, PermanentDeleteButton, EmptyRecycleBinButton))
             {
-                var deletedCases = await _caseService.GetDeletedCasesAsync();
-                var deletedCorrs = await _caseService.GetDeletedCorrespondencesAsync();
+                var deletedCases = await _recycleBinService.GetDeletedCasesAsync();
+                var deletedCorrs = await _recycleBinService.GetDeletedCorrespondencesAsync();
 
                 _allDeletedCases = deletedCases
                     .Select(c => new DeletedCaseRowView { Source = c })
@@ -358,7 +358,7 @@ public partial class RecycleBinWindow : Window
 
             await ExecuteRecycleBinActionAsync(async () =>
             {
-                await _caseService.RestoreCaseAsync(selectedCase.CaseId, _currentUserSession.CurrentUserId);
+                await _recycleBinService.RestoreCaseAsync(selectedCase.CaseId, _currentUserSession.CurrentUserId);
                 HasChanges = true;
                 _notificationService.ShowSuccess($"تم استرجاع الشكوى رقم {selectedCase.CaseNumber} بنجاح");
             });
@@ -396,7 +396,7 @@ public partial class RecycleBinWindow : Window
 
             await ExecuteRecycleBinActionAsync(async () =>
             {
-                await _caseService.RestoreCorrespondenceAsync(selectedCorr.CorrespondenceId, _currentUserSession.CurrentUserId);
+                await _recycleBinService.RestoreCorrespondenceAsync(selectedCorr.CorrespondenceId, _currentUserSession.CurrentUserId);
                 HasChanges = true;
                 _notificationService.ShowSuccess($"تم استرجاع المراسلة رقم {selectedCorr.YearlySequenceNumber} بنجاح");
             });
@@ -448,7 +448,7 @@ public partial class RecycleBinWindow : Window
 
             await ExecuteRecycleBinActionAsync(async () =>
             {
-                var result = await _caseService.PermanentDeleteCaseAsync(selectedCase.CaseId, _currentUserSession.CurrentUserId);
+                var result = await _recycleBinService.PermanentDeleteCaseAsync(selectedCase.CaseId, _currentUserSession.CurrentUserId);
                 HasChanges = true;
 
                 if (result.FileCleanupWarnings.Count > 0)
@@ -502,7 +502,7 @@ public partial class RecycleBinWindow : Window
 
             await ExecuteRecycleBinActionAsync(async () =>
             {
-                await _caseService.PermanentDeleteCorrespondenceAsync(selectedCorr.CorrespondenceId, _currentUserSession.CurrentUserId);
+                await _recycleBinService.PermanentDeleteCorrespondenceAsync(selectedCorr.CorrespondenceId, _currentUserSession.CurrentUserId);
                 HasChanges = true;
                 _notificationService.ShowSuccess($"تم الحذف النهائي للمراسلة رقم {selectedCorr.YearlySequenceNumber} بنجاح");
             });
@@ -553,7 +553,7 @@ public partial class RecycleBinWindow : Window
 
         await ExecuteRecycleBinActionAsync(async () =>
         {
-            var result = await _caseService.EmptyRecycleBinAsync(_currentUserSession.CurrentUserId);
+            var result = await _recycleBinService.EmptyRecycleBinAsync(_currentUserSession.CurrentUserId);
             HasChanges = true;
 
             if (result.FileCleanupWarnings.Count > 0)

@@ -61,6 +61,10 @@ public class BackupService : IBackupService
     private const int DefaultMaxBackupsToKeep = 10;
     private const int MinimumSqliteFileSizeBytes = 100;
     private const int MaxFileOperationRetries = 6;
+    private const int FileRetryDelayStepMs = 100;
+    private const int DaysPerWeek = 7;
+    private const int MaxPreviewUnmatchedFolders = 5;
+    private const int UniqueSuffixLength = 6;
     private const int ZipCopyBufferSize = 81920;
     private static readonly byte[] SqliteHeaderMagic = Encoding.ASCII.GetBytes("SQLite format 3\0");
     private static readonly byte[] ZipHeaderMagic = { (byte)'P', (byte)'K', 0x03, 0x04 };
@@ -156,7 +160,7 @@ public class BackupService : IBackupService
             var createdBackupPath = await CreateRegularBackupInternalAsync(CancellationToken.None);
             if (!string.IsNullOrWhiteSpace(createdBackupPath))
             {
-                var (secAttempted, secSucceeded, _, secError) = TryReplicateToSecondaryFolder(createdBackupPath, CancellationToken.None);
+                var (secAttempted, secSucceeded, _, secError) = await TryReplicateToSecondaryFolderAsync(createdBackupPath, CancellationToken.None);
                 await TryWriteBackupAuditAsync(ResolveDatabasePath(), createdBackupPath, mode: "يدوي (.db)");
 
                 var dbFingerprint = CaptureActiveDatabaseFingerprint();
@@ -185,7 +189,7 @@ public class BackupService : IBackupService
             var createdBackupPath = await CreateRegularBackupInternalAsync(CancellationToken.None);
             if (!string.IsNullOrWhiteSpace(createdBackupPath))
             {
-                var (secAttempted, secSucceeded, _, secError) = TryReplicateToSecondaryFolder(createdBackupPath, CancellationToken.None);
+                var (secAttempted, secSucceeded, _, secError) = await TryReplicateToSecondaryFolderAsync(createdBackupPath, CancellationToken.None);
                 var dbFingerprint = CaptureActiveDatabaseFingerprint();
                 RecordVerifiedBackupOutcome(
                     dbFingerprint,
@@ -250,7 +254,7 @@ public class BackupService : IBackupService
                 return AutomaticBackupResult.SkippedResult(null, "لا توجد قاعدة بيانات نشطة للنسخ الاحتياطي.");
             }
 
-            var (secAttempted, secSucceeded, secPath, secError) = TryReplicateToSecondaryFolder(createdBackupPath, cancellationToken);
+            var (secAttempted, secSucceeded, secPath, secError) = await TryReplicateToSecondaryFolderAsync(createdBackupPath, cancellationToken);
             var dbFingerprint = CaptureActiveDatabaseFingerprint();
             RecordVerifiedBackupOutcome(
                 dbFingerprint,
@@ -336,7 +340,7 @@ public class BackupService : IBackupService
                 progress?.Report("جاري نسخ النسخة الاحتياطية إلى المسار الخارجي...");
             }
 
-            var (secAttempted, secSucceeded, secPath, secError) = TryReplicateToSecondaryFolder(createdBackupPath, cancellationToken);
+            var (secAttempted, secSucceeded, secPath, secError) = await TryReplicateToSecondaryFolderAsync(createdBackupPath, cancellationToken);
             var dbFingerprint = CaptureActiveDatabaseFingerprint();
             RecordVerifiedBackupOutcome(
                 dbFingerprint,
@@ -435,7 +439,7 @@ public class BackupService : IBackupService
         try
         {
             var result = await Task.Run(
-                () => CreateFullZipBackupInternal(destinationZipPath, isSafetyBackup: false, progress, cancellationToken),
+                () => CreateFullZipBackupInternalAsync(destinationZipPath, isSafetyBackup: false, progress, cancellationToken),
                 cancellationToken);
 
             progress?.Report(new FullBackupProgressInfo
@@ -449,7 +453,7 @@ public class BackupService : IBackupService
                 IsIndeterminate = false
             });
 
-            var (secAttempted, secSucceeded, secPath, secError) = TryReplicateToSecondaryFolder(result.ZipFilePath, cancellationToken);
+            var (secAttempted, secSucceeded, secPath, secError) = await TryReplicateToSecondaryFolderAsync(result.ZipFilePath, cancellationToken);
 
             await TryWriteBackupAuditAsync(
                 ResolveDatabasePath(),
@@ -505,7 +509,7 @@ public class BackupService : IBackupService
 
     private Task<string?> CreateRegularBackupInternalAsync(CancellationToken cancellationToken)
     {
-        return Task.Run<string?>(() =>
+        return Task.Run<string?>(async () =>
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -517,7 +521,7 @@ public class BackupService : IBackupService
 
             Directory.CreateDirectory(_backupDirectory);
 
-            var timestamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss-fff");
+            var timestamp = _timeProvider.GetLocalNow().DateTime.ToString("yyyy-MM-dd_HH-mm-ss-fff");
             var backupPath = Path.Combine(_backupDirectory, $"backup_{timestamp}.db");
             var counter = 1;
             while (File.Exists(backupPath))
@@ -527,7 +531,7 @@ public class BackupService : IBackupService
             }
 
             // Always run full PRAGMA integrity_check on the .tmp file before atomic rename
-            CreateSqliteBackupFile(dbPath, backupPath, SqliteOpenMode.ReadWrite, cancellationToken);
+            await CreateSqliteBackupFileAsync(dbPath, backupPath, SqliteOpenMode.ReadWrite, cancellationToken);
             return backupPath;
         }, cancellationToken);
     }
@@ -736,7 +740,7 @@ public class BackupService : IBackupService
         return (files, excludedCount);
     }
 
-    private FullBackupResult CreateFullZipBackupInternal(
+    private async Task<FullBackupResult> CreateFullZipBackupInternalAsync(
         string? explicitDestinationZipPath,
         bool isSafetyBackup,
         IProgress<FullBackupProgressInfo>? progress,
@@ -763,7 +767,7 @@ public class BackupService : IBackupService
         else
         {
             Directory.CreateDirectory(_backupDirectory);
-            var timestamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss-fff");
+            var timestamp = _timeProvider.GetLocalNow().DateTime.ToString("yyyy-MM-dd_HH-mm-ss-fff");
             var prefix = isSafetyBackup ? $"pre_restore_{timestamp}_{Guid.NewGuid():N}"[..39] : $"full_backup_{timestamp}";
             targetZipPath = Path.Combine(_backupDirectory, $"{prefix}.zip");
             var counter = 1;
@@ -798,7 +802,7 @@ public class BackupService : IBackupService
             }
 
             var stagedDbPath = Path.Combine(stagingDir, dbFileName);
-            CreateSqliteBackupFile(dbPath, stagedDbPath, SqliteOpenMode.ReadWrite, cancellationToken);
+            await CreateSqliteBackupFileAsync(dbPath, stagedDbPath, SqliteOpenMode.ReadWrite, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
 
             var stagedDbSize = new FileInfo(stagedDbPath).Length;
@@ -931,7 +935,7 @@ public class BackupService : IBackupService
                 IsIndeterminate = false
             });
 
-            MoveFileWithRetry(tempZipPath, targetZipPath);
+            await MoveFileWithRetryAsync(tempZipPath, targetZipPath, cancellationToken);
 
             return new FullBackupResult
             {
@@ -944,7 +948,7 @@ public class BackupService : IBackupService
         finally
         {
             SqliteConnection.ClearAllPools();
-            TryDeleteFileWithRetryQuietly(tempZipPath);
+            await TryDeleteFileWithRetryQuietlyAsync(tempZipPath);
             TryDeleteDirectoryQuietly(stagingDir);
         }
     }
@@ -1097,7 +1101,7 @@ public class BackupService : IBackupService
 
     public Task<string> CreatePreMigrationBackupAsync(string databasePath, string? backupDirectory = null)
     {
-        return Task.Run(() =>
+        return Task.Run(async () =>
         {
             var resolvedDbPath = DatabasePathResolver.ResolveDatabasePath(databasePath);
             if (!File.Exists(resolvedDbPath))
@@ -1111,12 +1115,12 @@ public class BackupService : IBackupService
 
             Directory.CreateDirectory(targetDirectory);
 
-            var timestamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss-fff");
-            var uniqueSuffix = Guid.NewGuid().ToString("N")[..6];
+            var timestamp = _timeProvider.GetLocalNow().DateTime.ToString("yyyy-MM-dd_HH-mm-ss-fff");
+            var uniqueSuffix = Guid.NewGuid().ToString("N")[..UniqueSuffixLength];
             var backupFileName = $"pre_migration_{timestamp}_{uniqueSuffix}.db";
             var backupPath = Path.Combine(targetDirectory, backupFileName);
 
-            CreateSqliteBackupFile(resolvedDbPath, backupPath, SqliteOpenMode.ReadWrite, CancellationToken.None);
+            await CreateSqliteBackupFileAsync(resolvedDbPath, backupPath, SqliteOpenMode.ReadWrite, CancellationToken.None);
 
             if (!File.Exists(backupPath) || new FileInfo(backupPath).Length == 0)
             {
@@ -1134,7 +1138,7 @@ public class BackupService : IBackupService
     {
         _currentUserSession?.EnsureAdmin();
 
-        return Task.Run(() =>
+        return Task.Run(async () =>
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -1153,12 +1157,12 @@ public class BackupService : IBackupService
 
             Directory.CreateDirectory(targetDirectory);
 
-            var timestamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss-fff");
-            var uniqueSuffix = Guid.NewGuid().ToString("N")[..6];
+            var timestamp = _timeProvider.GetLocalNow().DateTime.ToString("yyyy-MM-dd_HH-mm-ss-fff");
+            var uniqueSuffix = Guid.NewGuid().ToString("N")[..UniqueSuffixLength];
             var backupFileName = $"pre_maintenance_{timestamp}_{uniqueSuffix}.db";
             var backupPath = Path.Combine(targetDirectory, backupFileName);
 
-            CreateSqliteBackupFile(resolvedDbPath, backupPath, SqliteOpenMode.ReadWrite, cancellationToken);
+            await CreateSqliteBackupFileAsync(resolvedDbPath, backupPath, SqliteOpenMode.ReadWrite, cancellationToken);
 
             if (!File.Exists(backupPath) || new FileInfo(backupPath).Length < MinimumSqliteFileSizeBytes)
             {
@@ -1397,7 +1401,7 @@ public class BackupService : IBackupService
         {
             try
             {
-                safetyBackupPath = await Task.Run(() => CreatePreRestoreSafetyBackup(targetDbPath), cancellationToken);
+                safetyBackupPath = await Task.Run(() => CreatePreRestoreSafetyBackupAsync(targetDbPath), cancellationToken);
                 _loggingService?.LogInformation($"Pre-restore safety backup created at: {safetyBackupPath}");
             }
             catch (Exception ex)
@@ -1416,9 +1420,9 @@ public class BackupService : IBackupService
         try
         {
             // Stage a clean standalone SQLite copy from the selected backup (strictly ReadOnly) before touching live connections
-            await Task.Run(() =>
+            await Task.Run(async () =>
             {
-                CreateSqliteBackupFile(fullBackupPath, stagedDbPath, SqliteOpenMode.ReadOnly, cancellationToken);
+                await CreateSqliteBackupFileAsync(fullBackupPath, stagedDbPath, SqliteOpenMode.ReadOnly, cancellationToken);
                 if (!File.Exists(stagedDbPath) || new FileInfo(stagedDbPath).Length < MinimumSqliteFileSizeBytes)
                 {
                     throw new IOException("تعذر تجهيز ملف النسخة الاحتياطية للاستعادة.");
@@ -1433,12 +1437,12 @@ public class BackupService : IBackupService
 
             SqliteConnection.ClearAllPools();
 
-            await Task.Run(() =>
+            await Task.Run(async () =>
             {
-                DeleteSidecarFilesWithRetry(targetDbPath);
-                MoveFileWithRetry(stagedDbPath, targetDbPath);
+                await DeleteSidecarFilesWithRetryAsync(targetDbPath, cancellationToken);
+                await MoveFileWithRetryAsync(stagedDbPath, targetDbPath, cancellationToken);
                 targetReplaced = true;
-                DeleteSidecarFilesWithRetry(targetDbPath);
+                await DeleteSidecarFilesWithRetryAsync(targetDbPath, cancellationToken);
             }, cancellationToken);
 
             DatabaseMigrationResult migrationResult;
@@ -1456,7 +1460,7 @@ public class BackupService : IBackupService
             // Archive any unmatched Case_{id} folders inside managed Attachments directory (never silently delete)
             var targetAttachmentsDir = ResolveManagedAttachmentsDirectory();
             var restoredCaseIds = ReadAllCaseIdsFromDatabase(targetDbPath, cancellationToken);
-            var (archivedCount, archivedDir, archivedNames) = ArchiveUnmatchedCaseFolders(
+            var (archivedCount, archivedDir, archivedNames) = await ArchiveUnmatchedCaseFoldersAsync(
                 new[] { targetAttachmentsDir },
                 restoredCaseIds,
                 targetAttachmentsDir,
@@ -1494,7 +1498,7 @@ public class BackupService : IBackupService
 
             if (targetReplaced && !string.IsNullOrWhiteSpace(safetyBackupPath) && File.Exists(safetyBackupPath))
             {
-                TryRollbackFromSafetyBackup(safetyBackupPath, targetDbPath);
+                await TryRollbackFromSafetyBackupAsync(safetyBackupPath, targetDbPath);
             }
 
             if (ex is InvalidOperationException)
@@ -1538,14 +1542,14 @@ public class BackupService : IBackupService
             try
             {
                 var safetyResult = await Task.Run(
-                    () => CreateFullZipBackupInternal(explicitDestinationZipPath: null, isSafetyBackup: true, progress: null, cancellationToken),
+                    () => CreateFullZipBackupInternalAsync(explicitDestinationZipPath: null, isSafetyBackup: true, progress: null, cancellationToken),
                     cancellationToken);
                 safetyZipPath = safetyResult.ZipFilePath;
 
                 // Keep a quick local DB snapshot in staging for guaranteed fast rollback even if ZIP rollback were needed
                 safetyRawDbRollbackPath = Path.Combine(targetDbDirectory, $".restore_db_rollback_{Guid.NewGuid():N}.db");
                 await Task.Run(
-                    () => CreateSqliteBackupFile(targetDbPath, safetyRawDbRollbackPath, SqliteOpenMode.ReadWrite, cancellationToken),
+                    () => CreateSqliteBackupFileAsync(targetDbPath, safetyRawDbRollbackPath, SqliteOpenMode.ReadWrite, cancellationToken),
                     cancellationToken);
 
                 _loggingService?.LogInformation($"Pre-restore full ZIP safety backup created at: {safetyZipPath}");
@@ -1573,12 +1577,12 @@ public class BackupService : IBackupService
         try
         {
             // Step 1: Extract & re-verify entire ZIP (Zip Slip + SHA-256 + PRAGMA integrity_check) into staging BEFORE touching live state
-            restoredAttachmentsCount = await Task.Run(() =>
+            restoredAttachmentsCount = await Task.Run(async () =>
             {
                 Directory.CreateDirectory(stagingRoot);
                 Directory.CreateDirectory(stagedAttachmentsDir);
                 var extracted = ExtractAndVerifyFullZipToStaging(fullZipPath, stagingRoot, stagedAttachmentsDir, cancellationToken);
-                CreateSqliteBackupFile(extracted.ExtractedDbPath, stagedDbPath, SqliteOpenMode.ReadOnly, cancellationToken);
+                await CreateSqliteBackupFileAsync(extracted.ExtractedDbPath, stagedDbPath, SqliteOpenMode.ReadOnly, cancellationToken);
                 return extracted.RestoredAttachmentsCount;
             }, cancellationToken);
 
@@ -1591,20 +1595,20 @@ public class BackupService : IBackupService
             SqliteConnection.ClearAllPools();
 
             // Step 3: Remove stale WAL/SHM sidecars, swap DB, then swap Attachments/ directory
-            await Task.Run(() =>
+            await Task.Run(async () =>
             {
                 // Swap SQLite DB first (removing stale WAL/SHM before & after)
-                DeleteSidecarFilesWithRetry(targetDbPath);
-                MoveFileWithRetry(stagedDbPath, targetDbPath);
+                await DeleteSidecarFilesWithRetryAsync(targetDbPath, cancellationToken);
+                await MoveFileWithRetryAsync(stagedDbPath, targetDbPath, cancellationToken);
                 targetDbReplaced = true;
-                DeleteSidecarFilesWithRetry(targetDbPath);
+                await DeleteSidecarFilesWithRetryAsync(targetDbPath, cancellationToken);
 
                 // Swap managed Attachments/ folder safely (detecting locked files like open PDF/Word viewers)
                 if (Directory.Exists(targetAttachmentsDir))
                 {
                     try
                     {
-                        MoveDirectoryWithRetry(targetAttachmentsDir, previousAttachmentsRollbackDir);
+                        await MoveDirectoryWithRetryAsync(targetAttachmentsDir, previousAttachmentsRollbackDir, cancellationToken);
                         liveAttachmentsMovedToRollback = true;
                     }
                     catch (Exception moveEx) when (moveEx is IOException or UnauthorizedAccessException)
@@ -1617,7 +1621,7 @@ public class BackupService : IBackupService
 
                 try
                 {
-                    MoveDirectoryWithRetry(stagedAttachmentsDir, targetAttachmentsDir);
+                    await MoveDirectoryWithRetryAsync(stagedAttachmentsDir, targetAttachmentsDir, cancellationToken);
                     attachmentsReplaced = true;
                 }
                 catch (Exception moveEx) when (moveEx is IOException or UnauthorizedAccessException)
@@ -1653,7 +1657,7 @@ public class BackupService : IBackupService
                 scanSources.Add(targetAttachmentsDir);
             }
 
-            var (archivedCount, archivedDir, archivedNames) = ArchiveUnmatchedCaseFolders(
+            var (archivedCount, archivedDir, archivedNames) = await ArchiveUnmatchedCaseFoldersAsync(
                 scanSources,
                 restoredCaseIds,
                 targetAttachmentsDir,
@@ -1702,7 +1706,7 @@ public class BackupService : IBackupService
             // Guaranteed rollback of Attachments directory
             if (attachmentsReplaced || liveAttachmentsMovedToRollback)
             {
-                TryRollbackAttachmentsDirectory(
+                await TryRollbackAttachmentsDirectoryAsync(
                     targetAttachmentsDir,
                     previousAttachmentsRollbackDir,
                     liveAttachmentsMovedToRollback);
@@ -1711,7 +1715,7 @@ public class BackupService : IBackupService
             // Guaranteed rollback of SQLite DB
             if (targetDbReplaced && !string.IsNullOrWhiteSpace(safetyRawDbRollbackPath) && File.Exists(safetyRawDbRollbackPath))
             {
-                TryRollbackFromSafetyBackup(safetyRawDbRollbackPath, targetDbPath);
+                await TryRollbackFromSafetyBackupAsync(safetyRawDbRollbackPath, targetDbPath);
             }
 
             if (ex is InvalidOperationException)
@@ -1738,7 +1742,7 @@ public class BackupService : IBackupService
         }
     }
 
-    private void TryRollbackAttachmentsDirectory(
+    private async Task TryRollbackAttachmentsDirectoryAsync(
         string liveAttachmentsDir,
         string rollbackSourceDir,
         bool hadPreviousLiveDirectory)
@@ -1747,12 +1751,12 @@ public class BackupService : IBackupService
         {
             if (Directory.Exists(liveAttachmentsDir))
             {
-                DeleteDirectoryWithRetry(liveAttachmentsDir);
+                await DeleteDirectoryWithRetryAsync(liveAttachmentsDir, CancellationToken.None);
             }
 
             if (hadPreviousLiveDirectory && Directory.Exists(rollbackSourceDir))
             {
-                MoveDirectoryWithRetry(rollbackSourceDir, liveAttachmentsDir);
+                await MoveDirectoryWithRetryAsync(rollbackSourceDir, liveAttachmentsDir, CancellationToken.None);
                 _loggingService?.LogInformation("Rolled back managed Attachments directory to pre-restore state.");
             }
         }
@@ -2386,7 +2390,7 @@ public class BackupService : IBackupService
             // - Keep newest backup per ISO calendar week beyond daily window up to weeklyRetentionWeeks (default 12 weeks)
             var dailyDays = configuredDailyRetentionDays ?? 30;
             var dailyCutoffUtc = nowUtc.AddDays(-dailyDays);
-            var weeklyCutoffUtc = nowUtc.AddDays(-(weeklyRetentionWeeks * 7));
+            var weeklyCutoffUtc = nowUtc.AddDays(-(weeklyRetentionWeeks * DaysPerWeek));
 
             var keptDays = new HashSet<DateTime>();
             var keptIsoWeeks = new HashSet<(int IsoYear, int IsoWeek)>();
@@ -2458,7 +2462,7 @@ public class BackupService : IBackupService
         }
     }
 
-    private (bool Attempted, bool Succeeded, string? CopiedPath, string? ErrorMessage) TryReplicateToSecondaryFolder(
+    private async Task<(bool Attempted, bool Succeeded, string? CopiedPath, string? ErrorMessage)> TryReplicateToSecondaryFolderAsync(
         string sourceBackupPath,
         CancellationToken cancellationToken = default)
     {
@@ -2514,16 +2518,16 @@ public class BackupService : IBackupService
                     VerifyTempSqliteBackupHeader(tempDestPath);
                     VerifyTempSqliteBackupIntegrity(tempDestPath);
                     SqliteConnection.ClearAllPools();
-                    DeleteSidecarFilesWithRetry(tempDestPath);
+                    await DeleteSidecarFilesWithRetryAsync(tempDestPath, cancellationToken);
                 }
 
-                MoveFileWithRetry(tempDestPath, destPath);
+                await MoveFileWithRetryAsync(tempDestPath, destPath, cancellationToken);
             }
             finally
             {
                 SqliteConnection.ClearAllPools();
-                TryDeleteFileWithRetryQuietly(tempDestPath);
-                TryDeleteSidecarFilesWithRetryQuietly(tempDestPath);
+                await TryDeleteFileWithRetryQuietlyAsync(tempDestPath);
+                await TryDeleteSidecarFilesWithRetryQuietlyAsync(tempDestPath);
             }
 
             // Apply safe GFS cleanup inside secondary backup folder as well (best-effort)
@@ -2889,15 +2893,15 @@ public class BackupService : IBackupService
         }
     }
 
-    private string CreatePreRestoreSafetyBackup(string currentDatabasePath)
+    private async Task<string> CreatePreRestoreSafetyBackupAsync(string currentDatabasePath)
     {
         Directory.CreateDirectory(_backupDirectory);
 
-        var timestamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss-fff");
-        var uniqueSuffix = Guid.NewGuid().ToString("N")[..6];
+        var timestamp = _timeProvider.GetLocalNow().DateTime.ToString("yyyy-MM-dd_HH-mm-ss-fff");
+        var uniqueSuffix = Guid.NewGuid().ToString("N")[..UniqueSuffixLength];
         var safetyBackupPath = Path.Combine(_backupDirectory, $"pre_restore_{timestamp}_{uniqueSuffix}.db");
 
-        CreateSqliteBackupFile(currentDatabasePath, safetyBackupPath, SqliteOpenMode.ReadWrite, CancellationToken.None);
+        await CreateSqliteBackupFileAsync(currentDatabasePath, safetyBackupPath, SqliteOpenMode.ReadWrite, CancellationToken.None);
 
         if (!File.Exists(safetyBackupPath) || new FileInfo(safetyBackupPath).Length < MinimumSqliteFileSizeBytes)
         {
@@ -2943,7 +2947,7 @@ public class BackupService : IBackupService
         return DatabasePathResolver.ResolveAttachmentsDirectory(_settingsService?.GetCustomAttachmentsFolder());
     }
 
-    private static void CreateSqliteBackupFile(
+    private static async Task CreateSqliteBackupFileAsync(
         string sourceDatabasePath,
         string destinationBackupPath,
         SqliteOpenMode sourceOpenMode,
@@ -3001,17 +3005,17 @@ public class BackupService : IBackupService
             cancellationToken.ThrowIfCancellationRequested();
 
             // Delete any companion files generated next to the temp file (or existing destination)
-            DeleteSidecarFilesWithRetry(tempBackupPath);
-            DeleteSidecarFilesWithRetry(destinationBackupPath);
+            await DeleteSidecarFilesWithRetryAsync(tempBackupPath, cancellationToken);
+            await DeleteSidecarFilesWithRetryAsync(destinationBackupPath, cancellationToken);
 
             // Atomic move into the final backup path
-            MoveFileWithRetry(tempBackupPath, destinationBackupPath);
+            await MoveFileWithRetryAsync(tempBackupPath, destinationBackupPath, cancellationToken);
         }
         catch
         {
             SqliteConnection.ClearAllPools();
-            TryDeleteFileWithRetryQuietly(tempBackupPath);
-            TryDeleteSidecarFilesWithRetryQuietly(tempBackupPath);
+            await TryDeleteFileWithRetryQuietlyAsync(tempBackupPath);
+            await TryDeleteSidecarFilesWithRetryQuietlyAsync(tempBackupPath);
             throw;
         }
         finally
@@ -3107,11 +3111,11 @@ public class BackupService : IBackupService
         return ComputeStreamSha256(stream, cancellationToken);
     }
 
-    private static void TryDeleteSidecarFilesWithRetryQuietly(string databasePath)
+    private static async Task TryDeleteSidecarFilesWithRetryQuietlyAsync(string databasePath)
     {
         foreach (var suffix in SidecarSuffixes)
         {
-            TryDeleteFileWithRetryQuietly(databasePath + suffix);
+            await TryDeleteFileWithRetryQuietlyAsync(databasePath + suffix);
         }
     }
 
@@ -3150,11 +3154,11 @@ public class BackupService : IBackupService
         }
     }
 
-    private static void TryDeleteFileWithRetryQuietly(string filePath)
+    private static async Task TryDeleteFileWithRetryQuietlyAsync(string filePath)
     {
         try
         {
-            DeleteFileWithRetry(filePath);
+            await DeleteFileWithRetryAsync(filePath, CancellationToken.None);
         }
         catch
         {
@@ -3162,14 +3166,14 @@ public class BackupService : IBackupService
         }
     }
 
-    private static void DeleteSidecarFilesWithRetry(string databasePath)
+    private static async Task DeleteSidecarFilesWithRetryAsync(string databasePath, CancellationToken cancellationToken = default)
     {
-        DeleteFileWithRetry(databasePath + "-wal");
-        DeleteFileWithRetry(databasePath + "-shm");
-        DeleteFileWithRetry(databasePath + "-journal");
+        await DeleteFileWithRetryAsync(databasePath + "-wal", cancellationToken);
+        await DeleteFileWithRetryAsync(databasePath + "-shm", cancellationToken);
+        await DeleteFileWithRetryAsync(databasePath + "-journal", cancellationToken);
     }
 
-    private static void DeleteFileWithRetry(string filePath)
+    private static async Task DeleteFileWithRetryAsync(string filePath, CancellationToken cancellationToken = default)
     {
         for (var attempt = 1; attempt <= MaxFileOperationRetries; attempt++)
         {
@@ -3185,16 +3189,16 @@ public class BackupService : IBackupService
             }
             catch (IOException) when (attempt < MaxFileOperationRetries)
             {
-                ReleasePendingSqliteHandles(attempt);
+                await ReleasePendingSqliteHandlesAsync(attempt, cancellationToken);
             }
             catch (UnauthorizedAccessException) when (attempt < MaxFileOperationRetries)
             {
-                ReleasePendingSqliteHandles(attempt);
+                await ReleasePendingSqliteHandlesAsync(attempt, cancellationToken);
             }
         }
     }
 
-    private static void MoveFileWithRetry(string sourcePath, string destinationPath)
+    private static async Task MoveFileWithRetryAsync(string sourcePath, string destinationPath, CancellationToken cancellationToken = default)
     {
         for (var attempt = 1; attempt <= MaxFileOperationRetries; attempt++)
         {
@@ -3205,16 +3209,16 @@ public class BackupService : IBackupService
             }
             catch (IOException) when (attempt < MaxFileOperationRetries)
             {
-                ReleasePendingSqliteHandles(attempt);
+                await ReleasePendingSqliteHandlesAsync(attempt, cancellationToken);
             }
             catch (UnauthorizedAccessException) when (attempt < MaxFileOperationRetries)
             {
-                ReleasePendingSqliteHandles(attempt);
+                await ReleasePendingSqliteHandlesAsync(attempt, cancellationToken);
             }
         }
     }
 
-    private static void MoveDirectoryWithRetry(string sourceDir, string destinationDir)
+    private static async Task MoveDirectoryWithRetryAsync(string sourceDir, string destinationDir, CancellationToken cancellationToken = default)
     {
         for (var attempt = 1; attempt <= MaxFileOperationRetries; attempt++)
         {
@@ -3225,16 +3229,16 @@ public class BackupService : IBackupService
             }
             catch (IOException) when (attempt < MaxFileOperationRetries)
             {
-                Thread.Sleep(attempt * 100);
+                await Task.Delay(attempt * FileRetryDelayStepMs, cancellationToken);
             }
             catch (UnauthorizedAccessException) when (attempt < MaxFileOperationRetries)
             {
-                Thread.Sleep(attempt * 100);
+                await Task.Delay(attempt * FileRetryDelayStepMs, cancellationToken);
             }
         }
     }
 
-    private static void DeleteDirectoryWithRetry(string dirPath)
+    private static async Task DeleteDirectoryWithRetryAsync(string dirPath, CancellationToken cancellationToken = default)
     {
         for (var attempt = 1; attempt <= MaxFileOperationRetries; attempt++)
         {
@@ -3250,38 +3254,38 @@ public class BackupService : IBackupService
             }
             catch (IOException) when (attempt < MaxFileOperationRetries)
             {
-                Thread.Sleep(attempt * 100);
+                await Task.Delay(attempt * FileRetryDelayStepMs, cancellationToken);
             }
             catch (UnauthorizedAccessException) when (attempt < MaxFileOperationRetries)
             {
-                Thread.Sleep(attempt * 100);
+                await Task.Delay(attempt * FileRetryDelayStepMs, cancellationToken);
             }
         }
     }
 
-    private void TryRollbackFromSafetyBackup(string safetyBackupPath, string targetDbPath)
+    private async Task TryRollbackFromSafetyBackupAsync(string safetyBackupPath, string targetDbPath)
     {
         try
         {
             SqliteConnection.ClearAllPools();
-            DeleteSidecarFilesWithRetry(targetDbPath);
+            await DeleteSidecarFilesWithRetryAsync(targetDbPath, CancellationToken.None);
 
             for (var attempt = 1; attempt <= MaxFileOperationRetries; attempt++)
             {
                 try
                 {
                     File.Copy(safetyBackupPath, targetDbPath, overwrite: true);
-                    DeleteSidecarFilesWithRetry(targetDbPath);
+                    await DeleteSidecarFilesWithRetryAsync(targetDbPath, CancellationToken.None);
                     _loggingService?.LogInformation($"Rolled back database from safety backup '{safetyBackupPath}'.");
                     return;
                 }
                 catch (IOException) when (attempt < MaxFileOperationRetries)
                 {
-                    ReleasePendingSqliteHandles(attempt);
+                    await ReleasePendingSqliteHandlesAsync(attempt, CancellationToken.None);
                 }
                 catch (UnauthorizedAccessException) when (attempt < MaxFileOperationRetries)
                 {
-                    ReleasePendingSqliteHandles(attempt);
+                    await ReleasePendingSqliteHandlesAsync(attempt, CancellationToken.None);
                 }
             }
         }
@@ -3291,13 +3295,17 @@ public class BackupService : IBackupService
         }
     }
 
-    private static void ReleasePendingSqliteHandles(int attempt)
+    private static async Task ReleasePendingSqliteHandlesAsync(int attempt, CancellationToken cancellationToken)
     {
+        // Audited GC.Collect justification (Sprint 29A):
+        // Executed ONLY inside the IOException/UnauthorizedAccessException retry path (never on the happy path)
+        // when Windows still holds a native SQLite SafeHandle for .db/-wal/-shm after ClearAllPools().
+        // Finalizing uncollected SQLite handles is required before Windows permits atomic file move/delete.
         SqliteConnection.ClearAllPools();
         GC.Collect();
         GC.WaitForPendingFinalizers();
         SqliteConnection.ClearAllPools();
-        Thread.Sleep(attempt * 100);
+        await Task.Delay(attempt * FileRetryDelayStepMs, cancellationToken);
     }
 
     private static void TryDeleteSidecarFilesQuietly(string databasePath)
@@ -3355,7 +3363,7 @@ public class BackupService : IBackupService
                 PerformedById = actor.Id,
                 PerformedBy = null!,
                 PerformedByName = actor.Name,
-                Timestamp = DateTime.Now,
+                Timestamp = _timeProvider.GetLocalNow().DateTime,
                 OldValues = null,
                 NewValues = JsonSerializer.Serialize(newValuesPayload, ReadableAuditJsonOptions)
             });
@@ -3417,7 +3425,7 @@ public class BackupService : IBackupService
                 PerformedById = actor.Id,
                 PerformedBy = null!,
                 PerformedByName = actor.Name,
-                Timestamp = DateTime.Now,
+                Timestamp = _timeProvider.GetLocalNow().DateTime,
                 OldValues = null,
                 NewValues = JsonSerializer.Serialize(new
                 {
@@ -3526,7 +3534,7 @@ public class BackupService : IBackupService
 
         if (unmatchedFolderNames.Count > 0)
         {
-            var previewFolders = string.Join("، ", unmatchedFolderNames.Take(5));
+            var previewFolders = string.Join("، ", unmatchedFolderNames.Take(MaxPreviewUnmatchedFolders));
             var moreText = unmatchedFolderNames.Count > 5
                 ? $" (+{unmatchedFolderNames.Count - 5} أخرى)"
                 : string.Empty;
@@ -3767,7 +3775,7 @@ public class BackupService : IBackupService
         return unmatched;
     }
 
-    private (int ArchivedCount, string? ArchiveDirectory, List<string> ArchivedFolderNames) ArchiveUnmatchedCaseFolders(
+    private async Task<(int ArchivedCount, string? ArchiveDirectory, List<string> ArchivedFolderNames)> ArchiveUnmatchedCaseFoldersAsync(
         IEnumerable<string> directoriesToScan,
         HashSet<int> validRestoredCaseIds,
         string targetAttachmentsRoot,
@@ -3810,7 +3818,7 @@ public class BackupService : IBackupService
 
                     if (archiveDir == null)
                     {
-                        var timestamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
+                        var timestamp = _timeProvider.GetLocalNow().DateTime.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
                         var candidateArchive = Path.Combine(targetAttachmentsRoot, $"{ArchivedRestoreFolderPrefix}{timestamp}");
                         var suffix = 1;
                         while (Directory.Exists(candidateArchive))
@@ -3833,7 +3841,7 @@ public class BackupService : IBackupService
 
                     try
                     {
-                        MoveDirectoryWithRetry(caseDir, destPath);
+                        await MoveDirectoryWithRetryAsync(caseDir, destPath, cancellationToken);
                         archivedNames.Add(Path.GetFileName(destPath));
                     }
                     catch (Exception moveEx)

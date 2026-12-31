@@ -1,20 +1,15 @@
-using ClosedXML.Excel;
 using CustomerIssuesManager.Core.Data;
 using CustomerIssuesManager.Core.Models;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using System.Collections.Concurrent;
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Text.Encodings.Web;
-using System.Text.Json;
-using System;
-using System.Globalization;
 
 namespace CustomerIssuesManager.Core.Services
 {
@@ -22,427 +17,126 @@ namespace CustomerIssuesManager.Core.Services
     {
         public const int MaxCaseTitleLength = 200;
         public const int MaxManualReferenceNumberLength = 100;
-        private const string SolvedStatus = "تم حلها";
-        private const string ClosedStatus = "مغلقة";
-        private const int IdQueryBatchSize = 500;
-
-        private static bool IsSolvedStatus(string? status) =>
-            string.Equals(status?.Trim(), SolvedStatus, StringComparison.Ordinal);
-
-        private static bool IsClosedStatus(string? status) =>
-            string.Equals(status?.Trim(), ClosedStatus, StringComparison.Ordinal);
-
-        private static bool IsValidDate(DateTime? value) =>
-            value.HasValue && value.Value != DateTime.MinValue && value.Value.Year > 1;
-
-        private static readonly JsonSerializerOptions ReadableAuditJsonOptions = new()
-        {
-            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-        };
-
-        private static string SerializeCaseAuditSnapshot(Case caseEntity)
-        {
-            var snapshot = new
-            {
-                caseEntity.Id,
-                caseEntity.CaseNumber,
-                caseEntity.CustomerName,
-                caseEntity.Title,
-                caseEntity.SubscriberNumber,
-                caseEntity.CustomerId,
-                caseEntity.Phone,
-                caseEntity.Address,
-                caseEntity.CategoryId,
-                caseEntity.Status,
-                Priority = CasePriorities.Normalize(caseEntity.Priority),
-                caseEntity.ProblemDescription,
-                caseEntity.ActionsTaken,
-                caseEntity.LastMeterReading,
-                caseEntity.LastReadingDate,
-                caseEntity.DebtAmount,
-                caseEntity.ReceivedDate,
-                caseEntity.CreatedDate,
-                caseEntity.CreatedById,
-                caseEntity.ModifiedDate,
-                caseEntity.ModifiedById,
-                caseEntity.SolvedDate,
-                caseEntity.SolvedById,
-                caseEntity.ResponsibleEmployeeId
-            };
-
-            return JsonSerializer.Serialize(snapshot, ReadableAuditJsonOptions);
-        }
-
-        private const int MaxCorrespondenceSequenceRetries = 5;
-        private const int MaxCaseNumberRetries = 5;
+        private const int MaxCustomerNameLength = 200;
+        private const int MaxSubscriberNumberLength = 64;
+        private const int MaxCustomerPhoneLength = 50;
+        private const int MaxCustomerAddressLength = 500;
+        private const int MaxCustomerNotesLength = 1000;
+        private const int IdQueryBatchSize = CaseSequenceHelper.IdQueryBatchSize;
         public const string DefaultCategoryColorCode = "#1D4ED8";
         public const string LastActiveCategoryGuardMessage =
             "لا يمكن تعطيل أو حذف آخر تصنيف نشط في النظام. يجب أن يظل تصنيف واحد نشط على الأقل.";
-        private static readonly ConcurrentDictionary<string, SemaphoreSlim> CorrespondenceSequenceLocks =
-            new(StringComparer.OrdinalIgnoreCase);
-        private static readonly ConcurrentDictionary<string, SemaphoreSlim> CaseNumberSequenceLocks =
-            new(StringComparer.OrdinalIgnoreCase);
-        private static readonly ConcurrentDictionary<string, SemaphoreSlim> CategoryOperationLocks =
-            new(StringComparer.OrdinalIgnoreCase);
 
         private readonly IDbContextFactory<AppDbContext>? _contextFactory;
         private readonly AppDbContext? _sharedContext;
         private IFileManagerService? _fileManagerService;
         private readonly ICurrentUserSession? _currentUserSession;
+        private readonly ILoggingService? _loggingService;
+        private readonly TimeProvider _timeProvider;
+
+        private ICorrespondenceService? _correspondenceService;
+        private ICaseExportService? _caseExportService;
+        private ICaseStatisticsService? _caseStatisticsService;
+        private IRecycleBinService? _recycleBinService;
 
         [ActivatorUtilitiesConstructor]
         public CaseService(
             IDbContextFactory<AppDbContext> contextFactory,
             IFileManagerService? fileManagerService = null,
-            ICurrentUserSession? currentUserSession = null)
+            ICurrentUserSession? currentUserSession = null,
+            ICorrespondenceService? correspondenceService = null,
+            ICaseExportService? caseExportService = null,
+            ICaseStatisticsService? caseStatisticsService = null,
+            IRecycleBinService? recycleBinService = null,
+            ILoggingService? loggingService = null,
+            TimeProvider? timeProvider = null)
         {
             _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
             _fileManagerService = fileManagerService;
             _currentUserSession = currentUserSession;
+            _correspondenceService = correspondenceService;
+            _caseExportService = caseExportService;
+            _caseStatisticsService = caseStatisticsService;
+            _recycleBinService = recycleBinService;
+            _loggingService = loggingService;
+            _timeProvider = timeProvider ?? TimeProvider.System;
         }
 
         public CaseService(
             AppDbContext context,
             IFileManagerService? fileManagerService = null,
-            ICurrentUserSession? currentUserSession = null)
+            ICurrentUserSession? currentUserSession = null,
+            ILoggingService? loggingService = null,
+            TimeProvider? timeProvider = null)
         {
             _sharedContext = context ?? throw new ArgumentNullException(nameof(context));
             _fileManagerService = fileManagerService;
             _currentUserSession = currentUserSession;
+            _loggingService = loggingService;
+            _timeProvider = timeProvider ?? TimeProvider.System;
         }
 
-        private IFileManagerService GetFileManagerService()
-        {
-            return _fileManagerService ??= new FileManagerService();
-        }
+        private IFileManagerService GetFileManagerService() =>
+            _fileManagerService ??= new FileManagerService(timeProvider: _timeProvider);
 
-        private ValueTask<DbContextLease> AcquireContextAsync(CancellationToken cancellationToken = default)
-        {
-            return DbContextLease.AcquireAsync(_contextFactory, _sharedContext, cancellationToken);
-        }
+        private ICorrespondenceService GetCorrespondenceService() =>
+            _correspondenceService ??= _contextFactory != null
+                ? new CorrespondenceService(_contextFactory, _currentUserSession, _loggingService, _timeProvider)
+                : new CorrespondenceService(_sharedContext!, _currentUserSession, _loggingService, _timeProvider);
 
-        private int ResolveAuthenticatedActorId(int requestedActorId)
-        {
-            if (_currentUserSession != null)
-            {
-                if (!_currentUserSession.IsAuthenticated || _currentUserSession.CurrentUserId is not int sessionUserId)
-                {
-                    throw new UnauthorizedAccessException("يجب تسجيل الدخول أولاً لتنفيذ هذه العملية.");
-                }
+        private ICaseExportService GetCaseExportService() =>
+            _caseExportService ??= _contextFactory != null
+                ? new CaseExportService(_contextFactory, _currentUserSession, _timeProvider)
+                : new CaseExportService(_sharedContext!, _currentUserSession, _timeProvider);
 
-                return sessionUserId;
-            }
+        private ICaseStatisticsService GetCaseStatisticsService() =>
+            _caseStatisticsService ??= _contextFactory != null
+                ? new CaseStatisticsService(_contextFactory, _timeProvider)
+                : new CaseStatisticsService(_sharedContext!, _timeProvider);
 
-            return requestedActorId;
-        }
+        private IRecycleBinService GetRecycleBinService() =>
+            _recycleBinService ??= _contextFactory != null
+                ? new RecycleBinService(_contextFactory, GetFileManagerService(), _currentUserSession, _loggingService, _timeProvider)
+                : new RecycleBinService(_sharedContext!, GetFileManagerService(), _currentUserSession, _loggingService, _timeProvider);
 
-        private int? ResolveAuthenticatedOptionalActorId(int? requestedActorId)
-        {
-            if (_currentUserSession != null)
-            {
-                if (!_currentUserSession.IsAuthenticated || _currentUserSession.CurrentUserId is not int sessionUserId)
-                {
-                    throw new UnauthorizedAccessException("يجب تسجيل الدخول أولاً لتنفيذ هذه العملية.");
-                }
+        private ValueTask<DbContextLease> AcquireContextAsync(CancellationToken cancellationToken = default) =>
+            DbContextLease.AcquireAsync(_contextFactory, _sharedContext, cancellationToken);
 
-                return sessionUserId;
-            }
+        private static bool IsSolvedStatus(string? status) => CaseStatuses.IsSolved(status);
+        private static bool IsClosedStatus(string? status) => CaseStatuses.IsClosed(status);
+        private static bool IsValidDate(DateTime? value) => CaseAuditSerializer.IsValidDate(value);
 
-            return requestedActorId;
-        }
+        private static JsonSerializerOptions ReadableAuditJsonOptions => CaseAuditSerializer.ReadableAuditJsonOptions;
 
-        private static string GetCorrespondenceLockKey(AppDbContext context)
-        {
-            var connectionString = context.Database.GetConnectionString();
-            if (!string.IsNullOrWhiteSpace(connectionString))
-            {
-                try
-                {
-                    var builder = new SqliteConnectionStringBuilder(connectionString);
-                    var dataSource = builder.DataSource?.Trim();
-                    if (!string.IsNullOrWhiteSpace(dataSource))
-                    {
-                        if (string.Equals(dataSource, ":memory:", StringComparison.OrdinalIgnoreCase) ||
-                            dataSource.StartsWith("file::memory:", StringComparison.OrdinalIgnoreCase) ||
-                            builder.Mode == SqliteOpenMode.Memory)
-                        {
-                            return $"memory:{context.Database.GetDbConnection().GetHashCode()}";
-                        }
+        private static string SerializeCaseAuditSnapshot(Case caseEntity) =>
+            CaseAuditSerializer.SerializeCaseAuditSnapshot(caseEntity);
 
-                        if (!dataSource.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
-                        {
-                            try
-                            {
-                                return Path.GetFullPath(dataSource);
-                            }
-                            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-                            {
-                                return dataSource;
-                            }
-                        }
+        private int ResolveAuthenticatedActorId(int requestedActorId) =>
+            CaseAuditSerializer.ResolveAuthenticatedActorId(_currentUserSession, requestedActorId);
 
-                        return dataSource;
-                    }
-                }
-                catch
-                {
-                    return connectionString.Trim();
-                }
-            }
+        private int? ResolveAuthenticatedOptionalActorId(int? requestedActorId) =>
+            CaseAuditSerializer.ResolveAuthenticatedOptionalActorId(_currentUserSession, requestedActorId);
 
-            return $"connection:{context.Database.GetDbConnection().GetHashCode()}";
-        }
+        private Task<Employee?> ResolveAuditActorAsync(AppDbContext context, int? preferredActorId) =>
+            CaseAuditSerializer.ResolveAuditActorAsync(context, _currentUserSession, preferredActorId);
 
-        private static string BuildCaseSequenceKey(int year, int month) =>
-            string.Create(CultureInfo.InvariantCulture, $"CASE:{year:D4}-{month:D2}");
+        private static string? NormalizeOptionalText(string? value) =>
+            CaseAuditSerializer.NormalizeOptionalText(value);
 
-        private static string BuildCorrespondenceYearSequenceKey(int year) =>
-            string.Create(CultureInfo.InvariantCulture, $"CORR:{year:D4}");
+        private static string? NormalizeOptionalTextWithMaxLength(string? value, int maxLength, string fieldLabel) =>
+            CaseAuditSerializer.NormalizeOptionalTextWithMaxLength(value, maxLength, fieldLabel);
 
-        private static string BuildCaseCorrespondenceSequenceKey(int caseId) =>
-            string.Create(CultureInfo.InvariantCulture, $"CASE_CORR:{caseId}");
+        private static DateTime? NormalizeOptionalDate(DateTime? value) =>
+            CaseAuditSerializer.NormalizeOptionalDate(value);
 
-        private static bool TryParseLeadingPositiveInt(string? text, out int value)
-        {
-            value = 0;
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                return false;
-            }
+        internal static string FormatExportDate(DateTime? date) =>
+            CaseExportService.FormatExportDate(date);
 
-            var trimmed = text.Trim();
-            int len = 0;
-            while (len < trimmed.Length && trimmed[len] >= '0' && trimmed[len] <= '9')
-            {
-                len++;
-            }
+        internal static bool StartsWithFormulaTrigger(string? value) =>
+            CaseExportService.StartsWithFormulaTrigger(value);
 
-            return len > 0 &&
-                   int.TryParse(trimmed[..len], NumberStyles.Integer, CultureInfo.InvariantCulture, out value) &&
-                   value > 0;
-        }
-
-        private static async Task<SequenceCounter> UpsertSequenceCounterAsync(
-            AppDbContext context,
-            string sequenceKey,
-            int year,
-            int lastValue,
-            DateTime now)
-        {
-            var counter = await context.SequenceCounters
-                .FirstOrDefaultAsync(sc => sc.SequenceKey == sequenceKey);
-
-            if (counter == null)
-            {
-                counter = new SequenceCounter
-                {
-                    SequenceKey = sequenceKey,
-                    Year = year,
-                    LastValue = lastValue,
-                    UpdatedAt = now
-                };
-                context.SequenceCounters.Add(counter);
-            }
-            else
-            {
-                counter.Year = year;
-                if (lastValue > counter.LastValue)
-                {
-                    counter.LastValue = lastValue;
-                }
-                counter.UpdatedAt = now;
-            }
-
-            return counter;
-        }
-
-        private static async Task<(string CaseNumber, SequenceCounter Counter)> AllocateNextCaseNumberAsync(
-            AppDbContext context,
-            int year,
-            int month,
-            DateTime now)
-        {
-            var prefix = CaseNumberHelper.FormatPrefix(year, month);
-            var existingNumbers = await context.Cases
-                .IgnoreQueryFilters()
-                .AsNoTracking()
-                .Where(c => c.CaseNumber != null && c.CaseNumber.StartsWith(prefix))
-                .Select(c => c.CaseNumber!)
-                .ToListAsync();
-
-            var existingSet = new HashSet<string>(existingNumbers, StringComparer.Ordinal);
-            var maxSequence = 0;
-
-            foreach (var existingNumber in existingNumbers)
-            {
-                if (!string.IsNullOrWhiteSpace(existingNumber) &&
-                    existingNumber.StartsWith(prefix, StringComparison.Ordinal))
-                {
-                    var suffix = existingNumber[prefix.Length..];
-                    if (TryParseLeadingPositiveInt(suffix, out var parsed) && parsed > maxSequence)
-                    {
-                        maxSequence = parsed;
-                    }
-                }
-            }
-
-            var seqKey = BuildCaseSequenceKey(year, month);
-            var existingCounter = await context.SequenceCounters
-                .AsNoTracking()
-                .FirstOrDefaultAsync(sc => sc.SequenceKey == seqKey);
-            if (existingCounter != null && existingCounter.LastValue > maxSequence)
-            {
-                maxSequence = existingCounter.LastValue;
-            }
-
-            var nextSequence = maxSequence + 1;
-            var candidate = CaseNumberHelper.Format(year, month, nextSequence);
-            while (existingSet.Contains(candidate))
-            {
-                nextSequence++;
-                candidate = CaseNumberHelper.Format(year, month, nextSequence);
-            }
-
-            var trackedCounter = await UpsertSequenceCounterAsync(context, seqKey, year, nextSequence, now);
-            return (candidate, trackedCounter);
-        }
-
-        private static async Task<string> PreviewNextYearlySequenceNumberAsync(AppDbContext context, int year)
-        {
-            var yearPrefix = $"{year:D4}-";
-            var existingNumbers = await context.Correspondences
-                .IgnoreQueryFilters()
-                .AsNoTracking()
-                .Where(c => c.SentDate.Year == year || c.YearlySequenceNumber.StartsWith(yearPrefix))
-                .Select(c => c.YearlySequenceNumber)
-                .ToListAsync();
-
-            var existingSet = new HashSet<string>(existingNumbers, StringComparer.Ordinal);
-            var maxSequence = 0;
-
-            foreach (var existingNumber in existingNumbers)
-            {
-                if (!string.IsNullOrWhiteSpace(existingNumber) &&
-                    existingNumber.StartsWith(yearPrefix, StringComparison.Ordinal))
-                {
-                    var suffix = existingNumber[yearPrefix.Length..];
-                    if (TryParseLeadingPositiveInt(suffix, out var parsed) && parsed > maxSequence)
-                    {
-                        maxSequence = parsed;
-                    }
-                }
-            }
-
-            var seqKey = BuildCorrespondenceYearSequenceKey(year);
-            var existingCounter = await context.SequenceCounters
-                .AsNoTracking()
-                .FirstOrDefaultAsync(sc => sc.SequenceKey == seqKey);
-            if (existingCounter != null && existingCounter.LastValue > maxSequence)
-            {
-                maxSequence = existingCounter.LastValue;
-            }
-
-            var nextSequence = maxSequence + 1;
-            var candidate = $"{year:D4}-{nextSequence:D4}";
-            while (existingSet.Contains(candidate))
-            {
-                nextSequence++;
-                candidate = $"{year:D4}-{nextSequence:D4}";
-            }
-
-            return candidate;
-        }
-
-        private static async Task<(string YearlyNumber, SequenceCounter Counter)> AllocateNextYearlySequenceNumberAsync(
-            AppDbContext context,
-            int year,
-            DateTime now)
-        {
-            var yearPrefix = $"{year:D4}-";
-            var existingNumbers = await context.Correspondences
-                .IgnoreQueryFilters()
-                .AsNoTracking()
-                .Where(c => c.SentDate.Year == year || c.YearlySequenceNumber.StartsWith(yearPrefix))
-                .Select(c => c.YearlySequenceNumber)
-                .ToListAsync();
-
-            var existingSet = new HashSet<string>(existingNumbers, StringComparer.Ordinal);
-            var maxSequence = 0;
-
-            foreach (var existingNumber in existingNumbers)
-            {
-                if (!string.IsNullOrWhiteSpace(existingNumber) &&
-                    existingNumber.StartsWith(yearPrefix, StringComparison.Ordinal))
-                {
-                    var suffix = existingNumber[yearPrefix.Length..];
-                    if (TryParseLeadingPositiveInt(suffix, out var parsed) && parsed > maxSequence)
-                    {
-                        maxSequence = parsed;
-                    }
-                }
-            }
-
-            var seqKey = BuildCorrespondenceYearSequenceKey(year);
-            var existingCounter = await context.SequenceCounters
-                .AsNoTracking()
-                .FirstOrDefaultAsync(sc => sc.SequenceKey == seqKey);
-            if (existingCounter != null && existingCounter.LastValue > maxSequence)
-            {
-                maxSequence = existingCounter.LastValue;
-            }
-
-            var nextSequence = maxSequence + 1;
-            var candidate = $"{year:D4}-{nextSequence:D4}";
-            while (existingSet.Contains(candidate))
-            {
-                nextSequence++;
-                candidate = $"{year:D4}-{nextSequence:D4}";
-            }
-
-            var trackedCounter = await UpsertSequenceCounterAsync(context, seqKey, year, nextSequence, now);
-            return (candidate, trackedCounter);
-        }
-
-        private static async Task<(int CaseSequence, SequenceCounter Counter)> AllocateNextCaseCorrespondenceSequenceAsync(
-            AppDbContext context,
-            int caseId,
-            DateTime now)
-        {
-            var maxCaseSequence = await context.Correspondences
-                .IgnoreQueryFilters()
-                .AsNoTracking()
-                .Where(c => c.CaseId == caseId)
-                .Select(c => (int?)c.CaseSequenceNumber)
-                .MaxAsync() ?? 0;
-
-            var seqKey = BuildCaseCorrespondenceSequenceKey(caseId);
-            var existingCounter = await context.SequenceCounters
-                .AsNoTracking()
-                .FirstOrDefaultAsync(sc => sc.SequenceKey == seqKey);
-            if (existingCounter != null && existingCounter.LastValue > maxCaseSequence)
-            {
-                maxCaseSequence = existingCounter.LastValue;
-            }
-
-            var nextSeq = maxCaseSequence + 1;
-            var trackedCounter = await UpsertSequenceCounterAsync(context, seqKey, 0, nextSeq, now);
-            return (nextSeq, trackedCounter);
-        }
-
-        private static bool IsTransientSqliteConcurrencyException(Exception ex)
-        {
-            if (ex is SqliteException sqliteEx)
-            {
-                return sqliteEx.SqliteErrorCode is 5 or 6 or 19; // SQLITE_BUSY, SQLITE_LOCKED, SQLITE_CONSTRAINT
-            }
-
-            if (ex is DbUpdateException dbUpdateEx && dbUpdateEx.InnerException is SqliteException innerSqliteEx)
-            {
-                return innerSqliteEx.SqliteErrorCode is 5 or 6 or 19;
-            }
-
-            return false;
-        }
+        internal static string SanitizeXmlString(string? value) =>
+            CaseExportService.SanitizeXmlString(value);
 
         public async Task<IEnumerable<Case>> GetAllCasesAsync()
         {
@@ -468,7 +162,7 @@ namespace CustomerIssuesManager.Core.Services
                 .Include(c => c.ModifiedBy)
                 .Include(c => c.SolvedBy)
                 .Include(c => c.ResponsibleEmployee)
-                .Where(c => c.Status != SolvedStatus && c.Status != ClosedStatus)
+                .Where(c => c.Status != CaseStatuses.Solved && c.Status != CaseStatuses.Closed)
                 .OrderByDescending(c => c.CreatedDate)
                 .ToListAsync();
         }
@@ -520,14 +214,14 @@ namespace CustomerIssuesManager.Core.Services
             string lockKey;
             await using (var probeLease = await AcquireContextAsync())
             {
-                lockKey = GetCorrespondenceLockKey(probeLease.Context);
+                lockKey = CaseDatabaseLocks.GetDatabaseLockKey(probeLease.Context);
             }
 
-            var dbLock = CaseNumberSequenceLocks.GetOrAdd(lockKey, _ => new SemaphoreSlim(1, 1));
+            var dbLock = CaseDatabaseLocks.CaseNumberSequenceLocks.GetOrAdd(lockKey, _ => new SemaphoreSlim(1, 1));
             await dbLock.WaitAsync();
             try
             {
-                for (int attempt = 1; attempt <= MaxCaseNumberRetries; attempt++)
+                for (int attempt = 1; attempt <= CaseSequenceHelper.MaxCaseNumberRetries; attempt++)
                 {
                     await using var lease = await AcquireContextAsync();
                     var context = lease.Context;
@@ -558,7 +252,7 @@ namespace CustomerIssuesManager.Core.Services
                     Customer? createdCustomer = null;
                     try
                     {
-                        var now = System.DateTime.Now;
+                        var now = _timeProvider.GetLocalNow().DateTime;
                         if (!newCase.CreatedDate.HasValue)
                         {
                             newCase.CreatedDate = now;
@@ -577,7 +271,7 @@ namespace CustomerIssuesManager.Core.Services
                         newCase.Customer = null;
 
                         var (caseYear, caseMonth) = CaseNumberHelper.ResolveYearMonth(newCase.CreatedDate, now);
-                        var (allocatedCaseNumber, counter) = await AllocateNextCaseNumberAsync(context, caseYear, caseMonth, now);
+                        var (allocatedCaseNumber, counter) = await CaseSequenceHelper.AllocateNextCaseNumberAsync(context, caseYear, caseMonth, now);
                         allocatedCounter = counter;
                         newCase.CaseNumber = allocatedCaseNumber;
                         newCase.RowVersion = 1;
@@ -644,7 +338,7 @@ namespace CustomerIssuesManager.Core.Services
                             PerformedById = creatorId,
                             PerformedBy = creator,
                             PerformedByName = creator.Name,
-                            Timestamp = System.DateTime.Now,
+                            Timestamp = _timeProvider.GetLocalNow().DateTime,
                             NewValues = SerializeCaseAuditSnapshot(newCase)
                         };
                         context.AuditLogs.Add(auditLog);
@@ -658,19 +352,14 @@ namespace CustomerIssuesManager.Core.Services
 
                         return newCase;
                     }
-                    catch (Exception ex) when (attempt < MaxCaseNumberRetries && IsTransientSqliteConcurrencyException(ex))
+                    catch (Exception ex) when (attempt < CaseSequenceHelper.MaxCaseNumberRetries &&
+                                               CaseSequenceHelper.IsTransientSqliteConcurrencyException(ex))
                     {
-                        if (transaction != null)
-                        {
-                            try
-                            {
-                                await transaction.RollbackAsync();
-                            }
-                            catch
-                            {
-                                // Preserve retry flow if rollback fails on a closed/aborted transaction
-                            }
-                        }
+                        await TransactionRollbackHelper.RollbackSafelyAsync(
+                            transaction,
+                            ex,
+                            nameof(CreateCaseAsync),
+                            _loggingService);
 
                         if (_contextFactory == null)
                         {
@@ -691,22 +380,15 @@ namespace CustomerIssuesManager.Core.Services
 
                         newCase.Id = 0;
                         newCase.CaseNumber = null;
-                        await Task.Delay(attempt * 25);
+                        await Task.Delay(attempt * CaseSequenceHelper.TransientRetryDelayStepMs);
                     }
-                    catch
+                    catch (Exception ex)
                     {
-                        if (transaction != null)
-                        {
-                            try
-                            {
-                                await transaction.RollbackAsync();
-                            }
-                            catch
-                            {
-                                // Preserve original exception
-                            }
-                        }
-
+                        await TransactionRollbackHelper.RollbackSafelyAsync(
+                            transaction,
+                            ex,
+                            nameof(CreateCaseAsync),
+                            _loggingService);
                         throw;
                     }
                 }
@@ -784,7 +466,7 @@ namespace CustomerIssuesManager.Core.Services
             var normalizedTitle = NormalizeOptionalTextWithMaxLength(caseToUpdate.Title, MaxCaseTitleLength, "عنوان القضية");
             var originalPriority = CasePriorities.Normalize(originalCase.Priority);
             var normalizedNewPriority = CasePriorities.Normalize(caseToUpdate.Priority);
-            var now = System.DateTime.Now;
+            var now = _timeProvider.GetLocalNow().DateTime;
             var wasSolved = IsSolvedStatus(originalCase.Status);
             var isNowSolved = IsSolvedStatus(caseToUpdate.Status);
             var isNowClosed = IsClosedStatus(caseToUpdate.Status);
@@ -1005,7 +687,7 @@ namespace CustomerIssuesManager.Core.Services
                     throw new ArgumentException($"Employee with ID {deleterId} not found", nameof(deleterId));
 
                 var oldValues = SerializeCaseAuditSnapshot(caseToDelete);
-                var now = System.DateTime.Now;
+                var now = _timeProvider.GetLocalNow().DateTime;
 
                 // Soft-delete: keep DB row and managed attachment files intact until Admin permanently deletes from Recycle Bin
                 caseToDelete.IsDeleted = true;
@@ -1043,20 +725,13 @@ namespace CustomerIssuesManager.Core.Services
                     await transaction.CommitAsync();
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                if (transaction != null)
-                {
-                    try
-                    {
-                        await transaction.RollbackAsync();
-                    }
-                    catch
-                    {
-                        // Preserve original exception
-                    }
-                }
-
+                await TransactionRollbackHelper.RollbackSafelyAsync(
+                    transaction,
+                    ex,
+                    nameof(DeleteCaseAsync),
+                    _loggingService);
                 throw;
             }
         }
@@ -1126,7 +801,7 @@ namespace CustomerIssuesManager.Core.Services
                         PerformedById = resolvedActor.Id,
                         PerformedBy = null!,
                         PerformedByName = resolvedActor.Name,
-                        Timestamp = DateTime.Now,
+                        Timestamp = _timeProvider.GetLocalNow().DateTime,
                         OldValues = null,
                         NewValues = JsonSerializer.Serialize(new
                         {
@@ -1152,20 +827,13 @@ namespace CustomerIssuesManager.Core.Services
 
                 return attachment;
             }
-            catch
+            catch (Exception ex)
             {
-                if (transaction != null)
-                {
-                    try
-                    {
-                        await transaction.RollbackAsync();
-                    }
-                    catch
-                    {
-                        // Preserve original exception
-                    }
-                }
-
+                await TransactionRollbackHelper.RollbackSafelyAsync(
+                    transaction,
+                    ex,
+                    nameof(AddAttachmentAsync),
+                    _loggingService);
                 throw;
             }
         }
@@ -1243,7 +911,7 @@ namespace CustomerIssuesManager.Core.Services
 
                 attachment.CaseId = targetCaseId;
 
-                var now = DateTime.Now;
+                var now = _timeProvider.GetLocalNow().DateTime;
                 string sourceCustomerName = !string.IsNullOrWhiteSpace(sourceCase?.CustomerName)
                     ? sourceCase.CustomerName
                     : $"قضية #{sourceCaseId}";
@@ -1308,19 +976,13 @@ namespace CustomerIssuesManager.Core.Services
 
                 return attachment;
             }
-            catch
+            catch (Exception ex)
             {
-                if (transaction != null)
-                {
-                    try
-                    {
-                        await transaction.RollbackAsync();
-                    }
-                    catch
-                    {
-                        // Preserve original exception
-                    }
-                }
+                await TransactionRollbackHelper.RollbackSafelyAsync(
+                    transaction,
+                    ex,
+                    nameof(MoveAttachmentToCaseAsync),
+                    _loggingService);
 
                 // Restore tracked entity state if reusing a legacy shared DbContext
                 if (_contextFactory == null)
@@ -1361,610 +1023,43 @@ namespace CustomerIssuesManager.Core.Services
             }
         }
 
-        private static string? NormalizeOptionalText(string? value)
-        {
-            return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-        }
 
-        private static string? NormalizeOptionalTextWithMaxLength(string? value, int maxLength, string fieldLabel)
-        {
-            var normalized = NormalizeOptionalText(value);
-            if (normalized != null && normalized.Length > maxLength)
-            {
-                throw new ArgumentException($"{fieldLabel} لا يمكن أن يزيد عن {maxLength} حرف.");
-            }
+        // Delegated to ICorrespondenceService (zero duplicated logic; never acquires locks here)
+        public Task<Correspondence> AddCorrespondenceAsync(Correspondence correspondence) =>
+            GetCorrespondenceService().AddCorrespondenceAsync(correspondence);
 
-            return normalized;
-        }
-
-        private static DateTime? NormalizeOptionalDate(DateTime? value)
-        {
-            return value.HasValue && value.Value != DateTime.MinValue && value.Value.Year > 1
-                ? value.Value
-                : null;
-        }
-
-        public Task<Correspondence> AddCorrespondenceAsync(Correspondence correspondence)
-        {
-            if (correspondence == null)
-                throw new ArgumentNullException(nameof(correspondence));
-
-            return AddCorrespondenceAsync(correspondence, correspondence.CreatedById, correspondence.CreatedById);
-        }
-
-        public async Task<Correspondence> AddCorrespondenceAsync(
+        public Task<Correspondence> AddCorrespondenceAsync(
             Correspondence correspondence,
             int modifierId,
-            int? authorEmployeeId = null)
-        {
-            if (correspondence == null)
-                throw new ArgumentNullException(nameof(correspondence));
+            int? authorEmployeeId = null) =>
+            GetCorrespondenceService().AddCorrespondenceAsync(correspondence, modifierId, authorEmployeeId);
 
-            modifierId = ResolveAuthenticatedActorId(modifierId);
+        public Task<Correspondence> UpdateCorrespondenceAsync(Correspondence correspondenceToUpdate, int modifierId) =>
+            GetCorrespondenceService().UpdateCorrespondenceAsync(correspondenceToUpdate, modifierId);
 
-            int resolvedAuthorId = authorEmployeeId ?? correspondence.CreatedById;
-            if (resolvedAuthorId <= 0)
-                throw new ArgumentException("يرجى اختيار كاتب مراسلة صحيح.", nameof(authorEmployeeId));
-
-            if (modifierId <= 0)
-                throw new ArgumentException("تعذر تحديد الموظف المنفذ للعملية.", nameof(modifierId));
-
-            correspondence.ManualReferenceNumber = NormalizeOptionalTextWithMaxLength(
-                correspondence.ManualReferenceNumber,
-                MaxManualReferenceNumberLength,
-                "رقم المراسلة الورقي / المرجعي");
-            correspondence.Sender = NormalizeOptionalText(correspondence.Sender);
-            correspondence.Receiver = NormalizeOptionalText(correspondence.Receiver);
-            correspondence.Subject = NormalizeOptionalText(correspondence.Subject);
-            correspondence.MessageContent = correspondence.MessageContent?.Trim() ?? string.Empty;
-            correspondence.DateReceived = NormalizeOptionalDate(correspondence.DateReceived);
-            correspondence.ResponseContent = NormalizeOptionalText(correspondence.ResponseContent);
-            correspondence.ResponseDate = NormalizeOptionalDate(correspondence.ResponseDate);
-            correspondence.ExpectedReplyDate = correspondence.RequiresReply
-                ? NormalizeOptionalDate(correspondence.ExpectedReplyDate)
-                : null;
-
-            var effectiveSentDateForValidation = correspondence.SentDate != default && correspondence.SentDate.Year > 1900
-                ? correspondence.SentDate.Date
-                : DateTime.Today;
-            if (correspondence.RequiresReply &&
-                correspondence.ExpectedReplyDate.HasValue &&
-                correspondence.ExpectedReplyDate.Value.Date < effectiveSentDateForValidation)
-            {
-                throw new ArgumentException(
-                    "موعد الرد المتوقع لا يمكن أن يكون أقدم من تاريخ الإرسال.",
-                    nameof(correspondence));
-            }
-
-            string lockKey;
-            await using (var probeLease = await AcquireContextAsync())
-            {
-                lockKey = GetCorrespondenceLockKey(probeLease.Context);
-            }
-
-            var dbLock = CorrespondenceSequenceLocks.GetOrAdd(lockKey, _ => new SemaphoreSlim(1, 1));
-            await dbLock.WaitAsync();
-            try
-            {
-                for (int attempt = 1; attempt <= MaxCorrespondenceSequenceRetries; attempt++)
-                {
-                    await using var lease = await AcquireContextAsync();
-                    var context = lease.Context;
-
-                    var author = await context.Employees
-                        .AsNoTracking()
-                        .FirstOrDefaultAsync(e => e.Id == resolvedAuthorId);
-                    if (author == null)
-                        throw new ArgumentException($"كاتب المراسلة رقم {resolvedAuthorId} غير موجود في قاعدة البيانات.", nameof(authorEmployeeId));
-                    if (!author.IsActive)
-                        throw new ArgumentException($"لا يمكن تعيين الموظف غير النشط '{author.Name}' ككاتب لمراسلة جديدة.", nameof(authorEmployeeId));
-
-                    var modifier = await context.Employees.FindAsync(modifierId);
-                    if (modifier == null)
-                        throw new ArgumentException($"الموظف رقم {modifierId} غير موجود في قاعدة البيانات.", nameof(modifierId));
-
-                    var startedTransaction = context.Database.CurrentTransaction == null;
-                    await using var transaction = startedTransaction
-                        ? await context.Database.BeginTransactionAsync()
-                        : null;
-
-                    AuditLog? auditLog = null;
-                    SequenceCounter? yearlyCounter = null;
-                    SequenceCounter? caseCorrCounter = null;
-                    try
-                    {
-                        var targetCaseExists = await context.Cases
-                            .AsNoTracking()
-                            .AnyAsync(c => c.Id == correspondence.CaseId);
-                        if (!targetCaseExists)
-                        {
-                            throw new ArgumentException($"القضية رقم {correspondence.CaseId} غير موجودة أو موجودة حالياً في سلة المحذوفات.", nameof(correspondence));
-                        }
-
-                        var now = DateTime.Now;
-
-                        // ترقيم تسلسلي تراكمي للحالة عبر SequenceCounters بدون إعادة استخدام بعد الحذف
-                        var (nextCaseSequence, trackedCaseCorrCounter) =
-                            await AllocateNextCaseCorrespondenceSequenceAsync(context, correspondence.CaseId, now);
-                        caseCorrCounter = trackedCaseCorrCounter;
-                        correspondence.CaseSequenceNumber = nextCaseSequence;
-
-                        // الحفاظ على تاريخ الإرسال الصحيح المدخل من المستخدم والرجوع للتاريخ الحالي فقط عند القيم الفارغة/القديمة غير الصالحة
-                        if (correspondence.SentDate == default || correspondence.SentDate.Year <= 1900)
-                        {
-                            correspondence.SentDate = now;
-                        }
-
-                        // ترقيم سنوي تلقائي تراكمي عبر SequenceCounters بنفس الصيغة المعتمدة (YYYY-NNNN) لسنة SentDate
-                        var year = correspondence.SentDate.Year;
-                        var (allocatedYearlyNumber, trackedYearlyCounter) =
-                            await AllocateNextYearlySequenceNumberAsync(context, year, now);
-                        yearlyCounter = trackedYearlyCounter;
-                        correspondence.YearlySequenceNumber = allocatedYearlyNumber;
-                        correspondence.CreatedById = resolvedAuthorId;
-                        correspondence.IsDeleted = false;
-                        correspondence.DeletedAt = null;
-                        correspondence.DeletedById = null;
-                        correspondence.DeletedBy = null;
-
-                        // تجنب إعادة تتبع مراجع منفصلة عند استخدام سياق قصير العمر
-                        correspondence.Case = null;
-                        correspondence.CreatedBy = null;
-
-                        context.Correspondences.Add(correspondence);
-                        await context.SaveChangesAsync();
-
-                        var newSnapshot = new
-                        {
-                            correspondence.Id,
-                            correspondence.CaseId,
-                            correspondence.CaseSequenceNumber,
-                            correspondence.YearlySequenceNumber,
-                            correspondence.ManualReferenceNumber,
-                            correspondence.Sender,
-                            correspondence.Receiver,
-                            correspondence.Subject,
-                            correspondence.MessageContent,
-                            correspondence.SentDate,
-                            correspondence.DateReceived,
-                            correspondence.ResponseContent,
-                            correspondence.ResponseDate,
-                            correspondence.RequiresReply,
-                            correspondence.ExpectedReplyDate,
-                            CreatedById = resolvedAuthorId,
-                            AuthorName = author.Name
-                        };
-
-                        auditLog = new AuditLog
-                        {
-                            CaseId = correspondence.CaseId,
-                            ActionType = "إضافة مراسلة",
-                            ActionDescription = $"تمت إضافة المراسلة رقم {correspondence.YearlySequenceNumber} بواسطة {modifier.Name}",
-                            PerformedById = modifier.Id,
-                            PerformedBy = modifier,
-                            PerformedByName = modifier.Name,
-                            Timestamp = DateTime.Now,
-                            NewValues = JsonSerializer.Serialize(newSnapshot, ReadableAuditJsonOptions)
-                        };
-                        context.AuditLogs.Add(auditLog);
-                        await context.SaveChangesAsync();
-
-                        if (transaction != null)
-                        {
-                            await transaction.CommitAsync();
-                        }
-
-                        return correspondence;
-                    }
-                    catch (Exception ex) when (attempt < MaxCorrespondenceSequenceRetries && IsTransientSqliteConcurrencyException(ex))
-                    {
-                        if (transaction != null)
-                        {
-                            try
-                            {
-                                await transaction.RollbackAsync();
-                            }
-                            catch
-                            {
-                                // Preserve retry flow if rollback fails on a closed/aborted transaction
-                            }
-                        }
-
-                        // Reset tracking state if reusing a legacy shared context before retrying
-                        if (_contextFactory == null)
-                        {
-                            context.Entry(correspondence).State = EntityState.Detached;
-                            if (auditLog != null)
-                            {
-                                context.Entry(auditLog).State = EntityState.Detached;
-                            }
-                            if (yearlyCounter != null)
-                            {
-                                context.Entry(yearlyCounter).State = EntityState.Detached;
-                            }
-                            if (caseCorrCounter != null)
-                            {
-                                context.Entry(caseCorrCounter).State = EntityState.Detached;
-                            }
-                        }
-
-                        correspondence.Id = 0;
-                        await Task.Delay(attempt * 25);
-                    }
-                    catch
-                    {
-                        if (transaction != null)
-                        {
-                            try
-                            {
-                                await transaction.RollbackAsync();
-                            }
-                            catch
-                            {
-                                // Preserve original exception
-                            }
-                        }
-
-                        throw;
-                    }
-                }
-
-                throw new InvalidOperationException("تعذر حفظ المراسلة وتوليد رقم سنوي فريد بعد عدة محاولات.");
-            }
-            finally
-            {
-                dbLock.Release();
-            }
-        }
-
-        public Task<Correspondence> UpdateCorrespondenceAsync(Correspondence correspondenceToUpdate, int modifierId)
-        {
-            return UpdateCorrespondenceCoreAsync(correspondenceToUpdate, modifierId, explicitAuthorEmployeeId: null);
-        }
-
-        public Task<Correspondence> UpdateCorrespondenceAsync(Correspondence correspondenceToUpdate, int modifierId, int authorEmployeeId)
-        {
-            return UpdateCorrespondenceCoreAsync(correspondenceToUpdate, modifierId, explicitAuthorEmployeeId: authorEmployeeId);
-        }
-
-        private async Task<Correspondence> UpdateCorrespondenceCoreAsync(
+        public Task<Correspondence> UpdateCorrespondenceAsync(
             Correspondence correspondenceToUpdate,
             int modifierId,
-            int? explicitAuthorEmployeeId)
-        {
-            if (correspondenceToUpdate == null)
-                throw new ArgumentNullException(nameof(correspondenceToUpdate));
+            int authorEmployeeId) =>
+            GetCorrespondenceService().UpdateCorrespondenceAsync(correspondenceToUpdate, modifierId, authorEmployeeId);
 
-            modifierId = ResolveAuthenticatedActorId(modifierId);
+        public Task DeleteCorrespondenceAsync(int correspondenceId) =>
+            GetCorrespondenceService().DeleteCorrespondenceAsync(correspondenceId);
 
-            if (string.IsNullOrWhiteSpace(correspondenceToUpdate.MessageContent))
-                throw new ArgumentException("محتوى المراسلة مطلوب ولا يمكن أن يكون فارغاً.", nameof(correspondenceToUpdate));
+        public Task DeleteCorrespondenceAsync(int correspondenceId, int? deleterId) =>
+            GetCorrespondenceService().DeleteCorrespondenceAsync(correspondenceId, deleterId);
 
-            var newManualReferenceNumber = NormalizeOptionalTextWithMaxLength(
-                correspondenceToUpdate.ManualReferenceNumber,
-                MaxManualReferenceNumberLength,
-                "رقم المراسلة الورقي / المرجعي");
+        public Task<string> GetNextYearlySequenceNumberAsync(int year) =>
+            GetCorrespondenceService().GetNextYearlySequenceNumberAsync(year);
 
-            await using var lease = await AcquireContextAsync();
-            var context = lease.Context;
+        public Task<IEnumerable<Correspondence>> SearchCorrespondencesByYearlyNumberAsync(string yearlyNumber) =>
+            GetCorrespondenceService().SearchCorrespondencesByYearlyNumberAsync(yearlyNumber);
 
-            var original = await context.Correspondences
-                .AsNoTracking()
-                .Include(c => c.CreatedBy)
-                .FirstOrDefaultAsync(c => c.Id == correspondenceToUpdate.Id);
-            if (original == null)
-                throw new ArgumentException($"Correspondence with ID {correspondenceToUpdate.Id} not found", nameof(correspondenceToUpdate));
+        public Task<IEnumerable<Correspondence>> GetAllCorrespondencesAsync() =>
+            GetCorrespondenceService().GetAllCorrespondencesAsync();
 
-            var modifier = await context.Employees.FindAsync(modifierId);
-            if (modifier == null)
-                throw new ArgumentException($"Employee with ID {modifierId} not found", nameof(modifierId));
-
-            int targetAuthorId = original.CreatedById;
-            string? targetAuthorName = original.CreatedBy?.Name;
-            if (explicitAuthorEmployeeId.HasValue)
-            {
-                if (explicitAuthorEmployeeId.Value <= 0)
-                    throw new ArgumentException("يرجى اختيار كاتب مراسلة صحيح.", nameof(explicitAuthorEmployeeId));
-
-                var requestedAuthor = await context.Employees
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(e => e.Id == explicitAuthorEmployeeId.Value);
-                if (requestedAuthor == null)
-                    throw new ArgumentException($"كاتب المراسلة رقم {explicitAuthorEmployeeId.Value} غير موجود في قاعدة البيانات.", nameof(explicitAuthorEmployeeId));
-
-                if (requestedAuthor.Id != original.CreatedById && !requestedAuthor.IsActive)
-                    throw new ArgumentException($"لا يمكن تغيير كاتب المراسلة إلى الموظف غير النشط '{requestedAuthor.Name}'.", nameof(explicitAuthorEmployeeId));
-
-                targetAuthorId = requestedAuthor.Id;
-                targetAuthorName = requestedAuthor.Name;
-            }
-
-            var newSender = NormalizeOptionalText(correspondenceToUpdate.Sender);
-            var newReceiver = NormalizeOptionalText(correspondenceToUpdate.Receiver);
-            var newSubject = NormalizeOptionalText(correspondenceToUpdate.Subject);
-            var newMessageContent = correspondenceToUpdate.MessageContent.Trim();
-            var newDateReceived = NormalizeOptionalDate(correspondenceToUpdate.DateReceived);
-            var newResponseContent = NormalizeOptionalText(correspondenceToUpdate.ResponseContent);
-            var newResponseDate = NormalizeOptionalDate(correspondenceToUpdate.ResponseDate);
-            var newRequiresReply = correspondenceToUpdate.RequiresReply;
-            var newExpectedReplyDate = newRequiresReply
-                ? NormalizeOptionalDate(correspondenceToUpdate.ExpectedReplyDate)
-                : null;
-            var oldExpectedReplyDateNormalized = NormalizeOptionalDate(original.ExpectedReplyDate);
-
-            if (newRequiresReply &&
-                newExpectedReplyDate.HasValue &&
-                original.SentDate != default &&
-                original.SentDate.Year > 1900 &&
-                !Nullable.Equals(oldExpectedReplyDateNormalized, newExpectedReplyDate) &&
-                newExpectedReplyDate.Value.Date < original.SentDate.Date)
-            {
-                throw new ArgumentException(
-                    "موعد الرد المتوقع لا يمكن أن يكون أقدم من تاريخ الإرسال.",
-                    nameof(correspondenceToUpdate));
-            }
-
-            var existing = await context.Correspondences
-                .FirstAsync(c => c.Id == correspondenceToUpdate.Id);
-
-            // الحفاظ الصارم على الترقيم السنوي والتسلسلي والبيانات غير القابلة للتعديل
-            existing.CaseId = original.CaseId;
-            existing.CaseSequenceNumber = original.CaseSequenceNumber;
-            existing.YearlySequenceNumber = original.YearlySequenceNumber;
-            existing.SentDate = original.SentDate;
-            existing.CreatedById = original.CreatedById;
-            existing.CreatedDate = original.CreatedDate;
-
-            var oldManualRefNormalized = NormalizeOptionalText(original.ManualReferenceNumber);
-            var oldSenderNormalized = NormalizeOptionalText(original.Sender);
-            var oldReceiverNormalized = NormalizeOptionalText(original.Receiver);
-            var oldSubjectNormalized = NormalizeOptionalText(original.Subject);
-            var oldMessageContentNormalized = original.MessageContent?.Trim() ?? string.Empty;
-            var oldDateReceivedNormalized = NormalizeOptionalDate(original.DateReceived);
-            var oldResponseContentNormalized = NormalizeOptionalText(original.ResponseContent);
-            var oldResponseDateNormalized = NormalizeOptionalDate(original.ResponseDate);
-
-            if (string.Equals(oldManualRefNormalized, newManualReferenceNumber, StringComparison.Ordinal) &&
-                string.Equals(oldSenderNormalized, newSender, StringComparison.Ordinal) &&
-                string.Equals(oldReceiverNormalized, newReceiver, StringComparison.Ordinal) &&
-                string.Equals(oldSubjectNormalized, newSubject, StringComparison.Ordinal) &&
-                string.Equals(oldMessageContentNormalized, newMessageContent, StringComparison.Ordinal) &&
-                Nullable.Equals(oldDateReceivedNormalized, newDateReceived) &&
-                string.Equals(oldResponseContentNormalized, newResponseContent, StringComparison.Ordinal) &&
-                Nullable.Equals(oldResponseDateNormalized, newResponseDate) &&
-                original.RequiresReply == newRequiresReply &&
-                Nullable.Equals(oldExpectedReplyDateNormalized, newExpectedReplyDate) &&
-                original.CreatedById == targetAuthorId)
-            {
-                existing.ManualReferenceNumber = original.ManualReferenceNumber;
-                existing.Sender = original.Sender;
-                existing.Receiver = original.Receiver;
-                existing.Subject = original.Subject;
-                existing.MessageContent = original.MessageContent ?? string.Empty;
-                existing.DateReceived = original.DateReceived;
-                existing.ResponseContent = original.ResponseContent;
-                existing.ResponseDate = original.ResponseDate;
-                existing.RequiresReply = original.RequiresReply;
-                existing.ExpectedReplyDate = original.ExpectedReplyDate;
-                context.Entry(existing).State = EntityState.Unchanged;
-                return existing;
-            }
-
-            var oldSnapshot = new
-            {
-                original.Id,
-                original.CaseId,
-                original.CaseSequenceNumber,
-                original.YearlySequenceNumber,
-                ManualReferenceNumber = oldManualRefNormalized,
-                original.Sender,
-                original.Receiver,
-                original.Subject,
-                original.MessageContent,
-                original.SentDate,
-                DateReceived = oldDateReceivedNormalized,
-                original.ResponseContent,
-                ResponseDate = oldResponseDateNormalized,
-                original.RequiresReply,
-                ExpectedReplyDate = oldExpectedReplyDateNormalized,
-                original.CreatedById,
-                AuthorName = original.CreatedBy?.Name
-            };
-
-            var newSnapshot = new
-            {
-                original.Id,
-                original.CaseId,
-                original.CaseSequenceNumber,
-                original.YearlySequenceNumber,
-                ManualReferenceNumber = newManualReferenceNumber,
-                Sender = newSender,
-                Receiver = newReceiver,
-                Subject = newSubject,
-                MessageContent = newMessageContent,
-                original.SentDate,
-                DateReceived = newDateReceived,
-                ResponseContent = newResponseContent,
-                ResponseDate = newResponseDate,
-                RequiresReply = newRequiresReply,
-                ExpectedReplyDate = newExpectedReplyDate,
-                CreatedById = targetAuthorId,
-                AuthorName = targetAuthorName
-            };
-
-            var startedTransaction = context.Database.CurrentTransaction == null;
-            await using var transaction = startedTransaction
-                ? await context.Database.BeginTransactionAsync()
-                : null;
-
-            try
-            {
-                existing.ManualReferenceNumber = newManualReferenceNumber;
-                existing.Sender = newSender;
-                existing.Receiver = newReceiver;
-                existing.Subject = newSubject;
-                existing.MessageContent = newMessageContent;
-                existing.DateReceived = newDateReceived;
-                existing.ResponseContent = newResponseContent;
-                existing.ResponseDate = newResponseDate;
-                existing.RequiresReply = newRequiresReply;
-                existing.ExpectedReplyDate = newExpectedReplyDate;
-                existing.CreatedById = targetAuthorId;
-
-                var auditLog = new AuditLog
-                {
-                    CaseId = original.CaseId,
-                    ActionType = "تعديل مراسلة",
-                    ActionDescription = $"تم تعديل المراسلة رقم {original.YearlySequenceNumber} بواسطة {modifier.Name}",
-                    PerformedById = modifier.Id,
-                    PerformedBy = modifier,
-                    PerformedByName = modifier.Name,
-                    Timestamp = DateTime.Now,
-                    OldValues = JsonSerializer.Serialize(oldSnapshot, ReadableAuditJsonOptions),
-                    NewValues = JsonSerializer.Serialize(newSnapshot, ReadableAuditJsonOptions)
-                };
-                context.AuditLogs.Add(auditLog);
-
-                await context.SaveChangesAsync();
-
-                if (transaction != null)
-                {
-                    await transaction.CommitAsync();
-                }
-
-                return existing;
-            }
-            catch
-            {
-                if (transaction != null)
-                {
-                    try
-                    {
-                        await transaction.RollbackAsync();
-                    }
-                    catch
-                    {
-                        // Preserve original exception
-                    }
-                }
-
-                throw;
-            }
-        }
-
-        /// <summary>
-        /// الحصول على الرقم السنوي التالي للمراسلات
-        /// </summary>
-        public async Task<string> GetNextYearlySequenceNumberAsync(int year)
-        {
-            await using var lease = await AcquireContextAsync();
-            return await PreviewNextYearlySequenceNumberAsync(lease.Context, year);
-        }
-
-        /// <summary>
-        /// البحث في المراسلات بالرقم السنوي
-        /// </summary>
-        public async Task<IEnumerable<Correspondence>> SearchCorrespondencesByYearlyNumberAsync(string yearlyNumber)
-        {
-            await using var lease = await AcquireContextAsync();
-            return await lease.Context.Correspondences
-                .AsNoTracking()
-                .Include(c => c.Case)
-                .Include(c => c.CreatedBy)
-                .Where(c => c.YearlySequenceNumber.Contains(yearlyNumber))
-                .OrderByDescending(c => c.SentDate)
-                .ToListAsync();
-        }
-
-        /// <summary>
-        /// الحصول على جميع المراسلات مع بيانات المشكلة المرتبطة ومنشئ المراسلة
-        /// </summary>
-        public async Task<IEnumerable<Correspondence>> GetAllCorrespondencesAsync()
-        {
-            await using var lease = await AcquireContextAsync();
-            return await lease.Context.Correspondences
-                .AsNoTracking()
-                .Include(c => c.Case)
-                .Include(c => c.CreatedBy)
-                .OrderByDescending(c => c.SentDate)
-                .ThenByDescending(c => c.YearlySequenceNumber)
-                .ToListAsync();
-        }
-
-        /// <summary>
-        /// الحصول على المراسلات التي لم يُسجَّل لها رد بعد مرتبة من الأقدم إرسالاً (الأطول انتظاراً أولاً)
-        /// </summary>
-        public async Task<List<PendingCorrespondenceItem>> GetPendingReplyCorrespondencesAsync()
-        {
-            await using var lease = await AcquireContextAsync();
-            var candidates = await lease.Context.Correspondences
-                .AsNoTracking()
-                .Where(co => co.RequiresReply && co.ResponseDate == null)
-                .OrderBy(co => co.SentDate)
-                .ThenBy(co => co.Id)
-                .Select(co => new
-                {
-                    co.Id,
-                    co.CaseId,
-                    CaseNumber = co.Case != null ? co.Case.CaseNumber : null,
-                    CustomerName = co.Case != null ? co.Case.CustomerName : string.Empty,
-                    SubscriberNumber = co.Case != null ? co.Case.SubscriberNumber : null,
-                    co.YearlySequenceNumber,
-                    co.ManualReferenceNumber,
-                    co.Sender,
-                    co.Receiver,
-                    co.Subject,
-                    co.SentDate,
-                    co.RequiresReply,
-                    co.ExpectedReplyDate,
-                    co.ResponseContent,
-                    CaseStatus = co.Case != null ? co.Case.Status : string.Empty,
-                    CasePriority = co.Case != null ? co.Case.Priority : null
-                })
-                .ToListAsync();
-
-            var today = DateTime.Today;
-            var results = new List<PendingCorrespondenceItem>(candidates.Count);
-
-            foreach (var row in candidates)
-            {
-                if (!string.IsNullOrWhiteSpace(row.ResponseContent))
-                {
-                    continue;
-                }
-
-                var displayCaseNumber = !string.IsNullOrWhiteSpace(row.CaseNumber)
-                    ? row.CaseNumber.Trim()
-                    : string.Create(CultureInfo.InvariantCulture, $"#{row.CaseId}");
-
-                var (isOverdueExpected, daysPastExpected) =
-                    PendingCorrespondenceItem.ComputeExpectedReplyStatus(row.ExpectedReplyDate, today);
-
-                results.Add(new PendingCorrespondenceItem
-                {
-                    CorrespondenceId = row.Id,
-                    CaseId = row.CaseId,
-                    CaseNumber = displayCaseNumber,
-                    CustomerName = row.CustomerName ?? string.Empty,
-                    SubscriberNumber = row.SubscriberNumber,
-                    YearlySequenceNumber = row.YearlySequenceNumber ?? string.Empty,
-                    ManualReferenceNumber = row.ManualReferenceNumber,
-                    Sender = row.Sender,
-                    Receiver = row.Receiver,
-                    Subject = row.Subject,
-                    SentDate = row.SentDate,
-                    RequiresReply = row.RequiresReply,
-                    ExpectedReplyDate = row.ExpectedReplyDate,
-                    IsOverdueExpectedReply = isOverdueExpected,
-                    DaysPastExpectedReply = daysPastExpected,
-                    WaitingDays = PendingCorrespondenceItem.ComputeWaitingDays(row.SentDate, today),
-                    CaseStatus = row.CaseStatus ?? string.Empty,
-                    CasePriority = CasePriorities.Normalize(row.CasePriority)
-                });
-            }
-
-            return results;
-        }
+        public Task<List<PendingCorrespondenceItem>> GetPendingReplyCorrespondencesAsync() =>
+            GetCorrespondenceService().GetPendingReplyCorrespondencesAsync();
 
         public async Task<IEnumerable<IssueCategory>> GetAllCategoriesAsync()
         {
@@ -2090,10 +1185,10 @@ namespace CustomerIssuesManager.Core.Services
             string lockKey;
             await using (var probeLease = await AcquireContextAsync())
             {
-                lockKey = GetCorrespondenceLockKey(probeLease.Context);
+                lockKey = CaseDatabaseLocks.GetDatabaseLockKey(probeLease.Context);
             }
 
-            var dbLock = CategoryOperationLocks.GetOrAdd(lockKey, _ => new SemaphoreSlim(1, 1));
+            var dbLock = CaseDatabaseLocks.CategoryOperationLocks.GetOrAdd(lockKey, _ => new SemaphoreSlim(1, 1));
             await dbLock.WaitAsync();
             try
             {
@@ -2131,7 +1226,7 @@ namespace CustomerIssuesManager.Core.Services
                             PerformedById = actor.Id,
                             PerformedBy = null!,
                             PerformedByName = actor.Name,
-                            Timestamp = DateTime.Now,
+                            Timestamp = _timeProvider.GetLocalNow().DateTime,
                             OldValues = null,
                             NewValues = SerializeCategoryAuditSnapshot(category)
                         });
@@ -2145,20 +1240,13 @@ namespace CustomerIssuesManager.Core.Services
 
                     return category;
                 }
-                catch
+                catch (Exception ex)
                 {
-                    if (transaction != null)
-                    {
-                        try
-                        {
-                            await transaction.RollbackAsync();
-                        }
-                        catch
-                        {
-                            // Preserve original exception
-                        }
-                    }
-
+                    await TransactionRollbackHelper.RollbackSafelyAsync(
+                        transaction,
+                        ex,
+                        nameof(CreateCategoryAsync),
+                        _loggingService);
                     throw;
                 }
             }
@@ -2190,10 +1278,10 @@ namespace CustomerIssuesManager.Core.Services
             string lockKey;
             await using (var probeLease = await AcquireContextAsync())
             {
-                lockKey = GetCorrespondenceLockKey(probeLease.Context);
+                lockKey = CaseDatabaseLocks.GetDatabaseLockKey(probeLease.Context);
             }
 
-            var dbLock = CategoryOperationLocks.GetOrAdd(lockKey, _ => new SemaphoreSlim(1, 1));
+            var dbLock = CaseDatabaseLocks.CategoryOperationLocks.GetOrAdd(lockKey, _ => new SemaphoreSlim(1, 1));
             await dbLock.WaitAsync();
             try
             {
@@ -2263,7 +1351,7 @@ namespace CustomerIssuesManager.Core.Services
                             PerformedById = actor.Id,
                             PerformedBy = null!,
                             PerformedByName = actor.Name,
-                            Timestamp = DateTime.Now,
+                            Timestamp = _timeProvider.GetLocalNow().DateTime,
                             OldValues = oldSnapshot,
                             NewValues = newSnapshot
                         });
@@ -2278,20 +1366,13 @@ namespace CustomerIssuesManager.Core.Services
 
                     return existing;
                 }
-                catch
+                catch (Exception ex)
                 {
-                    if (transaction != null)
-                    {
-                        try
-                        {
-                            await transaction.RollbackAsync();
-                        }
-                        catch
-                        {
-                            // Preserve original exception
-                        }
-                    }
-
+                    await TransactionRollbackHelper.RollbackSafelyAsync(
+                        transaction,
+                        ex,
+                        nameof(UpdateCategoryAsync),
+                        _loggingService);
                     throw;
                 }
             }
@@ -2308,10 +1389,10 @@ namespace CustomerIssuesManager.Core.Services
             string lockKey;
             await using (var probeLease = await AcquireContextAsync())
             {
-                lockKey = GetCorrespondenceLockKey(probeLease.Context);
+                lockKey = CaseDatabaseLocks.GetDatabaseLockKey(probeLease.Context);
             }
 
-            var dbLock = CategoryOperationLocks.GetOrAdd(lockKey, _ => new SemaphoreSlim(1, 1));
+            var dbLock = CaseDatabaseLocks.CategoryOperationLocks.GetOrAdd(lockKey, _ => new SemaphoreSlim(1, 1));
             await dbLock.WaitAsync();
             try
             {
@@ -2361,7 +1442,7 @@ namespace CustomerIssuesManager.Core.Services
                             PerformedById = actor.Id,
                             PerformedBy = null!,
                             PerformedByName = actor.Name,
-                            Timestamp = DateTime.Now,
+                            Timestamp = _timeProvider.GetLocalNow().DateTime,
                             OldValues = oldSnapshot,
                             NewValues = newSnapshot
                         });
@@ -2376,20 +1457,13 @@ namespace CustomerIssuesManager.Core.Services
 
                     return existing;
                 }
-                catch
+                catch (Exception ex)
                 {
-                    if (transaction != null)
-                    {
-                        try
-                        {
-                            await transaction.RollbackAsync();
-                        }
-                        catch
-                        {
-                            // Preserve original exception
-                        }
-                    }
-
+                    await TransactionRollbackHelper.RollbackSafelyAsync(
+                        transaction,
+                        ex,
+                        nameof(ToggleCategoryActiveAsync),
+                        _loggingService);
                     throw;
                 }
             }
@@ -2406,10 +1480,10 @@ namespace CustomerIssuesManager.Core.Services
             string lockKey;
             await using (var probeLease = await AcquireContextAsync())
             {
-                lockKey = GetCorrespondenceLockKey(probeLease.Context);
+                lockKey = CaseDatabaseLocks.GetDatabaseLockKey(probeLease.Context);
             }
 
-            var dbLock = CategoryOperationLocks.GetOrAdd(lockKey, _ => new SemaphoreSlim(1, 1));
+            var dbLock = CaseDatabaseLocks.CategoryOperationLocks.GetOrAdd(lockKey, _ => new SemaphoreSlim(1, 1));
             await dbLock.WaitAsync();
             try
             {
@@ -2479,7 +1553,7 @@ namespace CustomerIssuesManager.Core.Services
                             PerformedById = actor.Id,
                             PerformedBy = null!,
                             PerformedByName = actor.Name,
-                            Timestamp = DateTime.Now,
+                            Timestamp = _timeProvider.GetLocalNow().DateTime,
                             OldValues = oldSnapshot,
                             NewValues = null
                         });
@@ -2492,20 +1566,13 @@ namespace CustomerIssuesManager.Core.Services
                         await transaction.CommitAsync();
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
-                    if (transaction != null)
-                    {
-                        try
-                        {
-                            await transaction.RollbackAsync();
-                        }
-                        catch
-                        {
-                            // Preserve original exception
-                        }
-                    }
-
+                    await TransactionRollbackHelper.RollbackSafelyAsync(
+                        transaction,
+                        ex,
+                        nameof(DeleteCategoryAsync),
+                        _loggingService);
                     throw;
                 }
             }
@@ -2588,7 +1655,7 @@ namespace CustomerIssuesManager.Core.Services
             var cutoff3Exclusive = cutoff3.AddDays(1);
             var cutoff5Exclusive = cutoff5.AddDays(1);
 
-            query = query.Where(c => c.Status != SolvedStatus && c.Status != ClosedStatus);
+            query = query.Where(c => c.Status != CaseStatuses.Solved && c.Status != CaseStatuses.Closed);
 
             return agingBucket switch
             {
@@ -2966,7 +2033,7 @@ namespace CustomerIssuesManager.Core.Services
                             PerformedById = resolvedActor.Id,
                             PerformedBy = null!,
                             PerformedByName = resolvedActor.Name,
-                            Timestamp = DateTime.Now,
+                            Timestamp = _timeProvider.GetLocalNow().DateTime,
                             OldValues = oldSnapshot,
                             NewValues = null
                         });
@@ -2980,131 +2047,17 @@ namespace CustomerIssuesManager.Core.Services
                     await transaction.CommitAsync();
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                if (transaction != null)
-                {
-                    try
-                    {
-                        await transaction.RollbackAsync();
-                    }
-                    catch
-                    {
-                        // Preserve original exception
-                    }
-                }
-
+                await TransactionRollbackHelper.RollbackSafelyAsync(
+                    transaction,
+                    ex,
+                    nameof(DeleteAttachmentAsync),
+                    _loggingService);
                 throw;
             }
         }
 
-        public Task DeleteCorrespondenceAsync(int correspondenceId)
-        {
-            return DeleteCorrespondenceAsync(correspondenceId, deleterId: null);
-        }
-
-        public async Task DeleteCorrespondenceAsync(int correspondenceId, int? deleterId)
-        {
-            deleterId = ResolveAuthenticatedOptionalActorId(deleterId);
-
-            await using var lease = await AcquireContextAsync();
-            var context = lease.Context;
-
-            var startedTransaction = context.Database.CurrentTransaction == null;
-            await using var transaction = startedTransaction
-                ? await context.Database.BeginTransactionAsync()
-                : null;
-
-            try
-            {
-                var corr = await context.Correspondences
-                    .FirstOrDefaultAsync(c => c.Id == correspondenceId);
-                if (corr != null)
-                {
-                    var authorName = await context.Employees
-                        .AsNoTracking()
-                        .Where(e => e.Id == corr.CreatedById)
-                        .Select(e => e.Name)
-                        .FirstOrDefaultAsync();
-
-                    var oldSnapshot = JsonSerializer.Serialize(new
-                    {
-                        corr.Id,
-                        corr.CaseId,
-                        corr.CaseSequenceNumber,
-                        corr.YearlySequenceNumber,
-                        corr.ManualReferenceNumber,
-                        corr.Sender,
-                        corr.Receiver,
-                        corr.Subject,
-                        corr.MessageContent,
-                        corr.SentDate,
-                        corr.DateReceived,
-                        corr.ResponseContent,
-                        corr.ResponseDate,
-                        corr.CreatedById,
-                        AuthorName = authorName
-                    }, ReadableAuditJsonOptions);
-
-                    var resolvedActor = await ResolveAuditActorAsync(
-                        context,
-                        deleterId ?? _currentUserSession?.CurrentUserId ?? (corr.CreatedById > 0 ? corr.CreatedById : null));
-
-                    var now = DateTime.Now;
-                    corr.IsDeleted = true;
-                    corr.DeletedAt = now;
-                    corr.DeletedById = resolvedActor?.Id;
-
-                    if (resolvedActor != null)
-                    {
-                        context.AuditLogs.Add(new AuditLog
-                        {
-                            CaseId = corr.CaseId,
-                            ActionType = "نقل مراسلة إلى سلة المحذوفات",
-                            ActionDescription = $"تم نقل المراسلة رقم {corr.YearlySequenceNumber} إلى سلة المحذوفات بواسطة {resolvedActor.Name}",
-                            PerformedById = resolvedActor.Id,
-                            PerformedBy = null!,
-                            PerformedByName = resolvedActor.Name,
-                            Timestamp = now,
-                            OldValues = oldSnapshot,
-                            NewValues = JsonSerializer.Serialize(new
-                            {
-                                corr.Id,
-                                corr.CaseId,
-                                corr.YearlySequenceNumber,
-                                IsDeleted = true,
-                                DeletedAt = now,
-                                DeletedById = resolvedActor.Id,
-                                DeletedByName = resolvedActor.Name
-                            }, ReadableAuditJsonOptions)
-                        });
-                    }
-
-                    await context.SaveChangesAsync();
-                }
-
-                if (transaction != null)
-                {
-                    await transaction.CommitAsync();
-                }
-            }
-            catch
-            {
-                if (transaction != null)
-                {
-                    try
-                    {
-                        await transaction.RollbackAsync();
-                    }
-                    catch
-                    {
-                        // Preserve original exception
-                    }
-                }
-
-                throw;
-            }
-        }
 
         // New comprehensive search methods
         public async Task<IEnumerable<Case>> SearchCasesComprehensiveAsync(SearchCriteria criteria)
@@ -3163,7 +2116,7 @@ namespace CustomerIssuesManager.Core.Services
 
             if (CaseAgingHelper.IsSpecificAgingFilter(criteria.AgingBucket))
             {
-                query = ApplyAgingBucketSqlFilter(query, criteria.AgingBucket!.Trim(), DateTime.Today);
+                query = ApplyAgingBucketSqlFilter(query, criteria.AgingBucket!.Trim(), _timeProvider.GetLocalNow().Date);
             }
 
             if (!isComprehensive)
@@ -3414,1308 +2367,63 @@ namespace CustomerIssuesManager.Core.Services
                 .ToListAsync();
         }
 
-        public async Task<string> GenerateCaseReportAsync(int caseId)
-        {
-            var caseData = await GetCaseByIdAsync(caseId);
-            if (caseData == null)
-                throw new ArgumentException("Case not found", nameof(caseId));
 
-            var report = new System.Text.StringBuilder();
-            report.AppendLine("========== تقرير حالة عميل ==========");
-            report.AppendLine();
-            report.AppendLine("--- بيانات المشكلة ---");
-            report.AppendLine($"رقم الشكوى: {CaseNumberHelper.GetDisplayNumber(caseData)}");
-            report.AppendLine($"اسم العميل: {caseData.CustomerName}");
-            report.AppendLine($"عنوان القضية: {(string.IsNullOrWhiteSpace(caseData.Title) ? "—" : caseData.Title.Trim())}");
-            report.AppendLine($"رقم المشترك: {SubscriberNumberFormatter.FormatForDisplay(caseData.SubscriberNumber)}");
-            report.AppendLine($"الهاتف: {caseData.Phone ?? ""}");
-            report.AppendLine($"العنوان: {caseData.Address ?? ""}");
-            report.AppendLine($"تصنيف المشكلة: {caseData.Category?.CategoryName ?? ""}");
-            report.AppendLine($"حالة المشكلة: {caseData.Status}");
-            report.AppendLine($"الأولوية: {CasePriorities.Normalize(caseData.Priority)}");
-            report.AppendLine($"وصف المشكلة: {caseData.ProblemDescription ?? ""}");
-            report.AppendLine($"الإجراءات المتخذة: {caseData.ActionsTaken ?? ""}");
-            report.AppendLine($"آخر قراءة عداد: {caseData.LastMeterReading}");
-            report.AppendLine($"تاريخ آخر قراءة: {caseData.LastReadingDate}");
-            report.AppendLine($"مبلغ الدين: {caseData.DebtAmount}");
-            report.AppendLine($"تاريخ الورود: {caseData.ReceivedDate}");
-            report.AppendLine($"تاريخ الإنشاء: {caseData.CreatedDate}");
-            report.AppendLine($"أنشئ بواسطة: {caseData.CreatedBy?.Name ?? ""}");
-            report.AppendLine($"تاريخ التعديل: {caseData.ModifiedDate}");
-            report.AppendLine($"عدل بواسطة: {caseData.ModifiedBy?.Name ?? ""}");
-            report.AppendLine($"الموظف المسؤول: {caseData.ResponsibleEmployee?.Name ?? "غير محدد"}");
-            report.AppendLine($"تم الحل بواسطة: {caseData.SolvedBy?.Name ?? ""}");
-            report.AppendLine($"تاريخ الحل: {caseData.SolvedDate}");
+        // Delegated to ICaseExportService & ICaseStatisticsService (zero duplicated logic)
+        public Task<string> GenerateCaseReportAsync(int caseId) =>
+            GetCaseExportService().GenerateCaseReportAsync(caseId);
 
-            report.AppendLine();
-            report.AppendLine("--- المرفقات ---");
-            if (caseData.Attachments?.Any() == true)
-            {
-                foreach (var attachment in caseData.Attachments)
-                {
-                    report.AppendLine($"ملف: {attachment.FileName} | الوصف: {attachment.Description ?? ""} | التاريخ: {attachment.UploadDate}");
-                }
-            }
-            else
-            {
-                report.AppendLine("لا يوجد مرفقات");
-            }
+        public Task<string> ExportCasesToCsvAsync(IEnumerable<Case> cases, string filePath) =>
+            GetCaseExportService().ExportCasesToCsvAsync(cases, filePath);
 
-            report.AppendLine();
-            report.AppendLine("--- المراسلات ---");
-            if (caseData.Correspondences?.Any() == true)
-            {
-                foreach (var correspondence in caseData.Correspondences)
-                {
-                    report.AppendLine($"مرسل: {correspondence.Sender} | التاريخ: {correspondence.SentDate}");
-                    if (!string.IsNullOrWhiteSpace(correspondence.ManualReferenceNumber))
-                        report.AppendLine($"رقم المراسلة الورقي / المرجعي: {correspondence.ManualReferenceNumber.Trim()}");
-                    if (!string.IsNullOrWhiteSpace(correspondence.CreatedBy?.Name))
-                        report.AppendLine($"كاتب المراسلة: {correspondence.CreatedBy.Name.Trim()}");
-                    if (!string.IsNullOrWhiteSpace(correspondence.Subject))
-                        report.AppendLine($"الموضوع: {correspondence.Subject.Trim()}");
-                    if (!string.IsNullOrWhiteSpace(correspondence.Receiver))
-                        report.AppendLine($"المستلم: {correspondence.Receiver.Trim()}");
-                    if (NormalizeOptionalDate(correspondence.DateReceived) is DateTime receivedDate)
-                        report.AppendLine($"تاريخ الاستلام: {receivedDate.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture)}");
-                    report.AppendLine($"المحتوى: {correspondence.MessageContent}");
-                    if (!string.IsNullOrWhiteSpace(correspondence.ResponseContent))
-                        report.AppendLine($"محتوى الرد: {correspondence.ResponseContent.Trim()}");
-                    if (NormalizeOptionalDate(correspondence.ResponseDate) is DateTime responseDate)
-                        report.AppendLine($"تاريخ الرد: {responseDate.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture)}");
-                    report.AppendLine("---");
-                }
-            }
-            else
-            {
-                report.AppendLine("لا يوجد مراسلات");
-            }
-
-            report.AppendLine();
-            report.AppendLine("--- سجل التعديلات ---");
-            if (caseData.AuditLogs?.Any() == true)
-            {
-                foreach (var log in caseData.AuditLogs)
-                {
-                    report.AppendLine($"{log.ActionType} | {log.ActionDescription} | {log.PerformedByName} | {log.Timestamp}");
-                }
-            }
-            else
-            {
-                report.AppendLine("لا يوجد سجل تعديلات");
-            }
-
-            return report.ToString();
-        }
-
-        private static readonly string[] ExportHeaders =
-        {
-            "رقم الشكوى",
-            "اسم العميل",
-            "رقم المشترك",
-            "تصنيف المشكلة",
-            "حالة المشكلة",
-            "الأولوية",
-            "تاريخ الإضافة",
-            "آخر تعديل",
-            "أنشئ بواسطة",
-            "عدل بواسطة",
-            "الموظف المسؤول",
-            "رقم الهاتف",
-            "تاريخ الاستلام",
-            "تاريخ الحل",
-            "عنوان القضية",
-            "العنوان",
-            "وصف المشكلة",
-            "الإجراءات المتخذة",
-            "آخر قراءة عداد",
-            "تاريخ آخر قراءة",
-            "مبلغ المديونية"
-        };
-
-        private static string FormatExportDecimal(decimal? value)
-        {
-            return value.HasValue
-                ? value.Value.ToString("0.##", CultureInfo.InvariantCulture)
-                : string.Empty;
-        }
-
-        private static string[] MapCaseToExportRow(Case caseItem)
-        {
-            return new[]
-            {
-                caseItem.CaseNumber?.Trim() ?? string.Empty,
-                caseItem.CustomerName ?? string.Empty,
-                SubscriberNumberFormatter.FormatForDisplay(caseItem.SubscriberNumber),
-                caseItem.Category?.CategoryName ?? string.Empty,
-                caseItem.Status ?? string.Empty,
-                CasePriorities.Normalize(caseItem.Priority),
-                FormatExportDate(caseItem.CreatedDate),
-                FormatExportDate(caseItem.ModifiedDate),
-                caseItem.CreatedBy?.Name ?? string.Empty,
-                caseItem.ModifiedBy?.Name ?? string.Empty,
-                caseItem.ResponsibleEmployee?.Name ?? string.Empty,
-                caseItem.Phone ?? string.Empty,
-                FormatExportDate(caseItem.ReceivedDate),
-                FormatExportDate(caseItem.SolvedDate),
-                caseItem.Title?.Trim() ?? string.Empty,
-                caseItem.Address?.Trim() ?? string.Empty,
-                caseItem.ProblemDescription?.Trim() ?? string.Empty,
-                caseItem.ActionsTaken?.Trim() ?? string.Empty,
-                FormatExportDecimal(caseItem.LastMeterReading),
-                FormatExportDate(caseItem.LastReadingDate),
-                FormatExportDecimal(caseItem.DebtAmount)
-            };
-        }
-
-        internal static string FormatExportDate(DateTime? date)
-        {
-            if (!date.HasValue || date.Value == DateTime.MinValue || date.Value.Year <= 1)
-            {
-                return string.Empty;
-            }
-
-            return date.Value.TimeOfDay == TimeSpan.Zero
-                ? date.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-                : date.Value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
-        }
-
-        internal static bool StartsWithFormulaTrigger(string? value)
-        {
-            if (string.IsNullOrEmpty(value))
-            {
-                return false;
-            }
-
-            // OWASP CSV/Excel formula injection check: raw leading tab/CR must be caught BEFORE TrimStart()
-            if (value[0] is '\t' or '\r')
-            {
-                return true;
-            }
-
-            var trimmedStart = value.TrimStart();
-            if (trimmedStart.Length == 0)
-            {
-                return false;
-            }
-
-            return trimmedStart[0] is '=' or '+' or '-' or '@';
-        }
-
-        internal static string SanitizeXmlString(string? value)
-        {
-            if (string.IsNullOrEmpty(value))
-            {
-                return string.Empty;
-            }
-
-            StringBuilder? sb = null;
-            for (int i = 0; i < value.Length; i++)
-            {
-                char ch = value[i];
-                bool isInvalidXmlControl = ch <= 0x1F && ch is not ('\t' or '\n' or '\r');
-                if (isInvalidXmlControl)
-                {
-                    sb ??= new StringBuilder(value, 0, i, value.Length);
-                }
-                else
-                {
-                    sb?.Append(ch);
-                }
-            }
-
-            return sb?.ToString() ?? value;
-        }
-
-        private static string FormatCsvField(string? rawValue)
-        {
-            var value = rawValue ?? string.Empty;
-            if (StartsWithFormulaTrigger(value))
-            {
-                value = "'" + value;
-            }
-
-            if (value.IndexOfAny(new[] { ',', '"', '\r', '\n' }) >= 0)
-            {
-                return "\"" + value.Replace("\"", "\"\"") + "\"";
-            }
-
-            return value;
-        }
-
-        private static void ApplyFallbackColumnWidths(
-            IXLWorksheet worksheet,
-            IReadOnlyList<string> headers,
-            IReadOnlyList<string[]> rows,
-            double minWidth,
-            double maxWidth,
-            CancellationToken cancellationToken = default)
-        {
-            for (int col = 0; col < headers.Count; col++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                int maxLength = headers[col].Length;
-                for (int row = 0; row < rows.Count; row++)
-                {
-                    if ((row & 0xFF) == 0)
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                    }
-
-                    int len = rows[row][col].Length;
-                    if (len > maxLength)
-                    {
-                        maxLength = len;
-                    }
-                }
-
-                worksheet.Column(col + 1).Width = Math.Clamp(maxLength + 4, minWidth, maxWidth);
-            }
-        }
-
-        private static void TryDeleteTempFile(string? tempPath)
-        {
-            if (string.IsNullOrWhiteSpace(tempPath))
-            {
-                return;
-            }
-
-            try
-            {
-                if (File.Exists(tempPath))
-                {
-                    File.Delete(tempPath);
-                }
-            }
-            catch
-            {
-                // Best-effort cleanup of temp export file
-            }
-        }
-
-        public Task<string> ExportCasesToCsvAsync(IEnumerable<Case> cases, string filePath)
-        {
-            return ExportCasesToCsvAsync(cases, filePath, progress: null, cancellationToken: default);
-        }
-
-        public async Task<string> ExportCasesToCsvAsync(
+        public Task<string> ExportCasesToCsvAsync(
             IEnumerable<Case> cases,
             string filePath,
             IProgress<ExportProgressInfo>? progress = null,
-            CancellationToken cancellationToken = default)
-        {
-            ArgumentNullException.ThrowIfNull(cases);
-            ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-            cancellationToken.ThrowIfCancellationRequested();
+            CancellationToken cancellationToken = default) =>
+            GetCaseExportService().ExportCasesToCsvAsync(cases, filePath, progress, cancellationToken);
 
-            var snapshotCases = cases as IReadOnlyList<Case> ?? cases.ToList();
-            int totalRows = snapshotCases.Count;
+        public Task<string> ExportCasesToExcelAsync(IEnumerable<Case> cases, string filePath) =>
+            GetCaseExportService().ExportCasesToExcelAsync(cases, filePath);
 
-            await Task.Run(() =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                progress?.Report(new ExportProgressInfo
-                {
-                    ProcessedRows = 0,
-                    TotalRows = totalRows,
-                    StageMessage = "جاري تجهيز ملف CSV...",
-                    IsIndeterminate = totalRows == 0
-                });
-
-                var targetFullPath = Path.GetFullPath(filePath);
-                var directory = Path.GetDirectoryName(targetFullPath);
-                if (!string.IsNullOrEmpty(directory))
-                {
-                    Directory.CreateDirectory(directory);
-                }
-
-                var tempFilePath = Path.Combine(
-                    directory ?? Path.GetTempPath(),
-                    $".{Path.GetFileName(targetFullPath)}.{Guid.NewGuid():N}.tmp");
-                bool movedToTarget = false;
-
-                try
-                {
-                    using (var fs = new FileStream(tempFilePath, FileMode.Create, FileAccess.Write, FileShare.None, 65536))
-                    using (var writer = new StreamWriter(fs, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true))
-                    {
-                        NewLine = "\r\n"
-                    })
-                    {
-                        writer.WriteLine(string.Join(",", ExportHeaders.Select(FormatCsvField)));
-
-                        for (int i = 0; i < totalRows; i++)
-                        {
-                            if ((i % 250) == 0)
-                            {
-                                cancellationToken.ThrowIfCancellationRequested();
-                                progress?.Report(new ExportProgressInfo
-                                {
-                                    ProcessedRows = i,
-                                    TotalRows = totalRows,
-                                    StageMessage = "جاري كتابة سجلات CSV...",
-                                    IsIndeterminate = false
-                                });
-                            }
-
-                            var row = MapCaseToExportRow(snapshotCases[i]);
-                            writer.WriteLine(string.Join(",", row.Select(FormatCsvField)));
-                        }
-
-                        cancellationToken.ThrowIfCancellationRequested();
-                        writer.Flush();
-                        fs.Flush(flushToDisk: true);
-                    }
-
-                    cancellationToken.ThrowIfCancellationRequested();
-                    progress?.Report(new ExportProgressInfo
-                    {
-                        ProcessedRows = totalRows,
-                        TotalRows = totalRows,
-                        StageMessage = "جاري إنهاء حفظ الملف...",
-                        IsIndeterminate = true
-                    });
-
-                    File.Move(tempFilePath, targetFullPath, overwrite: true);
-                    movedToTarget = true;
-
-                    progress?.Report(new ExportProgressInfo
-                    {
-                        ProcessedRows = totalRows,
-                        TotalRows = totalRows,
-                        StageMessage = "اكتمل التصدير بنجاح",
-                        IsIndeterminate = false
-                    });
-                }
-                finally
-                {
-                    if (!movedToTarget)
-                    {
-                        TryDeleteTempFile(tempFilePath);
-                    }
-                }
-            }, cancellationToken);
-
-            cancellationToken.ThrowIfCancellationRequested();
-            await TryLogExportAuditAsync("CSV", totalRows, filePath, scope: "قائمة المشاكل");
-            return filePath;
-        }
-
-        public Task<string> ExportCasesToExcelAsync(IEnumerable<Case> cases, string filePath)
-        {
-            return ExportCasesToExcelAsync(cases, filePath, progress: null, cancellationToken: default);
-        }
-
-        public async Task<string> ExportCasesToExcelAsync(
+        public Task<string> ExportCasesToExcelAsync(
             IEnumerable<Case> cases,
             string filePath,
             IProgress<ExportProgressInfo>? progress = null,
-            CancellationToken cancellationToken = default)
-        {
-            ArgumentNullException.ThrowIfNull(cases);
-            ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-            cancellationToken.ThrowIfCancellationRequested();
+            CancellationToken cancellationToken = default) =>
+            GetCaseExportService().ExportCasesToExcelAsync(cases, filePath, progress, cancellationToken);
 
-            var snapshotCases = cases as IReadOnlyList<Case> ?? cases.ToList();
-            int totalRows = snapshotCases.Count;
-
-            await Task.Run(() =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                progress?.Report(new ExportProgressInfo
-                {
-                    ProcessedRows = 0,
-                    TotalRows = totalRows,
-                    StageMessage = "جاري تجهيز البيانات للتصدير...",
-                    IsIndeterminate = totalRows == 0
-                });
-
-                var rows = new List<string[]>(totalRows);
-                for (int i = 0; i < totalRows; i++)
-                {
-                    if ((i % 250) == 0)
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                    }
-
-                    rows.Add(MapCaseToExportRow(snapshotCases[i]));
-                }
-
-                var targetFullPath = Path.GetFullPath(filePath);
-                var directory = Path.GetDirectoryName(targetFullPath);
-                if (!string.IsNullOrEmpty(directory))
-                {
-                    Directory.CreateDirectory(directory);
-                }
-
-                var tempFilePath = Path.Combine(
-                    directory ?? Path.GetTempPath(),
-                    $".{Path.GetFileName(targetFullPath)}.{Guid.NewGuid():N}.tmp");
-                bool movedToTarget = false;
-
-                try
-                {
-                    using var workbook = new XLWorkbook();
-                    var worksheet = workbook.Worksheets.Add("الحالات");
-                    WriteCasesWorksheet(
-                        worksheet,
-                        ExportHeaders,
-                        rows,
-                        centeredColumns: new[] { 0, 2, 4, 5, 6, 7, 11, 12, 13, 18, 19, 20 },
-                        progress,
-                        cancellationToken);
-
-                    cancellationToken.ThrowIfCancellationRequested();
-                    progress?.Report(new ExportProgressInfo
-                    {
-                        ProcessedRows = totalRows,
-                        TotalRows = totalRows,
-                        StageMessage = "جاري حفظ وضغط ملف Excel...",
-                        IsIndeterminate = true
-                    });
-
-                    using (var fs = new FileStream(tempFilePath, FileMode.Create, FileAccess.Write, FileShare.None, 65536))
-                    {
-                        workbook.SaveAs(fs);
-                        fs.Flush(flushToDisk: true);
-                    }
-
-                    cancellationToken.ThrowIfCancellationRequested();
-                    File.Move(tempFilePath, targetFullPath, overwrite: true);
-                    movedToTarget = true;
-
-                    progress?.Report(new ExportProgressInfo
-                    {
-                        ProcessedRows = totalRows,
-                        TotalRows = totalRows,
-                        StageMessage = "اكتمل التصدير بنجاح",
-                        IsIndeterminate = false
-                    });
-                }
-                finally
-                {
-                    if (!movedToTarget)
-                    {
-                        TryDeleteTempFile(tempFilePath);
-                    }
-                }
-            }, cancellationToken);
-
-            cancellationToken.ThrowIfCancellationRequested();
-            await TryLogExportAuditAsync("Excel", totalRows, filePath, scope: "قائمة المشاكل");
-            return filePath;
-        }
-
-        public async Task<string> ExportAgingReportToExcelAsync(
+        public Task<string> ExportAgingReportToExcelAsync(
             CaseStatistics statistics,
             IEnumerable<Case> activeCases,
             string filePath,
             IProgress<ExportProgressInfo>? progress = null,
-            CancellationToken cancellationToken = default)
-        {
-            ArgumentNullException.ThrowIfNull(statistics);
-            ArgumentNullException.ThrowIfNull(activeCases);
-            ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-            cancellationToken.ThrowIfCancellationRequested();
+            CancellationToken cancellationToken = default) =>
+            GetCaseExportService().ExportAgingReportToExcelAsync(statistics, activeCases, filePath, progress, cancellationToken);
 
-            var snapshotActiveCases = activeCases as IReadOnlyList<Case> ?? activeCases.ToList();
-            int totalRows = snapshotActiveCases.Count;
-            var referenceToday = DateTime.Today;
+        public Task<IEnumerable<Case>> GetCasesForExportAsync() =>
+            GetCaseExportService().GetCasesForExportAsync();
 
-            string[] agingHeaders =
-            {
-                "رقم الشكوى",
-                "اسم العميل",
-                "رقم المشترك",
-                "رقم الهاتف",
-                "التصنيف",
-                "الحالة",
-                "الأولوية",
-                "تاريخ الاستلام / الإنشاء",
-                "عمر الحالة (يوم)",
-                "الشريحة العمرية",
-                "الموظف المسؤول",
-                "عنوان القضية"
-            };
+        public Task<CaseStatistics> GetCaseStatisticsAsync() =>
+            GetCaseStatisticsService().GetCaseStatisticsAsync();
 
-            await Task.Run(() =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                progress?.Report(new ExportProgressInfo
-                {
-                    ProcessedRows = 0,
-                    TotalRows = totalRows,
-                    StageMessage = "جاري تجهيز تقرير عمر الحالات...",
-                    IsIndeterminate = totalRows == 0
-                });
-
-                var rows = new List<string[]>(totalRows);
-                for (int i = 0; i < totalRows; i++)
-                {
-                    if ((i % 250) == 0)
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                    }
-
-                    var c = snapshotActiveCases[i];
-                    var effectiveDate = CaseAgingHelper.GetEffectiveCaseDate(c);
-                    var ageDays = CaseAgingHelper.ComputeCaseAgeDays(c, referenceToday);
-                    var bucket = CaseAgingHelper.GetActiveCaseAgingBucket(c, referenceToday) ?? "غير محدد";
-
-                    rows.Add(new[]
-                    {
-                        c.CaseNumber?.Trim() ?? string.Empty,
-                        c.CustomerName ?? string.Empty,
-                        SubscriberNumberFormatter.FormatForDisplay(c.SubscriberNumber),
-                        c.Phone ?? string.Empty,
-                        c.Category?.CategoryName ?? string.Empty,
-                        c.Status ?? string.Empty,
-                        CasePriorities.Normalize(c.Priority),
-                        FormatExportDate(effectiveDate),
-                        ageDays.ToString(CultureInfo.InvariantCulture),
-                        bucket,
-                        c.ResponsibleEmployee?.Name ?? "غير محدد",
-                        c.Title?.Trim() ?? string.Empty
-                    });
-                }
-
-                var targetFullPath = Path.GetFullPath(filePath);
-                var directory = Path.GetDirectoryName(targetFullPath);
-                if (!string.IsNullOrEmpty(directory))
-                {
-                    Directory.CreateDirectory(directory);
-                }
-
-                var tempFilePath = Path.Combine(
-                    directory ?? Path.GetTempPath(),
-                    $".{Path.GetFileName(targetFullPath)}.{Guid.NewGuid():N}.tmp");
-                bool movedToTarget = false;
-
-                try
-                {
-                    using var workbook = new XLWorkbook();
-
-                    // Sheet 1: Aging Summary
-                    var summarySheet = workbook.Worksheets.Add("ملخص عمر الحالات");
-                    summarySheet.RightToLeft = true;
-                    summarySheet.Style.Font.FontName = "Segoe UI";
-                    summarySheet.Style.Font.FontSize = 11;
-
-                    summarySheet.Cell(1, 1).Value = "الشريحة العمرية للحالات النشطة";
-                    summarySheet.Cell(1, 2).Value = "عدد الحالات";
-                    summarySheet.Cell(1, 3).Value = "النسبة من النشطة";
-                    var sumHeader = summarySheet.Range(1, 1, 1, 3);
-                    sumHeader.Style.Font.Bold = true;
-                    sumHeader.Style.Font.FontColor = XLColor.White;
-                    sumHeader.Style.Fill.BackgroundColor = XLColor.FromHtml("#2B579A");
-                    sumHeader.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                    sumHeader.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-                    summarySheet.Row(1).Height = 26;
-
-                    var bucketRows = new (string Label, int Count)[]
-                    {
-                        (CaseAgingHelper.UnderOneYear, statistics.ActiveCasesUnderOneYear),
-                        (CaseAgingHelper.OneToThreeYears, statistics.ActiveCasesOneToThreeYears),
-                        (CaseAgingHelper.ThreeToFiveYears, statistics.ActiveCasesThreeToFiveYears),
-                        (CaseAgingHelper.OverFiveYears, statistics.ActiveCasesOverFiveYears)
-                    };
-
-                    int activeTotal = Math.Max(0, statistics.ActiveCases);
-                    for (int idx = 0; idx < bucketRows.Length; idx++)
-                    {
-                        int r = idx + 2;
-                        double pct = activeTotal > 0 ? (double)bucketRows[idx].Count / activeTotal * 100.0 : 0.0;
-                        summarySheet.Cell(r, 1).Value = bucketRows[idx].Label;
-                        summarySheet.Cell(r, 2).Value = bucketRows[idx].Count.ToString(CultureInfo.InvariantCulture);
-                        summarySheet.Cell(r, 3).Value = string.Create(CultureInfo.InvariantCulture, $"{pct:F1}%");
-                        summarySheet.Range(r, 1, r, 3).Style.NumberFormat.Format = "@";
-                        summarySheet.Range(r, 1, r, 3).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
-                        summarySheet.Range(r, 1, r, 3).Style.Border.InsideBorder = XLBorderStyleValues.Thin;
-                        summarySheet.Row(r).Height = 22;
-                    }
-
-                    int totalRowIdx = bucketRows.Length + 2;
-                    summarySheet.Cell(totalRowIdx, 1).Value = "إجمالي الحالات النشطة";
-                    summarySheet.Cell(totalRowIdx, 2).Value = activeTotal.ToString(CultureInfo.InvariantCulture);
-                    summarySheet.Cell(totalRowIdx, 3).Value = activeTotal > 0 ? "100.0%" : "0.0%";
-                    summarySheet.Range(totalRowIdx, 1, totalRowIdx, 3).Style.Font.Bold = true;
-                    summarySheet.Range(totalRowIdx, 1, totalRowIdx, 3).Style.Fill.BackgroundColor = XLColor.FromHtml("#EEF2F7");
-                    summarySheet.Range(totalRowIdx, 1, totalRowIdx, 3).Style.NumberFormat.Format = "@";
-                    summarySheet.Column(1).Width = 30;
-                    summarySheet.Column(2).Width = 18;
-                    summarySheet.Column(3).Width = 20;
-
-                    // Sheet 2: Detailed Active Cases
-                    var detailsSheet = workbook.Worksheets.Add("تفاصيل الحالات النشطة");
-                    WriteCasesWorksheet(
-                        detailsSheet,
-                        agingHeaders,
-                        rows,
-                        centeredColumns: new[] { 0, 2, 3, 5, 6, 7, 8, 9 },
-                        progress,
-                        cancellationToken);
-
-                    cancellationToken.ThrowIfCancellationRequested();
-                    progress?.Report(new ExportProgressInfo
-                    {
-                        ProcessedRows = totalRows,
-                        TotalRows = totalRows,
-                        StageMessage = "جاري حفظ ملف تقرير عمر الحالات...",
-                        IsIndeterminate = true
-                    });
-
-                    using (var fs = new FileStream(tempFilePath, FileMode.Create, FileAccess.Write, FileShare.None, 65536))
-                    {
-                        workbook.SaveAs(fs);
-                        fs.Flush(flushToDisk: true);
-                    }
-
-                    cancellationToken.ThrowIfCancellationRequested();
-                    File.Move(tempFilePath, targetFullPath, overwrite: true);
-                    movedToTarget = true;
-
-                    progress?.Report(new ExportProgressInfo
-                    {
-                        ProcessedRows = totalRows,
-                        TotalRows = totalRows,
-                        StageMessage = "اكتمل التصدير بنجاح",
-                        IsIndeterminate = false
-                    });
-                }
-                finally
-                {
-                    if (!movedToTarget)
-                    {
-                        TryDeleteTempFile(tempFilePath);
-                    }
-                }
-            }, cancellationToken);
-
-            cancellationToken.ThrowIfCancellationRequested();
-            await TryLogExportAuditAsync("Excel", totalRows, filePath, scope: "تقرير عمر الحالات النشطة");
-            return filePath;
-        }
-
-        private static void WriteCasesWorksheet(
-            IXLWorksheet worksheet,
-            IReadOnlyList<string> headers,
-            IReadOnlyList<string[]> rows,
-            IReadOnlyCollection<int> centeredColumns,
-            IProgress<ExportProgressInfo>? progress,
-            CancellationToken cancellationToken)
-        {
-            int colCount = headers.Count;
-            int totalRows = rows.Count;
-
-            worksheet.RightToLeft = true;
-            worksheet.Style.Font.FontName = "Segoe UI";
-            worksheet.Style.Font.FontSize = 11;
-
-            // Header row
-            for (int col = 0; col < colCount; col++)
-            {
-                var headerCell = worksheet.Cell(1, col + 1);
-                headerCell.Value = headers[col];
-                headerCell.Style.NumberFormat.Format = "@";
-            }
-
-            var headerRange = worksheet.Range(1, 1, 1, colCount);
-            headerRange.Style.Font.Bold = true;
-            headerRange.Style.Font.FontName = "Segoe UI";
-            headerRange.Style.Font.FontSize = 11;
-            headerRange.Style.Font.FontColor = XLColor.White;
-            headerRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#2B579A");
-            headerRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-            headerRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-            headerRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
-            headerRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
-            headerRange.Style.Border.OutsideBorderColor = XLColor.FromHtml("#1F4E79");
-            headerRange.Style.Border.InsideBorderColor = XLColor.FromHtml("#1F4E79");
-            worksheet.Row(1).Height = 26;
-            worksheet.SheetView.FreezeRows(1);
-
-            if (totalRows > 0)
-            {
-                // Apply uniform range-level styles once (fast & low-memory for 50k+ rows)
-                var dataRange = worksheet.Range(2, 1, totalRows + 1, colCount);
-                dataRange.Style.NumberFormat.Format = "@";
-                dataRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-                dataRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
-                dataRange.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
-                dataRange.Style.Border.InsideBorder = XLBorderStyleValues.Thin;
-                dataRange.Style.Border.OutsideBorderColor = XLColor.FromHtml("#D9D9D9");
-                dataRange.Style.Border.InsideBorderColor = XLColor.FromHtml("#D9D9D9");
-
-                foreach (int centeredCol in centeredColumns)
-                {
-                    if (centeredCol >= 0 && centeredCol < colCount)
-                    {
-                        worksheet.Range(2, centeredCol + 1, totalRows + 1, centeredCol + 1)
-                            .Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                    }
-                }
-
-                bool applyZebraStriping = totalRows <= 5000;
-
-                for (int rowIndex = 0; rowIndex < totalRows; rowIndex++)
-                {
-                    if ((rowIndex % 250) == 0)
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        progress?.Report(new ExportProgressInfo
-                        {
-                            ProcessedRows = rowIndex,
-                            TotalRows = totalRows,
-                            StageMessage = "جاري كتابة صفوف Excel...",
-                            IsIndeterminate = false
-                        });
-                    }
-
-                    int excelRow = rowIndex + 2;
-                    var rowValues = rows[rowIndex];
-
-                    for (int col = 0; col < colCount; col++)
-                    {
-                        var cell = worksheet.Cell(excelRow, col + 1);
-                        var rawText = rowValues[col];
-                        var text = SanitizeXmlString(rawText);
-
-                        // Store exact literal string as text; never evaluate formulas
-                        cell.Value = text;
-                        if (StartsWithFormulaTrigger(text) || StartsWithFormulaTrigger(rawText))
-                        {
-                            cell.Style.IncludeQuotePrefix = true;
-                        }
-                    }
-
-                    if (applyZebraStriping)
-                    {
-                        worksheet.Row(excelRow).Height = 22;
-                        if (rowIndex % 2 == 1)
-                        {
-                            worksheet.Range(excelRow, 1, excelRow, colCount).Style.Fill.BackgroundColor =
-                                XLColor.FromHtml("#F7F9FC");
-                        }
-                    }
-                }
-            }
-
-            cancellationToken.ThrowIfCancellationRequested();
-
-            // AutoFilter over header + data
-            worksheet.Range(1, 1, Math.Max(1, totalRows + 1), colCount).SetAutoFilter();
-
-            // Auto-adjust column widths (fast O(N) estimation for large datasets > 2,000 rows)
-            const double minColumnWidth = 12;
-            const double maxColumnWidth = 45;
-            if (totalRows <= 2000)
-            {
-                try
-                {
-                    worksheet.Columns(1, colCount).AdjustToContents(minColumnWidth, maxColumnWidth);
-                    for (int col = 1; col <= colCount; col++)
-                    {
-                        var column = worksheet.Column(col);
-                        column.Width = Math.Clamp(column.Width + 3, minColumnWidth, maxColumnWidth);
-                    }
-                }
-                catch
-                {
-                    ApplyFallbackColumnWidths(worksheet, headers, rows, minColumnWidth, maxColumnWidth, cancellationToken);
-                }
-            }
-            else
-            {
-                ApplyFallbackColumnWidths(worksheet, headers, rows, minColumnWidth, maxColumnWidth, cancellationToken);
-            }
-        }
-
-        public async Task<IEnumerable<Case>> GetCasesForExportAsync()
-        {
-            await using var lease = await AcquireContextAsync();
-            return await lease.Context.Cases
-                .AsNoTracking()
-                .Include(c => c.Category)
-                .Include(c => c.CreatedBy)
-                .Include(c => c.ModifiedBy)
-                .Include(c => c.SolvedBy)
-                .Include(c => c.ResponsibleEmployee)
-                .OrderByDescending(c => c.CreatedDate)
-                .ToListAsync();
-        }
-
-        public async Task<CaseStatistics> GetCaseStatisticsAsync()
-        {
-            await using var lease = await AcquireContextAsync();
-            var context = lease.Context;
-
-            var currentDate = DateTime.Now;
-            var today = currentDate.Date;
-            var currentMonth = currentDate.Month;
-            var currentYear = currentDate.Year;
-            var minValidDate = new DateTime(1901, 1, 1);
-            var yearStart = new DateTime(currentYear, 1, 1);
-            var nextYearStart = yearStart.AddYears(1);
-            var monthStart = new DateTime(currentYear, currentMonth, 1);
-            var nextMonthStart = monthStart.AddMonths(1);
-
-            // Exact calendar-year cutoffs matching CaseAgingHelper.ClassifyEffectiveDate:
-            // effectiveDate.Date > cutoff  <==>  effectiveDate >= cutoff.AddDays(1)
-            var (cutoff1, cutoff3, cutoff5) = CaseAgingHelper.GetBucketCutoffs(today);
-            var cutoff1Exclusive = cutoff1.AddDays(1);
-            var cutoff3Exclusive = cutoff3.AddDays(1);
-            var cutoff5Exclusive = cutoff5.AddDays(1);
-
-            // SQL-side status breakdown
-            var statusCounts = await context.Cases
-                .AsNoTracking()
-                .GroupBy(c => c.Status)
-                .Select(g => new { Status = g.Key, Count = g.Count() })
-                .ToListAsync();
-
-            var totalCases = statusCounts.Sum(x => x.Count);
-            var newCases = statusCounts.Where(x => x.Status == "جديدة").Sum(x => x.Count);
-            var inProgressCases = statusCounts.Where(x => x.Status == "قيد التنفيذ").Sum(x => x.Count);
-            var solvedCasesCount = statusCounts.Where(x => x.Status == SolvedStatus).Sum(x => x.Count);
-            var closedCasesCount = statusCounts.Where(x => x.Status == ClosedStatus).Sum(x => x.Count);
-            var activeCasesCount = statusCounts.Where(x => x.Status != SolvedStatus && x.Status != ClosedStatus).Sum(x => x.Count);
-
-            // SQL-side date aggregates using effective date = ReceivedDate ?? CreatedDate (Sprint 26 item 5.4)
-            var casesThisYear = await context.Cases
-                .AsNoTracking()
-                .CountAsync(c =>
-                    (c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate &&
-                     c.ReceivedDate.Value >= yearStart && c.ReceivedDate.Value < nextYearStart) ||
-                    ((!c.ReceivedDate.HasValue || c.ReceivedDate.Value < minValidDate) &&
-                     c.CreatedDate.HasValue && c.CreatedDate.Value >= minValidDate &&
-                     c.CreatedDate.Value >= yearStart && c.CreatedDate.Value < nextYearStart));
-
-            var casesThisMonth = await context.Cases
-                .AsNoTracking()
-                .CountAsync(c =>
-                    (c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate &&
-                     c.ReceivedDate.Value >= monthStart && c.ReceivedDate.Value < nextMonthStart) ||
-                    ((!c.ReceivedDate.HasValue || c.ReceivedDate.Value < minValidDate) &&
-                     c.CreatedDate.HasValue && c.CreatedDate.Value >= minValidDate &&
-                     c.CreatedDate.Value >= monthStart && c.CreatedDate.Value < nextMonthStart));
-
-            var maxReceivedDate = await context.Cases
-                .AsNoTracking()
-                .Where(c => c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate)
-                .MaxAsync(c => c.ReceivedDate);
-
-            var maxFallbackCreatedDate = await context.Cases
-                .AsNoTracking()
-                .Where(c => (!c.ReceivedDate.HasValue || c.ReceivedDate.Value < minValidDate) &&
-                            c.CreatedDate.HasValue && c.CreatedDate.Value >= minValidDate)
-                .MaxAsync(c => c.CreatedDate);
-
-            DateTime lastCaseDate = DateTime.MinValue;
-            if (maxReceivedDate.HasValue && maxReceivedDate.Value > lastCaseDate)
-                lastCaseDate = maxReceivedDate.Value;
-            if (maxFallbackCreatedDate.HasValue && maxFallbackCreatedDate.Value > lastCaseDate)
-                lastCaseDate = maxFallbackCreatedDate.Value;
-
-            // SQL-side active case aging distribution (UI-P1-7)
-            var activeCasesQuery = context.Cases
-                .AsNoTracking()
-                .Where(c => c.Status != SolvedStatus && c.Status != ClosedStatus);
-
-            var underOneYear = await activeCasesQuery.CountAsync(c =>
-                (c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate && c.ReceivedDate.Value >= cutoff1Exclusive) ||
-                ((!c.ReceivedDate.HasValue || c.ReceivedDate.Value < minValidDate) &&
-                 c.CreatedDate.HasValue && c.CreatedDate.Value >= minValidDate && c.CreatedDate.Value >= cutoff1Exclusive));
-
-            var oneToThreeYears = await activeCasesQuery.CountAsync(c =>
-                (c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate &&
-                 c.ReceivedDate.Value < cutoff1Exclusive && c.ReceivedDate.Value >= cutoff3Exclusive) ||
-                ((!c.ReceivedDate.HasValue || c.ReceivedDate.Value < minValidDate) &&
-                 c.CreatedDate.HasValue && c.CreatedDate.Value >= minValidDate &&
-                 c.CreatedDate.Value < cutoff1Exclusive && c.CreatedDate.Value >= cutoff3Exclusive));
-
-            var threeToFiveYears = await activeCasesQuery.CountAsync(c =>
-                (c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate &&
-                 c.ReceivedDate.Value < cutoff3Exclusive && c.ReceivedDate.Value >= cutoff5Exclusive) ||
-                ((!c.ReceivedDate.HasValue || c.ReceivedDate.Value < minValidDate) &&
-                 c.CreatedDate.HasValue && c.CreatedDate.Value >= minValidDate &&
-                 c.CreatedDate.Value < cutoff3Exclusive && c.CreatedDate.Value >= cutoff5Exclusive));
-
-            var overFiveYears = await activeCasesQuery.CountAsync(c =>
-                (c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate && c.ReceivedDate.Value < cutoff5Exclusive) ||
-                ((!c.ReceivedDate.HasValue || c.ReceivedDate.Value < minValidDate) &&
-                 c.CreatedDate.HasValue && c.CreatedDate.Value >= minValidDate && c.CreatedDate.Value < cutoff5Exclusive));
-
-            var unknownAge = Math.Max(0, activeCasesCount - (underOneYear + oneToThreeYears + threeToFiveYears + overFiveYears));
-
-            var statistics = new CaseStatistics
-            {
-                TotalCases = totalCases,
-                NewCases = newCases,
-                InProgressCases = inProgressCases,
-                SolvedCases = solvedCasesCount,
-                ClosedCases = closedCasesCount,
-                ActiveCases = activeCasesCount,
-                CasesThisMonth = casesThisMonth,
-                CasesThisYear = casesThisYear,
-                LastCaseDate = lastCaseDate,
-                ActiveCasesUnderOneYear = underOneYear,
-                ActiveCasesOneToThreeYears = oneToThreeYears,
-                ActiveCasesThreeToFiveYears = threeToFiveYears,
-                ActiveCasesOverFiveYears = overFiveYears,
-                ActiveCasesUnknownAge = unknownAge,
-                ActiveCasesByAgingBucket = new Dictionary<string, int>(StringComparer.Ordinal)
-                {
-                    [CaseAgingHelper.UnderOneYear] = underOneYear,
-                    [CaseAgingHelper.OneToThreeYears] = oneToThreeYears,
-                    [CaseAgingHelper.ThreeToFiveYears] = threeToFiveYears,
-                    [CaseAgingHelper.OverFiveYears] = overFiveYears
-                }
-            };
-
-            // SQL-side category breakdown
-            var rawCategoryCounts = await context.Cases
-                .AsNoTracking()
-                .GroupBy(c => c.Category != null ? c.Category.CategoryName : null)
-                .Select(g => new { Category = g.Key, Count = g.Count() })
-                .ToListAsync();
-
-            var categoryGroups = rawCategoryCounts
-                .GroupBy(x => string.IsNullOrWhiteSpace(x.Category) ? "غير مصنف" : x.Category.Trim(), StringComparer.Ordinal)
-                .Select(g => new { Category = g.Key, Count = g.Sum(x => x.Count) })
-                .OrderByDescending(x => x.Count)
-                .ThenBy(x => x.Category, StringComparer.Ordinal)
-                .ToList();
-
-            foreach (var group in categoryGroups)
-            {
-                statistics.CasesByCategory[group.Category] = group.Count;
-            }
-
-            if (categoryGroups.Count > 0)
-            {
-                statistics.MostCommonCategory = categoryGroups[0].Category;
-            }
-
-            // SQL-side priority breakdown
-            var rawPriorityCounts = await context.Cases
-                .AsNoTracking()
-                .GroupBy(c => c.Priority)
-                .Select(g => new { Priority = g.Key, Count = g.Count() })
-                .ToListAsync();
-
-            foreach (var group in rawPriorityCounts
-                .GroupBy(x => CasePriorities.Normalize(x.Priority), StringComparer.Ordinal)
-                .OrderBy(g => CasePriorities.GetSortOrder(g.Key)))
-            {
-                statistics.CasesByPriority[group.Key] = group.Sum(x => x.Count);
-            }
-
-            // SQL-side active workload by responsible employee
-            var rawResponsibleCounts = await activeCasesQuery
-                .GroupBy(c => c.ResponsibleEmployee != null ? c.ResponsibleEmployee.Name : null)
-                .Select(g => new { Employee = g.Key, Count = g.Count() })
-                .ToListAsync();
-
-            foreach (var group in rawResponsibleCounts
-                .GroupBy(x => string.IsNullOrWhiteSpace(x.Employee) ? "غير محدد" : x.Employee.Trim(), StringComparer.Ordinal)
-                .Select(g => new { Employee = g.Key, Count = g.Sum(x => x.Count) })
-                .OrderByDescending(x => x.Count)
-                .ThenBy(x => x.Employee, StringComparer.Ordinal))
-            {
-                statistics.ActiveCasesByResponsibleEmployee[group.Employee] = group.Count;
-            }
-
-            // SQL-side yearly breakdown using ReceivedDate ?? CreatedDate (two simple SQL GroupBy queries merged)
-            var yearCountsByReceived = await context.Cases
-                .AsNoTracking()
-                .Where(c => c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate)
-                .GroupBy(c => c.ReceivedDate!.Value.Year)
-                .Select(g => new { Year = g.Key, Count = g.Count() })
-                .ToListAsync();
-
-            var yearCountsByCreatedFallback = await context.Cases
-                .AsNoTracking()
-                .Where(c => (!c.ReceivedDate.HasValue || c.ReceivedDate.Value < minValidDate) &&
-                            c.CreatedDate.HasValue && c.CreatedDate.Value >= minValidDate)
-                .GroupBy(c => c.CreatedDate!.Value.Year)
-                .Select(g => new { Year = g.Key, Count = g.Count() })
-                .ToListAsync();
-
-            var mergedYears = new Dictionary<int, int>();
-            foreach (var item in yearCountsByReceived)
-            {
-                mergedYears[item.Year] = mergedYears.GetValueOrDefault(item.Year) + item.Count;
-            }
-            foreach (var item in yearCountsByCreatedFallback)
-            {
-                mergedYears[item.Year] = mergedYears.GetValueOrDefault(item.Year) + item.Count;
-            }
-
-            foreach (var kvp in mergedYears.OrderByDescending(x => x.Key))
-            {
-                statistics.CasesByYear[kvp.Key] = kvp.Value;
-            }
-
-            // SQL-side recent 6 months breakdown (YYYY-MM -> Count)
-            var sixMonthsStart = new DateTime(currentYear, currentMonth, 1).AddMonths(-5);
-            var recentByReceived = await context.Cases
-                .AsNoTracking()
-                .Where(c => c.ReceivedDate.HasValue && c.ReceivedDate.Value >= sixMonthsStart && c.ReceivedDate.Value < nextMonthStart)
-                .GroupBy(c => new { c.ReceivedDate!.Value.Year, c.ReceivedDate!.Value.Month })
-                .Select(g => new { g.Key.Year, g.Key.Month, Count = g.Count() })
-                .ToListAsync();
-
-            var recentByCreatedFallback = await context.Cases
-                .AsNoTracking()
-                .Where(c => (!c.ReceivedDate.HasValue || c.ReceivedDate.Value < minValidDate) &&
-                            c.CreatedDate.HasValue && c.CreatedDate.Value >= sixMonthsStart && c.CreatedDate.Value < nextMonthStart)
-                .GroupBy(c => new { c.CreatedDate!.Value.Year, c.CreatedDate!.Value.Month })
-                .Select(g => new { g.Key.Year, g.Key.Month, Count = g.Count() })
-                .ToListAsync();
-
-            var mergedMonths = new Dictionary<(int Year, int Month), int>();
-            foreach (var item in recentByReceived)
-            {
-                mergedMonths[(item.Year, item.Month)] = mergedMonths.GetValueOrDefault((item.Year, item.Month)) + item.Count;
-            }
-            foreach (var item in recentByCreatedFallback)
-            {
-                mergedMonths[(item.Year, item.Month)] = mergedMonths.GetValueOrDefault((item.Year, item.Month)) + item.Count;
-            }
-
-            for (int offset = 0; offset < 6; offset++)
-            {
-                var targetMonthDate = sixMonthsStart.AddMonths(offset);
-                var key = string.Create(CultureInfo.InvariantCulture, $"{targetMonthDate.Year:D4}-{targetMonthDate.Month:D2}");
-                statistics.CasesByRecentMonths[key] = mergedMonths.GetValueOrDefault((targetMonthDate.Year, targetMonthDate.Month));
-            }
-
-            // SQL-side most active employee (by created cases)
-            var rawEmployeeCounts = await context.Cases
-                .AsNoTracking()
-                .Where(c => c.CreatedBy != null && c.CreatedBy.Name != "")
-                .GroupBy(c => c.CreatedBy.Name)
-                .Select(g => new { Employee = g.Key, Count = g.Count() })
-                .ToListAsync();
-
-            var topEmployee = rawEmployeeCounts
-                .Where(x => !string.IsNullOrWhiteSpace(x.Employee))
-                .GroupBy(x => x.Employee.Trim(), StringComparer.Ordinal)
-                .Select(g => new { Employee = g.Key, Count = g.Sum(x => x.Count) })
-                .OrderByDescending(x => x.Count)
-                .ThenBy(x => x.Employee, StringComparer.Ordinal)
-                .FirstOrDefault();
-
-            if (topEmployee != null)
-            {
-                statistics.MostActiveEmployee = topEmployee.Employee;
-            }
-
-            // Total attachments, correspondences, customers, and pending/overdue replies (respecting Global Query Filters)
-            statistics.TotalAttachments = await context.Attachments.AsNoTracking().CountAsync();
-            statistics.TotalCorrespondences = await context.Correspondences.AsNoTracking().CountAsync();
-            statistics.TotalCustomers = await context.Customers.AsNoTracking().CountAsync();
-
-            var pendingCandidates = await context.Correspondences
-                .AsNoTracking()
-                .Where(co => co.RequiresReply && co.ResponseDate == null)
-                .Select(co => new
-                {
-                    co.ResponseContent,
-                    co.ExpectedReplyDate
-                })
-                .ToListAsync();
-
-            int pendingRepliesCount = 0;
-            int overdueRepliesCount = 0;
-            foreach (var candidate in pendingCandidates)
-            {
-                if (!string.IsNullOrWhiteSpace(candidate.ResponseContent))
-                {
-                    continue;
-                }
-
-                pendingRepliesCount++;
-                if (candidate.ExpectedReplyDate.HasValue &&
-                    candidate.ExpectedReplyDate.Value >= minValidDate &&
-                    candidate.ExpectedReplyDate.Value.Date < today)
-                {
-                    overdueRepliesCount++;
-                }
-            }
-
-            statistics.PendingReplyCorrespondencesCount = pendingRepliesCount;
-            statistics.OverdueExpectedReplyCorrespondencesCount = overdueRepliesCount;
-
-            // Lightweight scalar projection for average resolution time using ReceivedDate ?? CreatedDate (5.4)
-            // Guard against null dates, legacy negative durations (SolvedDate < EffectiveDate), and zero division
-            var resolutionDatePairs = await context.Cases
-                .AsNoTracking()
-                .Where(c => (c.Status == SolvedStatus || c.Status == ClosedStatus) &&
-                            c.SolvedDate.HasValue && c.SolvedDate.Value >= minValidDate &&
-                            ((c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate) ||
-                             (c.CreatedDate.HasValue && c.CreatedDate.Value >= minValidDate)))
-                .Select(c => new
-                {
-                    c.ReceivedDate,
-                    c.CreatedDate,
-                    SolvedDate = c.SolvedDate!.Value
-                })
-                .ToListAsync();
-
-            double totalResolutionDays = 0.0;
-            int validResolutionCount = 0;
-            foreach (var pair in resolutionDatePairs)
-            {
-                var start = CaseAgingHelper.GetEffectiveCaseDate(pair.ReceivedDate, pair.CreatedDate);
-                if (!start.HasValue)
-                {
-                    continue;
-                }
-
-                var durationDays = (pair.SolvedDate - start.Value).TotalDays;
-                if (durationDays < 0)
-                {
-                    continue;
-                }
-
-                totalResolutionDays += durationDays;
-                validResolutionCount++;
-            }
-
-            statistics.AverageResolutionTime = validResolutionCount > 0
-                ? totalResolutionDays / validResolutionCount
-                : 0.0;
-
-            return statistics;
-        }
-
-        private async Task<Employee?> ResolveAuditActorAsync(AppDbContext context, int? preferredActorId)
-        {
-            if (preferredActorId.HasValue && preferredActorId.Value > 0)
-            {
-                var explicitActor = await context.Employees
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(e => e.Id == preferredActorId.Value);
-                if (explicitActor != null)
-                {
-                    return explicitActor;
-                }
-            }
-
-            var sessionUser = _currentUserSession?.CurrentUser;
-            if (sessionUser != null)
-            {
-                if (sessionUser.Id > 0)
-                {
-                    var byId = await context.Employees
-                        .AsNoTracking()
-                        .FirstOrDefaultAsync(e => e.Id == sessionUser.Id);
-                    if (byId != null)
-                    {
-                        return byId;
-                    }
-                }
-
-                var trimmedPerf = sessionUser.PerformanceNumber?.Trim();
-                if (!string.IsNullOrWhiteSpace(trimmedPerf))
-                {
-                    var upperPerf = trimmedPerf.ToUpper();
-                    var byPerf = await context.Employees
-                        .AsNoTracking()
-                        .FirstOrDefaultAsync(e => e.PerformanceNumber != null && e.PerformanceNumber.ToUpper() == upperPerf);
-                    if (byPerf != null)
-                    {
-                        return byPerf;
-                    }
-                }
-            }
-
-            var activeAdmin = await context.Employees
-                .AsNoTracking()
-                .Where(e => e.IsActive && e.Role != null && e.Role.Trim().ToUpper() == AdminGuardLock.AdminRoleUpper)
-                .OrderBy(e => e.Id)
-                .FirstOrDefaultAsync();
-            if (activeAdmin != null)
-            {
-                return activeAdmin;
-            }
-
-            return await context.Employees
-                .AsNoTracking()
-                .OrderByDescending(e => e.IsActive)
-                .ThenBy(e => e.Id)
-                .FirstOrDefaultAsync();
-        }
-
-        private async Task TryLogExportAuditAsync(string exportType, int rowCount, string filePath, string scope)
-        {
-            try
-            {
-                var fileName = Path.GetFileName(filePath);
-                await LogSystemAuditAsync(
-                    actionType: "تصدير بيانات",
-                    actionDescription: $"تم تصدير {rowCount} سجل بصيغة {exportType} ({scope})",
-                    oldValues: null,
-                    newValues: new
-                    {
-                        ExportType = exportType,
-                        RowCount = rowCount,
-                        Scope = scope,
-                        FileName = fileName
-                    });
-            }
-            catch
-            {
-                // Non-fatal: isolated tests without a seeded Employees table must not fail file exports
-            }
-        }
-
-        public async Task LogSystemAuditAsync(
+        public Task LogSystemAuditAsync(
             string actionType,
             string actionDescription,
             object? oldValues = null,
             object? newValues = null,
             int? caseId = null,
-            int? actorId = null)
-        {
-            if (string.IsNullOrWhiteSpace(actionType))
-            {
-                throw new ArgumentException("نوع الإجراء مطلوب.", nameof(actionType));
-            }
-
-            await using var lease = await AcquireContextAsync();
-            var context = lease.Context;
-
-            var actor = await ResolveAuditActorAsync(context, actorId ?? _currentUserSession?.CurrentUserId);
-            if (actor == null)
-            {
-                return;
-            }
-
-            string? serializedOld = oldValues == null
-                ? null
-                : (oldValues is string oldStr ? oldStr : JsonSerializer.Serialize(oldValues, ReadableAuditJsonOptions));
-
-            string? serializedNew = newValues == null
-                ? null
-                : (newValues is string newStr ? newStr : JsonSerializer.Serialize(newValues, ReadableAuditJsonOptions));
-
-            context.AuditLogs.Add(new AuditLog
-            {
-                CaseId = caseId,
-                ActionType = actionType.Trim(),
-                ActionDescription = actionDescription?.Trim(),
-                PerformedById = actor.Id,
-                PerformedBy = null!,
-                PerformedByName = actor.Name,
-                Timestamp = DateTime.Now,
-                OldValues = serializedOld,
-                NewValues = serializedNew
-            });
-
-            await context.SaveChangesAsync();
-        }
+            int? actorId = null) =>
+            CaseAuditSerializer.LogSystemAuditAsync(
+                _contextFactory,
+                _sharedContext,
+                _currentUserSession,
+                _timeProvider,
+                actionType,
+                actionDescription,
+                oldValues,
+                newValues,
+                caseId,
+                actorId);
 
         public async Task<List<string>> GetDistinctAuditActionTypesAsync()
         {
@@ -4938,7 +2646,7 @@ namespace CustomerIssuesManager.Core.Services
                         PerformedById = resolvedActor.Id,
                         PerformedBy = null!,
                         PerformedByName = resolvedActor.Name,
-                        Timestamp = DateTime.Now,
+                        Timestamp = _timeProvider.GetLocalNow().DateTime,
                         OldValues = null,
                         NewValues = JsonSerializer.Serialize(new
                         {
@@ -4955,704 +2663,31 @@ namespace CustomerIssuesManager.Core.Services
             return result;
         }
 
+
         // ============================================================
-        // Recycle Bin (Admin-only list, restore, permanent delete & empty)
+        // Recycle Bin — Delegated to IRecycleBinService (zero duplicated logic)
         // ============================================================
 
-        public async Task<List<DeletedCaseItem>> GetDeletedCasesAsync()
-        {
-            _currentUserSession?.EnsureAdmin();
+        public Task<List<DeletedCaseItem>> GetDeletedCasesAsync() =>
+            GetRecycleBinService().GetDeletedCasesAsync();
 
-            await using var lease = await AcquireContextAsync();
-            var context = lease.Context;
+        public Task<List<DeletedCorrespondenceItem>> GetDeletedCorrespondencesAsync() =>
+            GetRecycleBinService().GetDeletedCorrespondencesAsync();
 
-            var deletedCases = await context.Cases
-                .IgnoreQueryFilters()
-                .AsNoTracking()
-                .Where(c => c.IsDeleted)
-                .OrderByDescending(c => c.DeletedAt)
-                .ThenByDescending(c => c.Id)
-                .Select(c => new
-                {
-                    c.Id,
-                    c.CaseNumber,
-                    c.CustomerName,
-                    c.Title,
-                    c.SubscriberNumber,
-                    CategoryName = c.Category != null ? c.Category.CategoryName : "غير مصنف",
-                    c.Status,
-                    c.DeletedAt,
-                    c.DeletedById,
-                    DeletedByName = c.DeletedBy != null ? c.DeletedBy.Name : null,
-                    AttachmentsCount = context.Attachments.IgnoreQueryFilters().Count(a => a.CaseId == c.Id),
-                    CorrespondencesCount = context.Correspondences.IgnoreQueryFilters().Count(co => co.CaseId == c.Id)
-                })
-                .ToListAsync();
+        public Task RestoreCaseAsync(int caseId, int? actorId = null) =>
+            GetRecycleBinService().RestoreCaseAsync(caseId, actorId);
 
-            return deletedCases.Select(c => new DeletedCaseItem
-            {
-                CaseId = c.Id,
-                CaseNumber = !string.IsNullOrWhiteSpace(c.CaseNumber)
-                    ? c.CaseNumber.Trim()
-                    : string.Create(CultureInfo.InvariantCulture, $"#{c.Id}"),
-                CustomerName = c.CustomerName ?? string.Empty,
-                Title = c.Title,
-                SubscriberNumber = c.SubscriberNumber,
-                CategoryName = string.IsNullOrWhiteSpace(c.CategoryName) ? "غير مصنف" : c.CategoryName,
-                Status = c.Status ?? string.Empty,
-                DeletedAt = c.DeletedAt,
-                DeletedById = c.DeletedById,
-                DeletedByName = string.IsNullOrWhiteSpace(c.DeletedByName) ? "غير محدد" : c.DeletedByName.Trim(),
-                AttachmentsCount = c.AttachmentsCount,
-                CorrespondencesCount = c.CorrespondencesCount
-            }).ToList();
-        }
+        public Task RestoreCorrespondenceAsync(int correspondenceId, int? actorId = null) =>
+            GetRecycleBinService().RestoreCorrespondenceAsync(correspondenceId, actorId);
 
-        public async Task<List<DeletedCorrespondenceItem>> GetDeletedCorrespondencesAsync()
-        {
-            _currentUserSession?.EnsureAdmin();
+        public Task<PermanentDeleteResult> PermanentDeleteCaseAsync(int caseId, int? actorId = null) =>
+            GetRecycleBinService().PermanentDeleteCaseAsync(caseId, actorId);
 
-            await using var lease = await AcquireContextAsync();
-            var context = lease.Context;
+        public Task PermanentDeleteCorrespondenceAsync(int correspondenceId, int? actorId = null) =>
+            GetRecycleBinService().PermanentDeleteCorrespondenceAsync(correspondenceId, actorId);
 
-            var deletedCorrs = await context.Correspondences
-                .IgnoreQueryFilters()
-                .AsNoTracking()
-                .Where(co => co.IsDeleted)
-                .OrderByDescending(co => co.DeletedAt)
-                .ThenByDescending(co => co.Id)
-                .Select(co => new
-                {
-                    co.Id,
-                    co.CaseId,
-                    CaseNumber = co.Case != null ? co.Case.CaseNumber : null,
-                    CustomerName = co.Case != null ? co.Case.CustomerName : string.Empty,
-                    IsParentCaseDeleted = co.Case == null || co.Case.IsDeleted,
-                    co.CaseSequenceNumber,
-                    co.YearlySequenceNumber,
-                    co.ManualReferenceNumber,
-                    co.Sender,
-                    co.Receiver,
-                    co.Subject,
-                    co.SentDate,
-                    co.DeletedAt,
-                    co.DeletedById,
-                    DeletedByName = co.DeletedBy != null ? co.DeletedBy.Name : null
-                })
-                .ToListAsync();
-
-            return deletedCorrs.Select(co => new DeletedCorrespondenceItem
-            {
-                CorrespondenceId = co.Id,
-                CaseId = co.CaseId,
-                CaseNumber = !string.IsNullOrWhiteSpace(co.CaseNumber)
-                    ? co.CaseNumber.Trim()
-                    : string.Create(CultureInfo.InvariantCulture, $"#{co.CaseId}"),
-                CustomerName = co.CustomerName ?? string.Empty,
-                IsParentCaseDeleted = co.IsParentCaseDeleted,
-                CaseSequenceNumber = co.CaseSequenceNumber,
-                YearlySequenceNumber = co.YearlySequenceNumber ?? string.Empty,
-                ManualReferenceNumber = co.ManualReferenceNumber,
-                Sender = co.Sender,
-                Receiver = co.Receiver,
-                Subject = co.Subject,
-                SentDate = co.SentDate,
-                DeletedAt = co.DeletedAt,
-                DeletedById = co.DeletedById,
-                DeletedByName = string.IsNullOrWhiteSpace(co.DeletedByName) ? "غير محدد" : co.DeletedByName.Trim()
-            }).ToList();
-        }
-
-        public async Task RestoreCaseAsync(int caseId, int? actorId = null)
-        {
-            _currentUserSession?.EnsureAdmin();
-            actorId = ResolveAuthenticatedOptionalActorId(actorId);
-
-            await using var lease = await AcquireContextAsync();
-            var context = lease.Context;
-
-            var startedTransaction = context.Database.CurrentTransaction == null;
-            await using var transaction = startedTransaction
-                ? await context.Database.BeginTransactionAsync()
-                : null;
-
-            try
-            {
-                var deletedCase = await context.Cases
-                    .IgnoreQueryFilters()
-                    .FirstOrDefaultAsync(c => c.Id == caseId)
-                    ?? throw new KeyNotFoundException($"المشكلة رقم {caseId} غير موجودة.");
-
-                if (!deletedCase.IsDeleted)
-                {
-                    throw new InvalidOperationException("هذه المشكلة ليست محذوفة ولا تحتاج إلى استرجاع.");
-                }
-
-                var now = DateTime.Now;
-                var resolvedActor = await ResolveAuditActorAsync(context, actorId ?? _currentUserSession?.CurrentUserId);
-                var previousDeletedAt = deletedCase.DeletedAt;
-                var previousDeletedById = deletedCase.DeletedById;
-
-                deletedCase.IsDeleted = false;
-                deletedCase.DeletedAt = null;
-                deletedCase.DeletedById = null;
-                deletedCase.RowVersion += 1;
-
-                if (resolvedActor != null)
-                {
-                    context.AuditLogs.Add(new AuditLog
-                    {
-                        CaseId = deletedCase.Id,
-                        ActionType = "استرجاع من سلة المحذوفات",
-                        ActionDescription = $"تم استرجاع المشكلة رقم {CaseNumberHelper.GetDisplayNumber(deletedCase)} للعميل '{deletedCase.CustomerName}' من سلة المحذوفات بواسطة {resolvedActor.Name}",
-                        PerformedById = resolvedActor.Id,
-                        PerformedBy = null!,
-                        PerformedByName = resolvedActor.Name,
-                        Timestamp = now,
-                        OldValues = JsonSerializer.Serialize(new
-                        {
-                            deletedCase.Id,
-                            deletedCase.CaseNumber,
-                            deletedCase.CustomerName,
-                            IsDeleted = true,
-                            DeletedAt = previousDeletedAt,
-                            DeletedById = previousDeletedById
-                        }, ReadableAuditJsonOptions),
-                        NewValues = JsonSerializer.Serialize(new
-                        {
-                            deletedCase.Id,
-                            deletedCase.CaseNumber,
-                            deletedCase.CustomerName,
-                            IsDeleted = false,
-                            RestoredAt = now,
-                            RestoredById = resolvedActor.Id,
-                            RestoredByName = resolvedActor.Name
-                        }, ReadableAuditJsonOptions)
-                    });
-                }
-
-                await context.SaveChangesAsync();
-
-                if (transaction != null)
-                {
-                    await transaction.CommitAsync();
-                }
-            }
-            catch
-            {
-                if (transaction != null)
-                {
-                    try
-                    {
-                        await transaction.RollbackAsync();
-                    }
-                    catch
-                    {
-                        // Preserve original exception
-                    }
-                }
-
-                throw;
-            }
-        }
-
-        public async Task RestoreCorrespondenceAsync(int correspondenceId, int? actorId = null)
-        {
-            _currentUserSession?.EnsureAdmin();
-            actorId = ResolveAuthenticatedOptionalActorId(actorId);
-
-            await using var lease = await AcquireContextAsync();
-            var context = lease.Context;
-
-            var startedTransaction = context.Database.CurrentTransaction == null;
-            await using var transaction = startedTransaction
-                ? await context.Database.BeginTransactionAsync()
-                : null;
-
-            try
-            {
-                var deletedCorr = await context.Correspondences
-                    .IgnoreQueryFilters()
-                    .Include(co => co.Case)
-                    .FirstOrDefaultAsync(co => co.Id == correspondenceId)
-                    ?? throw new KeyNotFoundException($"المراسلة رقم {correspondenceId} غير موجودة.");
-
-                if (!deletedCorr.IsDeleted)
-                {
-                    throw new InvalidOperationException("هذه المراسلة ليست محذوفة ولا تحتاج إلى استرجاع.");
-                }
-
-                if (deletedCorr.Case == null || deletedCorr.Case.IsDeleted)
-                {
-                    throw new InvalidOperationException(
-                        "لا يمكن استرجاع هذه المراسلة لأن الشكوى المرتبطة بها موجودة حالياً في سلة المحذوفات. يرجى استرجاع الشكوى أولاً.");
-                }
-
-                var now = DateTime.Now;
-                var resolvedActor = await ResolveAuditActorAsync(context, actorId ?? _currentUserSession?.CurrentUserId);
-                var previousDeletedAt = deletedCorr.DeletedAt;
-                var previousDeletedById = deletedCorr.DeletedById;
-
-                deletedCorr.IsDeleted = false;
-                deletedCorr.DeletedAt = null;
-                deletedCorr.DeletedById = null;
-
-                if (resolvedActor != null)
-                {
-                    context.AuditLogs.Add(new AuditLog
-                    {
-                        CaseId = deletedCorr.CaseId,
-                        ActionType = "استرجاع مراسلة من سلة المحذوفات",
-                        ActionDescription = $"تم استرجاع المراسلة رقم {deletedCorr.YearlySequenceNumber} من سلة المحذوفات بواسطة {resolvedActor.Name}",
-                        PerformedById = resolvedActor.Id,
-                        PerformedBy = null!,
-                        PerformedByName = resolvedActor.Name,
-                        Timestamp = now,
-                        OldValues = JsonSerializer.Serialize(new
-                        {
-                            deletedCorr.Id,
-                            deletedCorr.CaseId,
-                            deletedCorr.YearlySequenceNumber,
-                            IsDeleted = true,
-                            DeletedAt = previousDeletedAt,
-                            DeletedById = previousDeletedById
-                        }, ReadableAuditJsonOptions),
-                        NewValues = JsonSerializer.Serialize(new
-                        {
-                            deletedCorr.Id,
-                            deletedCorr.CaseId,
-                            deletedCorr.YearlySequenceNumber,
-                            IsDeleted = false,
-                            RestoredAt = now,
-                            RestoredById = resolvedActor.Id,
-                            RestoredByName = resolvedActor.Name
-                        }, ReadableAuditJsonOptions)
-                    });
-                }
-
-                await context.SaveChangesAsync();
-
-                if (transaction != null)
-                {
-                    await transaction.CommitAsync();
-                }
-            }
-            catch
-            {
-                if (transaction != null)
-                {
-                    try
-                    {
-                        await transaction.RollbackAsync();
-                    }
-                    catch
-                    {
-                        // Preserve original exception
-                    }
-                }
-
-                throw;
-            }
-        }
-
-        public async Task<PermanentDeleteResult> PermanentDeleteCaseAsync(int caseId, int? actorId = null)
-        {
-            _currentUserSession?.EnsureAdmin();
-            actorId = ResolveAuthenticatedOptionalActorId(actorId);
-
-            var fileManager = GetFileManagerService();
-            var managedPathsToDelete = new List<string>();
-            int deletedCorrespondencesCount;
-            int deletedAttachmentsCount;
-
-            await using (var lease = await AcquireContextAsync())
-            {
-                var context = lease.Context;
-
-                var startedTransaction = context.Database.CurrentTransaction == null;
-                await using var transaction = startedTransaction
-                    ? await context.Database.BeginTransactionAsync()
-                    : null;
-
-                try
-                {
-                    var caseEntity = await context.Cases
-                        .IgnoreQueryFilters()
-                        .Include(c => c.Attachments)
-                        .Include(c => c.Correspondences)
-                        .FirstOrDefaultAsync(c => c.Id == caseId)
-                        ?? throw new KeyNotFoundException($"المشكلة رقم {caseId} غير موجودة.");
-
-                    if (!caseEntity.IsDeleted)
-                    {
-                        throw new InvalidOperationException(
-                            "يجب نقل المشكلة إلى سلة المحذوفات أولاً قبل تنفيذ الحذف النهائي.");
-                    }
-
-                    deletedAttachmentsCount = caseEntity.Attachments.Count;
-                    deletedCorrespondencesCount = caseEntity.Correspondences.Count;
-
-                    // Collect managed physical paths BEFORE removing DB rows (never touch external linked paths)
-                    foreach (var attachment in caseEntity.Attachments)
-                    {
-                        if (!string.IsNullOrWhiteSpace(attachment.FilePath) &&
-                            fileManager.IsManagedAttachmentPath(attachment.FilePath))
-                        {
-                            managedPathsToDelete.Add(attachment.FilePath);
-                        }
-                    }
-
-                    // Detach CaseId on any tracked AuditLogs in shared-context scenarios so EF never cascades deletion
-                    foreach (var trackedLog in context.ChangeTracker.Entries<AuditLog>()
-                        .Where(e => e.Entity.CaseId == caseId))
-                    {
-                        trackedLog.Entity.CaseId = null;
-                        trackedLog.Entity.Case = null;
-                    }
-
-                    var oldValues = SerializeCaseAuditSnapshot(caseEntity);
-                    var resolvedActor = await ResolveAuditActorAsync(context, actorId ?? _currentUserSession?.CurrentUserId);
-
-                    if (resolvedActor != null)
-                    {
-                        context.AuditLogs.Add(new AuditLog
-                        {
-                            CaseId = null,
-                            ActionType = "حذف نهائي",
-                            ActionDescription = $"تم الحذف النهائي للمشكلة رقم {CaseNumberHelper.GetDisplayNumber(caseEntity)} للعميل '{caseEntity.CustomerName}' من سلة المحذوفات بواسطة {resolvedActor.Name}",
-                            PerformedById = resolvedActor.Id,
-                            PerformedBy = null!,
-                            PerformedByName = resolvedActor.Name,
-                            Timestamp = DateTime.Now,
-                            OldValues = oldValues,
-                            NewValues = JsonSerializer.Serialize(new
-                            {
-                                DeletedCasesCount = 1,
-                                DeletedCorrespondencesCount = deletedCorrespondencesCount,
-                                DeletedAttachmentsCount = deletedAttachmentsCount
-                            }, ReadableAuditJsonOptions)
-                        });
-                    }
-
-                    context.Cases.Remove(caseEntity);
-                    await context.SaveChangesAsync();
-
-                    if (transaction != null)
-                    {
-                        await transaction.CommitAsync();
-                    }
-                }
-                catch
-                {
-                    if (transaction != null)
-                    {
-                        try
-                        {
-                            await transaction.RollbackAsync();
-                        }
-                        catch
-                        {
-                            // Preserve original exception
-                        }
-                    }
-
-                    throw;
-                }
-            }
-
-            // ONLY after DB transaction commits: physically delete managed attachment files & Case_{id} folder
-            var (deletedFilesCount, warnings) = CleanupManagedFilesForDeletedCases(
-                fileManager,
-                new[] { caseId },
-                managedPathsToDelete);
-
-            return new PermanentDeleteResult
-            {
-                DeletedCasesCount = 1,
-                DeletedCorrespondencesCount = deletedCorrespondencesCount,
-                DeletedAttachmentsCount = deletedAttachmentsCount,
-                DeletedPhysicalFilesCount = deletedFilesCount,
-                FileCleanupWarnings = warnings
-            };
-        }
-
-        public async Task PermanentDeleteCorrespondenceAsync(int correspondenceId, int? actorId = null)
-        {
-            _currentUserSession?.EnsureAdmin();
-            actorId = ResolveAuthenticatedOptionalActorId(actorId);
-
-            await using var lease = await AcquireContextAsync();
-            var context = lease.Context;
-
-            var startedTransaction = context.Database.CurrentTransaction == null;
-            await using var transaction = startedTransaction
-                ? await context.Database.BeginTransactionAsync()
-                : null;
-
-            try
-            {
-                var corr = await context.Correspondences
-                    .IgnoreQueryFilters()
-                    .FirstOrDefaultAsync(co => co.Id == correspondenceId)
-                    ?? throw new KeyNotFoundException($"المراسلة رقم {correspondenceId} غير موجودة.");
-
-                if (!corr.IsDeleted)
-                {
-                    throw new InvalidOperationException(
-                        "يجب نقل المراسلة إلى سلة المحذوفات أولاً قبل تنفيذ الحذف النهائي.");
-                }
-
-                var authorName = await context.Employees
-                    .AsNoTracking()
-                    .Where(e => e.Id == corr.CreatedById)
-                    .Select(e => e.Name)
-                    .FirstOrDefaultAsync();
-
-                var oldSnapshot = JsonSerializer.Serialize(new
-                {
-                    corr.Id,
-                    corr.CaseId,
-                    corr.CaseSequenceNumber,
-                    corr.YearlySequenceNumber,
-                    corr.ManualReferenceNumber,
-                    corr.Sender,
-                    corr.Receiver,
-                    corr.Subject,
-                    corr.MessageContent,
-                    corr.SentDate,
-                    corr.DateReceived,
-                    corr.ResponseContent,
-                    corr.ResponseDate,
-                    corr.CreatedById,
-                    AuthorName = authorName
-                }, ReadableAuditJsonOptions);
-
-                var resolvedActor = await ResolveAuditActorAsync(context, actorId ?? _currentUserSession?.CurrentUserId);
-
-                context.Correspondences.Remove(corr);
-
-                if (resolvedActor != null)
-                {
-                    context.AuditLogs.Add(new AuditLog
-                    {
-                        CaseId = corr.CaseId,
-                        ActionType = "حذف نهائي لمراسلة",
-                        ActionDescription = $"تم الحذف النهائي للمراسلة رقم {corr.YearlySequenceNumber} من سلة المحذوفات بواسطة {resolvedActor.Name}",
-                        PerformedById = resolvedActor.Id,
-                        PerformedBy = null!,
-                        PerformedByName = resolvedActor.Name,
-                        Timestamp = DateTime.Now,
-                        OldValues = oldSnapshot,
-                        NewValues = null
-                    });
-                }
-
-                await context.SaveChangesAsync();
-
-                if (transaction != null)
-                {
-                    await transaction.CommitAsync();
-                }
-            }
-            catch
-            {
-                if (transaction != null)
-                {
-                    try
-                    {
-                        await transaction.RollbackAsync();
-                    }
-                    catch
-                    {
-                        // Preserve original exception
-                    }
-                }
-
-                throw;
-            }
-        }
-
-        public async Task<PermanentDeleteResult> EmptyRecycleBinAsync(int? actorId = null)
-        {
-            _currentUserSession?.EnsureAdmin();
-            actorId = ResolveAuthenticatedOptionalActorId(actorId);
-
-            var fileManager = GetFileManagerService();
-            var deletedCaseIds = new List<int>();
-            var managedPathsToDelete = new List<string>();
-            int deletedCasesCount = 0;
-            int deletedCorrespondencesCount = 0;
-            int deletedAttachmentsCount = 0;
-
-            await using (var lease = await AcquireContextAsync())
-            {
-                var context = lease.Context;
-
-                var startedTransaction = context.Database.CurrentTransaction == null;
-                await using var transaction = startedTransaction
-                    ? await context.Database.BeginTransactionAsync()
-                    : null;
-
-                try
-                {
-                    var deletedCases = await context.Cases
-                        .IgnoreQueryFilters()
-                        .Include(c => c.Attachments)
-                        .Include(c => c.Correspondences)
-                        .Where(c => c.IsDeleted)
-                        .ToListAsync();
-
-                    var deletedCaseIdSet = deletedCases.Select(c => c.Id).ToHashSet();
-
-                    var standaloneDeletedCorrs = await context.Correspondences
-                        .IgnoreQueryFilters()
-                        .Where(co => co.IsDeleted && !deletedCaseIdSet.Contains(co.CaseId))
-                        .ToListAsync();
-
-                    if (deletedCases.Count == 0 && standaloneDeletedCorrs.Count == 0)
-                    {
-                        return new PermanentDeleteResult();
-                    }
-
-                    deletedCasesCount = deletedCases.Count;
-                    deletedCorrespondencesCount = standaloneDeletedCorrs.Count + deletedCases.Sum(c => c.Correspondences.Count);
-                    deletedAttachmentsCount = deletedCases.Sum(c => c.Attachments.Count);
-
-                    foreach (var caseEntity in deletedCases)
-                    {
-                        deletedCaseIds.Add(caseEntity.Id);
-                        foreach (var attachment in caseEntity.Attachments)
-                        {
-                            if (!string.IsNullOrWhiteSpace(attachment.FilePath) &&
-                                fileManager.IsManagedAttachmentPath(attachment.FilePath))
-                            {
-                                managedPathsToDelete.Add(attachment.FilePath);
-                            }
-                        }
-
-                        foreach (var trackedLog in context.ChangeTracker.Entries<AuditLog>()
-                            .Where(e => e.Entity.CaseId == caseEntity.Id))
-                        {
-                            trackedLog.Entity.CaseId = null;
-                            trackedLog.Entity.Case = null;
-                        }
-                    }
-
-                    var resolvedActor = await ResolveAuditActorAsync(context, actorId ?? _currentUserSession?.CurrentUserId);
-
-                    if (standaloneDeletedCorrs.Count > 0)
-                    {
-                        context.Correspondences.RemoveRange(standaloneDeletedCorrs);
-                    }
-
-                    if (deletedCases.Count > 0)
-                    {
-                        context.Cases.RemoveRange(deletedCases);
-                    }
-
-                    if (resolvedActor != null)
-                    {
-                        context.AuditLogs.Add(new AuditLog
-                        {
-                            CaseId = null,
-                            ActionType = "تفريغ سلة المحذوفات",
-                            ActionDescription = $"تم تفريغ سلة المحذوفات نهائياً ({deletedCasesCount} شكوى، {deletedCorrespondencesCount} مراسلة، {deletedAttachmentsCount} مرفق) بواسطة {resolvedActor.Name}",
-                            PerformedById = resolvedActor.Id,
-                            PerformedBy = null!,
-                            PerformedByName = resolvedActor.Name,
-                            Timestamp = DateTime.Now,
-                            OldValues = null,
-                            NewValues = JsonSerializer.Serialize(new
-                            {
-                                DeletedCasesCount = deletedCasesCount,
-                                DeletedCorrespondencesCount = deletedCorrespondencesCount,
-                                DeletedAttachmentsCount = deletedAttachmentsCount
-                            }, ReadableAuditJsonOptions)
-                        });
-                    }
-
-                    await context.SaveChangesAsync();
-
-                    if (transaction != null)
-                    {
-                        await transaction.CommitAsync();
-                    }
-                }
-                catch
-                {
-                    if (transaction != null)
-                    {
-                        try
-                        {
-                            await transaction.RollbackAsync();
-                        }
-                        catch
-                        {
-                            // Preserve original exception
-                        }
-                    }
-
-                    throw;
-                }
-            }
-
-            // ONLY after DB commit succeeds: delete managed files & Case_{id} folders
-            var (deletedFilesCount, warnings) = CleanupManagedFilesForDeletedCases(
-                fileManager,
-                deletedCaseIds,
-                managedPathsToDelete);
-
-            return new PermanentDeleteResult
-            {
-                DeletedCasesCount = deletedCasesCount,
-                DeletedCorrespondencesCount = deletedCorrespondencesCount,
-                DeletedAttachmentsCount = deletedAttachmentsCount,
-                DeletedPhysicalFilesCount = deletedFilesCount,
-                FileCleanupWarnings = warnings
-            };
-        }
-
-        private static (int DeletedFilesCount, List<string> Warnings) CleanupManagedFilesForDeletedCases(
-            IFileManagerService fileManager,
-            IEnumerable<int> caseIds,
-            IEnumerable<string> managedAttachmentPaths)
-        {
-            var warnings = new List<string>();
-            int deletedFilesCount = 0;
-
-            foreach (var storedPath in managedAttachmentPaths.Distinct(StringComparer.OrdinalIgnoreCase))
-            {
-                try
-                {
-                    if (fileManager.DeleteManagedFile(storedPath))
-                    {
-                        deletedFilesCount++;
-                    }
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    warnings.Add($"تعذر حذف الملف '{Path.GetFileName(storedPath)}': {ex.Message}");
-                }
-            }
-
-            foreach (var caseId in caseIds.Distinct())
-            {
-                try
-                {
-                    fileManager.DeleteManagedCaseFolder(caseId, out var folderWarnings);
-                    if (folderWarnings.Count > 0)
-                    {
-                        warnings.AddRange(folderWarnings);
-                    }
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    warnings.Add($"تعذر حذف مجلد Case_{caseId}: {ex.Message}");
-                }
-            }
-
-            return (deletedFilesCount, warnings);
-        }
+        public Task<PermanentDeleteResult> EmptyRecycleBinAsync(int? actorId = null) =>
+            GetRecycleBinService().EmptyRecycleBinAsync(actorId);
 
         // =========================================================================
         // Standalone Subscriber Registry & Profile (Customers — Sprint 26 / Spec #14)
@@ -5745,7 +2780,7 @@ namespace CustomerIssuesManager.Core.Services
                     Address = cu.Address,
                     Notes = cu.Notes,
                     TotalCasesCount = cu.Cases.Count(),
-                    OpenCasesCount = cu.Cases.Count(c => c.Status != SolvedStatus && c.Status != ClosedStatus),
+                    OpenCasesCount = cu.Cases.Count(c => c.Status != CaseStatuses.Solved && c.Status != CaseStatuses.Closed),
                     LastCaseDate = cu.Cases
                         .Select(c =>
                             (c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate)
@@ -5811,9 +2846,9 @@ namespace CustomerIssuesManager.Core.Services
                 throw new ArgumentException("اسم المشترك مطلوب ولا يمكن أن يكون فارغاً.", nameof(customer));
             }
 
-            if (trimmedName.Length > 200)
+            if (trimmedName.Length > MaxCustomerNameLength)
             {
-                throw new ArgumentException("اسم المشترك يجب ألا يتجاوز 200 حرف.", nameof(customer));
+                throw new ArgumentException($"اسم المشترك يجب ألا يتجاوز {MaxCustomerNameLength} حرف.", nameof(customer));
             }
 
             var normalizedSub = SubscriberNumberFormatter.NormalizeForLookup(customer.SubscriberNumber);
@@ -5826,9 +2861,9 @@ namespace CustomerIssuesManager.Core.Services
                 ? normalizedSub
                 : customer.SubscriberNumber.Trim();
 
-            if (displaySub.Length > 64 || normalizedSub.Length > 64)
+            if (displaySub.Length > MaxSubscriberNumberLength || normalizedSub.Length > MaxSubscriberNumberLength)
             {
-                throw new ArgumentException("رقم المشترك طويل جداً (الحد الأقصى 64 حرفاً).", nameof(customer));
+                throw new ArgumentException($"رقم المشترك طويل جداً (الحد الأقصى {MaxSubscriberNumberLength} حرفاً).", nameof(customer));
             }
 
             await using var lease = await AcquireContextAsync();
@@ -5843,16 +2878,16 @@ namespace CustomerIssuesManager.Core.Services
             }
 
             var actor = await ResolveAuditActorAsync(context, actorId);
-            var now = DateTime.Now;
+            var now = _timeProvider.GetLocalNow().DateTime;
 
             var entity = new Customer
             {
                 CustomerName = trimmedName,
                 SubscriberNumber = displaySub,
                 NormalizedSubscriberNumber = normalizedSub,
-                Phone = NormalizeOptionalTextWithMaxLength(customer.Phone, 50, "رقم الهاتف"),
-                Address = NormalizeOptionalTextWithMaxLength(customer.Address, 500, "العنوان"),
-                Notes = NormalizeOptionalTextWithMaxLength(customer.Notes, 1000, "الملاحظات"),
+                Phone = NormalizeOptionalTextWithMaxLength(customer.Phone, MaxCustomerPhoneLength, "رقم الهاتف"),
+                Address = NormalizeOptionalTextWithMaxLength(customer.Address, MaxCustomerAddressLength, "العنوان"),
+                Notes = NormalizeOptionalTextWithMaxLength(customer.Notes, MaxCustomerNotesLength, "الملاحظات"),
                 CreatedDate = now,
                 CreatedById = actor?.Id
             };
@@ -5909,12 +2944,13 @@ namespace CustomerIssuesManager.Core.Services
 
                 return entity;
             }
-            catch
+            catch (Exception ex)
             {
-                if (transaction != null)
-                {
-                    try { await transaction.RollbackAsync(); } catch { }
-                }
+                await TransactionRollbackHelper.RollbackSafelyAsync(
+                    transaction,
+                    ex,
+                    nameof(CreateCustomerAsync),
+                    _loggingService);
                 throw;
             }
         }
@@ -5930,9 +2966,9 @@ namespace CustomerIssuesManager.Core.Services
                 throw new ArgumentException("اسم المشترك مطلوب ولا يمكن أن يكون فارغاً.", nameof(customer));
             }
 
-            if (trimmedName.Length > 200)
+            if (trimmedName.Length > MaxCustomerNameLength)
             {
-                throw new ArgumentException("اسم المشترك يجب ألا يتجاوز 200 حرف.", nameof(customer));
+                throw new ArgumentException($"اسم المشترك يجب ألا يتجاوز {MaxCustomerNameLength} حرف.", nameof(customer));
             }
 
             var normalizedSub = SubscriberNumberFormatter.NormalizeForLookup(customer.SubscriberNumber);
@@ -5945,9 +2981,9 @@ namespace CustomerIssuesManager.Core.Services
                 ? normalizedSub
                 : customer.SubscriberNumber.Trim();
 
-            if (displaySub.Length > 64 || normalizedSub.Length > 64)
+            if (displaySub.Length > MaxSubscriberNumberLength || normalizedSub.Length > MaxSubscriberNumberLength)
             {
-                throw new ArgumentException("رقم المشترك طويل جداً (الحد الأقصى 64 حرفاً).", nameof(customer));
+                throw new ArgumentException($"رقم المشترك طويل جداً (الحد الأقصى {MaxSubscriberNumberLength} حرفاً).", nameof(customer));
             }
 
             await using var lease = await AcquireContextAsync();
@@ -5965,7 +3001,7 @@ namespace CustomerIssuesManager.Core.Services
             }
 
             var actor = await ResolveAuditActorAsync(context, actorId);
-            var now = DateTime.Now;
+            var now = _timeProvider.GetLocalNow().DateTime;
             var oldSnapshotJson = SerializeCustomerAuditSnapshot(existing);
 
             var startedTransaction = context.Database.CurrentTransaction == null;
@@ -5978,9 +3014,9 @@ namespace CustomerIssuesManager.Core.Services
                 existing.CustomerName = trimmedName;
                 existing.SubscriberNumber = displaySub;
                 existing.NormalizedSubscriberNumber = normalizedSub;
-                existing.Phone = NormalizeOptionalTextWithMaxLength(customer.Phone, 50, "رقم الهاتف");
-                existing.Address = NormalizeOptionalTextWithMaxLength(customer.Address, 500, "العنوان");
-                existing.Notes = NormalizeOptionalTextWithMaxLength(customer.Notes, 1000, "الملاحظات");
+                existing.Phone = NormalizeOptionalTextWithMaxLength(customer.Phone, MaxCustomerPhoneLength, "رقم الهاتف");
+                existing.Address = NormalizeOptionalTextWithMaxLength(customer.Address, MaxCustomerAddressLength, "العنوان");
+                existing.Notes = NormalizeOptionalTextWithMaxLength(customer.Notes, MaxCustomerNotesLength, "الملاحظات");
                 existing.ModifiedDate = now;
                 existing.ModifiedById = actor?.Id;
 
@@ -6009,12 +3045,13 @@ namespace CustomerIssuesManager.Core.Services
 
                 return existing;
             }
-            catch
+            catch (Exception ex)
             {
-                if (transaction != null)
-                {
-                    try { await transaction.RollbackAsync(); } catch { }
-                }
+                await TransactionRollbackHelper.RollbackSafelyAsync(
+                    transaction,
+                    ex,
+                    nameof(UpdateCustomerAsync),
+                    _loggingService);
                 throw;
             }
         }
@@ -6031,7 +3068,7 @@ namespace CustomerIssuesManager.Core.Services
                 ?? throw new KeyNotFoundException($"المشترك رقم {customerId} غير موجود.");
 
             var actor = await ResolveAuditActorAsync(context, actorId ?? _currentUserSession?.CurrentUserId);
-            var now = DateTime.Now;
+            var now = _timeProvider.GetLocalNow().DateTime;
             var oldSnapshotJson = SerializeCustomerAuditSnapshot(existing);
 
             var startedTransaction = context.Database.CurrentTransaction == null;
@@ -6077,12 +3114,13 @@ namespace CustomerIssuesManager.Core.Services
                     await transaction.CommitAsync();
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                if (transaction != null)
-                {
-                    try { await transaction.RollbackAsync(); } catch { }
-                }
+                await TransactionRollbackHelper.RollbackSafelyAsync(
+                    transaction,
+                    ex,
+                    nameof(DeleteCustomerAsync),
+                    _loggingService);
                 throw;
             }
         }
@@ -6141,7 +3179,7 @@ namespace CustomerIssuesManager.Core.Services
             int CorrespondencesCount,
             int AttachmentsCount);
 
-        private static async Task<SubscriberProfileSummary?> BuildSubscriberProfileAsync(
+        private async Task<SubscriberProfileSummary?> BuildSubscriberProfileAsync(
             AppDbContext context,
             Customer? customer,
             string rawSubscriberNumber)
@@ -6251,7 +3289,7 @@ namespace CustomerIssuesManager.Core.Services
                 }
             }
 
-            var today = DateTime.Today;
+            var today = _timeProvider.GetLocalNow().Date;
             var timeline = new List<SubscriberCaseTimelineItem>(candidateCases.Count);
             var knownNames = new List<string>();
             var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -6310,8 +3348,8 @@ namespace CustomerIssuesManager.Core.Services
                                        !string.Equals(agingBucket, CaseAgingHelper.UnderOneYear, StringComparison.Ordinal);
 
                 if (isActive) openCases++;
-                if (string.Equals(c.Status?.Trim(), "جديدة", StringComparison.Ordinal)) newCases++;
-                else if (string.Equals(c.Status?.Trim(), "قيد التنفيذ", StringComparison.Ordinal)) inProgressCases++;
+                if (CaseStatuses.IsNew(c.Status)) newCases++;
+                else if (CaseStatuses.IsInProgress(c.Status)) inProgressCases++;
                 else if (IsSolvedStatus(c.Status)) solvedCases++;
                 else if (IsClosedStatus(c.Status)) closedCases++;
                 if (isOverdueActive) overdueCases++;

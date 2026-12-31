@@ -96,7 +96,7 @@ public class DatabaseMaintenanceAndBackupHygieneTests : IDisposable
                 SubscriberNumber = "01/02/03/04/05/06/07",
                 CategoryId = 1,
                 Category = null!,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedDate = new DateTime(2026, 7, 1),
                 CreatedById = 1,
                 CreatedBy = null!
@@ -327,7 +327,7 @@ public class DatabaseMaintenanceAndBackupHygieneTests : IDisposable
                 SubscriberNumber = "01/09/15/15/01/01/00",
                 CategoryId = 1,
                 Category = null!,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedDate = new DateTime(2025, 4, 1),
                 CreatedById = admin.Id,
                 CreatedBy = null!

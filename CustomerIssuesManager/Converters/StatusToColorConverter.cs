@@ -1,3 +1,4 @@
+using CustomerIssuesManager.Core.Models;
 using System;
 using System.Globalization;
 using System.Windows.Data;
@@ -20,10 +21,10 @@ namespace CustomerIssuesManager.Converters
             {
                 return status switch
                 {
-                    "جديدة" => NewBrush,
-                    "قيد التنفيذ" => InProgressBrush,
-                    "تم حلها" => SolvedBrush,
-                    "مغلقة" => ClosedBrush,
+                    CaseStatuses.New => NewBrush,
+                    CaseStatuses.InProgress => InProgressBrush,
+                    CaseStatuses.Solved => SolvedBrush,
+                    CaseStatuses.Closed => ClosedBrush,
                     _ => ClosedBrush
                 };
             }
@@ -38,16 +39,16 @@ namespace CustomerIssuesManager.Converters
                 var color = brush.Color;
 
                 if (color.R == 0x1D && color.G == 0x4E && color.B == 0xD8)
-                    return "جديدة";
+                    return CaseStatuses.New;
                 if (color.R == 0xB4 && color.G == 0x53 && color.B == 0x09)
-                    return "قيد التنفيذ";
+                    return CaseStatuses.InProgress;
                 if (color.R == 0x15 && color.G == 0x80 && color.B == 0x3D)
-                    return "تم حلها";
+                    return CaseStatuses.Solved;
                 if (color.R == 0x47 && color.G == 0x55 && color.B == 0x69)
-                    return "مغلقة";
+                    return CaseStatuses.Closed;
             }
 
-            return "مغلقة";
+            return CaseStatuses.Closed;
         }
 
         private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)

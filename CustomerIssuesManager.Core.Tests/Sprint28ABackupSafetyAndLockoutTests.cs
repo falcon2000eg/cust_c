@@ -162,7 +162,7 @@ public class Sprint28ABackupSafetyAndLockoutTests : IDisposable
             SubscriberNumber = "01/02/03/04/05/06/07",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = 1,
             CreatedBy = null!
         }, 1);
@@ -199,7 +199,7 @@ public class Sprint28ABackupSafetyAndLockoutTests : IDisposable
             SubscriberNumber = "01/09/15/15/01/01/00",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = 1,
             CreatedBy = null!
         }, 1);
@@ -317,7 +317,7 @@ public class Sprint28ABackupSafetyAndLockoutTests : IDisposable
             SubscriberNumber = "01/02/03/04/05/06/07",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = 1,
             CreatedBy = null!
         }, 1);
@@ -369,7 +369,7 @@ public class Sprint28ABackupSafetyAndLockoutTests : IDisposable
             CustomerName = "عميل بعد النسخة الصباحية",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = 1,
             CreatedBy = null!
         }, 1);

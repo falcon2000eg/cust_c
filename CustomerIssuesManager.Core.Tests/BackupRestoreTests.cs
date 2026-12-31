@@ -51,7 +51,7 @@ public class BackupRestoreTests : IDisposable
             SubscriberNumber = "01/02/03/04/05/06/07",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedDate = new DateTime(2026, 5, 10),
             CreatedById = 1,
             CreatedBy = null!
@@ -278,7 +278,7 @@ public class BackupRestoreTests : IDisposable
             SubscriberNumber = "09/08/07/06/05/04/03",
             CategoryId = 1,
             Category = null!,
-            Status = "قيد التنفيذ",
+            Status = CaseStatuses.InProgress,
             CreatedDate = new DateTime(2026, 6, 1),
             CreatedById = 1,
             CreatedBy = null!
@@ -384,7 +384,7 @@ public class BackupRestoreTests : IDisposable
             SubscriberNumber = "01/09/15/15/01/01/00",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedDate = new DateTime(2026, 5, 1),
             CreatedById = 1,
             CreatedBy = null!

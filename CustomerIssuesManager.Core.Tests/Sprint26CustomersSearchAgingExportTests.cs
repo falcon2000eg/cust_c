@@ -97,7 +97,7 @@ public class Sprint26CustomersSearchAgingExportTests : IDisposable
             Address = "المعادي",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             ReceivedDate = DateTime.Today.AddYears(-2),
             CreatedBy = null!
         }, admin.Id);
@@ -108,7 +108,7 @@ public class Sprint26CustomersSearchAgingExportTests : IDisposable
             SubscriberNumber = "٠١٠٩١٥١٥٠١٠١٠٠", // Arabic digits, no slashes
             CategoryId = 2,
             Category = null!,
-            Status = "تم حلها",
+            Status = CaseStatuses.Solved,
             ReceivedDate = DateTime.Today.AddDays(-10),
             SolvedDate = DateTime.Today.AddDays(-5),
             CreatedBy = null!
@@ -120,7 +120,7 @@ public class Sprint26CustomersSearchAgingExportTests : IDisposable
             SubscriberNumber = "01-09-15-15-01-01-00", // Dashed variant
             CategoryId = 1,
             Category = null!,
-            Status = "قيد التنفيذ",
+            Status = CaseStatuses.InProgress,
             CreatedBy = null!
         }, admin.Id);
 
@@ -185,7 +185,7 @@ public class Sprint26CustomersSearchAgingExportTests : IDisposable
                 SubscriberNumber = "OLD-9988",
                 CategoryId = 1,
                 Category = null!,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedDate = DateTime.Today.AddDays(-20),
                 CreatedById = admin.Id,
                 CreatedBy = null!
@@ -232,7 +232,7 @@ public class Sprint26CustomersSearchAgingExportTests : IDisposable
             SubscriberNumber = "02/03/04/05/06/07/08",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedBy = null!
         }, staff.Id);
         Assert.Equal(created.Id, linkedCase.CustomerId);
@@ -289,7 +289,7 @@ public class Sprint26CustomersSearchAgingExportTests : IDisposable
             ActionsTaken = "إغلاق المحبس فوراً",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             ReceivedDate = today.AddYears(-1).AddDays(1), // Just inside <1 year
             CreatedBy = null!
         }, admin.Id);
@@ -300,7 +300,7 @@ public class Sprint26CustomersSearchAgingExportTests : IDisposable
             Phone = "٠١٢٢٩٩٩٨٨٧٧",
             CategoryId = 1,
             Category = null!,
-            Status = "قيد التنفيذ",
+            Status = CaseStatuses.InProgress,
             ReceivedDate = today.AddYears(-1), // Exact 1-year boundary -> 1–3 سنوات
             CreatedBy = null!
         }, admin.Id);
@@ -310,7 +310,7 @@ public class Sprint26CustomersSearchAgingExportTests : IDisposable
             CustomerName = "عميل ثلاث إلى خمس",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             ReceivedDate = today.AddYears(-3), // Exact 3-year boundary -> 3–5 سنوات
             CreatedBy = null!
         }, admin.Id);
@@ -320,7 +320,7 @@ public class Sprint26CustomersSearchAgingExportTests : IDisposable
             CustomerName = "عميل قديم جداً",
             CategoryId = 1,
             Category = null!,
-            Status = "قيد التنفيذ",
+            Status = CaseStatuses.InProgress,
             ReceivedDate = today.AddYears(-5), // Exact 5-year boundary -> أكثر من 5 سنوات
             CreatedBy = null!
         }, admin.Id);
@@ -331,7 +331,7 @@ public class Sprint26CustomersSearchAgingExportTests : IDisposable
             CustomerName = "عميل محلول قديم",
             CategoryId = 1,
             Category = null!,
-            Status = "تم حلها",
+            Status = CaseStatuses.Solved,
             ReceivedDate = today.AddYears(-6),
             SolvedDate = today.AddYears(-5),
             CreatedBy = null!
@@ -345,7 +345,7 @@ public class Sprint26CustomersSearchAgingExportTests : IDisposable
             ProblemDescription = "كلمة سرية محذوفة",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             ReceivedDate = today.AddYears(-6),
             CreatedBy = null!
         }, admin.Id);
@@ -399,7 +399,7 @@ public class Sprint26CustomersSearchAgingExportTests : IDisposable
             CustomerName = "عميل مراسلات",
             CategoryId = 1,
             Category = null!,
-            Status = "قيد التنفيذ",
+            Status = CaseStatuses.InProgress,
             CreatedBy = null!
         }, admin.Id);
 
@@ -519,7 +519,7 @@ public class Sprint26CustomersSearchAgingExportTests : IDisposable
             CustomerName = "حالة محلولة باستلام",
             CategoryId = 1,
             Category = null!,
-            Status = "تم حلها",
+            Status = CaseStatuses.Solved,
             ReceivedDate = today.AddDays(-10),
             CreatedDate = today.AddDays(-2),
             SolvedDate = today,
@@ -534,7 +534,7 @@ public class Sprint26CustomersSearchAgingExportTests : IDisposable
                 CustomerName = "حالة قديمة معكوسة التواريخ",
                 CategoryId = 1,
                 Category = null!,
-                Status = "تم حلها",
+                Status = CaseStatuses.Solved,
                 ReceivedDate = today.AddDays(-1),
                 CreatedDate = today.AddDays(-1),
                 SolvedDate = today.AddDays(-20), // Corrupt legacy negative duration
@@ -551,7 +551,7 @@ public class Sprint26CustomersSearchAgingExportTests : IDisposable
             SubscriberNumber = "03/03/03/03/03/03/03",
             CategoryId = 2,
             Category = null!,
-            Status = "قيد التنفيذ",
+            Status = CaseStatuses.InProgress,
             ReceivedDate = today.AddYears(-4),
             CreatedBy = null!
         }, admin.Id);
@@ -561,7 +561,7 @@ public class Sprint26CustomersSearchAgingExportTests : IDisposable
             CustomerName = "حالة محذوفة 6 سنوات",
             CategoryId = 2,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             ReceivedDate = today.AddYears(-6),
             CreatedBy = null!
         }, admin.Id);
@@ -609,7 +609,7 @@ public class Sprint26CustomersSearchAgingExportTests : IDisposable
             SubscriberNumber = "01/09/15/15/01/01/00",
             CategoryId = 1,
             Category = cat,
-            Status = "قيد التنفيذ",
+            Status = CaseStatuses.InProgress,
             Priority = CasePriorities.Medium,
             Address = i == 1 ? "+SUM(A1:A5)" : "القاهرة",
             ProblemDescription = i == 1 ? "-2+3" : "وصف المشكلة",

@@ -41,16 +41,19 @@ namespace CustomerIssuesManager.Core.Services
         private static readonly object InitLock = new();
         private static bool _isInitialized;
         private readonly string? _customFontsDirectory;
+        private readonly TimeProvider _timeProvider;
 
-        public PdfReportService()
+        public PdfReportService(TimeProvider? timeProvider = null)
         {
             // Lazy initialization: never load/validate font files in the constructor so a missing
             // font asset cannot crash startup, login, or DashboardWindow construction.
+            _timeProvider = timeProvider ?? TimeProvider.System;
         }
 
-        internal PdfReportService(string customFontsDirectory)
+        internal PdfReportService(string customFontsDirectory, TimeProvider? timeProvider = null)
         {
             _customFontsDirectory = customFontsDirectory;
+            _timeProvider = timeProvider ?? TimeProvider.System;
         }
 
         public static string ResolveFontsDirectory()
@@ -393,7 +396,7 @@ namespace CustomerIssuesManager.Core.Services
 
         private IDocument BuildSingleCaseDocument(Case caseData)
         {
-            var generatedAt = DateTime.Now;
+            var generatedAt = _timeProvider.GetLocalNow().DateTime;
             var formattedSubscriber = FormatSubscriberNumber(caseData.SubscriberNumber);
             var hasSubscriber = !string.IsNullOrWhiteSpace(SubscriberNumberFormatter.FormatForDisplay(caseData.SubscriberNumber));
 
@@ -594,14 +597,14 @@ namespace CustomerIssuesManager.Core.Services
             string? reportTitle,
             string? filterSummary)
         {
-            var generatedAt = DateTime.Now;
+            var generatedAt = _timeProvider.GetLocalNow().DateTime;
             var title = string.IsNullOrWhiteSpace(reportTitle) ? "تقرير ملخص المشاكل المفلترة" : reportTitle.Trim();
 
             int totalCount = cases.Count;
-            int newCount = cases.Count(c => string.Equals(c.Status, "جديدة", StringComparison.Ordinal));
-            int inProgressCount = cases.Count(c => string.Equals(c.Status, "قيد التنفيذ", StringComparison.Ordinal));
-            int solvedCount = cases.Count(c => string.Equals(c.Status, "تم حلها", StringComparison.Ordinal));
-            int closedCount = cases.Count(c => string.Equals(c.Status, "مغلقة", StringComparison.Ordinal));
+            int newCount = cases.Count(c => string.Equals(c.Status, CaseStatuses.New, StringComparison.Ordinal));
+            int inProgressCount = cases.Count(c => string.Equals(c.Status, CaseStatuses.InProgress, StringComparison.Ordinal));
+            int solvedCount = cases.Count(c => string.Equals(c.Status, CaseStatuses.Solved, StringComparison.Ordinal));
+            int closedCount = cases.Count(c => string.Equals(c.Status, CaseStatuses.Closed, StringComparison.Ordinal));
             int otherCount = totalCount - (newCount + inProgressCount + solvedCount + closedCount);
             decimal totalDebt = cases.Where(c => c.DebtAmount.HasValue).Sum(c => c.DebtAmount!.Value);
 
@@ -629,10 +632,10 @@ namespace CustomerIssuesManager.Core.Services
                         {
                             row.Spacing(8);
                             row.RelativeItem().Element(e => ComposeSummaryCard(e, "إجمالي المشاكل", totalCount.ToString(CultureInfo.InvariantCulture), HeaderBgHex));
-                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "جديدة", newCount.ToString(CultureInfo.InvariantCulture), "#2980B9"));
-                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "قيد التنفيذ", inProgressCount.ToString(CultureInfo.InvariantCulture), "#D68910"));
-                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "تم حلها", solvedCount.ToString(CultureInfo.InvariantCulture), "#229954"));
-                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "مغلقة", closedCount.ToString(CultureInfo.InvariantCulture), "#5D6D7E"));
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, CaseStatuses.New, newCount.ToString(CultureInfo.InvariantCulture), "#2980B9"));
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, CaseStatuses.InProgress, inProgressCount.ToString(CultureInfo.InvariantCulture), "#D68910"));
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, CaseStatuses.Solved, solvedCount.ToString(CultureInfo.InvariantCulture), "#229954"));
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, CaseStatuses.Closed, closedCount.ToString(CultureInfo.InvariantCulture), "#5D6D7E"));
                             if (otherCount > 0)
                             {
                                 row.RelativeItem().Element(e => ComposeSummaryCard(e, "حالات أخرى", otherCount.ToString(CultureInfo.InvariantCulture), "#7D3C98"));
@@ -723,7 +726,7 @@ namespace CustomerIssuesManager.Core.Services
             string? reportTitle,
             Case? singleCaseContext)
         {
-            var generatedAt = DateTime.Now;
+            var generatedAt = _timeProvider.GetLocalNow().DateTime;
             var title = string.IsNullOrWhiteSpace(reportTitle)
                 ? (singleCaseContext != null
                     ? $"تقرير مراسلات الشكوى رقم {CaseNumberHelper.GetDisplayNumber(singleCaseContext)}"
@@ -863,7 +866,7 @@ namespace CustomerIssuesManager.Core.Services
 
         private IDocument BuildStatisticsDocument(CaseStatistics statistics, string? reportTitle)
         {
-            var generatedAt = DateTime.Now;
+            var generatedAt = _timeProvider.GetLocalNow().DateTime;
             var title = string.IsNullOrWhiteSpace(reportTitle)
                 ? "تقرير إحصائيات لوحة التحكم"
                 : reportTitle.Trim();
@@ -910,10 +913,10 @@ namespace CustomerIssuesManager.Core.Services
                         {
                             row.Spacing(6);
                             row.RelativeItem().Element(e => ComposeSummaryCard(e, "إجمالي المشاكل", statistics.TotalCases.ToString(CultureInfo.InvariantCulture), HeaderBgHex, valueIsLtr: true));
-                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "جديدة", statistics.NewCases.ToString(CultureInfo.InvariantCulture), "#2980B9", valueIsLtr: true));
-                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "قيد التنفيذ", statistics.InProgressCases.ToString(CultureInfo.InvariantCulture), "#D68910", valueIsLtr: true));
-                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "تم حلها", statistics.SolvedCases.ToString(CultureInfo.InvariantCulture), "#229954", valueIsLtr: true));
-                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "مغلقة", statistics.ClosedCases.ToString(CultureInfo.InvariantCulture), "#5D6D7E", valueIsLtr: true));
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, CaseStatuses.New, statistics.NewCases.ToString(CultureInfo.InvariantCulture), "#2980B9", valueIsLtr: true));
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, CaseStatuses.InProgress, statistics.InProgressCases.ToString(CultureInfo.InvariantCulture), "#D68910", valueIsLtr: true));
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, CaseStatuses.Solved, statistics.SolvedCases.ToString(CultureInfo.InvariantCulture), "#229954", valueIsLtr: true));
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, CaseStatuses.Closed, statistics.ClosedCases.ToString(CultureInfo.InvariantCulture), "#5D6D7E", valueIsLtr: true));
                             row.RelativeItem().Element(e => ComposeSummaryCard(e, "نشطة", statistics.ActiveCases.ToString(CultureInfo.InvariantCulture), "#C0392B", valueIsLtr: true));
                         });
 
@@ -939,9 +942,9 @@ namespace CustomerIssuesManager.Core.Services
                             {
                                 ("إجمالي المشاكل", statistics.TotalCases),
                                 ("المشاكل الجديدة", statistics.NewCases),
-                                ("قيد التنفيذ", statistics.InProgressCases),
-                                ("تم حلها", statistics.SolvedCases),
-                                ("مغلقة", statistics.ClosedCases),
+                                (CaseStatuses.InProgress, statistics.InProgressCases),
+                                (CaseStatuses.Solved, statistics.SolvedCases),
+                                (CaseStatuses.Closed, statistics.ClosedCases),
                                 ("المشاكل النشطة (غير محلولة وغير مغلقة)", statistics.ActiveCases),
                                 ("مشاكل هذا الشهر", statistics.CasesThisMonth),
                                 ("مشاكل هذا العام", statistics.CasesThisYear)

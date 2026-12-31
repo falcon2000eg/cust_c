@@ -163,7 +163,7 @@ public class Sprint23DataProtectionTests : IDisposable
             SubscriberNumber = "01/02/03/04/05/06/07",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = 1,
             CreatedBy = null!
         }, creatorId: 1);
@@ -215,7 +215,7 @@ public class Sprint23DataProtectionTests : IDisposable
             SubscriberNumber = "09/09/09/09/09/09/09",
             CategoryId = 1,
             Category = null!,
-            Status = "قيد التنفيذ",
+            Status = CaseStatuses.InProgress,
             CreatedById = 1,
             CreatedBy = null!
         }, creatorId: 1);
@@ -299,7 +299,7 @@ public class Sprint23DataProtectionTests : IDisposable
             CustomerName = "عميل فحص البصمة",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = 1,
             CreatedBy = null!
         }, 1);
@@ -353,7 +353,7 @@ public class Sprint23DataProtectionTests : IDisposable
             CustomerName = "عميل النسخة القديمة",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = 1,
             CreatedBy = null!
         }, 1);
@@ -377,7 +377,7 @@ public class Sprint23DataProtectionTests : IDisposable
             CustomerName = "عميل حالي لازم يرجع بعد Rollback",
             CategoryId = 1,
             Category = null!,
-            Status = "قيد التنفيذ",
+            Status = CaseStatuses.InProgress,
             CreatedById = 1,
             CreatedBy = null!
         }, 1);
@@ -559,7 +559,7 @@ public class Sprint23DataProtectionTests : IDisposable
             CustomerName = "عميل قابلية النقل",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = 1,
             CreatedBy = null!
         }, 1);
@@ -673,7 +673,7 @@ public class Sprint23DataProtectionTests : IDisposable
             CustomerName = "عميل المرفقات المربوطة",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = 1,
             CreatedBy = null!
         }, 1);

@@ -107,7 +107,7 @@ public class AttachmentActionsTests : IDisposable
             SubscriberNumber = "01/02/03/04/05/06/01",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             ProblemDescription = "مشكلة القضية المصدر",
             CreatedById = 1,
             CreatedBy = null!
@@ -119,7 +119,7 @@ public class AttachmentActionsTests : IDisposable
             SubscriberNumber = "01/02/03/04/05/06/02",
             CategoryId = 2,
             Category = null!,
-            Status = "قيد التنفيذ",
+            Status = CaseStatuses.InProgress,
             ProblemDescription = "مشكلة القضية المستهدفة",
             CreatedById = 1,
             CreatedBy = null!
@@ -661,7 +661,7 @@ public class AttachmentActionsTests : IDisposable
             CustomerName = "عميل 1",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = 1,
             CreatedBy = null!
         }, creatorId: 1);
@@ -671,7 +671,7 @@ public class AttachmentActionsTests : IDisposable
             CustomerName = "عميل 2",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = 1,
             CreatedBy = null!
         }, creatorId: 1);

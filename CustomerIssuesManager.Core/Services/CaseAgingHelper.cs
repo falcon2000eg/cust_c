@@ -16,8 +16,10 @@ public static class CaseAgingHelper
     public const string ThreeToFiveYears = "3–5 سنوات";
     public const string OverFiveYears = "أكثر من 5 سنوات";
 
-    private const string SolvedStatus = "تم حلها";
-    private const string ClosedStatus = "مغلقة";
+    public const int MinValidYear = 1900;
+    public const int UnderOneYearBoundaryYears = 1;
+    public const int OneToThreeYearsBoundaryYears = 3;
+    public const int ThreeToFiveYearsBoundaryYears = 5;
 
     public static IReadOnlyList<string> AllBuckets { get; } = new[]
     {
@@ -37,14 +39,10 @@ public static class CaseAgingHelper
     };
 
     public static bool IsValidCaseDate(DateTime? date) =>
-        date.HasValue && date.Value != DateTime.MinValue && date.Value.Year > 1900;
+        date.HasValue && date.Value != DateTime.MinValue && date.Value.Year > MinValidYear;
 
-    public static bool IsActiveStatus(string? status)
-    {
-        var trimmed = status?.Trim();
-        return !string.Equals(trimmed, SolvedStatus, StringComparison.Ordinal) &&
-               !string.Equals(trimmed, ClosedStatus, StringComparison.Ordinal);
-    }
+    public static bool IsActiveStatus(string? status) =>
+        CaseStatuses.IsActive(status);
 
     public static bool IsActiveCase(Case? caseItem) =>
         caseItem != null && IsActiveStatus(caseItem.Status);
@@ -81,7 +79,10 @@ public static class CaseAgingHelper
         DateTime? referenceToday = null)
     {
         var today = (referenceToday ?? DateTime.Today).Date;
-        return (today.AddYears(-1), today.AddYears(-3), today.AddYears(-5));
+        return (
+            today.AddYears(-UnderOneYearBoundaryYears),
+            today.AddYears(-OneToThreeYearsBoundaryYears),
+            today.AddYears(-ThreeToFiveYearsBoundaryYears));
     }
 
     /// <summary>

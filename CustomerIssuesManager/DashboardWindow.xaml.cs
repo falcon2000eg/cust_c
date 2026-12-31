@@ -20,6 +20,9 @@ namespace CustomerIssuesManager
     public partial class DashboardWindow : Window
     {
         private readonly ICaseService _caseService;
+        private readonly ICaseStatisticsService _caseStatisticsService;
+        private readonly ICaseExportService _caseExportService;
+        private readonly ICorrespondenceService _correspondenceService;
         private readonly IPdfReportService _pdfReportService;
         private readonly IPrintService _printService;
         private readonly IServiceProvider _serviceProvider;
@@ -32,6 +35,9 @@ namespace CustomerIssuesManager
 
         public DashboardWindow(
             ICaseService caseService,
+            ICaseStatisticsService caseStatisticsService,
+            ICaseExportService caseExportService,
+            ICorrespondenceService correspondenceService,
             IPdfReportService pdfReportService,
             IPrintService printService,
             IServiceProvider serviceProvider)
@@ -40,6 +46,9 @@ namespace CustomerIssuesManager
             {
                 InitializeComponent();
                 _caseService = caseService;
+                _caseStatisticsService = caseStatisticsService;
+                _caseExportService = caseExportService;
+                _correspondenceService = correspondenceService;
                 _pdfReportService = pdfReportService;
                 _printService = printService;
                 _serviceProvider = serviceProvider;
@@ -253,7 +262,7 @@ namespace CustomerIssuesManager
                 // Add a small delay to ensure the UI is ready
                 await Task.Delay(50);
                 
-                var statistics = await _caseService.GetCaseStatisticsAsync();
+                var statistics = await _caseStatisticsService.GetCaseStatisticsAsync();
                 System.Diagnostics.Debug.WriteLine("LoadStatistics: Got case statistics successfully");
                 
                 if (statistics == null)
@@ -484,7 +493,7 @@ namespace CustomerIssuesManager
         {
             try
             {
-                var pending = await _caseService.GetPendingReplyCorrespondencesAsync();
+                var pending = await _correspondenceService.GetPendingReplyCorrespondencesAsync();
                 int count = pending?.Count ?? 0;
 
                 await Dispatcher.InvokeAsync(() =>
@@ -557,16 +566,16 @@ namespace CustomerIssuesManager
             OpenMainWindowWithOptionalSearchResults();
 
         private void DrillDownNewCases_Click(object sender, RoutedEventArgs e) =>
-            OpenMainWindowWithOptionalSearchResults(initialFilter: new MainWindowInitialFilter { StatusFilter = "جديدة" });
+            OpenMainWindowWithOptionalSearchResults(initialFilter: new MainWindowInitialFilter { StatusFilter = CaseStatuses.New });
 
         private void DrillDownInProgressCases_Click(object sender, RoutedEventArgs e) =>
-            OpenMainWindowWithOptionalSearchResults(initialFilter: new MainWindowInitialFilter { StatusFilter = "قيد التنفيذ" });
+            OpenMainWindowWithOptionalSearchResults(initialFilter: new MainWindowInitialFilter { StatusFilter = CaseStatuses.InProgress });
 
         private void DrillDownSolvedCases_Click(object sender, RoutedEventArgs e) =>
-            OpenMainWindowWithOptionalSearchResults(initialFilter: new MainWindowInitialFilter { StatusFilter = "تم حلها" });
+            OpenMainWindowWithOptionalSearchResults(initialFilter: new MainWindowInitialFilter { StatusFilter = CaseStatuses.Solved });
 
         private void DrillDownClosedCases_Click(object sender, RoutedEventArgs e) =>
-            OpenMainWindowWithOptionalSearchResults(initialFilter: new MainWindowInitialFilter { StatusFilter = "مغلقة" });
+            OpenMainWindowWithOptionalSearchResults(initialFilter: new MainWindowInitialFilter { StatusFilter = CaseStatuses.Closed });
 
         private void DrillDownActiveCases_Click(object sender, RoutedEventArgs e) =>
             OpenMainWindowWithOptionalSearchResults(initialFilter: new MainWindowInitialFilter { ActiveOnly = true });
@@ -767,7 +776,7 @@ namespace CustomerIssuesManager
 
                 var progressDialog = new ExportProgressDialog(
                     "📊 تصدير تقرير عمر الشكاوى النشطة",
-                    (progress, token) => _caseService.ExportAgingReportToExcelAsync(stats, activeCases, filePath, progress, token))
+                    (progress, token) => _caseExportService.ExportAgingReportToExcelAsync(stats, activeCases, filePath, progress, token))
                 {
                     Owner = this
                 };
@@ -1189,7 +1198,7 @@ namespace CustomerIssuesManager
 
             using (BusyScope.Enter())
             {
-                var stats = await _caseService.GetCaseStatisticsAsync();
+                var stats = await _caseStatisticsService.GetCaseStatisticsAsync();
                 if (stats != null)
                 {
                     _latestStatistics = stats;
@@ -1439,7 +1448,7 @@ namespace CustomerIssuesManager
                 List<Correspondence> correspondences;
                 using (BusyScope.Enter(ExportCorrespondencesPdfButton))
                 {
-                    correspondences = (await _caseService.GetAllCorrespondencesAsync()).ToList();
+                    correspondences = (await _correspondenceService.GetAllCorrespondencesAsync()).ToList();
                 }
 
                 if (correspondences.Count == 0)

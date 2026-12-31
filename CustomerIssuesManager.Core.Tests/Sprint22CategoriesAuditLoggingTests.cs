@@ -210,7 +210,7 @@ public class Sprint22CategoriesAuditLoggingTests : IDisposable
             CustomerName = "أحمد منصور",
             CategoryId = customCat.Id,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = admin.Id,
             CreatedBy = null!,
             ProblemDescription = "مشكلة تجريبية"
@@ -233,7 +233,7 @@ public class Sprint22CategoriesAuditLoggingTests : IDisposable
         Assert.Equal(customCat.Id, loadedCase.CategoryId);
         Assert.False(loadedCase.Category.IsActive);
 
-        loadedCase.Status = "قيد التنفيذ";
+        loadedCase.Status = CaseStatuses.InProgress;
         await caseService.UpdateCaseAsync(loadedCase, admin.Id);
         var reloadedAfterUpdate = await caseService.GetCaseByIdAsync(createdCase.Id);
         Assert.Equal(customCat.Id, reloadedAfterUpdate.CategoryId);
@@ -264,7 +264,7 @@ public class Sprint22CategoriesAuditLoggingTests : IDisposable
             CustomerName = "هشام كامل",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = admin.Id,
             CreatedBy = null!,
             ProblemDescription = "مشكلة مرفقات ومراسلات"
@@ -430,7 +430,7 @@ public class Sprint22CategoriesAuditLoggingTests : IDisposable
             CustomerName = "نادية يوسف",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = admin.Id,
             CreatedBy = null!,
             ProblemDescription = "مشكلة للتصدير والنسخ"
@@ -517,7 +517,7 @@ public class Sprint22CategoriesAuditLoggingTests : IDisposable
         var oldJson = JsonSerializer.Serialize(new
         {
             CustomerName = "أحمد علي",
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             IsActive = true,
             ReceivedDate = "2026-12-20T00:00:00",
             Role = "Employee",
@@ -527,7 +527,7 @@ public class Sprint22CategoriesAuditLoggingTests : IDisposable
         var newJson = JsonSerializer.Serialize(new
         {
             CustomerName = "أحمد علي",
-            Status = "تم حلها",
+            Status = CaseStatuses.Solved,
             IsActive = false,
             ReceivedDate = "2026-12-25T14:30:00",
             Role = "Admin",
@@ -543,8 +543,8 @@ public class Sprint22CategoriesAuditLoggingTests : IDisposable
 
         var statusRow = Assert.Single(diff.Rows, r => r.FieldKey == "Status");
         Assert.Equal("حالة الشكوى", statusRow.FieldLabel);
-        Assert.Equal("جديدة", statusRow.OldValue);
-        Assert.Equal("تم حلها", statusRow.NewValue);
+        Assert.Equal(CaseStatuses.New, statusRow.OldValue);
+        Assert.Equal(CaseStatuses.Solved, statusRow.NewValue);
         Assert.Equal(AuditDiffChangeType.Modified, statusRow.ChangeType);
 
         var activeRow = Assert.Single(diff.Rows, r => r.FieldKey == "IsActive");

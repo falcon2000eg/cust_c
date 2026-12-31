@@ -33,6 +33,7 @@ public class DatabaseMaintenanceService : IDatabaseMaintenanceService
     private readonly IBackupService _backupService;
     private readonly IDbContextFactory<AppDbContext>? _contextFactory;
     private readonly ILoggingService? _loggingService;
+    private readonly TimeProvider _timeProvider;
     private readonly string? _explicitDatabasePath;
     private readonly Func<string, long> _availableFreeSpaceProvider;
 
@@ -42,13 +43,15 @@ public class DatabaseMaintenanceService : IDatabaseMaintenanceService
         ISettingsService settingsService,
         IBackupService backupService,
         IDbContextFactory<AppDbContext> contextFactory,
-        ILoggingService? loggingService = null)
+        ILoggingService? loggingService = null,
+        TimeProvider? timeProvider = null)
     {
         _currentUserSession = currentUserSession ?? throw new ArgumentNullException(nameof(currentUserSession));
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _backupService = backupService ?? throw new ArgumentNullException(nameof(backupService));
         _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
         _loggingService = loggingService;
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _availableFreeSpaceProvider = GetDriveAvailableFreeSpaceBytes;
     }
 
@@ -57,7 +60,8 @@ public class DatabaseMaintenanceService : IDatabaseMaintenanceService
         IBackupService backupService,
         ILoggingService? loggingService = null,
         ICurrentUserSession? currentUserSession = null,
-        Func<string, long>? availableFreeSpaceProvider = null)
+        Func<string, long>? availableFreeSpaceProvider = null,
+        TimeProvider? timeProvider = null)
     {
         if (string.IsNullOrWhiteSpace(databasePath))
         {
@@ -68,6 +72,7 @@ public class DatabaseMaintenanceService : IDatabaseMaintenanceService
         _backupService = backupService ?? throw new ArgumentNullException(nameof(backupService));
         _loggingService = loggingService;
         _currentUserSession = currentUserSession;
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _availableFreeSpaceProvider = availableFreeSpaceProvider ?? GetDriveAvailableFreeSpaceBytes;
     }
 
@@ -534,7 +539,7 @@ public class DatabaseMaintenanceService : IDatabaseMaintenanceService
 
             var newValuesJson = JsonSerializer.Serialize(payload, CompactAuditJsonOptions);
             var description = $"صيانة وضغط قاعدة البيانات (قبل: {FileManagerService.FormatFileSizeBytes(sizeBeforeBytes)}، بعد: {FileManagerService.FormatFileSizeBytes(sizeAfterBytes)}، تم تنظيف {sanitizedAuditRows} سجل)";
-            var timestampText = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fffffff", CultureInfo.InvariantCulture);
+            var timestampText = _timeProvider.GetLocalNow().DateTime.ToString("yyyy-MM-dd HH:mm:ss.fffffff", CultureInfo.InvariantCulture);
 
             using (var insertCmd = connection.CreateCommand())
             {

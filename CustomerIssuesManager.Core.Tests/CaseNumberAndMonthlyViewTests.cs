@@ -4,6 +4,7 @@ using CsvHelper.Configuration;
 using CustomerIssuesManager.Core.Data;
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
+using CustomerIssuesManager.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -185,7 +186,7 @@ public sealed class CaseNumberAndMonthlyViewTests : IDisposable
                 CustomerName = $"عميل متزامن {i}",
                 CategoryId = 1,
                 Category = null!,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedDate = new DateTime(2026, 12, 15, 10, i, 0),
                 CreatedBy = null!
             }, creatorId: 1);
@@ -203,7 +204,7 @@ public sealed class CaseNumberAndMonthlyViewTests : IDisposable
             CustomerName = "عميل يناير",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedDate = new DateTime(2027, 1, 3, 9, 0, 0),
             CreatedBy = null!
         }, creatorId: 1);
@@ -220,7 +221,7 @@ public sealed class CaseNumberAndMonthlyViewTests : IDisposable
                 CustomerName = "عميل رقم 9999",
                 CategoryId = cat.Id,
                 Category = cat,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedDate = new DateTime(2026, 8, 20, 12, 0, 0),
                 CreatedById = emp.Id,
                 CreatedBy = emp
@@ -233,7 +234,7 @@ public sealed class CaseNumberAndMonthlyViewTests : IDisposable
             CustomerName = "عميل رقم 10000",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedDate = new DateTime(2026, 8, 21, 12, 0, 0),
             CreatedBy = null!
         }, creatorId: 1);
@@ -244,7 +245,7 @@ public sealed class CaseNumberAndMonthlyViewTests : IDisposable
             CustomerName = "عميل رقم 10001",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedDate = new DateTime(2026, 8, 22, 12, 0, 0),
             CreatedBy = null!
         }, creatorId: 1);
@@ -262,7 +263,7 @@ public sealed class CaseNumberAndMonthlyViewTests : IDisposable
             CustomerName = "أحمد سالم",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedDate = new DateTime(2026, 10, 5, 11, 0, 0),
             CreatedBy = null!
         }, creatorId: 1);
@@ -272,7 +273,7 @@ public sealed class CaseNumberAndMonthlyViewTests : IDisposable
         // Attempt to tamper with CaseNumber via UpdateCaseAsync
         created.CaseNumber = "1999-01-9999";
         created.CustomerName = "أحمد سالم المعدل";
-        created.Status = "قيد التنفيذ";
+        created.Status = CaseStatuses.InProgress;
         await service.UpdateCaseAsync(created, modifierId: 1);
 
         Assert.Equal("2026-10-0001", created.CaseNumber);
@@ -319,7 +320,7 @@ public sealed class CaseNumberAndMonthlyViewTests : IDisposable
                     SubscriberNumber = "01/09/15/15/01/01/00",
                     CategoryId = cat.Id,
                     Category = cat,
-                    Status = "جديدة",
+                    Status = CaseStatuses.New,
                     CreatedDate = new DateTime(2026, 12, 12, 9, 0, 0),
                     CreatedById = emp.Id,
                     CreatedBy = emp
@@ -331,7 +332,7 @@ public sealed class CaseNumberAndMonthlyViewTests : IDisposable
                     SubscriberNumber = "02/03/04/05/06/07/08",
                     CategoryId = cat.Id,
                     Category = cat,
-                    Status = "قيد التنفيذ",
+                    Status = CaseStatuses.InProgress,
                     CreatedDate = new DateTime(2026, 11, 8, 9, 0, 0),
                     CreatedById = emp.Id,
                     CreatedBy = emp
@@ -343,7 +344,7 @@ public sealed class CaseNumberAndMonthlyViewTests : IDisposable
                     SubscriberNumber = "09/08/07/06/05/04/03",
                     CategoryId = cat.Id,
                     Category = cat,
-                    Status = "تم حلها",
+                    Status = CaseStatuses.Solved,
                     CreatedDate = new DateTime(2025, 12, 20, 9, 0, 0),
                     CreatedById = emp.Id,
                     CreatedBy = emp
@@ -437,7 +438,7 @@ public sealed class CaseNumberAndMonthlyViewTests : IDisposable
             SubscriberNumber = "01/09/15/15/01/01/00",
             CategoryId = 1,
             Category = null!,
-            Status = "قيد التنفيذ",
+            Status = CaseStatuses.InProgress,
             Priority = CasePriorities.Urgent,
             ProblemDescription = "فرق قراءة ملحوظ",
             CreatedDate = new DateTime(2026, 12, 18, 10, 0, 0),

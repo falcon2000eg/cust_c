@@ -1,6 +1,7 @@
 using CustomerIssuesManager.Core.Data;
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
+using CustomerIssuesManager.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using System;
@@ -525,7 +526,7 @@ public sealed class PrintServiceTests : IDisposable
             Address = "15 شارع التحرير، القاهرة",
             CategoryId = category.Id,
             Category = category,
-            Status = "قيد التنفيذ",
+            Status = CaseStatuses.InProgress,
             ProblemDescription = "ارتفاع غير مبرر في قيمة الفاتورة الشهرية.",
             ActionsTaken = "تم فحص العداد وتحويل الشكوى للمراجعة.",
             LastMeterReading = 4520.5m,

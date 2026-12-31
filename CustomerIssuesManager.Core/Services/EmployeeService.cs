@@ -52,61 +52,54 @@ namespace CustomerIssuesManager.Core.Services
         private readonly ICurrentUserSession? _currentUserSession;
         private readonly IPasswordHasher _passwordHasher;
         private readonly ILoggingService? _loggingService;
+        private readonly TimeProvider _timeProvider;
 
         [ActivatorUtilitiesConstructor]
         public EmployeeService(
             IDbContextFactory<AppDbContext> contextFactory,
             ICurrentUserSession currentUserSession,
             IPasswordHasher? passwordHasher = null,
-            ILoggingService? loggingService = null)
+            ILoggingService? loggingService = null,
+            TimeProvider? timeProvider = null)
         {
             _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
             _currentUserSession = currentUserSession ?? throw new ArgumentNullException(nameof(currentUserSession));
             _passwordHasher = passwordHasher ?? new Pbkdf2PasswordHasher();
             _loggingService = loggingService;
+            _timeProvider = timeProvider ?? TimeProvider.System;
         }
 
-        public EmployeeService(IDbContextFactory<AppDbContext> contextFactory)
+        public EmployeeService(IDbContextFactory<AppDbContext> contextFactory, TimeProvider? timeProvider = null)
         {
             _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
             _passwordHasher = new Pbkdf2PasswordHasher();
+            _timeProvider = timeProvider ?? TimeProvider.System;
         }
 
         public EmployeeService(
             AppDbContext context,
             ICurrentUserSession? currentUserSession = null,
             IPasswordHasher? passwordHasher = null,
-            ILoggingService? loggingService = null)
+            ILoggingService? loggingService = null,
+            TimeProvider? timeProvider = null)
         {
             _sharedContext = context ?? throw new ArgumentNullException(nameof(context));
             _currentUserSession = currentUserSession;
             _passwordHasher = passwordHasher ?? new Pbkdf2PasswordHasher();
             _loggingService = loggingService;
+            _timeProvider = timeProvider ?? TimeProvider.System;
         }
 
-        private async Task RollbackTransactionSafelyAsync(
+        private Task RollbackTransactionSafelyAsync(
             IDbContextTransaction? transaction,
             Exception originalException,
-            string operationName)
-        {
-            if (transaction == null)
-            {
-                return;
-            }
-
-            try
-            {
-                await transaction.RollbackAsync();
-            }
-            catch (Exception rollbackEx)
-            {
-                _loggingService?.LogError($"Failed to rollback database transaction during {operationName}.", rollbackEx);
-                throw new AggregateException(
-                    $"فشل التراجع عن معاملة قاعدة البيانات أثناء {operationName}.",
-                    originalException,
-                    rollbackEx);
-            }
-        }
+            string operationName) =>
+            TransactionRollbackHelper.RollbackSafelyAsync(
+                transaction,
+                originalException,
+                operationName,
+                _loggingService,
+                rethrowAsAggregateOnRollbackFailure: true);
 
         private ValueTask<DbContextLease> AcquireContextAsync()
         {
@@ -233,7 +226,7 @@ namespace CustomerIssuesManager.Core.Services
                     PerformedById = actorId,
                     PerformedBy = null!,
                     PerformedByName = actorName,
-                    Timestamp = DateTime.Now,
+                    Timestamp = _timeProvider.GetLocalNow().DateTime,
                     OldValues = null,
                     NewValues = SerializeEmployeeAuditSnapshot(employee, temporaryPasswordAssigned)
                 });
@@ -374,7 +367,7 @@ namespace CustomerIssuesManager.Core.Services
                     var newSnapshot = SerializeEmployeeAuditSnapshot(existing);
                     var actorId = _currentUserSession?.CurrentUserId ?? existing.Id;
                     var actorName = _currentUserSession?.CurrentUser?.Name ?? existing.Name;
-                    var now = DateTime.Now;
+                    var now = _timeProvider.GetLocalNow().DateTime;
 
                     var roleChanged = !string.Equals(oldRole, targetRole, StringComparison.Ordinal);
                     var activeChanged = oldIsActive != existing.IsActive;
@@ -550,7 +543,7 @@ namespace CustomerIssuesManager.Core.Services
                             PerformedById = actorId,
                             PerformedBy = null!,
                             PerformedByName = actorName,
-                            Timestamp = DateTime.Now,
+                            Timestamp = _timeProvider.GetLocalNow().DateTime,
                             OldValues = oldSnapshot,
                             NewValues = SerializeEmployeeAuditSnapshot(employee)
                         });

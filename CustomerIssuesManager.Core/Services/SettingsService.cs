@@ -13,9 +13,19 @@ namespace CustomerIssuesManager.Core.Services
     public class SettingsService : ISettingsService
     {
         public const string DefaultAttachmentMode = "CopyToFolder";
+        public const int DefaultBackupCount = 10;
+        public const int MinBackupCount = 1;
+        public const int MaxBackupCount = 100;
+        public const int DefaultBackupRetentionDays = 30;
+        public const int MinBackupRetentionDays = 1;
+        public const int MaxBackupRetentionDays = 365;
         public const int DefaultWeeklyBackupRetentionWeeks = 8;
+        public const int MinWeeklyBackupRetentionWeeks = 0;
+        public const int MaxWeeklyBackupRetentionWeeks = 104;
 
         private const int MaxSaveRetries = 4;
+        private const int SaveRetryDelayStepMs = 50;
+        private const int AtomicWriteBufferSizeBytes = 4096;
         private static readonly JsonSerializerOptions WriteJsonOptions = new() { WriteIndented = true };
 
         private readonly string _settingsFilePath;
@@ -308,7 +318,7 @@ namespace CustomerIssuesManager.Core.Services
             try
             {
                 var json = await GetSettingsAsJsonAsync();
-                WriteFileAtomically(filePath, json);
+                await WriteFileAtomicallyAsync(filePath, json);
                 return true;
             }
             catch (Exception ex)
@@ -374,14 +384,14 @@ namespace CustomerIssuesManager.Core.Services
             if (string.IsNullOrWhiteSpace(_settings.AttachmentManagementMode))
                 _validationErrors.Add("وضع إدارة المرفقات مطلوب");
 
-            if (_settings.BackupCount < 1 || _settings.BackupCount > 100)
-                _validationErrors.Add("عدد النسخ الاحتياطية يجب أن يكون بين 1 و 100");
+            if (_settings.BackupCount < MinBackupCount || _settings.BackupCount > MaxBackupCount)
+                _validationErrors.Add($"عدد النسخ الاحتياطية يجب أن يكون بين {MinBackupCount} و {MaxBackupCount}");
 
-            if (_settings.BackupRetention < 1 || _settings.BackupRetention > 365)
-                _validationErrors.Add("فترة الاحتفاظ اليومي بالنسخ الاحتياطية يجب أن تكون بين 1 و 365 يوم");
+            if (_settings.BackupRetention < MinBackupRetentionDays || _settings.BackupRetention > MaxBackupRetentionDays)
+                _validationErrors.Add($"فترة الاحتفاظ اليومي بالنسخ الاحتياطية يجب أن تكون بين {MinBackupRetentionDays} و {MaxBackupRetentionDays} يوم");
 
-            if (_settings.WeeklyBackupRetentionWeeks < 0 || _settings.WeeklyBackupRetentionWeeks > 104)
-                _validationErrors.Add("فترة الاحتفاظ الأسبوعي يجب أن تكون بين 0 و 104 أسبوع");
+            if (_settings.WeeklyBackupRetentionWeeks < MinWeeklyBackupRetentionWeeks || _settings.WeeklyBackupRetentionWeeks > MaxWeeklyBackupRetentionWeeks)
+                _validationErrors.Add($"فترة الاحتفاظ الأسبوعي يجب أن تكون بين {MinWeeklyBackupRetentionWeeks} و {MaxWeeklyBackupRetentionWeeks} أسبوع");
 
             return _validationErrors.Count == 0;
         }
@@ -414,8 +424,8 @@ namespace CustomerIssuesManager.Core.Services
                 ShowNotifications = true,
                 Language = "ar",
                 AutoBackup = true,
-                BackupCount = 10,
-                BackupRetention = 30,
+                BackupCount = DefaultBackupCount,
+                BackupRetention = DefaultBackupRetentionDays,
                 WeeklyBackupRetentionWeeks = DefaultWeeklyBackupRetentionWeeks,
                 SecondaryBackupFolder = string.Empty,
                 DatabasePath = NormalizeConfiguredDatabasePath(databasePath)
@@ -510,7 +520,7 @@ namespace CustomerIssuesManager.Core.Services
                 {
                     var dir = GetSettingsBaseDirectory();
                     var baseName = Path.GetFileName(_settingsFilePath);
-                    var timestamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                    var timestamp = _timeProvider.GetLocalNow().DateTime.ToString("yyyyMMdd-HHmmss");
                     backupPath = Path.Combine(dir, $"{baseName}.corrupt-{timestamp}");
                     var counter = 1;
                     while (File.Exists(backupPath))
@@ -582,6 +592,83 @@ namespace CustomerIssuesManager.Core.Services
             }
         }
 
+        internal static async Task WriteFileAtomicallyAsync(
+            string destinationPath,
+            string content,
+            CancellationToken cancellationToken = default)
+        {
+            var fullPath = Path.GetFullPath(destinationPath);
+            var directory = Path.GetDirectoryName(fullPath);
+            if (!string.IsNullOrWhiteSpace(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            var fileName = Path.GetFileName(fullPath);
+            var tempPath = Path.Combine(directory ?? DatabasePathResolver.DataRootPath, $"{fileName}.{Guid.NewGuid():N}.tmp");
+
+            try
+            {
+                var utf8Bytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(content);
+                await using (var fs = new FileStream(
+                    tempPath,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None,
+                    bufferSize: AtomicWriteBufferSizeBytes,
+                    FileOptions.WriteThrough | FileOptions.Asynchronous))
+                {
+                    await fs.WriteAsync(utf8Bytes, cancellationToken);
+                    await fs.FlushAsync(cancellationToken);
+                }
+
+                for (var attempt = 1; attempt <= MaxSaveRetries; attempt++)
+                {
+                    try
+                    {
+                        if (File.Exists(fullPath))
+                        {
+                            File.Replace(tempPath, fullPath, destinationBackupFileName: null, ignoreMetadataErrors: true);
+                        }
+                        else
+                        {
+                            File.Move(tempPath, fullPath, overwrite: true);
+                        }
+
+                        return;
+                    }
+                    catch (IOException) when (attempt < MaxSaveRetries)
+                    {
+                        await Task.Delay(attempt * SaveRetryDelayStepMs, cancellationToken);
+                    }
+                    catch (UnauthorizedAccessException) when (attempt < MaxSaveRetries)
+                    {
+                        await Task.Delay(attempt * SaveRetryDelayStepMs, cancellationToken);
+                    }
+                }
+            }
+            finally
+            {
+                if (File.Exists(tempPath))
+                {
+                    try
+                    {
+                        File.Delete(tempPath);
+                    }
+                    catch
+                    {
+                        // Best-effort cleanup of temp file
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Synchronous atomic write required by synchronous <see cref="ISettingsService"/> setters
+        /// executed under <c>lock (_fileLock)</c>. Uses bounded <see cref="Thread.Sleep(int)"/>
+        /// backoff ONLY on transient file-replace contention to avoid sync-over-async deadlocks inside a lock.
+        /// Async callers (such as <see cref="ExportSettingsAsync"/>) use <see cref="WriteFileAtomicallyAsync"/>.
+        /// </summary>
         internal static void WriteFileAtomically(string destinationPath, string content)
         {
             var fullPath = Path.GetFullPath(destinationPath);
@@ -602,7 +689,7 @@ namespace CustomerIssuesManager.Core.Services
                     FileMode.CreateNew,
                     FileAccess.Write,
                     FileShare.None,
-                    bufferSize: 4096,
+                    bufferSize: AtomicWriteBufferSizeBytes,
                     FileOptions.WriteThrough))
                 {
                     fs.Write(utf8Bytes, 0, utf8Bytes.Length);
@@ -626,11 +713,13 @@ namespace CustomerIssuesManager.Core.Services
                     }
                     catch (IOException) when (attempt < MaxSaveRetries)
                     {
-                        Thread.Sleep(attempt * 50);
+                        // Documented synchronous constraint: called under lock(_fileLock) from synchronous ISettingsService setters.
+                        Thread.Sleep(attempt * SaveRetryDelayStepMs);
                     }
                     catch (UnauthorizedAccessException) when (attempt < MaxSaveRetries)
                     {
-                        Thread.Sleep(attempt * 50);
+                        // Documented synchronous constraint: called under lock(_fileLock) from synchronous ISettingsService setters.
+                        Thread.Sleep(attempt * SaveRetryDelayStepMs);
                     }
                 }
             }
@@ -676,8 +765,8 @@ namespace CustomerIssuesManager.Core.Services
 
             // Backup Settings
             public bool AutoBackup { get; set; } = true;
-            public int BackupCount { get; set; } = 10;
-            public int BackupRetention { get; set; } = 30;
+            public int BackupCount { get; set; } = DefaultBackupCount;
+            public int BackupRetention { get; set; } = DefaultBackupRetentionDays;
             public int WeeklyBackupRetentionWeeks { get; set; } = DefaultWeeklyBackupRetentionWeeks;
             public string SecondaryBackupFolder { get; set; } = "";
             public DateTime? SecondaryBackupFolderConfiguredAtUtc { get; set; }

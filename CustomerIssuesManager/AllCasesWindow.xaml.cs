@@ -1,5 +1,6 @@
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
+using CustomerIssuesManager.Services;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -17,9 +18,10 @@ namespace CustomerIssuesManager
 {
     public partial class AllCasesWindow : System.Windows.Window
     {
-        private static readonly string[] DefaultStatuses = { "جديدة", "قيد التنفيذ", "تم حلها", "مغلقة" };
+        private static readonly string[] DefaultStatuses = { CaseStatuses.New, CaseStatuses.InProgress, CaseStatuses.Solved, CaseStatuses.Closed };
 
         private readonly ICaseService _caseService;
+        private readonly ICaseExportService _caseExportService;
         private readonly IEmployeeService _employeeService;
         private readonly IFileManagerService _fileManagerService;
         private readonly IPrintService _printService;
@@ -33,12 +35,14 @@ namespace CustomerIssuesManager
 
         public AllCasesWindow(
             ICaseService caseService,
+            ICaseExportService caseExportService,
             IEmployeeService employeeService,
             IFileManagerService fileManagerService,
             IPrintService printService)
         {
             InitializeComponent();
             _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
+            _caseExportService = caseExportService ?? throw new ArgumentNullException(nameof(caseExportService));
             _employeeService = employeeService ?? throw new ArgumentNullException(nameof(employeeService));
             _fileManagerService = fileManagerService ?? throw new ArgumentNullException(nameof(fileManagerService));
             _printService = printService ?? throw new ArgumentNullException(nameof(printService));
@@ -499,8 +503,8 @@ namespace CustomerIssuesManager
                 var progressDialog = new ExportProgressDialog(
                     exportAsCsv ? "📊 تصدير الشكاوى إلى CSV" : "📊 تصدير الشكاوى إلى Excel",
                     (progress, token) => exportAsCsv
-                        ? _caseService.ExportCasesToCsvAsync(rowsToExport, filePath, progress, token)
-                        : _caseService.ExportCasesToExcelAsync(rowsToExport, filePath, progress, token))
+                        ? _caseExportService.ExportCasesToCsvAsync(rowsToExport, filePath, progress, token)
+                        : _caseExportService.ExportCasesToExcelAsync(rowsToExport, filePath, progress, token))
                 {
                     Owner = this
                 };
