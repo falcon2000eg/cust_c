@@ -328,7 +328,7 @@ public class ArchitectureAndConcurrencyTests : IDisposable
 
         var freshHistory = await GetMigrationHistoryAsync(freshDbPath);
         var perfMigrationEntry = Assert.Single(freshHistory, kvp => kvp.Key.EndsWith("_AddPerformanceIndexes", StringComparison.Ordinal));
-        Assert.Equal("8.0.0", perfMigrationEntry.Value);
+        Assert.Equal(DatabaseMigrationService.EfCoreProductVersion, perfMigrationEntry.Value);
 
         // 2. Existing legacy DB (without FK indexes AND containing a pre-existing duplicate YearlySequenceNumber)
         var legacyDbPath = Path.Combine(_tempRoot, "legacy_indexes.db");
@@ -350,7 +350,7 @@ public class ArchitectureAndConcurrencyTests : IDisposable
         }
 
         var legacyHistory = await GetMigrationHistoryAsync(legacyDbPath);
-        Assert.All(legacyHistory.Values, v => Assert.Equal("8.0.0", v));
+        Assert.All(legacyHistory.Values, v => Assert.Equal(DatabaseMigrationService.EfCoreProductVersion, v));
     }
 
     [Fact]
