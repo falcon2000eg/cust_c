@@ -75,7 +75,7 @@ public class CasePriorityTests : IDisposable
             CustomerName = "عميل أولوية افتراضية",
             CategoryId = category.Id,
             Category = category,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = employee.Id,
             CreatedBy = employee
         };
@@ -88,7 +88,7 @@ public class CasePriorityTests : IDisposable
             CustomerName = "عميل أولوية فارغة",
             CategoryId = category.Id,
             Category = category,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             Priority = "   ",
             CreatedById = employee.Id,
             CreatedBy = employee
@@ -119,7 +119,7 @@ public class CasePriorityTests : IDisposable
                 CustomerName = "أحمد عاجل",
                 CategoryId = 1,
                 Category = categoryBilling,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 Priority = CasePriorities.Urgent,
                 CreatedDate = new DateTime(2026, 3, 10),
                 CreatedById = 1,
@@ -131,7 +131,7 @@ public class CasePriorityTests : IDisposable
                 CustomerName = "سارة متوسطة",
                 CategoryId = 1,
                 Category = categoryBilling,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 Priority = CasePriorities.Medium,
                 CreatedDate = new DateTime(2026, 3, 12),
                 CreatedById = 1,
@@ -143,7 +143,7 @@ public class CasePriorityTests : IDisposable
                 CustomerName = "يوسف عادي",
                 CategoryId = 2,
                 Category = categoryMeter,
-                Status = "قيد التنفيذ",
+                Status = CaseStatuses.InProgress,
                 Priority = CasePriorities.Normal,
                 CreatedDate = new DateTime(2025, 11, 5),
                 CreatedById = 1,
@@ -155,7 +155,7 @@ public class CasePriorityTests : IDisposable
                 CustomerName = "عميل قديم بدون أولوية",
                 CategoryId = 2,
                 Category = categoryMeter,
-                Status = "تم حلها",
+                Status = CaseStatuses.Solved,
                 Priority = "",
                 CreatedDate = new DateTime(2026, 4, 1),
                 CreatedById = 1,
@@ -184,7 +184,7 @@ public class CasePriorityTests : IDisposable
         Assert.Equal(4, allWithSentinel.Count);
 
         // Combined priority + status + category + year
-        var combined = CaseFilterHelper.FilterCases(cases, "", "الكل", "2026", "جديدة", "فواتير", CasePriorities.Urgent);
+        var combined = CaseFilterHelper.FilterCases(cases, "", "الكل", "2026", CaseStatuses.New, "فواتير", CasePriorities.Urgent);
         Assert.Single(combined);
         Assert.Equal("أحمد عاجل", combined[0].CustomerName);
     }
@@ -213,7 +213,7 @@ public class CasePriorityTests : IDisposable
                 SubscriberNumber = "01/09/15/15/01/01/00",
                 CategoryId = category.Id,
                 Category = category,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedById = employee.Id,
                 CreatedBy = employee
             }, employee.Id);
@@ -297,7 +297,7 @@ public class CasePriorityTests : IDisposable
             SubscriberNumber = "01/09/15/15/01/01/00",
             CategoryId = category.Id,
             Category = category,
-            Status = "قيد التنفيذ",
+            Status = CaseStatuses.InProgress,
             Priority = CasePriorities.Urgent,
             CreatedById = employee.Id,
             CreatedBy = employee,

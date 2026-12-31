@@ -64,7 +64,7 @@ public class ProductivityPackTests : IDisposable
                 SubscriberNumber = "01/09/15/15/01/01/00",
                 CategoryId = category.Id,
                 Category = category,
-                Status = "قيد التنفيذ",
+                Status = CaseStatuses.InProgress,
                 Priority = CasePriorities.Urgent,
                 CreatedById = employee.Id,
                 CreatedBy = employee
@@ -187,7 +187,7 @@ public class ProductivityPackTests : IDisposable
             Assert.Equal("طلب معاينة عاجلة", pending[1].Subject);
             Assert.Equal(16, pending[1].WaitingDays);
             Assert.Equal("Critical", pending[1].WaitingSeverity);
-            Assert.Equal("قيد التنفيذ", pending[1].CaseStatus);
+            Assert.Equal(CaseStatuses.InProgress, pending[1].CaseStatus);
             Assert.Equal(CasePriorities.Urgent, pending[1].CasePriority);
 
             Assert.Equal(whitespaceCorrId, pending[2].CorrespondenceId);
@@ -240,7 +240,7 @@ public class ProductivityPackTests : IDisposable
                 SubscriberNumber = "02/04/06/08/10/12/14",
                 CategoryId = category.Id,
                 Category = category,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedById = employee.Id,
                 CreatedBy = employee
             }, employee.Id);
@@ -363,7 +363,7 @@ public class ProductivityPackTests : IDisposable
                 SubscriberNumber = "03/05/07/09/11/13/15",
                 CategoryId = category.Id,
                 Category = category,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedById = employee.Id,
                 CreatedBy = employee
             }, employee.Id);

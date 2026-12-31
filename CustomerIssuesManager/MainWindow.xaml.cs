@@ -1070,12 +1070,12 @@ namespace CustomerIssuesManager
                         var statusList = statusOptions?.ToList() ?? new List<string>();
                         if (!statusList.Any())
                         {
-                            statusList = new List<string> { "جديدة", "قيد التنفيذ", "تم حلها", "مغلقة" };
+                            statusList = new List<string> { CaseStatuses.New, CaseStatuses.InProgress, CaseStatuses.Solved, CaseStatuses.Closed };
                             System.Diagnostics.Debug.WriteLine("LoadStatusOptionsAsync: Using fallback status list");
                         }
                         
                         // Ensure we have the basic statuses
-                        var basicStatuses = new[] { "جديدة", "قيد التنفيذ", "تم حلها", "مغلقة" };
+                        var basicStatuses = new[] { CaseStatuses.New, CaseStatuses.InProgress, CaseStatuses.Solved, CaseStatuses.Closed };
                         foreach (var status in basicStatuses)
                         {
                             if (!statusList.Contains(status))
@@ -1128,7 +1128,7 @@ namespace CustomerIssuesManager
                         // Remove existing event handler to avoid duplicates
                         StatusComboBox.SelectionChanged -= StatusComboBox_SelectionChanged;
                         
-                        var fallbackStatuses = new[] { "جديدة", "قيد التنفيذ", "تم حلها", "مغلقة" };
+                        var fallbackStatuses = new[] { CaseStatuses.New, CaseStatuses.InProgress, CaseStatuses.Solved, CaseStatuses.Closed };
                         StatusComboBox.ItemsSource = fallbackStatuses;
                         StatusComboBox.SelectionChanged += StatusComboBox_SelectionChanged;
                         
@@ -1502,9 +1502,7 @@ namespace CustomerIssuesManager
 
             var now = DateTime.Now;
             int totalCount = _allCases.Count;
-            int activeCount = _allCases.Count(c =>
-                !string.Equals(c.Status?.Trim(), "تم حلها", StringComparison.Ordinal) &&
-                !string.Equals(c.Status?.Trim(), "مغلقة", StringComparison.Ordinal));
+            int activeCount = _allCases.Count(c => CaseStatuses.IsActive(c.Status));
             int urgentCount = _allCases.Count(c =>
                 string.Equals(CasePriorities.Normalize(c.Priority), CasePriorities.Urgent, StringComparison.Ordinal));
             int currentMonthCount = _allCases.Count(c =>
@@ -1601,10 +1599,10 @@ namespace CustomerIssuesManager
         {
             return status switch
             {
-                "جديدة" => new SolidColorBrush(WpfColor.FromRgb(0x1D, 0x4E, 0xD8)),      // #1D4ED8
-                "قيد التنفيذ" => new SolidColorBrush(WpfColor.FromRgb(0xB4, 0x53, 0x09)), // #B45309
-                "تم حلها" => new SolidColorBrush(WpfColor.FromRgb(0x15, 0x80, 0x3D)),     // #15803D
-                "مغلقة" => new SolidColorBrush(WpfColor.FromRgb(0x47, 0x55, 0x69)),       // #475569
+                CaseStatuses.New => new SolidColorBrush(WpfColor.FromRgb(0x1D, 0x4E, 0xD8)),      // #1D4ED8
+                CaseStatuses.InProgress => new SolidColorBrush(WpfColor.FromRgb(0xB4, 0x53, 0x09)), // #B45309
+                CaseStatuses.Solved => new SolidColorBrush(WpfColor.FromRgb(0x15, 0x80, 0x3D)),     // #15803D
+                CaseStatuses.Closed => new SolidColorBrush(WpfColor.FromRgb(0x47, 0x55, 0x69)),       // #475569
                 _ => new SolidColorBrush(WpfColor.FromRgb(0x47, 0x55, 0x69))
             };
         }
@@ -2650,7 +2648,7 @@ namespace CustomerIssuesManager
                 var selectedCategory = CategoryComboBox.SelectedItem as CategoryPickerOption;
                 var newStatus = StatusComboBox.SelectedItem is string statusText && !string.IsNullOrWhiteSpace(statusText)
                     ? statusText.Trim()
-                    : "جديدة";
+                    : CaseStatuses.Default;
                 var newPriority = CasePriorities.Normalize(PriorityComboBox.SelectedItem as string);
                 var newResponsibleEmployeeId = (ResponsibleEmployeeComboBox.SelectedItem as EmployeePickerOption)?.Id;
                 var trimmedCustomerName = CustomerNameTextBox.Text.Trim();
@@ -3960,8 +3958,7 @@ namespace CustomerIssuesManager
                         }
 
                         if (activeChip == QuickFilterChipMode.Active &&
-                            (string.Equals(caseItem.Status?.Trim(), "تم حلها", StringComparison.Ordinal) ||
-                             string.Equals(caseItem.Status?.Trim(), "مغلقة", StringComparison.Ordinal)))
+                            CaseStatuses.IsTerminal(caseItem.Status))
                         {
                             return false;
                         }

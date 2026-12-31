@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
+using Microsoft.Extensions.DependencyInjection;
 using WpfMessageBox = System.Windows.MessageBox;
 
 namespace CustomerIssuesManager
@@ -28,7 +29,7 @@ namespace CustomerIssuesManager
         public bool RequiresReply { get; private set; } = true;
         public DateTime? ExpectedReplyDate { get; private set; }
 
-        private readonly ICaseService _caseService;
+        private readonly Func<int, Task<string>> _previewNextYearlyNumberAsync;
         private readonly IEmployeeService _employeeService;
         private bool _isEditMode;
         private bool _isInitializing;
@@ -42,10 +43,29 @@ namespace CustomerIssuesManager
         private int _yearlyNumberRequestVersion;
         private int? _lastPreviewYear;
 
+        [ActivatorUtilitiesConstructor]
+        public CorrespondenceDialog(ICorrespondenceService correspondenceService, IEmployeeService employeeService)
+            : this(
+                correspondenceService != null
+                    ? correspondenceService.GetNextYearlySequenceNumberAsync
+                    : throw new ArgumentNullException(nameof(correspondenceService)),
+                employeeService)
+        {
+        }
+
         public CorrespondenceDialog(ICaseService caseService, IEmployeeService employeeService)
+            : this(
+                caseService != null
+                    ? caseService.GetNextYearlySequenceNumberAsync
+                    : throw new ArgumentNullException(nameof(caseService)),
+                employeeService)
+        {
+        }
+
+        private CorrespondenceDialog(Func<int, Task<string>> previewNextYearlyNumberAsync, IEmployeeService employeeService)
         {
             InitializeComponent();
-            _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
+            _previewNextYearlyNumberAsync = previewNextYearlyNumberAsync ?? throw new ArgumentNullException(nameof(previewNextYearlyNumberAsync));
             _employeeService = employeeService ?? throw new ArgumentNullException(nameof(employeeService));
 
             _isInitializing = true;
@@ -235,7 +255,7 @@ namespace CustomerIssuesManager
             NextYearlyNumberTextBlock.Text = "جاري التحميل...";
             try
             {
-                var nextNumber = await _caseService.GetNextYearlySequenceNumberAsync(year);
+                var nextNumber = await _previewNextYearlyNumberAsync(year);
                 if (requestVersion != _yearlyNumberRequestVersion || _isEditMode)
                 {
                     return;

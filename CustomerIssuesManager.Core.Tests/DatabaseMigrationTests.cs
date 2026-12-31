@@ -504,7 +504,7 @@ public class DatabaseMigrationTests : IDisposable
                 Phone = "01001234567",
                 CategoryId = 1,
                 Category = null!,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 Priority = CasePriorities.Default,
                 CreatedById = 1,
                 CreatedBy = null!
@@ -585,7 +585,7 @@ public class DatabaseMigrationTests : IDisposable
                 SubscriberNumber = "01/09/15/15/01/01/00",
                 CategoryId = 1,
                 Category = null!,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 Priority = CasePriorities.Default,
                 CreatedById = 1,
                 CreatedBy = null!

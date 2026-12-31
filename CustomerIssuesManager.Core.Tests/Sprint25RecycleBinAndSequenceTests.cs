@@ -266,7 +266,7 @@ public class Sprint25RecycleBinAndSequenceTests : IDisposable
             SubscriberNumber = "01/02/03/04/05/06/77",
             CategoryId = customCategory.Id,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = regularEmployee.Id,
             CreatedBy = null!
         }, regularEmployee.Id);
@@ -347,7 +347,7 @@ public class Sprint25RecycleBinAndSequenceTests : IDisposable
             CustomerName = "عميل استرجاع وحذف نهائي",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = regularEmployee.Id,
             CreatedBy = null!
         }, regularEmployee.Id);
@@ -445,7 +445,7 @@ public class Sprint25RecycleBinAndSequenceTests : IDisposable
             CustomerName = "عميل مراسلات",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = admin.Id,
             CreatedBy = null!
         }, admin.Id);
@@ -509,7 +509,7 @@ public class Sprint25RecycleBinAndSequenceTests : IDisposable
             CustomerName = "عميل 1",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedDate = targetDate,
             CreatedById = admin.Id,
             CreatedBy = null!
@@ -519,7 +519,7 @@ public class Sprint25RecycleBinAndSequenceTests : IDisposable
             CustomerName = "عميل 2",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedDate = targetDate,
             CreatedById = admin.Id,
             CreatedBy = null!
@@ -538,7 +538,7 @@ public class Sprint25RecycleBinAndSequenceTests : IDisposable
             CustomerName = "عميل 3",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedDate = targetDate,
             CreatedById = admin.Id,
             CreatedBy = null!
@@ -600,7 +600,7 @@ public class Sprint25RecycleBinAndSequenceTests : IDisposable
             CustomerName = "عميل نشط",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = admin.Id,
             CreatedBy = null!
         }, admin.Id);
@@ -610,7 +610,7 @@ public class Sprint25RecycleBinAndSequenceTests : IDisposable
             CustomerName = "عميل محذوف",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = admin.Id,
             CreatedBy = null!
         }, admin.Id);
@@ -676,7 +676,7 @@ public class Sprint25RecycleBinAndSequenceTests : IDisposable
             CustomerName = "عميل النسخة 1",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedDate = new DateTime(2026, 5, 1),
             CreatedById = admin.Id,
             CreatedBy = null!
@@ -687,7 +687,7 @@ public class Sprint25RecycleBinAndSequenceTests : IDisposable
             CustomerName = "عميل في سلة المحذوفات قبل النسخة",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedDate = new DateTime(2026, 5, 2),
             CreatedById = admin.Id,
             CreatedBy = null!
@@ -741,7 +741,7 @@ public class Sprint25RecycleBinAndSequenceTests : IDisposable
             CustomerName = "عميل جديد بعد النسخة",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedDate = new DateTime(2026, 5, 10),
             CreatedById = admin.Id,
             CreatedBy = null!

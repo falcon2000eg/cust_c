@@ -518,7 +518,7 @@ public class AuthAndRbacTests : IDisposable
             SubscriberNumber = "01/02/03/04/05/06/07",
             CategoryId = categories[0].Id,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = regularEmp.Id,
             CreatedBy = null!
         }, creatorId: regularEmp.Id);
@@ -529,12 +529,12 @@ public class AuthAndRbacTests : IDisposable
             SubscriberNumber = "01/02/03/04/05/06/08",
             CategoryId = categories[0].Id,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = regularEmp.Id,
             CreatedBy = null!
         }, creatorId: regularEmp.Id);
 
-        case1.Status = "قيد التنفيذ";
+        case1.Status = CaseStatuses.InProgress;
         await caseService.UpdateCaseAsync(case1, modifierId: regularEmp.Id);
 
         var corr = await caseService.AddCorrespondenceAsync(new Correspondence

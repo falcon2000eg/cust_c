@@ -1,6 +1,7 @@
 using CustomerIssuesManager.Core.Data;
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
+using CustomerIssuesManager.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -176,7 +177,7 @@ public class SubscriberNumberTests : IDisposable
                 SubscriberNumber = "01/09/15/15/01/01/00",
                 CategoryId = category.Id,
                 Category = category,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedById = employee.Id,
                 CreatedBy = employee
             }, employee.Id);
@@ -188,7 +189,7 @@ public class SubscriberNumberTests : IDisposable
                 SubscriberNumber = "01091515010100",
                 CategoryId = category.Id,
                 Category = category,
-                Status = "قيد التنفيذ",
+                Status = CaseStatuses.InProgress,
                 CreatedById = employee.Id,
                 CreatedBy = employee
             }, employee.Id);
@@ -201,7 +202,7 @@ public class SubscriberNumberTests : IDisposable
                 SubscriberNumber = null,
                 CategoryId = category.Id,
                 Category = category,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedById = employee.Id,
                 CreatedBy = employee
             }, employee.Id);
@@ -212,7 +213,7 @@ public class SubscriberNumberTests : IDisposable
                 SubscriberNumber = "",
                 CategoryId = category.Id,
                 Category = category,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedById = employee.Id,
                 CreatedBy = employee
             }, employee.Id);
@@ -272,7 +273,7 @@ public class SubscriberNumberTests : IDisposable
                 SubscriberNumber = "01/09/15/15/01/01/00",
                 CategoryId = category.Id,
                 Category = category,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedById = employee.Id,
                 CreatedBy = employee
             }, employee.Id)).Id;
@@ -283,7 +284,7 @@ public class SubscriberNumberTests : IDisposable
                 SubscriberNumber = "01091515010100",
                 CategoryId = category.Id,
                 Category = category,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedById = employee.Id,
                 CreatedBy = employee
             }, employee.Id)).Id;
@@ -294,7 +295,7 @@ public class SubscriberNumberTests : IDisposable
                 SubscriberNumber = "OLD-987",
                 CategoryId = category.Id,
                 Category = category,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedById = employee.Id,
                 CreatedBy = employee
             }, employee.Id)).Id;
@@ -306,7 +307,7 @@ public class SubscriberNumberTests : IDisposable
                 SubscriberNumber = null,
                 CategoryId = category.Id,
                 Category = category,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedById = employee.Id,
                 CreatedBy = employee
             }, employee.Id);
@@ -394,7 +395,7 @@ public class SubscriberNumberTests : IDisposable
                 SubscriberNumber = "٠١/٠٩/١٥/١٥/٠١/٠١/٠٠",
                 CategoryId = category.Id,
                 Category = category,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedById = employee.Id,
                 CreatedBy = employee
             }, employee.Id)).Id;
@@ -405,7 +406,7 @@ public class SubscriberNumberTests : IDisposable
                 SubscriberNumber = "٠١٠٩١٥١٥٠١٠١٠٠",
                 CategoryId = category.Id,
                 Category = category,
-                Status = "قيد التنفيذ",
+                Status = CaseStatuses.InProgress,
                 CreatedById = employee.Id,
                 CreatedBy = employee
             }, employee.Id)).Id;

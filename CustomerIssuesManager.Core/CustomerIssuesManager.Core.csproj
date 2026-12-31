@@ -13,7 +13,6 @@
     <Copyright>Copyright © 2025-2026 Mostafa Ismail</Copyright>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <UseWPF>true</UseWPF>
   </PropertyGroup>
 
   <ItemGroup>

@@ -1,6 +1,7 @@
 using CustomerIssuesManager.Core.Data;
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
+using CustomerIssuesManager.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -115,7 +116,7 @@ public class ArchitectureAndConcurrencyTests : IDisposable
                 SubscriberNumber = $"01/02/03/04/05/06/{i:D2}",
                 CategoryId = 1,
                 Category = null!,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 Priority = CasePriorities.Medium,
                 ProblemDescription = $"وصف مبدئي {i}",
                 CreatedById = 1,
@@ -173,7 +174,7 @@ public class ArchitectureAndConcurrencyTests : IDisposable
                     SubscriberNumber = $"09/08/07/06/05/04/{(index + 1):D2}",
                     CategoryId = 2,
                     Category = null!,
-                    Status = "قيد التنفيذ",
+                    Status = CaseStatuses.InProgress,
                     Priority = CasePriorities.Urgent,
                     ProblemDescription = $"مشكلة متزامنة {index + 1}",
                     CreatedById = 1,
@@ -186,7 +187,7 @@ public class ArchitectureAndConcurrencyTests : IDisposable
         tasks.Add(Task.Run(async () =>
         {
             var target = await caseService.GetCaseByIdAsync(seededCases[0].Id);
-            target.Status = "تم حلها";
+            target.Status = CaseStatuses.Solved;
             target.ActionsTaken = "تم الحل أثناء التشغيل المتزامن";
             await caseService.UpdateCaseAsync(target, modifierId: 1);
         }));
@@ -195,7 +196,7 @@ public class ArchitectureAndConcurrencyTests : IDisposable
 
         var finalCases = (await caseService.GetAllCasesAsync()).ToList();
         Assert.Equal(10, finalCases.Count); // 4 seeded + 6 concurrent
-        Assert.Contains(finalCases, c => c.Id == seededCases[0].Id && c.Status == "تم حلها");
+        Assert.Contains(finalCases, c => c.Id == seededCases[0].Id && c.Status == CaseStatuses.Solved);
     }
 
     [Fact]
@@ -218,7 +219,7 @@ public class ArchitectureAndConcurrencyTests : IDisposable
             SubscriberNumber = "01/09/15/15/01/01/00",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = 1,
             CreatedBy = null!
         }, creatorId: 1);
@@ -384,7 +385,7 @@ public class ArchitectureAndConcurrencyTests : IDisposable
             Address = "الجيزة",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             Priority = CasePriorities.Normal,
             ProblemDescription = "وصف أصلي",
             CreatedDate = originalCreatedDate,
@@ -404,7 +405,7 @@ public class ArchitectureAndConcurrencyTests : IDisposable
             Address = "الإسكندرية",
             CategoryId = 4,
             Category = null!,
-            Status = "تم حلها",
+            Status = CaseStatuses.Solved,
             Priority = CasePriorities.Urgent,
             ProblemDescription = "وصف معدل",
             ActionsTaken = "تم فحص وحل المشكلة",
@@ -432,7 +433,7 @@ public class ArchitectureAndConcurrencyTests : IDisposable
         Assert.Equal("العميل بعد التعديل", reloaded.CustomerName);
         Assert.Equal("01/09/15/15/01/01/99", reloaded.SubscriberNumber);
         Assert.Equal(4, reloaded.CategoryId);
-        Assert.Equal("تم حلها", reloaded.Status);
+        Assert.Equal(CaseStatuses.Solved, reloaded.Status);
         Assert.Equal(CasePriorities.Urgent, reloaded.Priority);
         Assert.Equal("تم فحص وحل المشكلة", reloaded.ActionsTaken);
         Assert.Equal(solvedDate, reloaded.SolvedDate);

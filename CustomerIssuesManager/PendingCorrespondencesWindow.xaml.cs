@@ -24,6 +24,7 @@ public partial class PendingCorrespondencesWindow : Window
     }
 
     private readonly ICaseService _caseService;
+    private readonly ICorrespondenceService _correspondenceService;
     private readonly IEmployeeService _employeeService;
     private readonly IServiceProvider _serviceProvider;
     private List<PendingCorrespondenceItem> _allPendingItems = new();
@@ -36,11 +37,13 @@ public partial class PendingCorrespondencesWindow : Window
 
     public PendingCorrespondencesWindow(
         ICaseService caseService,
+        ICorrespondenceService correspondenceService,
         IEmployeeService employeeService,
         IServiceProvider serviceProvider)
     {
         InitializeComponent();
         _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
+        _correspondenceService = correspondenceService ?? throw new ArgumentNullException(nameof(correspondenceService));
         _employeeService = employeeService ?? throw new ArgumentNullException(nameof(employeeService));
         _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
 
@@ -76,7 +79,7 @@ public partial class PendingCorrespondencesWindow : Window
         {
             using (BusyScope.Enter(RefreshButton, OpenCaseButton, RecordReplyButton))
             {
-                var items = await _caseService.GetPendingReplyCorrespondencesAsync();
+                var items = await _correspondenceService.GetPendingReplyCorrespondencesAsync();
                 _allPendingItems = items ?? new List<PendingCorrespondenceItem>();
                 UpdateChipCountsAndHeader();
                 ApplyFilter();
@@ -353,7 +356,7 @@ public partial class PendingCorrespondencesWindow : Window
                 return;
             }
 
-            var dialog = new CorrespondenceDialog(_caseService, _employeeService);
+            var dialog = new CorrespondenceDialog(_correspondenceService, _employeeService);
             dialog.LoadForEdit(targetCorrespondence);
             dialog.Owner = this;
 
@@ -377,7 +380,7 @@ public partial class PendingCorrespondencesWindow : Window
 
                 using (BusyScope.Enter(RefreshButton, OpenCaseButton, RecordReplyButton))
                 {
-                    await _caseService.UpdateCorrespondenceAsync(
+                    await _correspondenceService.UpdateCorrespondenceAsync(
                         updatedPayload,
                         currentUserId.Value,
                         dialog.SelectedAuthorEmployeeId);

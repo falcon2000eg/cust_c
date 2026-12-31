@@ -438,7 +438,7 @@ public static class AuditLogDiffHelper
     public static string FormatCsvField(string? rawValue)
     {
         var value = rawValue ?? string.Empty;
-        if (CaseService.StartsWithFormulaTrigger(value))
+        if (CaseExportService.StartsWithFormulaTrigger(value))
         {
             value = "'" + value;
         }

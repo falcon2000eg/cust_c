@@ -17,13 +17,19 @@ public class AuthService : IAuthService
     public const string LastAdminGuardMessage = "لا يمكن تخفيض صلاحية أو إيقاف أو حذف آخر مدير نظام نشط في النظام.";
     public const int MaxFailedAttemptsBeforeLockout = 5;
 
+    private const int LockoutStep1Seconds = 30;
+    private const int LockoutStep2Minutes = 1;
+    private const int LockoutStep3Minutes = 2;
+    private const int LockoutStep4Minutes = 5;
+    private const int LockoutStep5Minutes = 15;
+
     private static readonly TimeSpan[] ProgressiveLockoutDurations =
     {
-        TimeSpan.FromSeconds(30),
-        TimeSpan.FromMinutes(1),
-        TimeSpan.FromMinutes(2),
-        TimeSpan.FromMinutes(5),
-        TimeSpan.FromMinutes(15)
+        TimeSpan.FromSeconds(LockoutStep1Seconds),
+        TimeSpan.FromMinutes(LockoutStep2Minutes),
+        TimeSpan.FromMinutes(LockoutStep3Minutes),
+        TimeSpan.FromMinutes(LockoutStep4Minutes),
+        TimeSpan.FromMinutes(LockoutStep5Minutes)
     };
 
     private static readonly JsonSerializerOptions ReadableAuditJsonOptions = new()
@@ -84,29 +90,16 @@ public class AuthService : IAuthService
         };
     }
 
-    private async Task RollbackTransactionSafelyAsync(
+    private Task RollbackTransactionSafelyAsync(
         IDbContextTransaction? transaction,
         Exception originalException,
-        string operationName)
-    {
-        if (transaction == null)
-        {
-            return;
-        }
-
-        try
-        {
-            await transaction.RollbackAsync();
-        }
-        catch (Exception rollbackEx)
-        {
-            _loggingService?.LogError($"Failed to rollback database transaction during {operationName}.", rollbackEx);
-            throw new AggregateException(
-                $"فشل التراجع عن معاملة قاعدة البيانات أثناء {operationName}.",
-                originalException,
-                rollbackEx);
-        }
-    }
+        string operationName) =>
+        TransactionRollbackHelper.RollbackSafelyAsync(
+            transaction,
+            originalException,
+            operationName,
+            _loggingService,
+            rethrowAsAggregateOnRollbackFailure: true);
 
     public void ClearLoginLockout(int employeeId)
     {
@@ -318,7 +311,7 @@ public class AuthService : IAuthService
                         Name = trimmedName,
                         Position = trimmedPosition,
                         PerformanceNumber = trimmedPerf,
-                        CreatedDate = DateTime.Now,
+                        CreatedDate = _timeProvider.GetLocalNow().DateTime,
                         IsActive = true,
                         Role = EmployeeRoles.Admin,
                         PasswordHash = passwordHash,
@@ -340,7 +333,7 @@ public class AuthService : IAuthService
                     PerformedById = adminEntity.Id,
                     PerformedBy = null!,
                     PerformedByName = adminEntity.Name,
-                    Timestamp = DateTime.Now,
+                    Timestamp = _timeProvider.GetLocalNow().DateTime,
                     OldValues = previousRole != null
                         ? JsonSerializer.Serialize(new { targetEmployeeId = adminEntity.Id, role = previousRole })
                         : null,
@@ -509,7 +502,7 @@ public class AuthService : IAuthService
                             PerformedById = employee.Id,
                             PerformedBy = null!,
                             PerformedByName = employee.Name,
-                            Timestamp = DateTime.Now,
+                            Timestamp = _timeProvider.GetLocalNow().DateTime,
                             OldValues = null,
                             NewValues = JsonSerializer.Serialize(new
                             {
@@ -542,7 +535,7 @@ public class AuthService : IAuthService
                         PerformedById = employee.Id,
                         PerformedBy = null!,
                         PerformedByName = employee.Name,
-                        Timestamp = DateTime.Now,
+                        Timestamp = _timeProvider.GetLocalNow().DateTime,
                         OldValues = null,
                         NewValues = JsonSerializer.Serialize(new
                         {
@@ -658,7 +651,7 @@ public class AuthService : IAuthService
                     PerformedById = employee.Id,
                     PerformedBy = null!,
                     PerformedByName = employee.Name,
-                    Timestamp = DateTime.Now,
+                    Timestamp = _timeProvider.GetLocalNow().DateTime,
                     OldValues = null,
                     NewValues = JsonSerializer.Serialize(new
                     {
@@ -751,7 +744,7 @@ public class AuthService : IAuthService
                     PerformedById = employee.Id,
                     PerformedBy = null!,
                     PerformedByName = employee.Name,
-                    Timestamp = DateTime.Now,
+                    Timestamp = _timeProvider.GetLocalNow().DateTime,
                     OldValues = JsonSerializer.Serialize(new
                     {
                         targetEmployeeId = employee.Id,
@@ -838,7 +831,7 @@ public class AuthService : IAuthService
                     PerformedById = actorId,
                     PerformedBy = null!,
                     PerformedByName = actorName,
-                    Timestamp = DateTime.Now,
+                    Timestamp = _timeProvider.GetLocalNow().DateTime,
                     OldValues = null,
                     NewValues = JsonSerializer.Serialize(new
                     {
@@ -917,7 +910,7 @@ public class AuthService : IAuthService
                     PerformedById = actorId,
                     PerformedBy = null!,
                     PerformedByName = actorName,
-                    Timestamp = DateTime.Now,
+                    Timestamp = _timeProvider.GetLocalNow().DateTime,
                     OldValues = JsonSerializer.Serialize(new
                     {
                         targetEmployeeId = target.Id,
@@ -1012,7 +1005,7 @@ public class AuthService : IAuthService
                         PerformedById = actorId,
                         PerformedBy = null!,
                         PerformedByName = actorName,
-                        Timestamp = DateTime.Now,
+                        Timestamp = _timeProvider.GetLocalNow().DateTime,
                         OldValues = JsonSerializer.Serialize(new
                         {
                             targetEmployeeId = target.Id,

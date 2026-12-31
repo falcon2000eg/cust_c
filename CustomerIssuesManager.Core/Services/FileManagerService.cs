@@ -8,56 +8,63 @@ using System.IO.Compression;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Win32;
 using System.Collections.Generic;
 
 namespace CustomerIssuesManager.Core.Services
 {
     public class FileManagerService : IFileManagerService
     {
+        public const int DefaultBackupCleanupDays = 30;
+        private const long BytesPerKilobyte = 1024L;
+        private const long BytesPerMegabyte = 1024L * 1024L;
+        private const long BytesPerGigabyte = 1024L * 1024L * 1024L;
+
         private readonly string _defaultAttachmentsBasePath;
         private readonly ISettingsService? _settingsService;
         private readonly ICurrentUserSession? _currentUserSession;
         private readonly Action<string>? _openPathAction;
-        private readonly Action<string, string, System.Windows.MessageBoxImage>? _notifyAction;
+        private readonly TimeProvider _timeProvider;
         private string _attachmentManagementMode = SettingsService.DefaultAttachmentMode;
         private string _customAttachmentsFolder = "";
         private bool _organizeByDate = true;
 
         public FileManagerService(
             string attachmentsBasePath = "Attachments",
-            ICurrentUserSession? currentUserSession = null)
+            ICurrentUserSession? currentUserSession = null,
+            TimeProvider? timeProvider = null)
         {
             _defaultAttachmentsBasePath = ResolveBasePath(attachmentsBasePath);
             _settingsService = null;
             _currentUserSession = currentUserSession;
+            _timeProvider = timeProvider ?? TimeProvider.System;
             EnsureBaseDirectory();
         }
 
         internal FileManagerService(
             string attachmentsBasePath,
             Action<string>? openPathAction,
-            Action<string, string, System.Windows.MessageBoxImage>? notifyAction = null,
-            ICurrentUserSession? currentUserSession = null)
-            : this(attachmentsBasePath, currentUserSession)
+            ICurrentUserSession? currentUserSession = null,
+            TimeProvider? timeProvider = null)
+            : this(attachmentsBasePath, currentUserSession, timeProvider)
         {
             _openPathAction = openPathAction;
-            _notifyAction = notifyAction;
         }
 
         [ActivatorUtilitiesConstructor]
         public FileManagerService(
             ISettingsService settingsService,
             ICurrentUserSession currentUserSession,
-            string defaultAttachmentsBasePath = "Attachments")
-            : this(settingsService, defaultAttachmentsBasePath, currentUserSession, requireSession: true)
+            string defaultAttachmentsBasePath = "Attachments",
+            TimeProvider? timeProvider = null)
+            : this(settingsService, defaultAttachmentsBasePath, currentUserSession, requireSession: true, timeProvider: timeProvider)
         {
         }
 
         public FileManagerService(
             ISettingsService settingsService,
-            string defaultAttachmentsBasePath = "Attachments")
-            : this(settingsService, defaultAttachmentsBasePath, currentUserSession: null, requireSession: false)
+            string defaultAttachmentsBasePath = "Attachments",
+            TimeProvider? timeProvider = null)
+            : this(settingsService, defaultAttachmentsBasePath, currentUserSession: null, requireSession: false, timeProvider: timeProvider)
         {
         }
 
@@ -65,7 +72,8 @@ namespace CustomerIssuesManager.Core.Services
             ISettingsService settingsService,
             string defaultAttachmentsBasePath,
             ICurrentUserSession? currentUserSession,
-            bool requireSession)
+            bool requireSession,
+            TimeProvider? timeProvider = null)
         {
             _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
             if (requireSession && currentUserSession == null)
@@ -74,6 +82,7 @@ namespace CustomerIssuesManager.Core.Services
             }
 
             _currentUserSession = currentUserSession;
+            _timeProvider = timeProvider ?? TimeProvider.System;
             _defaultAttachmentsBasePath = ResolveBasePath(defaultAttachmentsBasePath);
             try
             {
@@ -155,7 +164,7 @@ namespace CustomerIssuesManager.Core.Services
             {
                 string nameWithoutExt = Path.GetFileNameWithoutExtension(fileName);
                 string extension = Path.GetExtension(fileName);
-                string timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+                string timestamp = _timeProvider.GetLocalNow().DateTime.ToString("yyyyMMdd_HHmmss");
                 destPath = Path.Combine(caseFolder, $"{nameWithoutExt}_{timestamp}{extension}");
 
                 int counter = 1;
@@ -678,33 +687,35 @@ namespace CustomerIssuesManager.Core.Services
                    normalizedFilePath.Length > normalizedRoot.Length;
         }
 
-        public void OpenFile(string filePath)
+        public OperationResult OpenFile(string filePath)
         {
             string resolvedPath = ResolveAttachmentPath(filePath);
             if (!string.IsNullOrWhiteSpace(resolvedPath) && File.Exists(resolvedPath))
             {
                 try
                 {
-                    Process.Start(new ProcessStartInfo(resolvedPath) { UseShellExecute = true });
+                    if (_openPathAction != null)
+                    {
+                        _openPathAction(resolvedPath);
+                    }
+                    else
+                    {
+                        Process.Start(new ProcessStartInfo(resolvedPath) { UseShellExecute = true });
+                    }
+
+                    return OperationResult.Success();
                 }
                 catch (Exception ex)
                 {
-                    // Provide user feedback instead of just debug output
-                    System.Windows.MessageBox.Show(
+                    return OperationResult.Failure(
                         $"تعذر فتح الملف:\n{ex.Message}",
-                        "خطأ في فتح الملف",
-                        System.Windows.MessageBoxButton.OK,
-                        System.Windows.MessageBoxImage.Error);
+                        "خطأ في فتح الملف");
                 }
             }
-            else
-            {
-                System.Windows.MessageBox.Show(
-                    "الملف مش موجود في المسار المحفوظ. ممكن يكون اتمسح أو اتنقل أو كان على فلاشة/قرص خارجي مش متوصل دلوقتي.",
-                    "الملف غير موجود",
-                    System.Windows.MessageBoxButton.OK,
-                    System.Windows.MessageBoxImage.Warning);
-            }
+
+            return OperationResult.Warning(
+                "الملف مش موجود في المسار المحفوظ. ممكن يكون اتمسح أو اتنقل أو كان على فلاشة/قرص خارجي مش متوصل دلوقتي.",
+                "الملف غير موجود");
         }
 
         public string GetCaseFolderPath(int caseId)
@@ -757,26 +768,15 @@ namespace CustomerIssuesManager.Core.Services
             }
         }
 
-        public void OpenCaseFolder(int caseId)
+        public OperationResult OpenCaseFolder(int caseId)
         {
             if (TryOpenCaseFolder(caseId, out var errorMessage))
             {
-                return;
+                return OperationResult.Success();
             }
 
             var message = errorMessage ?? "مجلد مرفقات القضية غير موجود حالياً على الجهاز.";
-            if (_notifyAction != null)
-            {
-                _notifyAction(message, "مجلد القضية غير موجود", System.Windows.MessageBoxImage.Warning);
-            }
-            else
-            {
-                System.Windows.MessageBox.Show(
-                    message,
-                    "مجلد القضية غير موجود",
-                    System.Windows.MessageBoxButton.OK,
-                    System.Windows.MessageBoxImage.Warning);
-            }
+            return OperationResult.Warning(message, "مجلد القضية غير موجود");
         }
 
         public FileInfo? GetFileInfo(string filePath)
@@ -808,33 +808,16 @@ namespace CustomerIssuesManager.Core.Services
         {
             return bytes switch
             {
-                < 1024 => $"{bytes} بايت",
-                < 1024 * 1024 => $"{bytes / 1024.0:F1} كيلوبايت",
-                < 1024 * 1024 * 1024 => $"{bytes / (1024.0 * 1024.0):F1} ميجابايت",
-                _ => $"{bytes / (1024.0 * 1024.0 * 1024.0):F1} جيجابايت"
+                < BytesPerKilobyte => $"{bytes} بايت",
+                < BytesPerMegabyte => $"{bytes / (double)BytesPerKilobyte:F1} كيلوبايت",
+                < BytesPerGigabyte => $"{bytes / (double)BytesPerMegabyte:F1} ميجابايت",
+                _ => $"{bytes / (double)BytesPerGigabyte:F1} جيجابايت"
             };
         }
 
         public async Task<string> CopyAttachmentAsync(string sourcePath, int caseId)
         {
             return await Task.FromResult(CopyFileToCaseFolder(sourcePath, caseId));
-        }
-
-        public string? SelectAndCopyFile(int caseId, string description = "")
-        {
-            var openFileDialog = new Microsoft.Win32.OpenFileDialog
-            {
-                Title = "اختر الملف",
-                Filter = "ملفات الصور|*.jpg;*.jpeg;*.png;*.gif;*.bmp|ملفات PDF|*.pdf|ملفات Word|*.doc;*.docx|ملفات Excel|*.xls;*.xlsx|جميع الملفات|*.*",
-                Multiselect = false
-            };
-
-            if (openFileDialog.ShowDialog() == true)
-            {
-                return CopyFileToCaseFolder(openFileDialog.FileName, caseId, description);
-            }
-
-            return null;
         }
 
         public FileAttachmentInfo? GetAttachmentInfo(string filePath, string description = "")
@@ -888,7 +871,7 @@ namespace CustomerIssuesManager.Core.Services
             {
                 string nameWithoutExt = Path.GetFileNameWithoutExtension(fileName);
                 string extension = Path.GetExtension(fileName);
-                string timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+                string timestamp = _timeProvider.GetLocalNow().DateTime.ToString("yyyyMMdd_HHmmss");
                 destPath = Path.Combine(targetFolder, $"{nameWithoutExt}_{timestamp}{extension}");
 
                 int counter = 1;
@@ -1236,7 +1219,7 @@ namespace CustomerIssuesManager.Core.Services
                     Directory.CreateDirectory(backupPath);
             }
 
-            string timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+            string timestamp = _timeProvider.GetLocalNow().DateTime.ToString("yyyyMMdd_HHmmss");
             string backupName = $"Case_{caseId}_Backup_{timestamp}";
             string backupFullPath = Path.Combine(backupPath, backupName);
 
@@ -1252,7 +1235,7 @@ namespace CustomerIssuesManager.Core.Services
             }
         }
 
-        public void CleanupOldBackups(int daysToKeep = 30)
+        public void CleanupOldBackups(int daysToKeep = DefaultBackupCleanupDays)
         {
             _currentUserSession?.EnsureAdmin();
 
@@ -1260,7 +1243,7 @@ namespace CustomerIssuesManager.Core.Services
             if (!Directory.Exists(backupPath))
                 return;
 
-            var cutoffTime = DateTime.Now.AddDays(-daysToKeep);
+            var cutoffTime = _timeProvider.GetLocalNow().DateTime.AddDays(-daysToKeep);
             var backupDirectories = Directory.GetDirectories(backupPath);
 
             foreach (var directory in backupDirectories)

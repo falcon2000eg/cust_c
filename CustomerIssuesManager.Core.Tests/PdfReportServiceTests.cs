@@ -142,7 +142,7 @@ public sealed class PdfReportServiceTests : IDisposable
     public async Task GenerateFilteredCasesSummaryReport_WritesValidPdfToStreamAndFile_WithTotalsAndMultiPageRows()
     {
         var cases = new List<Case>();
-        string[] statuses = { "جديدة", "قيد التنفيذ", "تم حلها", "مغلقة", "معلقة" };
+        string[] statuses = { CaseStatuses.New, CaseStatuses.InProgress, CaseStatuses.Solved, CaseStatuses.Closed, "معلقة" };
 
         for (int i = 1; i <= 45; i++)
         {
@@ -293,7 +293,7 @@ public sealed class PdfReportServiceTests : IDisposable
             SubscriberNumber = "01/09/15/15/01/01/00",
             CategoryId = category.Id,
             Category = category,
-            Status = "قيد التنفيذ",
+            Status = CaseStatuses.InProgress,
             CreatedById = employee.Id,
             CreatedBy = employee,
             ReceivedDate = new DateTime(2026, 4, 1)
@@ -500,7 +500,7 @@ public sealed class PdfReportServiceTests : IDisposable
             CustomerName = "عميل 1",
             CategoryId = cat1.Id,
             Category = cat1,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedDate = new DateTime(2026, 2, 10),
             CreatedById = emp.Id,
             CreatedBy = emp
@@ -511,7 +511,7 @@ public sealed class PdfReportServiceTests : IDisposable
             CustomerName = "عميل 2",
             CategoryId = cat1.Id,
             Category = cat1,
-            Status = "تم حلها",
+            Status = CaseStatuses.Solved,
             CreatedDate = new DateTime(2026, 3, 1),
             SolvedDate = new DateTime(2026, 3, 5),
             CreatedById = emp.Id,
@@ -523,7 +523,7 @@ public sealed class PdfReportServiceTests : IDisposable
             CustomerName = "عميل 3",
             CategoryId = cat2.Id,
             Category = cat2,
-            Status = "مغلقة",
+            Status = CaseStatuses.Closed,
             CreatedDate = new DateTime(2025, 11, 15),
             CreatedById = emp.Id,
             CreatedBy = emp
@@ -534,7 +534,7 @@ public sealed class PdfReportServiceTests : IDisposable
             CustomerName = "عميل قديم بدون تاريخ",
             CategoryId = cat2.Id,
             Category = cat2,
-            Status = "قيد التنفيذ",
+            Status = CaseStatuses.InProgress,
             CreatedDate = DateTime.MinValue,
             CreatedById = emp.Id,
             CreatedBy = emp
@@ -622,7 +622,7 @@ public sealed class PdfReportServiceTests : IDisposable
         int id = 1,
         string customerName = "أحمد محمود علي",
         string? subscriberNumber = "01091515010100",
-        string status = "قيد التنفيذ",
+        string status = CaseStatuses.InProgress,
         decimal? debtAmount = 450.75m,
         string? problemDescription = "ارتفاع غير مبرر في فاتورة الشهر الأخير.",
         string? actionsTaken = "تم فحص العداد وتسجيل القراءة الجديدة.",

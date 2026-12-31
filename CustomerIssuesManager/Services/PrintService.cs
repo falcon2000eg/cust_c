@@ -1,4 +1,6 @@
 using CustomerIssuesManager.Core.Models;
+using CustomerIssuesManager.Core.Services;
+using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -20,7 +22,7 @@ using WpfFlowDirection = System.Windows.FlowDirection;
 using WpfFontFamily = System.Windows.Media.FontFamily;
 using WpfPrintDialog = System.Windows.Controls.PrintDialog;
 
-namespace CustomerIssuesManager.Core.Services
+namespace CustomerIssuesManager.Services
 {
     internal interface IDocumentPrinter
     {
@@ -197,16 +199,22 @@ namespace CustomerIssuesManager.Core.Services
 
         private readonly ICaseService _caseService;
         private readonly IDocumentPrinter _documentPrinter;
+        private readonly TimeProvider _timeProvider;
 
-        public PrintService(ICaseService caseService)
-            : this(caseService, new WpfDocumentPrinter())
+        [ActivatorUtilitiesConstructor]
+        public PrintService(ICaseService caseService, TimeProvider? timeProvider = null)
+            : this(caseService, new WpfDocumentPrinter(), timeProvider)
         {
         }
 
-        internal PrintService(ICaseService caseService, IDocumentPrinter documentPrinter)
+        internal PrintService(
+            ICaseService caseService,
+            IDocumentPrinter documentPrinter,
+            TimeProvider? timeProvider = null)
         {
             _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
             _documentPrinter = documentPrinter ?? throw new ArgumentNullException(nameof(documentPrinter));
+            _timeProvider = timeProvider ?? TimeProvider.System;
         }
 
         public async Task<PrintResult> PrintCaseReportAsync(int caseId)
@@ -265,7 +273,7 @@ namespace CustomerIssuesManager.Core.Services
                 return Task.FromResult(PrintResult.Failed("لا توجد بيانات إحصائيات متاحة للطباعة."));
             }
 
-            var reportTime = generatedAt ?? DateTime.Now;
+            var reportTime = generatedAt ?? _timeProvider.GetLocalNow().DateTime;
             string title = string.IsNullOrWhiteSpace(reportTitle) ? "تقرير إحصائيات لوحة التحكم" : reportTitle.Trim();
 
             return InvokeOnUiThreadAsync(() => ExecutePrintSafe(
@@ -344,7 +352,7 @@ namespace CustomerIssuesManager.Core.Services
                 KeepTogether = true
             };
             metaParagraph.Inlines.Add(new Run("تاريخ الطباعة: "));
-            metaParagraph.Inlines.Add(CreateLtrInline(FormatDate(DateTime.Now, includeTime: true)));
+            metaParagraph.Inlines.Add(CreateLtrInline(FormatDate(_timeProvider.GetLocalNow().DateTime, includeTime: true)));
             headerSection.Blocks.Add(metaParagraph);
 
             doc.Blocks.Add(headerSection);
@@ -564,7 +572,7 @@ namespace CustomerIssuesManager.Core.Services
                 KeepTogether = true
             };
             metaParagraph.Inlines.Add(new Run("تاريخ التقرير: "));
-            metaParagraph.Inlines.Add(CreateLtrInline(FormatDate(DateTime.Now, includeTime: true)));
+            metaParagraph.Inlines.Add(CreateLtrInline(FormatDate(_timeProvider.GetLocalNow().DateTime, includeTime: true)));
             metaParagraph.Inlines.Add(new Run("   |   عدد المشاكل: "));
             metaParagraph.Inlines.Add(CreateLtrInline(list.Count.ToString(CultureInfo.InvariantCulture), isBold: true));
             headerSection.Blocks.Add(metaParagraph);
@@ -649,7 +657,7 @@ namespace CustomerIssuesManager.Core.Services
                 throw new ArgumentNullException(nameof(statistics));
             }
 
-            var reportTime = generatedAt ?? DateTime.Now;
+            var reportTime = generatedAt ?? _timeProvider.GetLocalNow().DateTime;
             string title = string.IsNullOrWhiteSpace(reportTitle) ? "تقرير إحصائيات لوحة التحكم" : reportTitle.Trim();
             var doc = CreateBaseFlowDocument(DefaultPageWidth);
 
@@ -694,9 +702,9 @@ namespace CustomerIssuesManager.Core.Services
             {
                 ("إجمالي المشاكل", statistics.TotalCases),
                 ("المشاكل الجديدة", statistics.NewCases),
-                ("قيد التنفيذ", statistics.InProgressCases),
-                ("تم حلها", statistics.SolvedCases),
-                ("مغلقة", statistics.ClosedCases),
+                (CaseStatuses.InProgress, statistics.InProgressCases),
+                (CaseStatuses.Solved, statistics.SolvedCases),
+                (CaseStatuses.Closed, statistics.ClosedCases),
                 ("المشاكل النشطة (غير محلولة وغير مغلقة)", statistics.ActiveCases),
                 ("مشاكل هذا الشهر", statistics.CasesThisMonth),
                 ("مشاكل هذا العام", statistics.CasesThisYear)
@@ -1224,7 +1232,7 @@ namespace CustomerIssuesManager.Core.Services
             var report = new StringBuilder();
             report.AppendLine("========== تقرير قائمة المشاكل ==========");
             report.AppendLine();
-            report.AppendLine($"تاريخ التقرير: {FormatDate(DateTime.Now, includeTime: true)}");
+            report.AppendLine($"تاريخ التقرير: {FormatDate(_timeProvider.GetLocalNow().DateTime, includeTime: true)}");
             report.AppendLine($"إجمالي المشاكل: {caseList.Count}");
             report.AppendLine();
             report.AppendLine("--- تفاصيل المشاكل ---");

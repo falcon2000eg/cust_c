@@ -33,7 +33,7 @@ public partial class CaseDetailWindow : Window
         public bool CopyToCaseFolder { get; init; }
     }
 
-    private static readonly string[] DefaultStatuses = { "جديدة", "قيد التنفيذ", "تم حلها", "مغلقة" };
+    private static readonly string[] DefaultStatuses = { CaseStatuses.New, CaseStatuses.InProgress, CaseStatuses.Solved, CaseStatuses.Closed };
 
     private readonly ICaseService _caseService;
     private readonly IEmployeeService _employeeService;
@@ -717,7 +717,7 @@ public partial class CaseDetailWindow : Window
 
         CategoryComboBox.ItemsSource = CategoryPickerOption.BuildOptions(_activeCategories);
         CategoryComboBox.SelectedItem = null;
-        StatusComboBox.SelectedItem = "جديدة";
+        StatusComboBox.SelectedItem = CaseStatuses.Default;
         PriorityComboBox.SelectedItem = CasePriorities.Default;
         ReceivedDatePicker.SelectedDate = DateTime.Today;
 
@@ -1720,8 +1720,7 @@ public partial class CaseDetailWindow : Window
 
     private static string NormalizeStatus(string? status)
     {
-        var trimmed = status?.Trim();
-        return string.IsNullOrWhiteSpace(trimmed) ? "جديدة" : trimmed;
+        return CaseStatuses.NormalizeOrDefault(status);
     }
 
     public async Task RefreshCategoriesAsync()

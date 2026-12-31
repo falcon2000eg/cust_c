@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\CustomerIssuesManager.Core\CustomerIssuesManager.Core.csproj" />
+    <ProjectReference Include="..\CustomerIssuesManager\CustomerIssuesManager.csproj" />
   </ItemGroup>
 
 </Project>

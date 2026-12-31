@@ -144,13 +144,13 @@ public class PreReleaseV1PolishTests : IDisposable
 
         var caseService = new CaseService(factory);
 
-        // 1. Create directly as "تم حلها" -> auto-stamps SolvedDate & SolvedById
+        // 1. Create directly as CaseStatuses.Solved -> auto-stamps SolvedDate & SolvedById
         var createdSolved = await caseService.CreateCaseAsync(new Case
         {
             CustomerName = "عميل محلول عند الإنشاء",
             CategoryId = 1,
             Category = null!,
-            Status = "تم حلها",
+            Status = CaseStatuses.Solved,
             ProblemDescription = "مشكلة محلولة فوراً",
             CreatedBy = null!
         }, creatorId: 1);
@@ -158,13 +158,13 @@ public class PreReleaseV1PolishTests : IDisposable
         Assert.NotNull(createdSolved.SolvedDate);
         Assert.Equal(1, createdSolved.SolvedById);
 
-        // 2. Create as "جديدة" -> SolvedDate & SolvedById stay null
+        // 2. Create as CaseStatuses.New -> SolvedDate & SolvedById stay null
         var createdNew = await caseService.CreateCaseAsync(new Case
         {
             CustomerName = "عميل جديد",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             ProblemDescription = "مشكلة جديدة",
             CreatedBy = null!
         }, creatorId: 1);
@@ -172,8 +172,8 @@ public class PreReleaseV1PolishTests : IDisposable
         Assert.Null(createdNew.SolvedDate);
         Assert.Null(createdNew.SolvedById);
 
-        // 3. Transition "جديدة" -> "تم حلها" by employee 2 -> stamps SolvedDate & SolvedById = 2
-        createdNew.Status = "تم حلها";
+        // 3. Transition CaseStatuses.New -> CaseStatuses.Solved by employee 2 -> stamps SolvedDate & SolvedById = 2
+        createdNew.Status = CaseStatuses.Solved;
         await caseService.UpdateCaseAsync(createdNew, modifierId: secondEmployeeId);
 
         var afterSolve = await caseService.GetCaseByIdAsync(createdNew.Id);
@@ -181,7 +181,7 @@ public class PreReleaseV1PolishTests : IDisposable
         Assert.Equal(secondEmployeeId, afterSolve.SolvedById);
         var stampedSolvedDate = afterSolve.SolvedDate!.Value;
 
-        // 4. Edit while staying "تم حلها" by employee 1 -> preserves original SolvedDate & SolvedById = 2
+        // 4. Edit while staying CaseStatuses.Solved by employee 1 -> preserves original SolvedDate & SolvedById = 2
         afterSolve.ActionsTaken = "تحديث ملاحظات بعد الحل";
         await caseService.UpdateCaseAsync(afterSolve, modifierId: 1);
 
@@ -189,16 +189,16 @@ public class PreReleaseV1PolishTests : IDisposable
         Assert.Equal(stampedSolvedDate, afterStaySolved.SolvedDate);
         Assert.Equal(secondEmployeeId, afterStaySolved.SolvedById);
 
-        // 5. Transition "تم حلها" -> "مغلقة" -> MUST PRESERVE SolvedDate & SolvedById (Guardrail 1)
-        afterStaySolved.Status = "مغلقة";
+        // 5. Transition CaseStatuses.Solved -> CaseStatuses.Closed -> MUST PRESERVE SolvedDate & SolvedById (Guardrail 1)
+        afterStaySolved.Status = CaseStatuses.Closed;
         await caseService.UpdateCaseAsync(afterStaySolved, modifierId: 1);
 
         var afterClose = await caseService.GetCaseByIdAsync(createdNew.Id);
-        Assert.Equal("مغلقة", afterClose.Status);
+        Assert.Equal(CaseStatuses.Closed, afterClose.Status);
         Assert.Equal(stampedSolvedDate, afterClose.SolvedDate);
         Assert.Equal(secondEmployeeId, afterClose.SolvedById);
 
-        // 6. Edit while staying "مغلقة" -> STILL preserves SolvedDate & SolvedById
+        // 6. Edit while staying CaseStatuses.Closed -> STILL preserves SolvedDate & SolvedById
         afterClose.ActionsTaken = "أرشفة نهائية";
         await caseService.UpdateCaseAsync(afterClose, modifierId: 1);
 
@@ -206,12 +206,12 @@ public class PreReleaseV1PolishTests : IDisposable
         Assert.Equal(stampedSolvedDate, afterStayClosed.SolvedDate);
         Assert.Equal(secondEmployeeId, afterStayClosed.SolvedById);
 
-        // 7. Reopen "مغلقة" -> "قيد التنفيذ" -> clears SolvedDate & SolvedById
-        afterStayClosed.Status = "قيد التنفيذ";
+        // 7. Reopen CaseStatuses.Closed -> CaseStatuses.InProgress -> clears SolvedDate & SolvedById
+        afterStayClosed.Status = CaseStatuses.InProgress;
         await caseService.UpdateCaseAsync(afterStayClosed, modifierId: 1);
 
         var afterReopen = await caseService.GetCaseByIdAsync(createdNew.Id);
-        Assert.Equal("قيد التنفيذ", afterReopen.Status);
+        Assert.Equal(CaseStatuses.InProgress, afterReopen.Status);
         Assert.Null(afterReopen.SolvedDate);
         Assert.Null(afterReopen.SolvedById);
     }
@@ -420,7 +420,7 @@ public class PreReleaseV1PolishTests : IDisposable
             Address = verbatimAddress,
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             ProblemDescription = "تأخر إصلاح العداد فى العمارة",
             CreatedBy = null!
         }, creatorId: 1);
@@ -505,24 +505,24 @@ public class PreReleaseV1PolishTests : IDisposable
         var caseService = new CaseService(factory);
         var now = DateTime.Now;
 
-        // 1. Active "جديدة" case (created this month)
+        // 1. Active CaseStatuses.New case (created this month)
         var newCase = await caseService.CreateCaseAsync(new Case
         {
             CustomerName = "عميل جديد",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedDate = now.AddHours(-2),
             CreatedBy = null!
         }, creatorId: 1);
 
-        // 2. Active "قيد التنفيذ" case (created this year)
+        // 2. Active CaseStatuses.InProgress case (created this year)
         var inProgressCase = await caseService.CreateCaseAsync(new Case
         {
             CustomerName = "عميل قيد التنفيذ",
             CategoryId = 1,
             Category = null!,
-            Status = "قيد التنفيذ",
+            Status = CaseStatuses.InProgress,
             CreatedDate = now.AddHours(-1),
             CreatedBy = null!
         }, creatorId: 1);
@@ -533,24 +533,24 @@ public class PreReleaseV1PolishTests : IDisposable
             CustomerName = "عميل محلول",
             CategoryId = 2,
             Category = null!,
-            Status = "تم حلها",
+            Status = CaseStatuses.Solved,
             CreatedDate = now.AddDays(-4),
             SolvedDate = now,
             CreatedBy = null!
         }, creatorId: 1);
 
-        // 4. Solved then closed ("مغلقة") case with 6-day resolution time (B-01 preserves SolvedDate on close!)
+        // 4. Solved then closed (CaseStatuses.Closed) case with 6-day resolution time (B-01 preserves SolvedDate on close!)
         var solvedThenClosed = await caseService.CreateCaseAsync(new Case
         {
             CustomerName = "عميل محلول ومغلق",
             CategoryId = 1,
             Category = null!,
-            Status = "تم حلها",
+            Status = CaseStatuses.Solved,
             CreatedDate = now.AddDays(-6),
             SolvedDate = now,
             CreatedBy = null!
         }, creatorId: 1);
-        solvedThenClosed.Status = "مغلقة";
+        solvedThenClosed.Status = CaseStatuses.Closed;
         await caseService.UpdateCaseAsync(solvedThenClosed, modifierId: 1);
 
         // Add 1 attachment and 1 correspondence

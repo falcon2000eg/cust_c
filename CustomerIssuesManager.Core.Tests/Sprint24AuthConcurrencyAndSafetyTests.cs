@@ -326,7 +326,7 @@ public class Sprint24AuthConcurrencyAndSafetyTests : IDisposable
                 CustomerName = "عميل غير مصرح",
                 CategoryId = 1,
                 Category = null!,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedById = 1,
                 CreatedBy = null!
             }, creatorId: 1));
@@ -359,7 +359,7 @@ public class Sprint24AuthConcurrencyAndSafetyTests : IDisposable
             CustomerName = "عميل موثق",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = 1, // spoofed
             CreatedBy = null!
         }, creatorId: 1); // spoofed
@@ -378,7 +378,7 @@ public class Sprint24AuthConcurrencyAndSafetyTests : IDisposable
             CustomerName = "عميل التزامن",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             ProblemDescription = "الوصف الأولي",
             ReceivedDate = DateTime.Today,
             CreatedById = 1,
@@ -451,7 +451,7 @@ public class Sprint24AuthConcurrencyAndSafetyTests : IDisposable
                 CustomerName = "عميل تاريخ مستقبلي",
                 CategoryId = 1,
                 Category = null!,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 ReceivedDate = DateTime.Today.AddDays(1),
                 CreatedById = 1,
                 CreatedBy = null!
@@ -465,7 +465,7 @@ public class Sprint24AuthConcurrencyAndSafetyTests : IDisposable
                 CustomerName = "عميل قراءة مستقبلية",
                 CategoryId = 1,
                 Category = null!,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 ReceivedDate = DateTime.Today,
                 LastReadingDate = DateTime.Today.AddDays(2),
                 CreatedById = 1,
@@ -479,7 +479,7 @@ public class Sprint24AuthConcurrencyAndSafetyTests : IDisposable
             CustomerName = "عميل اليوم",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             ReceivedDate = DateTime.Today.AddHours(23).AddMinutes(59),
             LastReadingDate = null,
             CreatedById = 1,

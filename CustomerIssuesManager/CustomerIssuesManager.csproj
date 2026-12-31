@@ -29,4 +29,8 @@
     <ProjectReference Include="..\CustomerIssuesManager.Core\CustomerIssuesManager.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="CustomerIssuesManager.Core.Tests" />
+  </ItemGroup>
+
 </Project>

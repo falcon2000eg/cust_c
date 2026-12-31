@@ -11,6 +11,7 @@ using CsvHelper.Configuration;
 using CustomerIssuesManager.Core.Data;
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
+using CustomerIssuesManager.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -142,7 +143,7 @@ public sealed class ExtraFieldsTests : IDisposable
             SubscriberNumber = "01/09/15/15/01/01/00",
             CategoryId = 4,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = 1,
             CreatedBy = null!,
             ReceivedDate = new DateTime(2026, 5, 1)
@@ -158,7 +159,7 @@ public sealed class ExtraFieldsTests : IDisposable
             SubscriberNumber = "02/03/04/05/06/07/08",
             CategoryId = 1,
             Category = null!,
-            Status = "قيد التنفيذ",
+            Status = CaseStatuses.InProgress,
             CreatedById = 1,
             CreatedBy = null!,
             ReceivedDate = new DateTime(2026, 5, 2)
@@ -174,7 +175,7 @@ public sealed class ExtraFieldsTests : IDisposable
             Title = overLengthTitle,
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = 1,
             CreatedBy = null!
         }, creatorId: 1));
@@ -239,7 +240,7 @@ public sealed class ExtraFieldsTests : IDisposable
             Title = "=SUM(A1:A5)",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = 1,
             CreatedBy = null!
         }, creatorId: 1);
@@ -345,7 +346,7 @@ public sealed class ExtraFieldsTests : IDisposable
             Title = "فحص خطاب صادر",
             CategoryId = 1,
             Category = null!,
-            Status = "قيد التنفيذ",
+            Status = CaseStatuses.InProgress,
             CreatedById = 1,
             CreatedBy = null!
         }, creatorId: 1);
@@ -524,7 +525,7 @@ public sealed class ExtraFieldsTests : IDisposable
             CustomerName = "أمل عبد العزيز",
             CategoryId = 1,
             Category = null!,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = 1,
             CreatedBy = null!
         }, creatorId: 1);

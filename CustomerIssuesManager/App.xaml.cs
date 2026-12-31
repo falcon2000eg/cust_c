@@ -1,6 +1,7 @@
 using CustomerIssuesManager.Core.Data;
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
+using CustomerIssuesManager.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -65,7 +66,8 @@ public partial class App : WpfApplication
 
         IServiceCollection services = new ServiceCollection();
 
-        // Register Core Security & Session Singletons first
+        // Register Core Security, Time & Session Singletons first
+        services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
         services.AddSingleton<ICurrentUserSession, CurrentUserSession>();
 
@@ -76,7 +78,7 @@ public partial class App : WpfApplication
             new SettingsService(
                 provider.GetRequiredService<ICurrentUserSession>(),
                 provider.GetService<ILoggingService>(),
-                TimeProvider.System));
+                provider.GetRequiredService<TimeProvider>()));
 
         // Register IDbContextFactory<AppDbContext> using the unified DatabasePathResolver path
         // so every operation runs inside a short-lived DbContext instead of a shared session-wide instance
@@ -91,31 +93,61 @@ public partial class App : WpfApplication
         // Initialize QuestPDF Community License (personal use)
         QuestPDF.Settings.License = LicenseType.Community;
 
-        // Register File Manager as Singleton before CaseService so CaseService receives it via DI
+        // Register File Manager as Singleton before Case/RecycleBin services so they receive it via DI
         services.AddSingleton<IFileManagerService>(provider =>
             new FileManagerService(
                 provider.GetRequiredService<ISettingsService>(),
-                provider.GetRequiredService<ICurrentUserSession>()));
+                provider.GetRequiredService<ICurrentUserSession>(),
+                timeProvider: provider.GetRequiredService<TimeProvider>()));
 
-        // Register Stateless Factory-Backed Services as Singletons (explicitly binding to IDbContextFactory<AppDbContext>)
+        // Register Stateless Factory-Backed Services as Singletons (all 5 cohesive Case domain services registered explicitly)
+        services.AddSingleton<ICorrespondenceService>(provider =>
+            new CorrespondenceService(
+                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+                provider.GetRequiredService<ICurrentUserSession>(),
+                provider.GetService<ILoggingService>(),
+                provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<ICaseExportService>(provider =>
+            new CaseExportService(
+                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+                provider.GetRequiredService<ICurrentUserSession>(),
+                provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<ICaseStatisticsService>(provider =>
+            new CaseStatisticsService(
+                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+                provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IRecycleBinService>(provider =>
+            new RecycleBinService(
+                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+                provider.GetRequiredService<IFileManagerService>(),
+                provider.GetRequiredService<ICurrentUserSession>(),
+                provider.GetService<ILoggingService>(),
+                provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<ICaseService>(provider =>
             new CaseService(
                 provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
                 provider.GetRequiredService<IFileManagerService>(),
-                provider.GetRequiredService<ICurrentUserSession>()));
+                provider.GetRequiredService<ICurrentUserSession>(),
+                provider.GetRequiredService<ICorrespondenceService>(),
+                provider.GetRequiredService<ICaseExportService>(),
+                provider.GetRequiredService<ICaseStatisticsService>(),
+                provider.GetRequiredService<IRecycleBinService>(),
+                provider.GetService<ILoggingService>(),
+                provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<IAuthService>(provider =>
             new AuthService(
                 provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
                 provider.GetRequiredService<IPasswordHasher>(),
                 provider.GetRequiredService<ICurrentUserSession>(),
-                TimeProvider.System,
+                provider.GetRequiredService<TimeProvider>(),
                 provider.GetService<ILoggingService>()));
         services.AddSingleton<IEmployeeService>(provider =>
             new EmployeeService(
                 provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
                 provider.GetRequiredService<ICurrentUserSession>(),
                 provider.GetRequiredService<IPasswordHasher>(),
-                provider.GetService<ILoggingService>()));
+                provider.GetService<ILoggingService>(),
+                provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<IBackupService>(provider =>
             new BackupService(
                 provider.GetRequiredService<ICurrentUserSession>(),
@@ -123,7 +155,7 @@ public partial class App : WpfApplication
                 provider.GetService<ILoggingService>(),
                 provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
                 provider.GetRequiredService<IFileManagerService>(),
-                TimeProvider.System));
+                provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<IDatabaseMigrationService>(provider =>
             new DatabaseMigrationService(
                 provider.GetRequiredService<IBackupService>(),
@@ -135,9 +167,14 @@ public partial class App : WpfApplication
                 provider.GetRequiredService<ISettingsService>(),
                 provider.GetRequiredService<IBackupService>(),
                 provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetService<ILoggingService>()));
-        services.AddSingleton<IPrintService, PrintService>();
-        services.AddSingleton<IPdfReportService, PdfReportService>();
+                provider.GetService<ILoggingService>(),
+                provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IPrintService>(provider =>
+            new PrintService(
+                provider.GetRequiredService<ICaseService>(),
+                provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IPdfReportService>(provider =>
+            new PdfReportService(provider.GetRequiredService<TimeProvider>()));
 
         // Register Windows with factories to resolve dependencies
         services.AddTransient<MainWindow>(provider =>
@@ -164,7 +201,7 @@ public partial class App : WpfApplication
         services.AddTransient<AuditLogWindow>();
         services.AddTransient<RecycleBinWindow>(provider =>
             new RecycleBinWindow(
-                provider.GetRequiredService<ICaseService>(),
+                provider.GetRequiredService<IRecycleBinService>(),
                 provider.GetRequiredService<ICurrentUserSession>()));
         services.AddTransient<CustomersWindow>(provider =>
             new CustomersWindow(

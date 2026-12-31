@@ -84,7 +84,7 @@ public class ResponsibleEmployeeTests : IDisposable
             CustomerName = "عميل بدون مسؤول",
             CategoryId = category.Id,
             Category = category,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = creator.Id,
             CreatedBy = creator,
             CreatedDate = new DateTime(2026, 6, 1)
@@ -108,7 +108,7 @@ public class ResponsibleEmployeeTests : IDisposable
             SubscriberNumber = "01/09/15/15/01/01/00",
             CategoryId = category.Id,
             Category = category,
-            Status = "قيد التنفيذ",
+            Status = CaseStatuses.InProgress,
             ResponsibleEmployeeId = empA.Id,
             ResponsibleEmployee = detachedEmpA,
             CreatedById = creator.Id,
@@ -207,7 +207,7 @@ public class ResponsibleEmployeeTests : IDisposable
                 CustomerName = "عميل اختبار التدقيق",
                 CategoryId = category.Id,
                 Category = category,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 CreatedById = creator.Id,
                 CreatedBy = creator
             }, creator.Id);
@@ -304,7 +304,7 @@ public class ResponsibleEmployeeTests : IDisposable
                 CustomerName = "عميل ١",
                 CategoryId = 1,
                 Category = categoryBilling,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 Priority = CasePriorities.Urgent,
                 CreatedDate = new DateTime(2026, 4, 1),
                 CreatedById = 1,
@@ -318,7 +318,7 @@ public class ResponsibleEmployeeTests : IDisposable
                 CustomerName = "عميل ٢",
                 CategoryId = 2,
                 Category = categoryMeter,
-                Status = "قيد التنفيذ",
+                Status = CaseStatuses.InProgress,
                 Priority = CasePriorities.Medium,
                 CreatedDate = new DateTime(2026, 5, 1),
                 CreatedById = 1,
@@ -332,7 +332,7 @@ public class ResponsibleEmployeeTests : IDisposable
                 CustomerName = "عميل ٣",
                 CategoryId = 1,
                 Category = categoryBilling,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 Priority = CasePriorities.Normal,
                 CreatedDate = new DateTime(2025, 10, 1),
                 CreatedById = 1,
@@ -375,7 +375,7 @@ public class ResponsibleEmployeeTests : IDisposable
         Assert.Equal("عميل ١", searchComprehensive[0].CustomerName);
 
         // Combined with year + status + category + priority
-        var combined = CaseFilterHelper.FilterCases(cases, "", "الكل", "2026", "جديدة", "فواتير", CasePriorities.Urgent, "أحمد سمير");
+        var combined = CaseFilterHelper.FilterCases(cases, "", "الكل", "2026", CaseStatuses.New, "فواتير", CasePriorities.Urgent, "أحمد سمير");
         Assert.Single(combined);
         Assert.Equal("عميل ١", combined[0].CustomerName);
     }
@@ -428,7 +428,7 @@ public class ResponsibleEmployeeTests : IDisposable
                 CustomerName = "عميل مرتبط ١",
                 CategoryId = category.Id,
                 Category = category,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 ResponsibleEmployeeId = assignedEmployeeId,
                 CreatedById = creator.Id,
                 CreatedBy = creator
@@ -438,7 +438,7 @@ public class ResponsibleEmployeeTests : IDisposable
                 CustomerName = "عميل مرتبط ٢",
                 CategoryId = category.Id,
                 Category = category,
-                Status = "قيد التنفيذ",
+                Status = CaseStatuses.InProgress,
                 ResponsibleEmployeeId = assignedEmployeeId,
                 CreatedById = creator.Id,
                 CreatedBy = creator
@@ -448,7 +448,7 @@ public class ResponsibleEmployeeTests : IDisposable
                 CustomerName = "عميل لموظف معطل",
                 CategoryId = category.Id,
                 Category = category,
-                Status = "جديدة",
+                Status = CaseStatuses.New,
                 ResponsibleEmployeeId = softDeletedEmployeeId,
                 CreatedById = creator.Id,
                 CreatedBy = creator
@@ -555,7 +555,7 @@ public class ResponsibleEmployeeTests : IDisposable
             SubscriberNumber = "01/09/15/15/01/01/00",
             CategoryId = category.Id,
             Category = category,
-            Status = "قيد التنفيذ",
+            Status = CaseStatuses.InProgress,
             Priority = CasePriorities.Urgent,
             ResponsibleEmployeeId = responsible.Id,
             CreatedById = creator.Id,
@@ -569,7 +569,7 @@ public class ResponsibleEmployeeTests : IDisposable
             SubscriberNumber = "02/03/04/05/06/07/08",
             CategoryId = category.Id,
             Category = category,
-            Status = "جديدة",
+            Status = CaseStatuses.New,
             CreatedById = creator.Id,
             CreatedBy = creator,
             ReceivedDate = new DateTime(2026, 6, 11)
