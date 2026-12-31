@@ -1,7 +1,9 @@
 using ClosedXML.Excel;
+using CustomerIssuesManager;
 using CustomerIssuesManager.Core.Data;
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
+using CustomerIssuesManager.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -667,4 +669,182 @@ public sealed class Sprint29ACoreRefactorTests : IDisposable
     }
 
     #endregion
+}
+
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class RealAppDiValidationCollection
+{
+    public const string Name = "RealAppDiValidation";
+}
+
+/// <summary>
+/// Non-parallelized real WPF App DI container validation suite.
+/// Ensures App.ConfigureServices passes ValidateScopes + ValidateOnBuild with zero ambiguous constructors
+/// while remaining strictly isolated from %LocalAppData%\CustomerIssuesManager.
+/// </summary>
+[Collection(RealAppDiValidationCollection.Name)]
+public sealed class Sprint29ARealAppDiValidationTests : IDisposable
+{
+    private readonly string _tempRoot;
+
+    public Sprint29ARealAppDiValidationTests()
+    {
+        _tempRoot = Path.Combine(Path.GetTempPath(), $"cust_c_app_di_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_tempRoot);
+    }
+
+    public void Dispose()
+    {
+        SqliteConnection.ClearAllPools();
+        if (Directory.Exists(_tempRoot))
+        {
+            try
+            {
+                Directory.Delete(_tempRoot, recursive: true);
+            }
+            catch
+            {
+                // Best-effort temp cleanup
+            }
+        }
+    }
+
+    private static Dictionary<string, DateTime> SnapshotDirectory(string directoryPath)
+    {
+        var snapshot = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        if (!Directory.Exists(directoryPath))
+        {
+            return snapshot;
+        }
+
+        foreach (var file in Directory.GetFiles(directoryPath, "*", SearchOption.AllDirectories))
+        {
+            snapshot[file] = File.GetLastWriteTimeUtc(file);
+        }
+
+        return snapshot;
+    }
+
+    [Fact]
+    public void T22_RealWpfAppConfigureServices_PassesValidateScopesAndValidateOnBuild_WithIsolatedTempPaths()
+    {
+        var realLocalAppDataRoot = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            DatabasePathResolver.AppDataFolderName);
+        var realLocalAppDataExistedBefore = Directory.Exists(realLocalAppDataRoot);
+        var realLocalAppDataSnapshotBefore = SnapshotDirectory(realLocalAppDataRoot);
+
+        var isolatedAppBase = Path.Combine(_tempRoot, "app_base");
+        var isolatedLocalAppData = Path.Combine(_tempRoot, "local_appdata");
+        Directory.CreateDirectory(isolatedAppBase);
+        Directory.CreateDirectory(isolatedLocalAppData);
+
+        var expectedWindowTypes = new[]
+        {
+            typeof(MainWindow),
+            typeof(LoginWindow),
+            typeof(InitialAdminSetupDialog),
+            typeof(CaseDetailWindow),
+            typeof(DashboardWindow),
+            typeof(AllCasesWindow),
+            typeof(ManageEmployeesWindow),
+            typeof(ManageCategoriesWindow),
+            typeof(AuditLogWindow),
+            typeof(RecycleBinWindow),
+            typeof(CustomersWindow),
+            typeof(SubscriberProfileWindow),
+            typeof(SettingsWindow),
+            typeof(AdvancedSearchWindow),
+            typeof(PendingCorrespondencesWindow),
+            typeof(CorrespondenceDialog),
+            typeof(SplashScreen),
+            typeof(DiagnosticWindow)
+        };
+
+        try
+        {
+            using var pathScope = DatabasePathResolver.UseTestPathOverrides(isolatedAppBase, isolatedLocalAppData);
+
+            var services = new ServiceCollection();
+            App.ConfigureServices(services);
+
+            // Verify every expected WPF Window/Dialog is registered in App.ConfigureServices
+            foreach (var windowType in expectedWindowTypes)
+            {
+                var descriptor = Assert.Single(services, sd => sd.ServiceType == windowType);
+                Assert.Equal(ServiceLifetime.Transient, descriptor.Lifetime);
+
+                // Every type-registered Window/Dialog (without factory lambda) must expose a single public constructor
+                if (descriptor.ImplementationType != null)
+                {
+                    var publicCtors = descriptor.ImplementationType.GetConstructors();
+                    Assert.Single(publicCtors);
+                }
+            }
+
+            // Build the real WPF App ServiceProvider with strict validation (exact startup options)
+            using var provider = services.BuildServiceProvider(new ServiceProviderOptions
+            {
+                ValidateScopes = true,
+                ValidateOnBuild = true
+            });
+
+            // Resolve every registered non-UI singleton service and confirm strict temp-root isolation
+            Assert.NotNull(provider.GetRequiredService<TimeProvider>());
+            Assert.NotNull(provider.GetRequiredService<IPasswordHasher>());
+            Assert.NotNull(provider.GetRequiredService<ICurrentUserSession>());
+
+            var loggingService = provider.GetRequiredService<ILoggingService>();
+            var settingsService = provider.GetRequiredService<ISettingsService>();
+            var dbContextFactory = provider.GetRequiredService<IDbContextFactory<AppDbContext>>();
+            var fileManagerService = provider.GetRequiredService<IFileManagerService>();
+
+            Assert.NotNull(provider.GetRequiredService<ICorrespondenceService>());
+            Assert.NotNull(provider.GetRequiredService<ICaseExportService>());
+            Assert.NotNull(provider.GetRequiredService<ICaseStatisticsService>());
+            Assert.NotNull(provider.GetRequiredService<IRecycleBinService>());
+            Assert.NotNull(provider.GetRequiredService<ICaseService>());
+            Assert.NotNull(provider.GetRequiredService<IAuthService>());
+            Assert.NotNull(provider.GetRequiredService<IEmployeeService>());
+            Assert.NotNull(provider.GetRequiredService<IBackupService>());
+            Assert.NotNull(provider.GetRequiredService<IDatabaseMigrationService>());
+            Assert.NotNull(provider.GetRequiredService<IDatabaseMaintenanceService>());
+            Assert.NotNull(provider.GetRequiredService<IPrintService>());
+            Assert.NotNull(provider.GetRequiredService<IPdfReportService>());
+
+            var expectedDataRoot = Path.GetFullPath(Path.Combine(isolatedLocalAppData, DatabasePathResolver.AppDataFolderName));
+            var resolvedDataRoot = Path.GetFullPath(DatabasePathResolver.DataRootPath);
+            var resolvedLogDir = Path.GetFullPath(loggingService.LogDirectory);
+            var resolvedDbPath = Path.GetFullPath(DatabasePathResolver.ResolveDatabasePath(settingsService.GetDatabasePath()));
+            var resolvedAttachmentsDir = Path.GetFullPath(fileManagerService.GetManagedAttachmentsBasePath());
+
+            Assert.Equal(expectedDataRoot, resolvedDataRoot, StringComparer.OrdinalIgnoreCase);
+            Assert.StartsWith(_tempRoot, resolvedLogDir, StringComparison.OrdinalIgnoreCase);
+            Assert.StartsWith(_tempRoot, resolvedDbPath, StringComparison.OrdinalIgnoreCase);
+            Assert.StartsWith(_tempRoot, resolvedAttachmentsDir, StringComparison.OrdinalIgnoreCase);
+
+            // Creating a DbContext through the real factory uses the isolated temp database path only
+            using (var ctx = dbContextFactory.CreateDbContext())
+            {
+                var connString = ctx.Database.GetConnectionString();
+                Assert.NotNull(connString);
+                Assert.Contains(_tempRoot, connString, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain(realLocalAppDataRoot, connString, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+        }
+
+        // Verify real %LocalAppData%\CustomerIssuesManager was completely untouched
+        Assert.Equal(realLocalAppDataExistedBefore, Directory.Exists(realLocalAppDataRoot));
+        var realLocalAppDataSnapshotAfter = SnapshotDirectory(realLocalAppDataRoot);
+        Assert.Equal(realLocalAppDataSnapshotBefore.Count, realLocalAppDataSnapshotAfter.Count);
+        foreach (var (filePath, writeTimeBefore) in realLocalAppDataSnapshotBefore)
+        {
+            Assert.True(realLocalAppDataSnapshotAfter.TryGetValue(filePath, out var writeTimeAfter));
+            Assert.Equal(writeTimeBefore, writeTimeAfter);
+        }
+    }
 }
