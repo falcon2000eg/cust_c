@@ -1,7 +1,10 @@
 using CustomerIssuesManager.Core.Models;
+using CustomerIssuesManager.Core.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace CustomerIssuesManager.Core.Data;
 
@@ -17,6 +20,43 @@ public class AppDbContext : DbContext
     public DbSet<Attachment> Attachments { get; set; }
     public DbSet<AuditLog> AuditLogs { get; set; }
     public DbSet<SequenceCounter> SequenceCounters { get; set; }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        SynchronizeNormalizedSearchColumns();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        SynchronizeNormalizedSearchColumns();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void SynchronizeNormalizedSearchColumns()
+    {
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified))
+            {
+                continue;
+            }
+
+            switch (entry.Entity)
+            {
+                case Case c:
+                    c.NormalizedSearchText = SearchNormalizationHelper.BuildCaseNormalizedSearchText(c);
+                    c.NormalizedSubscriberDigits = SearchNormalizationHelper.BuildNormalizedSubscriberDigits(c.SubscriberNumber);
+                    break;
+                case Correspondence co:
+                    co.NormalizedSearchText = SearchNormalizationHelper.BuildCorrespondenceNormalizedSearchText(co);
+                    break;
+                case Attachment a:
+                    a.NormalizedSearchText = SearchNormalizationHelper.BuildAttachmentNormalizedSearchText(a);
+                    break;
+            }
+        }
+    }
 
     // OnConfiguring is removed
 
@@ -276,6 +316,16 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<Case>()
             .HasIndex(c => c.IsDeleted);
+
+        modelBuilder.Entity<Case>()
+            .Property(c => c.NormalizedSubscriberDigits)
+            .HasMaxLength(64);
+
+        modelBuilder.Entity<Case>()
+            .HasIndex(c => c.NormalizedSubscriberDigits);
+
+        modelBuilder.Entity<Case>()
+            .HasIndex(c => new { c.IsDeleted, c.Status, c.CreatedDate });
 
         modelBuilder.Entity<Correspondence>()
             .HasIndex(c => c.CaseId);

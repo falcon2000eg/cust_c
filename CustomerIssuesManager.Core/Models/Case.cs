@@ -122,6 +122,17 @@ public class Case
     [ForeignKey("DeletedById")]
     public virtual Employee? DeletedBy { get; set; }
 
+    /// <summary>
+    /// Pre-normalized Arabic + digits search key maintained automatically for fast SQLite search.
+    /// </summary>
+    public string? NormalizedSearchText { get; set; }
+
+    /// <summary>
+    /// Indexed normalized subscriber digits/alphanumerics (slashes/dashes/spaces removed, Arabic digits normalized).
+    /// </summary>
+    [MaxLength(64)]
+    public string? NormalizedSubscriberDigits { get; set; }
+
     // Navigation Properties
     public virtual ICollection<Correspondence> Correspondences { get; set; } = new List<Correspondence>();
     public virtual ICollection<Attachment> Attachments { get; set; } = new List<Attachment>();

@@ -10,6 +10,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using WpfCursors = System.Windows.Input.Cursors;
 using WpfKeyEventArgs = System.Windows.Input.KeyEventArgs;
 using WpfMessageBox = System.Windows.MessageBox;
@@ -27,9 +28,10 @@ namespace CustomerIssuesManager
         private readonly IPrintService _printService;
         private readonly IWordExportService? _wordExportService;
         private readonly NotificationService _notificationService;
+        private readonly DispatcherTimer _searchDebounceTimer;
 
-        private List<Case> _allCases = new();
-        private List<Case> _filteredCases = new();
+        private List<CaseListItem> _allCases = new();
+        private List<CaseListItem> _filteredCases = new();
         private bool _isUpdatingFilters;
         private bool _isOpeningCase;
 
@@ -51,9 +53,16 @@ namespace CustomerIssuesManager
             _printService = printService ?? throw new ArgumentNullException(nameof(printService));
             _wordExportService = wordExportService ?? (System.Windows.Application.Current as App)?.Services.GetService(typeof(IWordExportService)) as IWordExportService;
             _notificationService = new NotificationService(this);
+            _searchDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+            _searchDebounceTimer.Tick += (_, _) =>
+            {
+                _searchDebounceTimer.Stop();
+                ApplyFilters();
+            };
 
             SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
             Loaded += AllCasesWindow_Loaded;
+            Closed += (_, _) => _searchDebounceTimer.Stop();
             PreviewKeyDown += AllCasesWindow_PreviewKeyDown;
         }
 
@@ -91,10 +100,10 @@ namespace CustomerIssuesManager
         {
             try
             {
-                List<Case> cases;
+                List<CaseListItem> cases;
                 using (BusyScope.Enter(ExportButton, PrintButton))
                 {
-                    cases = (await _caseService.GetAllCasesAsync()).ToList();
+                    cases = await _caseService.GetCaseListItemsAsync(includeSummaryDetails: true);
                 }
                 _allCases = cases;
 
@@ -203,89 +212,25 @@ namespace CustomerIssuesManager
             var priorityFilter = PriorityFilterComboBox?.SelectedItem as string;
             var agingFilter = AgingFilterComboBox?.SelectedItem as string;
 
-            _filteredCases = _allCases
-                .Where(c => MatchesAllCasesFilter(c, searchTerm, statusFilter, yearFilter, monthFilter, priorityFilter, agingFilter))
-                .ToList();
+            var compiled = CaseFilterHelper.CompileFilter(
+                searchTerm,
+                searchType: CaseFilterHelper.AllSentinel,
+                yearFilter: yearFilter,
+                statusFilter: statusFilter,
+                categoryFilter: CaseFilterHelper.AllSentinel,
+                priorityFilter: priorityFilter,
+                responsibleEmployeeFilter: CaseFilterHelper.AllSentinel,
+                monthFilter: monthFilter,
+                agingFilter: agingFilter,
+                includeFullText: true);
+
+            _filteredCases = CaseFilterHelper.FilterCaseListItems(_allCases, compiled);
 
             CasesDataGrid.ItemsSource = null;
             CasesDataGrid.ItemsSource = _filteredCases;
 
             UpdateCountAndEmptyState();
             UpdateSubscriberProfileButtonState();
-        }
-
-        private static bool MatchesAllCasesFilter(
-            Case caseItem,
-            string searchTerm,
-            string? statusFilter,
-            string? yearFilter,
-            string? monthFilter,
-            string? priorityFilter,
-            string? agingFilter)
-        {
-            if (!string.IsNullOrWhiteSpace(searchTerm))
-            {
-                var normalizedSearch = ArabicTextNormalizer.Normalize(searchTerm);
-                bool matchesCaseNumber = CaseNumberHelper.MatchesSearch(caseItem.CaseNumber, searchTerm);
-                bool matchesCustomer = ArabicTextNormalizer.ContainsPreNormalized(caseItem.CustomerName, normalizedSearch);
-                bool matchesTitle = ArabicTextNormalizer.ContainsPreNormalized(caseItem.Title, normalizedSearch);
-                bool matchesSubscriber = SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, searchTerm);
-                bool matchesPhone = CaseFilterHelper.MatchesPhone(caseItem.Phone, searchTerm);
-                bool matchesAddress = ArabicTextNormalizer.ContainsPreNormalized(caseItem.Address, normalizedSearch);
-                bool matchesDescription = ArabicTextNormalizer.ContainsPreNormalized(caseItem.ProblemDescription, normalizedSearch);
-                bool matchesActions = ArabicTextNormalizer.ContainsPreNormalized(caseItem.ActionsTaken, normalizedSearch);
-                bool matchesCategory = ArabicTextNormalizer.ContainsPreNormalized(caseItem.Category?.CategoryName, normalizedSearch);
-                bool matchesResponsible = ArabicTextNormalizer.ContainsPreNormalized(caseItem.ResponsibleEmployee?.Name, normalizedSearch);
-
-                if (!matchesCaseNumber && !matchesCustomer && !matchesTitle && !matchesSubscriber &&
-                    !matchesPhone && !matchesAddress && !matchesDescription && !matchesActions &&
-                    !matchesCategory && !matchesResponsible)
-                {
-                    return false;
-                }
-            }
-
-            if (!string.IsNullOrWhiteSpace(statusFilter) &&
-                !string.Equals(statusFilter, CaseFilterHelper.AllSentinel, StringComparison.Ordinal) &&
-                !string.Equals(caseItem.Status, statusFilter, StringComparison.Ordinal))
-            {
-                return false;
-            }
-
-            var effectiveDate = CaseAgingHelper.GetEffectiveCaseDate(caseItem);
-            if (!string.IsNullOrWhiteSpace(yearFilter) &&
-                !string.Equals(yearFilter, CaseFilterHelper.AllSentinel, StringComparison.Ordinal))
-            {
-                if (!effectiveDate.HasValue || effectiveDate.Value.Year.ToString() != yearFilter)
-                {
-                    return false;
-                }
-            }
-
-            if (CaseNumberHelper.TryParseMonthFilter(monthFilter, out int targetMonth))
-            {
-                if (!effectiveDate.HasValue || effectiveDate.Value.Month != targetMonth)
-                {
-                    return false;
-                }
-            }
-
-            if (!string.IsNullOrWhiteSpace(priorityFilter) &&
-                !string.Equals(priorityFilter, CaseFilterHelper.AllSentinel, StringComparison.Ordinal))
-            {
-                var normalizedPriority = CasePriorities.Normalize(caseItem.Priority);
-                if (!string.Equals(normalizedPriority, priorityFilter, StringComparison.Ordinal))
-                {
-                    return false;
-                }
-            }
-
-            if (!CaseAgingHelper.MatchesAgingFilter(caseItem, agingFilter))
-            {
-                return false;
-            }
-
-            return true;
         }
 
         private void UpdateSubscriberProfileButtonState()
@@ -295,7 +240,7 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            bool hasSubscriber = CasesDataGrid?.SelectedItem is Case selected &&
+            bool hasSubscriber = CasesDataGrid?.SelectedItem is CaseListItem selected &&
                                  !string.IsNullOrWhiteSpace(selected.SubscriberNumber);
             OpenSubscriberProfileButton.IsEnabled = hasSubscriber;
             OpenSubscriberProfileButton.ToolTip = hasSubscriber
@@ -310,7 +255,7 @@ namespace CustomerIssuesManager
 
         private async void OpenSubscriberProfileButton_Click(object sender, RoutedEventArgs e)
         {
-            if (CasesDataGrid.SelectedItem is not Case selected ||
+            if (CasesDataGrid.SelectedItem is not CaseListItem selected ||
                 string.IsNullOrWhiteSpace(selected.SubscriberNumber))
             {
                 return;
@@ -367,7 +312,13 @@ namespace CustomerIssuesManager
 
         private void SearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
         {
-            ApplyFilters();
+            if (_isUpdatingFilters)
+            {
+                return;
+            }
+
+            _searchDebounceTimer.Stop();
+            _searchDebounceTimer.Start();
         }
 
         private void FilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -377,6 +328,7 @@ namespace CustomerIssuesManager
 
         private void ClearFiltersButton_Click(object sender, RoutedEventArgs e)
         {
+            _searchDebounceTimer.Stop();
             _isUpdatingFilters = true;
             try
             {
@@ -407,7 +359,7 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            if (CasesDataGrid.SelectedItem is not Case selectedCase)
+            if (CasesDataGrid.SelectedItem is not CaseListItem selectedCase)
             {
                 return;
             }
@@ -459,8 +411,8 @@ namespace CustomerIssuesManager
 
         private void ExportButton_Click(object sender, RoutedEventArgs e)
         {
-            var rowsToExport = _filteredCases.ToList();
-            if (rowsToExport.Count == 0)
+            var rowIdsToExport = _filteredCases.Select(c => c.Id).ToList();
+            if (rowIdsToExport.Count == 0)
             {
                 WpfMessageBox.Show(
                     "لا توجد شكاوى معروضة حالياً للتصدير. عدّل الفلاتر أو امسحها وحاول مرة أخرى.",
@@ -508,15 +460,19 @@ namespace CustomerIssuesManager
                 var filterSummary = BuildActiveFilterSummary();
                 var progressDialog = new ExportProgressDialog(
                     exportAsCsv ? "تصدير الشكاوى إلى CSV" : "تصدير الشكاوى إلى Excel (مؤشرات وتفاصيل)",
-                    (progress, token) => exportAsCsv
-                        ? _caseExportService.ExportCasesToCsvAsync(rowsToExport, filePath, progress, token)
-                        : _caseExportService.ExportCasesWorkbookWithKpiAsync(
-                            rowsToExport,
-                            filePath,
-                            reportTitle: "ملخص مؤشرات الشكاوى المعروضة",
-                            filterSummary: filterSummary,
-                            progress: progress,
-                            cancellationToken: token))
+                    async (progress, token) =>
+                    {
+                        var rowsToExport = await _caseService.GetCasesByIdsForExportAsync(rowIdsToExport, token);
+                        return exportAsCsv
+                            ? await _caseExportService.ExportCasesToCsvAsync(rowsToExport, filePath, progress, token)
+                            : await _caseExportService.ExportCasesWorkbookWithKpiAsync(
+                                rowsToExport,
+                                filePath,
+                                reportTitle: "ملخص مؤشرات الشكاوى المعروضة",
+                                filterSummary: filterSummary,
+                                progress: progress,
+                                cancellationToken: token);
+                    })
                 {
                     Owner = this
                 };
@@ -548,7 +504,7 @@ namespace CustomerIssuesManager
                 {
                     _notificationService.ShowSuccess(
                         "تم التصدير بنجاح",
-                        $"تم تصدير {rowsToExport.Count} شكوى بنجاح إلى:\n{filePath}");
+                        $"تم تصدير {rowIdsToExport.Count} شكوى بنجاح إلى:\n{filePath}");
                 }
             }
             catch (Exception ex)
@@ -565,8 +521,8 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            var rowsToExport = _filteredCases.ToList();
-            if (rowsToExport.Count == 0)
+            var rowIdsToExport = _filteredCases.Select(c => c.Id).ToList();
+            if (rowIdsToExport.Count == 0)
             {
                 _notificationService.ShowWarning("لا توجد شكاوى معروضة حالياً لتصدير الملخص الإداري.");
                 return;
@@ -597,14 +553,18 @@ namespace CustomerIssuesManager
                 var filterSummary = BuildActiveFilterSummary();
                 var progressDialog = new ExportProgressDialog(
                     "تصدير الملخص الإداري بصيغة Word",
-                    (progress, token) => _wordExportService.ExportManagementSummaryToWordAsync(
-                        rowsToExport,
-                        filePath,
-                        reportTitle: "الملخص الإداري للشكاوى المعروضة",
-                        filterSummary: filterSummary,
-                        statistics: null,
-                        progress: progress,
-                        cancellationToken: token))
+                    async (progress, token) =>
+                    {
+                        var rowsToExport = await _caseService.GetCasesByIdsForExportAsync(rowIdsToExport, token);
+                        return await _wordExportService.ExportManagementSummaryToWordAsync(
+                            rowsToExport,
+                            filePath,
+                            reportTitle: "الملخص الإداري للشكاوى المعروضة",
+                            filterSummary: filterSummary,
+                            statistics: null,
+                            progress: progress,
+                            cancellationToken: token);
+                    })
                 {
                     Owner = this
                 };
@@ -636,7 +596,7 @@ namespace CustomerIssuesManager
                 {
                     _notificationService.ShowSuccess(
                         "تم تصدير الملخص الإداري Word بنجاح",
-                        $"تم تصدير {rowsToExport.Count} شكوى إلى:\n{filePath}");
+                        $"تم تصدير {rowIdsToExport.Count} شكوى إلى:\n{filePath}");
                 }
             }
             catch (Exception ex)
@@ -676,10 +636,10 @@ namespace CustomerIssuesManager
             return parts.Count == 0 ? "جميع الشكاوى" : string.Join(" | ", parts);
         }
 
-        private void PrintButton_Click(object sender, RoutedEventArgs e)
+        private async void PrintButton_Click(object sender, RoutedEventArgs e)
         {
-            var rowsToPrint = _filteredCases.ToList();
-            if (rowsToPrint.Count == 0)
+            var rowIdsToPrint = _filteredCases.Select(c => c.Id).ToList();
+            if (rowIdsToPrint.Count == 0)
             {
                 WpfMessageBox.Show(
                     "لا توجد شكاوى معروضة حالياً للطباعة. عدّل الفلاتر أو امسحها وحاول مرة أخرى.",
@@ -691,6 +651,12 @@ namespace CustomerIssuesManager
 
             try
             {
+                List<Case> rowsToPrint;
+                using (BusyScope.Enter(PrintButton))
+                {
+                    rowsToPrint = await _caseService.GetCasesByIdsForExportAsync(rowIdsToPrint);
+                }
+
                 var previewWindow = new PrintPreviewWindow(_printService, rowsToPrint, "تقرير قائمة الشكاوى المعروضة")
                 {
                     Owner = this

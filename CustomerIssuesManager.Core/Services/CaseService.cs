@@ -141,30 +141,306 @@ namespace CustomerIssuesManager.Core.Services
         public async Task<IEnumerable<Case>> GetAllCasesAsync()
         {
             await using var lease = await AcquireContextAsync();
-            return await lease.Context.Cases
-                .AsNoTracking()
-                .Include(c => c.Category)
-                .Include(c => c.CreatedBy)
-                .Include(c => c.ModifiedBy)
-                .Include(c => c.SolvedBy)
-                .Include(c => c.ResponsibleEmployee)
-                .OrderByDescending(c => c.CreatedDate)
-                .ToListAsync();
+            return await FetchCasesWithLookupDictionariesAsync(
+                lease.Context,
+                lease.Context.Cases.AsNoTracking().OrderByDescending(c => c.CreatedDate));
         }
 
         public async Task<IEnumerable<Case>> GetActiveCasesAsync()
         {
             await using var lease = await AcquireContextAsync();
-            return await lease.Context.Cases
+            return await FetchCasesWithLookupDictionariesAsync(
+                lease.Context,
+                lease.Context.Cases
+                    .AsNoTracking()
+                    .Where(c => c.Status != CaseStatuses.Solved && c.Status != CaseStatuses.Closed)
+                    .OrderByDescending(c => c.CreatedDate));
+        }
+
+        public async Task<List<CaseListItem>> GetCaseListItemsAsync(
+            bool includeSummaryDetails = false,
+            CancellationToken cancellationToken = default)
+        {
+            await using var lease = await AcquireContextAsync(cancellationToken);
+            return await ProjectCaseListItemsAsync(
+                lease.Context,
+                lease.Context.Cases.AsNoTracking().OrderByDescending(c => c.CreatedDate),
+                includeSummaryDetails,
+                cancellationToken);
+        }
+
+        public async Task<List<CaseListItem>> GetActiveCaseListItemsAsync(
+            bool includeSummaryDetails = true,
+            CancellationToken cancellationToken = default)
+        {
+            await using var lease = await AcquireContextAsync(cancellationToken);
+            return await ProjectCaseListItemsAsync(
+                lease.Context,
+                lease.Context.Cases
+                    .AsNoTracking()
+                    .Where(c => c.Status != CaseStatuses.Solved && c.Status != CaseStatuses.Closed)
+                    .OrderByDescending(c => c.CreatedDate),
+                includeSummaryDetails,
+                cancellationToken);
+        }
+
+        public async Task<List<Case>> GetCasesByIdsForExportAsync(
+            IReadOnlyCollection<int> caseIds,
+            CancellationToken cancellationToken = default)
+        {
+            if (caseIds == null || caseIds.Count == 0)
+            {
+                return new List<Case>();
+            }
+
+            await using var lease = await AcquireContextAsync(cancellationToken);
+            var fetched = await FetchCasesByIdsAsync(lease.Context, caseIds, cancellationToken);
+            var byId = fetched.ToDictionary(c => c.Id);
+            var ordered = new List<Case>(caseIds.Count);
+            foreach (var id in caseIds)
+            {
+                if (byId.TryGetValue(id, out var found))
+                {
+                    ordered.Add(found);
+                }
+            }
+
+            return ordered;
+        }
+
+        private static async Task<(Dictionary<int, IssueCategory> Categories, Dictionary<int, Employee> Employees)> LoadCaseLookupDictionariesAsync(
+            AppDbContext context,
+            CancellationToken cancellationToken = default)
+        {
+            var categories = await context.IssueCategories
                 .AsNoTracking()
-                .Include(c => c.Category)
-                .Include(c => c.CreatedBy)
-                .Include(c => c.ModifiedBy)
-                .Include(c => c.SolvedBy)
-                .Include(c => c.ResponsibleEmployee)
-                .Where(c => c.Status != CaseStatuses.Solved && c.Status != CaseStatuses.Closed)
-                .OrderByDescending(c => c.CreatedDate)
-                .ToListAsync();
+                .ToDictionaryAsync(c => c.Id, cancellationToken);
+
+            var employees = await context.Employees
+                .AsNoTracking()
+                .ToDictionaryAsync(e => e.Id, cancellationToken);
+
+            return (categories, employees);
+        }
+
+        private static async Task<List<Case>> FetchCasesWithLookupDictionariesAsync(
+            AppDbContext context,
+            IQueryable<Case> query,
+            CancellationToken cancellationToken = default)
+        {
+            var (categories, employees) = await LoadCaseLookupDictionariesAsync(context, cancellationToken);
+            var cases = await query.AsNoTracking().ToListAsync(cancellationToken);
+            AttachLookupReferences(cases, categories, employees);
+            return cases;
+        }
+
+        private static void AttachLookupReferences(
+            List<Case> cases,
+            Dictionary<int, IssueCategory> categories,
+            Dictionary<int, Employee> employees)
+        {
+            foreach (var c in cases)
+            {
+                if (categories.TryGetValue(c.CategoryId, out var cat))
+                {
+                    c.Category = cat;
+                }
+
+                if (employees.TryGetValue(c.CreatedById, out var creator))
+                {
+                    c.CreatedBy = creator;
+                }
+
+                if (c.ModifiedById.HasValue && employees.TryGetValue(c.ModifiedById.Value, out var modifier))
+                {
+                    c.ModifiedBy = modifier;
+                }
+
+                if (c.SolvedById.HasValue && employees.TryGetValue(c.SolvedById.Value, out var solver))
+                {
+                    c.SolvedBy = solver;
+                }
+
+                if (c.ResponsibleEmployeeId.HasValue && employees.TryGetValue(c.ResponsibleEmployeeId.Value, out var responsible))
+                {
+                    c.ResponsibleEmployee = responsible;
+                }
+            }
+        }
+
+        private static async Task<List<CaseListItem>> ProjectCaseListItemsAsync(
+            AppDbContext context,
+            IQueryable<Case> query,
+            bool includeSummaryDetails,
+            CancellationToken cancellationToken)
+        {
+            var categories = await context.IssueCategories
+                .AsNoTracking()
+                .Select(c => new { c.Id, c.CategoryName, c.ColorCode })
+                .ToDictionaryAsync(c => c.Id, cancellationToken);
+
+            var employees = await context.Employees
+                .AsNoTracking()
+                .Select(e => new { e.Id, e.Name })
+                .ToDictionaryAsync(e => e.Id, e => e.Name, cancellationToken);
+
+            List<CaseListItem> items;
+            if (includeSummaryDetails)
+            {
+                var rawRows = await query
+                    .Select(c => new
+                    {
+                        c.Id,
+                        c.CaseNumber,
+                        c.CustomerName,
+                        c.Title,
+                        c.SubscriberNumber,
+                        c.CustomerId,
+                        c.Phone,
+                        c.CategoryId,
+                        c.Status,
+                        c.Priority,
+                        c.ReceivedDate,
+                        c.CreatedDate,
+                        c.ModifiedDate,
+                        c.ResponsibleEmployeeId,
+                        c.CreatedById,
+                        c.Address,
+                        c.ProblemDescription,
+                        c.NormalizedSearchText,
+                        c.NormalizedSubscriberDigits
+                    })
+                    .ToListAsync(cancellationToken);
+
+                items = new List<CaseListItem>(rawRows.Count);
+                foreach (var r in rawRows)
+                {
+                    categories.TryGetValue(r.CategoryId, out var cat);
+                    string? respName = r.ResponsibleEmployeeId.HasValue &&
+                                       employees.TryGetValue(r.ResponsibleEmployeeId.Value, out var empName)
+                        ? empName
+                        : null;
+                    employees.TryGetValue(r.CreatedById, out var creatorName);
+
+                    items.Add(new CaseListItem
+                    {
+                        Id = r.Id,
+                        CaseNumber = r.CaseNumber,
+                        CustomerName = r.CustomerName,
+                        Title = r.Title,
+                        SubscriberNumber = r.SubscriberNumber,
+                        CustomerId = r.CustomerId,
+                        Phone = r.Phone,
+                        CategoryId = r.CategoryId,
+                        CategoryName = cat?.CategoryName ?? string.Empty,
+                        CategoryColorCode = cat?.ColorCode,
+                        Status = r.Status,
+                        Priority = CasePriorities.Normalize(r.Priority),
+                        ReceivedDate = r.ReceivedDate,
+                        CreatedDate = r.CreatedDate,
+                        ModifiedDate = r.ModifiedDate,
+                        ResponsibleEmployeeId = r.ResponsibleEmployeeId,
+                        ResponsibleEmployeeName = respName,
+                        CreatedByName = creatorName,
+                        Address = r.Address,
+                        ProblemDescription = r.ProblemDescription,
+                        NormalizedSearchText = r.NormalizedSearchText,
+                        NormalizedSubscriberDigits = r.NormalizedSubscriberDigits
+                    });
+                }
+
+                return items;
+            }
+
+            items = await query
+                .Select(c => new CaseListItem
+                {
+                    Id = c.Id,
+                    CaseNumber = c.CaseNumber,
+                    CustomerName = c.CustomerName,
+                    Title = c.Title,
+                    SubscriberNumber = c.SubscriberNumber,
+                    CustomerId = c.CustomerId,
+                    Phone = c.Phone,
+                    CategoryId = c.CategoryId,
+                    Status = c.Status,
+                    Priority = c.Priority,
+                    ReceivedDate = c.ReceivedDate,
+                    CreatedDate = c.CreatedDate,
+                    ModifiedDate = c.ModifiedDate,
+                    ResponsibleEmployeeId = c.ResponsibleEmployeeId,
+                    NormalizedSearchText = c.NormalizedSearchText,
+                    NormalizedSubscriberDigits = c.NormalizedSubscriberDigits
+                })
+                .ToListAsync(cancellationToken);
+
+            List<int>? unbackfilledIds = null;
+            foreach (var item in items)
+            {
+                item.Priority = CasePriorities.Normalize(item.Priority);
+                if (categories.TryGetValue(item.CategoryId, out var cat))
+                {
+                    item.CategoryName = cat.CategoryName;
+                    item.CategoryColorCode = cat.ColorCode;
+                }
+
+                if (item.ResponsibleEmployeeId.HasValue &&
+                    employees.TryGetValue(item.ResponsibleEmployeeId.Value, out var empName))
+                {
+                    item.ResponsibleEmployeeName = empName;
+                }
+
+                if (item.NormalizedSearchText == null)
+                {
+                    unbackfilledIds ??= new List<int>();
+                    unbackfilledIds.Add(item.Id);
+                }
+            }
+
+            // Guarantee 100% full-text search parity even if a legacy/unbackfilled row has NULL NormalizedSearchText
+            if (unbackfilledIds != null && unbackfilledIds.Count > 0)
+            {
+                var itemById = items.ToDictionary(i => i.Id);
+                foreach (var batch in unbackfilledIds.Chunk(IdQueryBatchSize))
+                {
+                    var fallbackRows = await context.Cases
+                        .AsNoTracking()
+                        .Where(c => batch.Contains(c.Id))
+                        .Select(c => new
+                        {
+                            c.Id,
+                            c.CaseNumber,
+                            c.CustomerName,
+                            c.Title,
+                            c.SubscriberNumber,
+                            c.Phone,
+                            c.Address,
+                            c.ProblemDescription,
+                            c.ActionsTaken
+                        })
+                        .ToListAsync(cancellationToken);
+
+                    foreach (var row in fallbackRows)
+                    {
+                        if (itemById.TryGetValue(row.Id, out var target))
+                        {
+                            target.NormalizedSearchText = SearchNormalizationHelper.BuildCaseNormalizedSearchText(
+                                row.CaseNumber,
+                                row.CustomerName,
+                                row.Title,
+                                row.SubscriberNumber,
+                                row.Phone,
+                                row.Address,
+                                row.ProblemDescription,
+                                row.ActionsTaken);
+                            target.NormalizedSubscriberDigits ??=
+                                SearchNormalizationHelper.BuildNormalizedSubscriberDigits(row.SubscriberNumber);
+                        }
+                    }
+                }
+            }
+
+            return items;
         }
 
         public async Task<Case> GetCaseByIdAsync(int caseId)
@@ -1755,26 +2031,16 @@ namespace CustomerIssuesManager.Core.Services
                 .ToList();
         }
 
-        private static IQueryable<Case> ApplyLeanListIncludes(IQueryable<Case> query)
-        {
-            return query
-                .AsNoTracking()
-                .Include(c => c.Category)
-                .Include(c => c.CreatedBy)
-                .Include(c => c.ModifiedBy)
-                .Include(c => c.SolvedBy)
-                .Include(c => c.ResponsibleEmployee);
-        }
-
         private static IQueryable<Case> ApplySubscriberNumberSqlFilter(IQueryable<Case> query, string subscriberNumber)
         {
             var trimmedSubUpper = subscriberNumber.Trim().ToUpper();
-            var normalizedSubUpper = SubscriberNumberFormatter.StripSlashes(subscriberNumber).Replace("-", "").ToUpper();
+            var normalizedSubUpper = SearchNormalizationHelper.BuildNormalizedSubscriberDigits(subscriberNumber);
             var hasNormalizedSub = !string.IsNullOrEmpty(normalizedSubUpper);
             return query.Where(c =>
                 c.SubscriberNumber != null && (
                     c.SubscriberNumber.ToUpper().Contains(trimmedSubUpper) ||
-                    (hasNormalizedSub &&
+                    (hasNormalizedSub && c.NormalizedSubscriberDigits != null && c.NormalizedSubscriberDigits.Contains(normalizedSubUpper)) ||
+                    (hasNormalizedSub && c.NormalizedSubscriberDigits == null &&
                      c.SubscriberNumber
                          .Replace("/", "").Replace("-", "").Replace(" ", "")
                          .Replace("٠", "0").Replace("١", "1").Replace("٢", "2").Replace("٣", "3").Replace("٤", "4")
@@ -1828,29 +2094,39 @@ namespace CustomerIssuesManager.Core.Services
             };
         }
 
-        private static async Task<List<Case>> FetchCasesByIdsAsync(AppDbContext context, IReadOnlyCollection<int> ids)
+        private static async Task<List<Case>> FetchCasesByIdsAsync(
+            AppDbContext context,
+            IReadOnlyCollection<int> ids,
+            CancellationToken cancellationToken = default)
         {
             if (ids.Count == 0)
             {
                 return new List<Case>();
             }
 
+            var (categories, employees) = await LoadCaseLookupDictionariesAsync(context, cancellationToken);
+
             if (ids.Count <= IdQueryBatchSize)
             {
-                return await ApplyLeanListIncludes(context.Cases)
+                var list = await context.Cases
+                    .AsNoTracking()
                     .Where(c => ids.Contains(c.Id))
-                    .ToListAsync();
+                    .ToListAsync(cancellationToken);
+                AttachLookupReferences(list, categories, employees);
+                return list;
             }
 
             var results = new List<Case>(ids.Count);
             foreach (var batch in ids.Chunk(IdQueryBatchSize))
             {
-                var batchList = await ApplyLeanListIncludes(context.Cases)
+                var batchList = await context.Cases
+                    .AsNoTracking()
                     .Where(c => batch.Contains(c.Id))
-                    .ToListAsync();
+                    .ToListAsync(cancellationToken);
                 results.AddRange(batchList);
             }
 
+            AttachLookupReferences(results, categories, employees);
             return results;
         }
 
@@ -1960,48 +2236,83 @@ namespace CustomerIssuesManager.Core.Services
             await using var lease = await AcquireContextAsync();
             var context = lease.Context;
 
-            var candidates = await context.Cases
+            var (categories, employees) = await LoadCaseLookupDictionariesAsync(context);
+
+            var matchedCategoryIds = categories.Values
+                .Where(cat => ArabicTextNormalizer.ContainsPreNormalized(cat.CategoryName, normalizedQuery))
+                .Select(cat => cat.Id)
+                .ToList();
+
+            var matchedResponsibleIds = employees.Values
+                .Where(emp => ArabicTextNormalizer.ContainsPreNormalized(emp.Name, normalizedQuery))
+                .Select(emp => emp.Id)
+                .ToList();
+
+            var distinctStatuses = await context.Cases
                 .AsNoTracking()
-                .Select(c => new
-                {
-                    c.Id,
-                    c.CaseNumber,
-                    c.CustomerName,
-                    c.Title,
-                    c.SubscriberNumber,
-                    c.Phone,
-                    c.Address,
-                    c.ProblemDescription,
-                    c.ActionsTaken,
-                    CategoryName = c.Category != null ? c.Category.CategoryName : null,
-                    c.Status,
-                    ResponsibleName = c.ResponsibleEmployee != null ? c.ResponsibleEmployee.Name : null
-                })
+                .Select(c => c.Status)
+                .Distinct()
+                .ToListAsync();
+            var matchedStatuses = distinctStatuses
+                .Where(s => ArabicTextNormalizer.ContainsPreNormalized(s, normalizedQuery))
+                .ToList();
+
+            var normalizedPhone = CaseFilterHelper.NormalizePhoneForSearch(searchTerm);
+            var normalizedSubDigits = SearchNormalizationHelper.BuildNormalizedSubscriberDigits(searchTerm);
+            var caseNumberPatterns = SearchNormalizationHelper.BuildCaseNumberSqlPatterns(searchTerm);
+            string? cnPattern0 = caseNumberPatterns.Count > 0 ? caseNumberPatterns[0] : null;
+            string? cnPattern1 = caseNumberPatterns.Count > 1 ? caseNumberPatterns[1] : null;
+            string? cnPattern2 = caseNumberPatterns.Count > 2 ? caseNumberPatterns[2] : null;
+
+            bool hasCatMatch = matchedCategoryIds.Count > 0;
+            bool hasRespMatch = matchedResponsibleIds.Count > 0;
+            bool hasStatusMatch = matchedStatuses.Count > 0;
+            bool hasPhone = !string.IsNullOrEmpty(normalizedPhone);
+            bool hasSubDigits = !string.IsNullOrEmpty(normalizedSubDigits);
+
+            // Stage 1: Native SQLite pre-filter using NormalizedSearchText + NormalizedSubscriberDigits + lookup IDs
+            // (includes NormalizedSearchText == null fallback for any legacy/unbackfilled rows)
+            var sqlCandidates = await context.Cases
+                .AsNoTracking()
+                .Where(c =>
+                    c.NormalizedSearchText == null ||
+                    c.NormalizedSearchText.Contains(normalizedQuery) ||
+                    (hasSubDigits && c.NormalizedSubscriberDigits != null && c.NormalizedSubscriberDigits.Contains(normalizedSubDigits)) ||
+                    (hasPhone && c.NormalizedSearchText.Contains(normalizedPhone)) ||
+                    (cnPattern0 != null && c.CaseNumber != null && c.CaseNumber.Contains(cnPattern0)) ||
+                    (cnPattern1 != null && c.CaseNumber != null && c.CaseNumber.Contains(cnPattern1)) ||
+                    (cnPattern2 != null && c.CaseNumber != null && c.CaseNumber.Contains(cnPattern2)) ||
+                    (hasCatMatch && matchedCategoryIds.Contains(c.CategoryId)) ||
+                    (hasStatusMatch && matchedStatuses.Contains(c.Status)) ||
+                    (hasRespMatch && c.ResponsibleEmployeeId.HasValue && matchedResponsibleIds.Contains(c.ResponsibleEmployeeId.Value)))
+                .OrderByDescending(c => c.CreatedDate)
                 .ToListAsync();
 
-            var matchedIds = new List<int>();
-            foreach (var c in candidates)
+            AttachLookupReferences(sqlCandidates, categories, employees);
+
+            // Stage 2: Exact C# parity verification (fast-path when NormalizedSearchText already proved the match)
+            var exactMatches = new List<Case>(sqlCandidates.Count);
+            foreach (var c in sqlCandidates)
             {
-                if (CaseNumberHelper.MatchesSearch(c.CaseNumber, searchTerm) ||
+                if ((!string.IsNullOrEmpty(c.NormalizedSearchText) &&
+                     c.NormalizedSearchText.Contains(normalizedQuery, StringComparison.Ordinal)) ||
+                    CaseNumberHelper.MatchesSearch(c.CaseNumber, searchTerm) ||
                     ArabicTextNormalizer.ContainsPreNormalized(c.CustomerName, normalizedQuery) ||
                     ArabicTextNormalizer.ContainsPreNormalized(c.Title, normalizedQuery) ||
                     SubscriberNumberFormatter.MatchesSearch(c.SubscriberNumber, searchTerm) ||
-                    CaseFilterHelper.MatchesPhone(c.Phone, searchTerm) ||
+                    CaseFilterHelper.MatchesPhonePreNormalized(c.Phone, normalizedPhone) ||
                     ArabicTextNormalizer.ContainsPreNormalized(c.Address, normalizedQuery) ||
                     ArabicTextNormalizer.ContainsPreNormalized(c.ProblemDescription, normalizedQuery) ||
                     ArabicTextNormalizer.ContainsPreNormalized(c.ActionsTaken, normalizedQuery) ||
-                    ArabicTextNormalizer.ContainsPreNormalized(c.CategoryName, normalizedQuery) ||
+                    ArabicTextNormalizer.ContainsPreNormalized(c.Category?.CategoryName, normalizedQuery) ||
                     ArabicTextNormalizer.ContainsPreNormalized(c.Status, normalizedQuery) ||
-                    ArabicTextNormalizer.ContainsPreNormalized(c.ResponsibleName, normalizedQuery))
+                    ArabicTextNormalizer.ContainsPreNormalized(c.ResponsibleEmployee?.Name, normalizedQuery))
                 {
-                    matchedIds.Add(c.Id);
+                    exactMatches.Add(c);
                 }
             }
 
-            var matchedCases = await FetchCasesByIdsAsync(context, matchedIds);
-            return matchedCases
-                .OrderByDescending(c => c.CreatedDate)
-                .ToList();
+            return exactMatches;
         }
 
         public async Task<IEnumerable<Case>> AdvancedSearchCasesAsync(
@@ -2065,25 +2376,51 @@ namespace CustomerIssuesManager.Core.Services
 
             if (!hasTextFilters)
             {
-                return await ApplyLeanListIncludes(query)
-                    .OrderByDescending(c => c.CreatedDate)
-                    .ToListAsync();
+                return await FetchCasesWithLookupDictionariesAsync(
+                    context,
+                    query.OrderByDescending(c => c.CreatedDate));
             }
 
-            // Stage 2: Lightweight projection (no child graph Includes) + Arabic normalization
-            var candidates = await query
-                .Select(c => new
-                {
-                    c.Id,
-                    c.CaseNumber,
-                    c.CustomerName,
-                    c.Title,
-                    c.Address
-                })
-                .ToListAsync();
+            // Stage 2: Push normalized Arabic & SQL EXISTS semi-join filters into SQLite
+            if (!string.IsNullOrEmpty(trimmedCaseNumber))
+            {
+                var patterns = SearchNormalizationHelper.BuildCaseNumberSqlPatterns(trimmedCaseNumber);
+                string? p0 = patterns.Count > 0 ? patterns[0] : null;
+                string? p1 = patterns.Count > 1 ? patterns[1] : null;
+                string? p2 = patterns.Count > 2 ? patterns[2] : null;
+                query = query.Where(c =>
+                    c.CaseNumber != null &&
+                    ((p0 != null && c.CaseNumber.Contains(p0)) ||
+                     (p1 != null && c.CaseNumber.Contains(p1)) ||
+                     (p2 != null && c.CaseNumber.Contains(p2))));
+            }
 
-            var matchedIds = new List<int>(candidates.Count);
-            foreach (var c in candidates)
+            if (!string.IsNullOrEmpty(normCustomer))
+                query = query.Where(c => c.NormalizedSearchText == null || c.NormalizedSearchText.Contains(normCustomer));
+            if (!string.IsNullOrEmpty(normTitle))
+                query = query.Where(c => c.NormalizedSearchText == null || c.NormalizedSearchText.Contains(normTitle));
+            if (!string.IsNullOrEmpty(normAddress))
+                query = query.Where(c => c.NormalizedSearchText == null || c.NormalizedSearchText.Contains(normAddress));
+            if (!string.IsNullOrEmpty(normCorrespondence))
+            {
+                query = query.Where(c => context.Correspondences.Any(co =>
+                    co.CaseId == c.Id &&
+                    (co.NormalizedSearchText == null || co.NormalizedSearchText.Contains(normCorrespondence))));
+            }
+            if (!string.IsNullOrEmpty(normAttachment))
+            {
+                query = query.Where(c => context.Attachments.Any(a =>
+                    a.CaseId == c.Id &&
+                    (a.NormalizedSearchText == null || a.NormalizedSearchText.Contains(normAttachment))));
+            }
+
+            var sqlMatchedCases = await FetchCasesWithLookupDictionariesAsync(
+                context,
+                query.OrderByDescending(c => c.CreatedDate));
+
+            // Stage 3: Exact field-level verification on the compact SQL result set (guarantees 100% parity)
+            var filteredCases = new List<Case>(sqlMatchedCases.Count);
+            foreach (var c in sqlMatchedCases)
             {
                 if (!string.IsNullOrEmpty(trimmedCaseNumber) &&
                     !CaseNumberHelper.MatchesSearch(c.CaseNumber, trimmedCaseNumber))
@@ -2098,26 +2435,37 @@ namespace CustomerIssuesManager.Core.Services
                     !ArabicTextNormalizer.ContainsPreNormalized(c.Address, normAddress))
                     continue;
 
-                matchedIds.Add(c.Id);
+                filteredCases.Add(c);
             }
 
-            if (matchedIds.Count > 0 && !string.IsNullOrEmpty(normCorrespondence))
+            // If any correspondence/attachment rows had NULL NormalizedSearchText, verify exact match for those IDs
+            if (filteredCases.Count > 0 && !string.IsNullOrEmpty(normCorrespondence))
             {
-                var corrMatched = await FindCaseIdsMatchingCorrespondenceTextAsync(context, matchedIds, normCorrespondence);
-                matchedIds = matchedIds.Where(id => corrMatched.Contains(id)).ToList();
+                var ids = filteredCases.Select(c => c.Id).ToList();
+                bool hasUnbackfilledCorr = await context.Correspondences
+                    .AsNoTracking()
+                    .AnyAsync(co => ids.Contains(co.CaseId) && co.NormalizedSearchText == null);
+                if (hasUnbackfilledCorr)
+                {
+                    var corrMatched = await FindCaseIdsMatchingCorrespondenceTextAsync(context, ids, normCorrespondence);
+                    filteredCases = filteredCases.Where(c => corrMatched.Contains(c.Id)).ToList();
+                }
             }
 
-            if (matchedIds.Count > 0 && !string.IsNullOrEmpty(normAttachment))
+            if (filteredCases.Count > 0 && !string.IsNullOrEmpty(normAttachment))
             {
-                var attMatched = await FindCaseIdsMatchingAttachmentTextAsync(context, matchedIds, normAttachment);
-                matchedIds = matchedIds.Where(id => attMatched.Contains(id)).ToList();
+                var ids = filteredCases.Select(c => c.Id).ToList();
+                bool hasUnbackfilledAtt = await context.Attachments
+                    .AsNoTracking()
+                    .AnyAsync(a => ids.Contains(a.CaseId) && a.NormalizedSearchText == null);
+                if (hasUnbackfilledAtt)
+                {
+                    var attMatched = await FindCaseIdsMatchingAttachmentTextAsync(context, ids, normAttachment);
+                    filteredCases = filteredCases.Where(c => attMatched.Contains(c.Id)).ToList();
+                }
             }
 
-            // Stage 3: Lean chunked fetch without hydrating Correspondences/Attachments
-            var matchedCases = await FetchCasesByIdsAsync(context, matchedIds);
-            return matchedCases
-                .OrderByDescending(c => c.CreatedDate)
-                .ToList();
+            return filteredCases;
         }
 
         public Task DeleteAttachmentAsync(int attachmentId)
@@ -2284,71 +2632,110 @@ namespace CustomerIssuesManager.Core.Services
                 var normSearch = ArabicTextNormalizer.Normalize(rawSearchValue);
                 if (string.IsNullOrEmpty(normSearch))
                 {
-                    return await ApplyLeanListIncludes(query)
-                        .OrderByDescending(c => c.ModifiedDate)
-                        .ThenByDescending(c => c.CreatedDate)
-                        .ToListAsync();
+                    return await FetchCasesWithLookupDictionariesAsync(
+                        context,
+                        query.OrderByDescending(c => c.ModifiedDate).ThenByDescending(c => c.CreatedDate));
                 }
 
-                var candidates = await query
-                    .Select(c => new
-                    {
-                        c.Id,
-                        c.CaseNumber,
-                        c.CustomerName,
-                        c.Title,
-                        c.SubscriberNumber,
-                        c.Phone,
-                        c.Address,
-                        c.ProblemDescription,
-                        c.ActionsTaken,
-                        ResponsibleName = c.ResponsibleEmployee != null ? c.ResponsibleEmployee.Name : null
-                    })
+                var (categories, employees) = await LoadCaseLookupDictionariesAsync(context);
+                var matchedResponsibleIds = employees.Values
+                    .Where(emp => ArabicTextNormalizer.ContainsPreNormalized(emp.Name, normSearch))
+                    .Select(emp => emp.Id)
+                    .ToList();
+
+                var normalizedPhone = CaseFilterHelper.NormalizePhoneForSearch(rawSearchValue);
+                var normalizedSubDigits = SearchNormalizationHelper.BuildNormalizedSubscriberDigits(rawSearchValue);
+                var caseNumberPatterns = SearchNormalizationHelper.BuildCaseNumberSqlPatterns(rawSearchValue);
+                string? cn0 = caseNumberPatterns.Count > 0 ? caseNumberPatterns[0] : null;
+                string? cn1 = caseNumberPatterns.Count > 1 ? caseNumberPatterns[1] : null;
+                string? cn2 = caseNumberPatterns.Count > 2 ? caseNumberPatterns[2] : null;
+
+                bool hasResp = matchedResponsibleIds.Count > 0;
+                bool hasPhone = !string.IsNullOrEmpty(normalizedPhone);
+                bool hasSub = !string.IsNullOrEmpty(normalizedSubDigits);
+
+                // Single native SQLite query: Cases normalized search OR Correspondences EXISTS semi-join OR Attachments EXISTS semi-join
+                var sqlMatches = await query
+                    .Where(c =>
+                        c.NormalizedSearchText == null ||
+                        c.NormalizedSearchText.Contains(normSearch) ||
+                        (hasSub && c.NormalizedSubscriberDigits != null && c.NormalizedSubscriberDigits.Contains(normalizedSubDigits)) ||
+                        (hasPhone && c.NormalizedSearchText.Contains(normalizedPhone)) ||
+                        (cn0 != null && c.CaseNumber != null && c.CaseNumber.Contains(cn0)) ||
+                        (cn1 != null && c.CaseNumber != null && c.CaseNumber.Contains(cn1)) ||
+                        (cn2 != null && c.CaseNumber != null && c.CaseNumber.Contains(cn2)) ||
+                        (hasResp && c.ResponsibleEmployeeId.HasValue && matchedResponsibleIds.Contains(c.ResponsibleEmployeeId.Value)) ||
+                        context.Correspondences.Any(co =>
+                            co.CaseId == c.Id &&
+                            (co.NormalizedSearchText == null || co.NormalizedSearchText.Contains(normSearch))) ||
+                        context.Attachments.Any(a =>
+                            a.CaseId == c.Id &&
+                            (a.NormalizedSearchText == null || a.NormalizedSearchText.Contains(normSearch))))
+                    .OrderByDescending(c => c.ModifiedDate)
+                    .ThenByDescending(c => c.CreatedDate)
                     .ToListAsync();
 
-                var matchedSet = new HashSet<int>();
-                var remainingIds = new List<int>();
-                foreach (var c in candidates)
+                AttachLookupReferences(sqlMatches, categories, employees);
+
+                // Fast verification only for any candidate that didn't directly match a Case field
+                var verified = new List<Case>(sqlMatches.Count);
+                var needsChildVerifyIds = new List<int>();
+                var byId = new Dictionary<int, Case>(sqlMatches.Count);
+
+                foreach (var c in sqlMatches)
                 {
+                    byId[c.Id] = c;
                     if (CaseNumberHelper.MatchesSearch(c.CaseNumber, rawSearchValue) ||
                         ArabicTextNormalizer.ContainsPreNormalized(c.CustomerName, normSearch) ||
                         ArabicTextNormalizer.ContainsPreNormalized(c.Title, normSearch) ||
                         SubscriberNumberFormatter.MatchesSearch(c.SubscriberNumber, rawSearchValue) ||
-                        CaseFilterHelper.MatchesPhone(c.Phone, rawSearchValue) ||
+                        CaseFilterHelper.MatchesPhonePreNormalized(c.Phone, normalizedPhone) ||
                         ArabicTextNormalizer.ContainsPreNormalized(c.Address, normSearch) ||
                         ArabicTextNormalizer.ContainsPreNormalized(c.ProblemDescription, normSearch) ||
                         ArabicTextNormalizer.ContainsPreNormalized(c.ActionsTaken, normSearch) ||
-                        ArabicTextNormalizer.ContainsPreNormalized(c.ResponsibleName, normSearch))
+                        ArabicTextNormalizer.ContainsPreNormalized(c.ResponsibleEmployee?.Name, normSearch))
                     {
-                        matchedSet.Add(c.Id);
+                        verified.Add(c);
                     }
                     else
                     {
-                        remainingIds.Add(c.Id);
+                        needsChildVerifyIds.Add(c.Id);
                     }
                 }
 
-                if (remainingIds.Count > 0)
+                if (needsChildVerifyIds.Count > 0)
                 {
-                    var corrMatched = await FindCaseIdsMatchingCorrespondenceTextAsync(context, remainingIds, normSearch);
-                    foreach (var id in corrMatched)
-                    {
-                        matchedSet.Add(id);
-                    }
+                    // Check if any unbackfilled null child rows exist among these few IDs; if all are backfilled, SQL already proved the match!
+                    bool anyNullChild =
+                        await context.Correspondences.AsNoTracking().AnyAsync(co => needsChildVerifyIds.Contains(co.CaseId) && co.NormalizedSearchText == null) ||
+                        await context.Attachments.AsNoTracking().AnyAsync(a => needsChildVerifyIds.Contains(a.CaseId) && a.NormalizedSearchText == null);
 
-                    var stillRemaining = remainingIds.Where(id => !matchedSet.Contains(id)).ToList();
-                    if (stillRemaining.Count > 0)
+                    if (!anyNullChild)
                     {
-                        var attMatched = await FindCaseIdsMatchingAttachmentTextAsync(context, stillRemaining, normSearch);
-                        foreach (var id in attMatched)
+                        foreach (var id in needsChildVerifyIds)
                         {
-                            matchedSet.Add(id);
+                            verified.Add(byId[id]);
+                        }
+                    }
+                    else
+                    {
+                        var corrMatched = await FindCaseIdsMatchingCorrespondenceTextAsync(context, needsChildVerifyIds, normSearch);
+                        var stillRemaining = needsChildVerifyIds.Where(id => !corrMatched.Contains(id)).ToList();
+                        var attMatched = stillRemaining.Count > 0
+                            ? await FindCaseIdsMatchingAttachmentTextAsync(context, stillRemaining, normSearch)
+                            : new HashSet<int>();
+
+                        foreach (var id in needsChildVerifyIds)
+                        {
+                            if (corrMatched.Contains(id) || attMatched.Contains(id))
+                            {
+                                verified.Add(byId[id]);
+                            }
                         }
                     }
                 }
 
-                var matchedCases = await FetchCasesByIdsAsync(context, matchedSet);
-                return matchedCases
+                return verified
                     .OrderByDescending(c => c.ModifiedDate)
                     .ThenByDescending(c => c.CreatedDate)
                     .ToList();
@@ -2356,6 +2743,7 @@ namespace CustomerIssuesManager.Core.Services
 
             var trimmedCaseNumber = criteria.CaseNumber?.Trim();
             var trimmedPhone = criteria.Phone?.Trim();
+            var normPhone = CaseFilterHelper.NormalizePhoneForSearch(trimmedPhone);
             var normCustomer = ArabicTextNormalizer.Normalize(criteria.CustomerName);
             var normTitle = ArabicTextNormalizer.Normalize(criteria.Title);
             var normAddress = ArabicTextNormalizer.Normalize(criteria.Address);
@@ -2377,34 +2765,62 @@ namespace CustomerIssuesManager.Core.Services
 
             if (!hasTextFilters)
             {
-                return await ApplyLeanListIncludes(query)
-                    .OrderByDescending(c => c.ModifiedDate)
-                    .ThenByDescending(c => c.CreatedDate)
-                    .ToListAsync();
+                return await FetchCasesWithLookupDictionariesAsync(
+                    context,
+                    query.OrderByDescending(c => c.ModifiedDate).ThenByDescending(c => c.CreatedDate));
             }
 
-            var specificCandidates = await query
-                .Select(c => new
-                {
-                    c.Id,
-                    c.CaseNumber,
-                    c.CustomerName,
-                    c.Title,
-                    c.Phone,
-                    c.Address,
-                    c.ProblemDescription,
-                    c.ActionsTaken
-                })
-                .ToListAsync();
+            // Push all text predicates + Correspondence/Attachment EXISTS semi-joins directly into SQLite
+            if (!string.IsNullOrEmpty(trimmedCaseNumber))
+            {
+                var patterns = SearchNormalizationHelper.BuildCaseNumberSqlPatterns(trimmedCaseNumber);
+                string? p0 = patterns.Count > 0 ? patterns[0] : null;
+                string? p1 = patterns.Count > 1 ? patterns[1] : null;
+                string? p2 = patterns.Count > 2 ? patterns[2] : null;
+                query = query.Where(c =>
+                    c.CaseNumber != null &&
+                    ((p0 != null && c.CaseNumber.Contains(p0)) ||
+                     (p1 != null && c.CaseNumber.Contains(p1)) ||
+                     (p2 != null && c.CaseNumber.Contains(p2))));
+            }
 
-            var matchedIds = new List<int>(specificCandidates.Count);
-            foreach (var c in specificCandidates)
+            if (!string.IsNullOrEmpty(normPhone))
+                query = query.Where(c => c.NormalizedSearchText == null || c.NormalizedSearchText.Contains(normPhone));
+            if (!string.IsNullOrEmpty(normCustomer))
+                query = query.Where(c => c.NormalizedSearchText == null || c.NormalizedSearchText.Contains(normCustomer));
+            if (!string.IsNullOrEmpty(normTitle))
+                query = query.Where(c => c.NormalizedSearchText == null || c.NormalizedSearchText.Contains(normTitle));
+            if (!string.IsNullOrEmpty(normAddress))
+                query = query.Where(c => c.NormalizedSearchText == null || c.NormalizedSearchText.Contains(normAddress));
+            if (!string.IsNullOrEmpty(normProblem))
+                query = query.Where(c => c.NormalizedSearchText == null || c.NormalizedSearchText.Contains(normProblem));
+            if (!string.IsNullOrEmpty(normActions))
+                query = query.Where(c => c.NormalizedSearchText == null || c.NormalizedSearchText.Contains(normActions));
+            if (!string.IsNullOrEmpty(normCorrespondence))
+            {
+                query = query.Where(c => context.Correspondences.Any(co =>
+                    co.CaseId == c.Id &&
+                    (co.NormalizedSearchText == null || co.NormalizedSearchText.Contains(normCorrespondence))));
+            }
+            if (!string.IsNullOrEmpty(normAttachment))
+            {
+                query = query.Where(c => context.Attachments.Any(a =>
+                    a.CaseId == c.Id &&
+                    (a.NormalizedSearchText == null || a.NormalizedSearchText.Contains(normAttachment))));
+            }
+
+            var sqlSpecificCases = await FetchCasesWithLookupDictionariesAsync(
+                context,
+                query.OrderByDescending(c => c.ModifiedDate).ThenByDescending(c => c.CreatedDate));
+
+            var finalCases = new List<Case>(sqlSpecificCases.Count);
+            foreach (var c in sqlSpecificCases)
             {
                 if (!string.IsNullOrEmpty(trimmedCaseNumber) &&
                     !CaseNumberHelper.MatchesSearch(c.CaseNumber, trimmedCaseNumber))
                     continue;
                 if (!string.IsNullOrEmpty(trimmedPhone) &&
-                    !CaseFilterHelper.MatchesPhone(c.Phone, trimmedPhone))
+                    !CaseFilterHelper.MatchesPhonePreNormalized(c.Phone, normPhone))
                     continue;
                 if (!string.IsNullOrEmpty(normCustomer) &&
                     !ArabicTextNormalizer.ContainsPreNormalized(c.CustomerName, normCustomer))
@@ -2422,26 +2838,36 @@ namespace CustomerIssuesManager.Core.Services
                     !ArabicTextNormalizer.ContainsPreNormalized(c.ActionsTaken, normActions))
                     continue;
 
-                matchedIds.Add(c.Id);
+                finalCases.Add(c);
             }
 
-            if (matchedIds.Count > 0 && !string.IsNullOrEmpty(normCorrespondence))
+            if (finalCases.Count > 0 && !string.IsNullOrEmpty(normCorrespondence))
             {
-                var corrMatched = await FindCaseIdsMatchingCorrespondenceTextAsync(context, matchedIds, normCorrespondence);
-                matchedIds = matchedIds.Where(id => corrMatched.Contains(id)).ToList();
+                var ids = finalCases.Select(c => c.Id).ToList();
+                bool hasUnbackfilledCorr = await context.Correspondences
+                    .AsNoTracking()
+                    .AnyAsync(co => ids.Contains(co.CaseId) && co.NormalizedSearchText == null);
+                if (hasUnbackfilledCorr)
+                {
+                    var corrMatched = await FindCaseIdsMatchingCorrespondenceTextAsync(context, ids, normCorrespondence);
+                    finalCases = finalCases.Where(c => corrMatched.Contains(c.Id)).ToList();
+                }
             }
 
-            if (matchedIds.Count > 0 && !string.IsNullOrEmpty(normAttachment))
+            if (finalCases.Count > 0 && !string.IsNullOrEmpty(normAttachment))
             {
-                var attMatched = await FindCaseIdsMatchingAttachmentTextAsync(context, matchedIds, normAttachment);
-                matchedIds = matchedIds.Where(id => attMatched.Contains(id)).ToList();
+                var ids = finalCases.Select(c => c.Id).ToList();
+                bool hasUnbackfilledAtt = await context.Attachments
+                    .AsNoTracking()
+                    .AnyAsync(a => ids.Contains(a.CaseId) && a.NormalizedSearchText == null);
+                if (hasUnbackfilledAtt)
+                {
+                    var attMatched = await FindCaseIdsMatchingAttachmentTextAsync(context, ids, normAttachment);
+                    finalCases = finalCases.Where(c => attMatched.Contains(c.Id)).ToList();
+                }
             }
 
-            var finalCases = await FetchCasesByIdsAsync(context, matchedIds);
-            return finalCases
-                .OrderByDescending(c => c.ModifiedDate)
-                .ThenByDescending(c => c.CreatedDate)
-                .ToList();
+            return finalCases;
         }
 
         public async Task<IEnumerable<Case>> GetCasesByYearAsync(int? year = null)
@@ -2555,6 +2981,9 @@ namespace CustomerIssuesManager.Core.Services
 
         public Task<CaseStatistics> GetCaseStatisticsAsync() =>
             GetCaseStatisticsService().GetCaseStatisticsAsync();
+
+        public Task<QuickFilterChipCountsSummary> GetQuickFilterChipCountsAsync(CancellationToken cancellationToken = default) =>
+            GetCaseStatisticsService().GetQuickFilterChipCountsAsync(cancellationToken);
 
         public Task LogSystemAuditAsync(
             string actionType,

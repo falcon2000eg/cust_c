@@ -202,7 +202,7 @@
                                     <Run Text="عنوان السكن: " FontWeight="Bold"/>
                                     <Run Text="{Binding Address, TargetNullValue='—'}"/>
                                     <Run Text="   •   المسؤول: " FontWeight="Bold"/>
-                                    <Run Text="{Binding ResponsibleEmployee.Name, TargetNullValue='غير محدد'}"/>
+                                    <Run Text="{Binding ResponsibleEmployeeName, TargetNullValue='غير محدد'}"/>
                                 </TextBlock>
                             </StackPanel>
                         </Border>
@@ -213,10 +213,10 @@
                     <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="1.05*" MinWidth="135" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
                     <DataGridTextColumn Header="موضوع الشكوى" Binding="{Binding Title, TargetNullValue='—'}" Width="1.05*" MinWidth="145" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
                     <DataGridTextColumn Header="رقم المشترك" Binding="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}" Width="154" MinWidth="150" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                    <DataGridTextColumn Header="التصنيف" Binding="{Binding Category.CategoryName}" Width="115" MinWidth="105" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="التصنيف" Binding="{Binding CategoryName}" Width="115" MinWidth="105" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
                     <DataGridTextColumn Header="الحالة" Binding="{Binding Status}" Width="94" MinWidth="90"/>
                     <DataGridTextColumn Header="الأولوية" Binding="{Binding Priority}" Width="78" MinWidth="74"/>
-                    <DataGridTextColumn Header="الموظف المسؤول" Binding="{Binding ResponsibleEmployee.Name, TargetNullValue='غير محدد'}" Width="120" MinWidth="115" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="الموظف المسؤول" Binding="{Binding ResponsibleEmployeeName, TargetNullValue='غير محدد'}" Width="120" MinWidth="115" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
                     <DataGridTextColumn Header="تاريخ الإنشاء" Binding="{Binding CreatedDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="106" MinWidth="102" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                     <DataGridTextColumn Header="وصف الشكوى" Binding="{Binding ProblemDescription}" Width="1.25*" MinWidth="180" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
                 </DataGrid.Columns>

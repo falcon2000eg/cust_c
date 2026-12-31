@@ -160,4 +160,43 @@ public sealed class EmployeePickerOption
         result.AddRange(names.OrderBy(n => n, StringComparer.CurrentCulture));
         return result;
     }
+
+    public static List<string> BuildFilterOptions(
+        IEnumerable<Employee>? activeEmployees,
+        IEnumerable<CaseListItem>? loadedItems)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+
+        if (activeEmployees != null)
+        {
+            foreach (var employee in activeEmployees)
+            {
+                if (employee != null && employee.IsActive && !string.IsNullOrWhiteSpace(employee.Name))
+                {
+                    names.Add(employee.Name.Trim());
+                }
+            }
+        }
+
+        if (loadedItems != null)
+        {
+            foreach (var item in loadedItems)
+            {
+                var assignedName = item?.ResponsibleEmployeeName?.Trim();
+                if (!string.IsNullOrWhiteSpace(assignedName))
+                {
+                    names.Add(assignedName);
+                }
+            }
+        }
+
+        var result = new List<string>
+        {
+            CaseFilterHelper.AllSentinel,
+            CaseFilterHelper.UnassignedSentinel
+        };
+
+        result.AddRange(names.OrderBy(n => n, StringComparer.CurrentCulture));
+        return result;
+    }
 }

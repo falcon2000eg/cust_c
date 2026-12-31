@@ -40,4 +40,9 @@ public class Attachment
     public int UploadedById { get; set; }
     [ForeignKey("UploadedById")]
     public virtual Employee? UploadedBy { get; set; }
+
+    /// <summary>
+    /// Pre-normalized Arabic + digits search key maintained automatically for fast SQLite attachment search.
+    /// </summary>
+    public string? NormalizedSearchText { get; set; }
 }

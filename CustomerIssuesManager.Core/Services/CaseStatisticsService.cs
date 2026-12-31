@@ -41,6 +41,39 @@ public class CaseStatisticsService : ICaseStatisticsService
     private ValueTask<DbContextLease> AcquireContextAsync(CancellationToken cancellationToken = default) =>
         DbContextLease.AcquireAsync(_contextFactory, _sharedContext, cancellationToken);
 
+    public async Task<QuickFilterChipCountsSummary> GetQuickFilterChipCountsAsync(CancellationToken cancellationToken = default)
+    {
+        await using var lease = await AcquireContextAsync(cancellationToken);
+        var context = lease.Context;
+
+        var now = _timeProvider.GetLocalNow().DateTime;
+        var monthStart = new DateTime(now.Year, now.Month, 1);
+        var nextMonthStart = monthStart.AddMonths(1);
+
+        var counts = await context.Cases
+            .AsNoTracking()
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                TotalCount = g.Count(),
+                ActiveCount = g.Count(c => c.Status != CaseStatuses.Solved && c.Status != CaseStatuses.Closed),
+                UrgentCount = g.Count(c => c.Priority != null && c.Priority.Trim() == CasePriorities.Urgent),
+                CurrentMonthCount = g.Count(c =>
+                    c.CreatedDate.HasValue &&
+                    c.CreatedDate.Value >= monthStart &&
+                    c.CreatedDate.Value < nextMonthStart)
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return counts == null
+            ? new QuickFilterChipCountsSummary(0, 0, 0, 0)
+            : new QuickFilterChipCountsSummary(
+                counts.TotalCount,
+                counts.ActiveCount,
+                counts.UrgentCount,
+                counts.CurrentMonthCount);
+    }
+
     public async Task<CaseStatistics> GetCaseStatisticsAsync()
     {
         await using var lease = await AcquireContextAsync();

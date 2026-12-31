@@ -633,16 +633,15 @@ public class Sprint23DataProtectionTests : IDisposable
             await ctx.Database.ExecuteSqlRawAsync("""
                 INSERT INTO "Cases" ("Id", "CustomerName", "CategoryId", "Status", "Priority", "CreatedDate", "CreatedById")
                 VALUES (15, 'عميل اختبار الترحيل', 1, 'جديدة', 'متوسطة', '2026-12-30 10:00:00', 1);
-                """);
 
-            ctx.Attachments.AddRange(
-                new Attachment { CaseId = 15, FileName = "a.jpg", FilePath = @"C:\OldApp\Attachments\Case_15\a.jpg", UploadedById = 1 },
-                new Attachment { CaseId = 15, FileName = "b.pdf", FilePath = "Attachments/Case_15/sub/b.pdf", UploadedById = 1 },
-                new Attachment { CaseId = 15, FileName = "c.png", FilePath = @"Case_15\c.png", UploadedById = 1 },
-                new Attachment { CaseId = 15, FileName = "ext.docx", FilePath = @"D:\MyDocs\Contracts\ext.docx", UploadedById = 1 },
-                new Attachment { CaseId = 15, FileName = "bad.txt", FilePath = @"C:\OldApp\Attachments\Case_15\..\secret.txt", UploadedById = 1 }
-            );
-            await ctx.SaveChangesAsync();
+                INSERT INTO "Attachments" ("CaseId", "FileName", "FilePath", "UploadDate", "UploadedById")
+                VALUES
+                    (15, 'a.jpg', 'C:\OldApp\Attachments\Case_15\a.jpg', '2026-12-30 10:00:00', 1),
+                    (15, 'b.pdf', 'Attachments/Case_15/sub/b.pdf', '2026-12-30 10:00:00', 1),
+                    (15, 'c.png', 'Case_15\c.png', '2026-12-30 10:00:00', 1),
+                    (15, 'ext.docx', 'D:\MyDocs\Contracts\ext.docx', '2026-12-30 10:00:00', 1),
+                    (15, 'bad.txt', 'C:\OldApp\Attachments\Case_15\..\secret.txt', '2026-12-30 10:00:00', 1);
+                """);
             await ctx.Database.CloseConnectionAsync();
         }
         SqliteConnection.ClearAllPools();
