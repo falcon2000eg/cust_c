@@ -14,6 +14,7 @@ public static class DatabasePathResolver
     public const string DefaultBackupsFolderName = "Backups";
     public const string DefaultAttachmentsFolderName = "Attachments";
     public const string DefaultLogsFolderName = "Logs";
+    public const string DefaultTemplatesFolderName = "Templates";
     public const string DefaultSettingsFileName = "settings.json";
     public const string AppDataFolderName = "CustomerIssuesManager";
     public const string PortableModeMarkerFileName = "portable.mode";
@@ -119,6 +120,8 @@ public static class DatabasePathResolver
 
     public static string LogsPath => GetLogsDirectory(DataRootPath);
 
+    public static string TemplatesPath => GetTemplatesDirectory(DataRootPath);
+
     public static string SettingsFilePath => GetSettingsFilePath(DataRootPath);
 
     public static string StorageModeDisplayName =>
@@ -175,6 +178,12 @@ public static class DatabasePathResolver
         return Path.GetFullPath(Path.Combine(rootDirectory, DefaultLogsFolderName));
     }
 
+    public static string GetTemplatesDirectory(string? baseDirectory = null)
+    {
+        var rootDirectory = ResolveRootDirectory(baseDirectory);
+        return Path.GetFullPath(Path.Combine(rootDirectory, DefaultTemplatesFolderName));
+    }
+
     public static string GetSettingsFilePath(string? baseDirectory = null)
     {
         var rootDirectory = ResolveRootDirectory(baseDirectory);
@@ -188,6 +197,7 @@ public static class DatabasePathResolver
         Directory.CreateDirectory(GetDefaultAttachmentsDirectory(root));
         Directory.CreateDirectory(GetDefaultBackupsDirectory(root));
         Directory.CreateDirectory(GetLogsDirectory(root));
+        Directory.CreateDirectory(GetTemplatesDirectory(root));
     }
 
     public static string ResolveBackupsDirectory(string? configuredPath = null, string? baseDirectory = null)

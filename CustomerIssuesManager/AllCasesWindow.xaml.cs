@@ -25,6 +25,8 @@ namespace CustomerIssuesManager
         private readonly IEmployeeService _employeeService;
         private readonly IFileManagerService _fileManagerService;
         private readonly IPrintService _printService;
+        private readonly IWordExportService? _wordExportService;
+        private readonly NotificationService _notificationService;
 
         private List<Case> _allCases = new();
         private List<Case> _filteredCases = new();
@@ -38,7 +40,8 @@ namespace CustomerIssuesManager
             ICaseExportService caseExportService,
             IEmployeeService employeeService,
             IFileManagerService fileManagerService,
-            IPrintService printService)
+            IPrintService printService,
+            IWordExportService? wordExportService = null)
         {
             InitializeComponent();
             _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
@@ -46,6 +49,8 @@ namespace CustomerIssuesManager
             _employeeService = employeeService ?? throw new ArgumentNullException(nameof(employeeService));
             _fileManagerService = fileManagerService ?? throw new ArgumentNullException(nameof(fileManagerService));
             _printService = printService ?? throw new ArgumentNullException(nameof(printService));
+            _wordExportService = wordExportService ?? (System.Windows.Application.Current as App)?.Services.GetService(typeof(IWordExportService)) as IWordExportService;
+            _notificationService = new NotificationService(this);
 
             SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
             Loaded += AllCasesWindow_Loaded;
@@ -500,11 +505,18 @@ namespace CustomerIssuesManager
 
             try
             {
+                var filterSummary = BuildActiveFilterSummary();
                 var progressDialog = new ExportProgressDialog(
-                    exportAsCsv ? "📊 تصدير الشكاوى إلى CSV" : "📊 تصدير الشكاوى إلى Excel",
+                    exportAsCsv ? "تصدير الشكاوى إلى CSV" : "تصدير الشكاوى إلى Excel (مؤشرات وتفاصيل)",
                     (progress, token) => exportAsCsv
                         ? _caseExportService.ExportCasesToCsvAsync(rowsToExport, filePath, progress, token)
-                        : _caseExportService.ExportCasesToExcelAsync(rowsToExport, filePath, progress, token))
+                        : _caseExportService.ExportCasesWorkbookWithKpiAsync(
+                            rowsToExport,
+                            filePath,
+                            reportTitle: "ملخص مؤشرات الشكاوى المعروضة",
+                            filterSummary: filterSummary,
+                            progress: progress,
+                            cancellationToken: token))
                 {
                     Owner = this
                 };
@@ -513,11 +525,7 @@ namespace CustomerIssuesManager
 
                 if (progressDialog.WasCancelled)
                 {
-                    WpfMessageBox.Show(
-                        "تم إلغاء عملية التصدير ولم يتم حفظ أي ملف.",
-                        "تم إلغاء التصدير",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Information);
+                    _notificationService.ShowWarning("تم إلغاء عملية التصدير ولم يتم حفظ أي ملف.");
                     return;
                 }
 
@@ -525,39 +533,147 @@ namespace CustomerIssuesManager
                 {
                     if (progressDialog.ExportException is IOException)
                     {
-                        WpfMessageBox.Show(
-                            "تعذر حفظ ملف التصدير لأن الملف مفتوح حالياً في برنامج آخر (مثل Excel). برجاء إغلاقه أو اختيار اسم مختلف والمحاولة مرة أخرى.",
+                        _notificationService.ShowError(
                             "تعذر حفظ الملف",
-                            MessageBoxButton.OK,
-                            MessageBoxImage.Error);
+                            "الملف مفتوح حالياً في برنامج آخر (مثل Excel). يرجى إغلاقه أو اختيار اسم مختلف والمحاولة مرة أخرى.",
+                            "أغلق الملف ثم أعد المحاولة");
                         return;
                     }
 
-                    WpfMessageBox.Show(
-                        $"حصل خطأ أثناء تصدير البيانات:\n{progressDialog.ExportException.Message}",
-                        "خطأ في التصدير",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Error);
+                    _notificationService.ShowFileError("تصدير البيانات", progressDialog.ExportException);
                     return;
                 }
 
                 if (progressDialog.IsCompleted)
                 {
-                    WpfMessageBox.Show(
-                        $"تم تصدير {rowsToExport.Count} شكوى بنجاح إلى:\n{filePath}",
+                    _notificationService.ShowSuccess(
                         "تم التصدير بنجاح",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Information);
+                        $"تم تصدير {rowsToExport.Count} شكوى بنجاح إلى:\n{filePath}");
                 }
             }
             catch (Exception ex)
             {
-                WpfMessageBox.Show(
-                    $"حدث خطأ أثناء تصدير البيانات:\n{ex.Message}",
-                    "خطأ في التصدير",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error);
+                _notificationService.ShowFileError("تصدير البيانات", ex);
             }
+        }
+
+        private void ExportWordSummaryButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_wordExportService == null)
+            {
+                _notificationService.ShowWarning("خدمة تصدير Word غير متاحة حالياً.");
+                return;
+            }
+
+            var rowsToExport = _filteredCases.ToList();
+            if (rowsToExport.Count == 0)
+            {
+                _notificationService.ShowWarning("لا توجد شكاوى معروضة حالياً لتصدير الملخص الإداري.");
+                return;
+            }
+
+            var saveFileDialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "حفظ الملخص الإداري للشكاوى بصيغة Word",
+                Filter = "مستند Word (*.docx)|*.docx",
+                DefaultExt = ".docx",
+                AddExtension = true,
+                FileName = $"ملخص_إداري_للشكاوى_{DateTime.Now:yyyyMMdd_HHmmss}.docx"
+            };
+
+            if (saveFileDialog.ShowDialog(this) != true)
+            {
+                return;
+            }
+
+            var filePath = saveFileDialog.FileName;
+            if (!string.Equals(Path.GetExtension(filePath), ".docx", StringComparison.OrdinalIgnoreCase))
+            {
+                filePath += ".docx";
+            }
+
+            try
+            {
+                var filterSummary = BuildActiveFilterSummary();
+                var progressDialog = new ExportProgressDialog(
+                    "تصدير الملخص الإداري بصيغة Word",
+                    (progress, token) => _wordExportService.ExportManagementSummaryToWordAsync(
+                        rowsToExport,
+                        filePath,
+                        reportTitle: "الملخص الإداري للشكاوى المعروضة",
+                        filterSummary: filterSummary,
+                        statistics: null,
+                        progress: progress,
+                        cancellationToken: token))
+                {
+                    Owner = this
+                };
+
+                progressDialog.ShowDialog();
+
+                if (progressDialog.WasCancelled)
+                {
+                    _notificationService.ShowWarning("تم إلغاء تصدير الملخص الإداري ولم يتم حفظ أي ملف.");
+                    return;
+                }
+
+                if (progressDialog.ExportException != null)
+                {
+                    if (progressDialog.ExportException is IOException)
+                    {
+                        _notificationService.ShowError(
+                            "تعذر حفظ ملف Word",
+                            "الملف مفتوح حالياً في برنامج آخر (مثل Microsoft Word). يرجى إغلاقه والمحاولة مرة أخرى.",
+                            "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
+                        return;
+                    }
+
+                    _notificationService.ShowFileError("تصدير الملخص الإداري بصيغة Word", progressDialog.ExportException);
+                    return;
+                }
+
+                if (progressDialog.IsCompleted)
+                {
+                    _notificationService.ShowSuccess(
+                        "تم تصدير الملخص الإداري Word بنجاح",
+                        $"تم تصدير {rowsToExport.Count} شكوى إلى:\n{filePath}");
+                }
+            }
+            catch (Exception ex)
+            {
+                _notificationService.ShowFileError("تصدير الملخص الإداري بصيغة Word", ex);
+            }
+        }
+
+        private string BuildActiveFilterSummary()
+        {
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(SearchTextBox?.Text))
+            {
+                parts.Add($"بحث: {SearchTextBox.Text.Trim()}");
+            }
+            if (StatusFilterComboBox?.SelectedItem is string st && st != CaseFilterHelper.AllSentinel)
+            {
+                parts.Add($"الحالة: {st}");
+            }
+            if (YearFilterComboBox?.SelectedItem is string yr && yr != CaseFilterHelper.AllSentinel)
+            {
+                parts.Add($"السنة: {yr}");
+            }
+            if (MonthFilterComboBox?.SelectedItem is string mo && mo != CaseFilterHelper.AllSentinel)
+            {
+                parts.Add($"الشهر: {mo}");
+            }
+            if (PriorityFilterComboBox?.SelectedItem is string pr && pr != CaseFilterHelper.AllSentinel)
+            {
+                parts.Add($"الأولوية: {pr}");
+            }
+            if (AgingFilterComboBox?.SelectedItem is string ag && ag != CaseFilterHelper.AllSentinel)
+            {
+                parts.Add($"عمر النشطة: {ag}");
+            }
+
+            return parts.Count == 0 ? "جميع الشكاوى" : string.Join(" | ", parts);
         }
 
         private void PrintButton_Click(object sender, RoutedEventArgs e)

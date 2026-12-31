@@ -20,7 +20,7 @@ Third-Party Components & Attribution Notices
    - Copyright (c) ClosedXML Contributors
    - License: MIT License
 
-3. DocumentFormat.OpenXml (Planned — Stage 4 / Sprint 30A for editable .docx)
+3. DocumentFormat.OpenXml (Editable Word .docx outputs & templates, v3.1.1)
    - Copyright (c) Microsoft Corporation / .NET Foundation
    - License: MIT License (Apache-2.0 compatible)
 

@@ -621,17 +621,64 @@
                         Click="CancelButton_Click"/>
             </WrapPanel>
 
-            <Button Grid.Column="2"
-                    x:Name="OpenCaseFolderButton"
-                    Content="📂 فتح مجلد الشكوى"
-                    Padding="14,7"
-                    Margin="8,2,0,2"
-                    Style="{StaticResource PrimaryButtonStyle}"
-                    IsEnabled="False"
-                    ToolTipService.ShowOnDisabled="True"
-                    AutomationProperties.Name="فتح مجلد مرفقات الشكوى"
-                    ToolTip="فتح مجلد مرفقات هذه الشكوى على الجهاز (متاح بعد حفظ الشكوى)"
-                    Click="OpenCaseFolderButton_Click"/>
+            <WrapPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <Button x:Name="ExportCaseWordButton"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Padding="11,7"
+                        Margin="6,2,0,2"
+                        IsEnabled="False"
+                        ToolTipService.ShowOnDisabled="True"
+                        AutomationProperties.Name="تصدير بطاقة الشكوى بصيغة Word"
+                        ToolTip="تصدير بطاقة الشكوى بصيغة Word (.docx) قابلة للتعديل (متاح بعد حفظ الشكوى)"
+                        Click="ExportCaseWordButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconWordGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="بطاقة Word" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="GenerateCaseLetterButton"
+                        Style="{StaticResource AccentButtonStyle}"
+                        Padding="11,7"
+                        Margin="6,2,0,2"
+                        IsEnabled="False"
+                        ToolTipService.ShowOnDisabled="True"
+                        AutomationProperties.Name="إنشاء خطاب Word من قالب"
+                        ToolTip="إنشاء خطاب Word من قالب قابل للتعديل مع خيار التسجيل كمراسلة (متاح بعد حفظ الشكوى)"
+                        Click="GenerateCaseLetterButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconTemplateGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="خطاب من قالب" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="ExportCaseDossierButton"
+                        Style="{StaticResource SuccessButtonStyle}"
+                        Padding="11,7"
+                        Margin="6,2,0,2"
+                        IsEnabled="False"
+                        ToolTipService.ShowOnDisabled="True"
+                        AutomationProperties.Name="تصدير ملف الشكوى الشامل"
+                        ToolTip="تصدير ملف الشكوى الشامل (بطاقة Word + المراسلات + المرفقات) في حزمة ZIP (متاح بعد حفظ الشكوى)"
+                        Click="ExportCaseDossierButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconDossierGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="ملف الشكوى (ZIP)" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="OpenCaseFolderButton"
+                        Padding="12,7"
+                        Margin="6,2,0,2"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        IsEnabled="False"
+                        ToolTipService.ShowOnDisabled="True"
+                        AutomationProperties.Name="فتح مجلد مرفقات الشكوى"
+                        ToolTip="فتح مجلد مرفقات هذه الشكوى على الجهاز (متاح بعد حفظ الشكوى)"
+                        Click="OpenCaseFolderButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconFolderOpenGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="مجلد الشكوى" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </WrapPanel>
         </Grid>
     </Grid>
 </Window>

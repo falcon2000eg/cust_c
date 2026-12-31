@@ -2392,6 +2392,15 @@ namespace CustomerIssuesManager.Core.Services
             CancellationToken cancellationToken = default) =>
             GetCaseExportService().ExportCasesToExcelAsync(cases, filePath, progress, cancellationToken);
 
+        public Task<string> ExportCasesWorkbookWithKpiAsync(
+            IEnumerable<Case> cases,
+            string filePath,
+            string? reportTitle = null,
+            string? filterSummary = null,
+            IProgress<ExportProgressInfo>? progress = null,
+            CancellationToken cancellationToken = default) =>
+            GetCaseExportService().ExportCasesWorkbookWithKpiAsync(cases, filePath, reportTitle, filterSummary, progress, cancellationToken);
+
         public Task<string> ExportAgingReportToExcelAsync(
             CaseStatistics statistics,
             IEnumerable<Case> activeCases,

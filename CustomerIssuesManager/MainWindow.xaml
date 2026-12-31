@@ -274,9 +274,22 @@
                             <MenuItem Header="طباعة الشكاوى المعروضة" Foreground="{StaticResource TextPrimaryBrush}" Click="PrintAllCasesButton_Click">
                                 <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconPrintGeometry}"/></MenuItem.Icon>
                             </MenuItem>
-                            <MenuItem Header="تصدير البيانات" Foreground="{StaticResource TextPrimaryBrush}" Click="ExportButton_Click">
-                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconExportGeometry}"/></MenuItem.Icon>
+                            <MenuItem Header="تصدير البيانات (Excel / CSV)" Foreground="{StaticResource TextPrimaryBrush}" Click="ExportButton_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconExcelGeometry}"/></MenuItem.Icon>
                             </MenuItem>
+                            <MenuItem x:Name="ExportSingleCaseWordMenuItem" Header="تصدير بطاقة الشكوى Word" Foreground="{StaticResource TextPrimaryBrush}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="اختر شكوى من القائمة أولاً لتصدير بطاقتها بصيغة Word" Click="ExportSingleCaseWord_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconWordGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem x:Name="GenerateWordLetterMenuItem" Header="إنشاء خطاب Word من قالب" Foreground="{StaticResource TextPrimaryBrush}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="اختر شكوى من القائمة أولاً لإنشاء خطاب من قالب" Click="GenerateWordLetter_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconTemplateGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem x:Name="ExportCaseDossierMenuItem" Header="تصدير ملف الشكوى الشامل (ZIP)" Foreground="{StaticResource TextPrimaryBrush}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="اختر شكوى من القائمة أولاً لتصدير ملفها الشامل مع المراسلات والمرفقات" Click="ExportCaseDossier_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconDossierGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="تصدير ملخص إداري Word" Foreground="{StaticResource TextPrimaryBrush}" Click="ExportManagementSummaryWord_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconWordGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <Separator/>
                             <MenuItem x:Name="ExportSingleCasePdfMenuItem" Header="تصدير الشكوى PDF" Foreground="{StaticResource TextPrimaryBrush}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="اختر شكوى من القائمة أولاً لتصديرها PDF" Click="ExportSingleCasePdf_Click">
                                 <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconPdfGeometry}"/></MenuItem.Icon>
                             </MenuItem>
@@ -1047,6 +1060,48 @@
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconPrintGeometry}" Margin="0,0,6,0"/>
                                     <TextBlock Text="طباعة" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+
+                            <Button x:Name="ExportSingleCaseWordButton"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    IsEnabled="False"
+                                    ToolTipService.ShowOnDisabled="True"
+                                    Margin="0,2,8,2"
+                                    AutomationProperties.Name="تصدير بطاقة الشكوى بصيغة Word"
+                                    ToolTip="اختر شكوى من القائمة أولاً لتصدير بطاقتها بصيغة Word قابلة للتعديل"
+                                    Click="ExportSingleCaseWord_Click">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconWordGeometry}" Margin="0,0,6,0"/>
+                                    <TextBlock Text="بطاقة Word" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+
+                            <Button x:Name="GenerateWordLetterButton"
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    IsEnabled="False"
+                                    ToolTipService.ShowOnDisabled="True"
+                                    Margin="0,2,8,2"
+                                    AutomationProperties.Name="إنشاء خطاب Word من قالب"
+                                    ToolTip="اختر شكوى من القائمة أولاً لتعبئة قالب خطاب Word"
+                                    Click="GenerateWordLetter_Click">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconTemplateGeometry}" Margin="0,0,6,0"/>
+                                    <TextBlock Text="خطاب من قالب" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+
+                            <Button x:Name="ExportCaseDossierButton"
+                                    Style="{StaticResource SuccessButtonStyle}"
+                                    IsEnabled="False"
+                                    ToolTipService.ShowOnDisabled="True"
+                                    Margin="0,2,8,2"
+                                    AutomationProperties.Name="تصدير ملف الشكوى الشامل"
+                                    ToolTip="اختر شكوى من القائمة أولاً لتصدير ملفها الشامل (Word + المراسلات + المرفقات) في حزمة ZIP"
+                                    Click="ExportCaseDossier_Click">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconDossierGeometry}" Margin="0,0,6,0"/>
+                                    <TextBlock Text="ملف الشكوى (ZIP)" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
 

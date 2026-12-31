@@ -47,12 +47,27 @@
                             Margin="0,2,8,2"
                             Click="OpenSubscriberProfileButton_Click"/>
                     <Button x:Name="ExportButton"
-                            Content="📊 تصدير Excel / CSV"
                             Style="{StaticResource SuccessButtonStyle}"
                             AutomationProperties.Name="تصدير الشكاوى إلى Excel أو CSV"
-                            ToolTip="تصدير الشكاوى المعروضة حالياً إلى ملف Excel أو CSV"
+                            ToolTip="تصدير الشكاوى المعروضة حالياً إلى مصنف Excel (مؤشرات وتفاصيل) أو CSV"
                             Margin="0,2,8,2"
-                            Click="ExportButton_Click"/>
+                            Click="ExportButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconExcelGeometry}" Margin="0,0,6,0"/>
+                            <TextBlock Text="تصدير Excel / CSV" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="ExportWordSummaryButton"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            AutomationProperties.Name="تصدير الملخص الإداري بصيغة Word"
+                            ToolTip="تصدير ملخص إداري قابل للتعديل بصيغة Word (.docx) للشكاوى المعروضة حالياً"
+                            Margin="0,2,8,2"
+                            Click="ExportWordSummaryButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconWordGeometry}" Margin="0,0,6,0"/>
+                            <TextBlock Text="ملخص إداري Word" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="PrintButton"
                             Content="🖨 طباعة"
                             Style="{StaticResource PrimaryButtonStyle}"
