@@ -25,6 +25,7 @@ public partial class CaseAttachmentsPanel : System.Windows.Controls.UserControl
     public Func<bool>? CanAcceptFileDrop { get; set; }
 
     public event EventHandler? AttachRequested;
+    public event EventHandler? PasteClipboardImageRequested;
     public event EventHandler? OpenFileRequested;
     public event EventHandler? OpenLocationRequested;
     public event EventHandler? DetailsRequested;
@@ -40,6 +41,7 @@ public partial class CaseAttachmentsPanel : System.Windows.Controls.UserControl
     public Attachment? SelectedAttachment => AttachmentsDataGrid.SelectedItem as Attachment;
 
     internal System.Windows.Controls.Button AttachActionButton => AttachButton;
+    internal System.Windows.Controls.Button PasteImageActionButton => PasteClipboardImageButton;
     internal System.Windows.Controls.Button MoveActionButton => MoveAttachmentButton;
     internal System.Windows.Controls.Button BackupZipActionButton => BackupAttachmentsZipButton;
     internal System.Windows.Controls.Button DeleteActionButton => DeleteAttachmentButton;
@@ -77,6 +79,11 @@ public partial class CaseAttachmentsPanel : System.Windows.Controls.UserControl
         AttachButton.IsEnabled = state.HasSavedCase;
         AttachButton.ToolTip = state.AttachButtonToolTip;
 
+        PasteClipboardImageButton.IsEnabled = state.HasSavedCase;
+        PasteClipboardImageButton.ToolTip = state.HasSavedCase
+            ? "لصق صورة محفوظة في الحافظة كمرفق لهذه الشكوى (Ctrl+V)"
+            : "اختر شكوى من القائمة أولاً للصق صورة من الحافظة";
+
         OpenCaseFolderButton.IsEnabled = state.HasSavedCase;
         OpenCaseFolderButton.ToolTip = state.OpenCaseFolderButtonToolTip;
 
@@ -100,6 +107,7 @@ public partial class CaseAttachmentsPanel : System.Windows.Controls.UserControl
     }
 
     private void AttachButton_Click(object sender, RoutedEventArgs e) => AttachRequested?.Invoke(this, EventArgs.Empty);
+    private void PasteClipboardImageButton_Click(object sender, RoutedEventArgs e) => PasteClipboardImageRequested?.Invoke(this, EventArgs.Empty);
     private void OpenAttachmentFileButton_Click(object sender, RoutedEventArgs e) => OpenFileRequested?.Invoke(this, EventArgs.Empty);
     private void OpenAttachmentLocationButton_Click(object sender, RoutedEventArgs e) => OpenLocationRequested?.Invoke(this, EventArgs.Empty);
     private void AttachmentDetailsButton_Click(object sender, RoutedEventArgs e) => DetailsRequested?.Invoke(this, EventArgs.Empty);
@@ -133,18 +141,44 @@ public partial class CaseAttachmentsPanel : System.Windows.Controls.UserControl
         AttachmentDoubleClicked?.Invoke(this, EventArgs.Empty);
     }
 
+    private void AttachmentsDropTarget_PreviewDragEnter(object sender, System.Windows.DragEventArgs e)
+    {
+        bool canAccept = (CanAcceptFileDrop?.Invoke() ?? false) &&
+                         e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop);
+        SetDropHighlight(canAccept);
+    }
+
     private void AttachmentsDropTarget_PreviewDragOver(object sender, System.Windows.DragEventArgs e)
     {
         bool canAccept = (CanAcceptFileDrop?.Invoke() ?? false) &&
                          e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop);
+        SetDropHighlight(canAccept);
         e.Effects = canAccept ? System.Windows.DragDropEffects.Copy : System.Windows.DragDropEffects.None;
         e.Handled = true;
     }
 
+    private void AttachmentsDropTarget_DragLeave(object sender, System.Windows.DragEventArgs e)
+    {
+        SetDropHighlight(false);
+    }
+
     private void AttachmentsDropTarget_Drop(object sender, System.Windows.DragEventArgs e)
     {
+        SetDropHighlight(false);
         e.Handled = true;
         FilesDropped?.Invoke(this, e);
+    }
+
+    private void SetDropHighlight(bool active)
+    {
+        if (AttachmentsDropBorder == null)
+        {
+            return;
+        }
+
+        AttachmentsDropBorder.BorderBrush = active
+            ? (TryFindResource("PrimaryBrush") as System.Windows.Media.Brush ?? System.Windows.Media.Brushes.DodgerBlue)
+            : System.Windows.Media.Brushes.Transparent;
     }
 
     private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject

@@ -140,6 +140,7 @@ namespace CustomerIssuesManager
                 !_editorViewModel.IsSaving &&
                 !_isRestoringDatabase;
             AttachmentsPanel.AttachRequested += AttachButton_Click;
+            AttachmentsPanel.PasteClipboardImageRequested += PasteClipboardImageButton_Click;
             AttachmentsPanel.OpenFileRequested += OpenAttachmentFileButton_Click;
             AttachmentsPanel.OpenLocationRequested += OpenAttachmentLocationButton_Click;
             AttachmentsPanel.DetailsRequested += AttachmentDetailsButton_Click;
@@ -182,6 +183,8 @@ namespace CustomerIssuesManager
                     OpenSelectedCaseAuditDetails();
                 }
             };
+
+            RelatedCasesPanel.RelatedCaseActivated += RelatedCasesPanel_RelatedCaseActivated;
         }
 
         public void SetInitialSearchResults(List<Case> results, int? selectedCaseId = null)
@@ -677,6 +680,16 @@ namespace CustomerIssuesManager
                 case Key.Escape:
                     _ = ClearSelectionAsync();
                     e.Handled = true;
+                    break;
+
+                case Key.V when Keyboard.Modifiers == ModifierKeys.Control:
+                    if (!IsTextInputFocused() && _editorViewModel.SelectedCase != null)
+                    {
+                        if (TryHandleClipboardPasteShortcut())
+                        {
+                            e.Handled = true;
+                        }
+                    }
                     break;
             }
         }
@@ -1747,6 +1760,13 @@ namespace CustomerIssuesManager
                 SaveButton.IsEnabled = hasSavedCase;
                 SaveButton.ToolTip = state.SaveButtonToolTip;
             }
+            if (CopySummaryButton != null)
+            {
+                CopySummaryButton.IsEnabled = hasSavedCase;
+                CopySummaryButton.ToolTip = hasSavedCase
+                    ? "نسخ ملخص الشكوى المنسّق إلى الحافظة"
+                    : "اختر شكوى من القائمة أولاً لنسخ ملخصها إلى الحافظة";
+            }
             if (PrintButton != null)
             {
                 PrintButton.IsEnabled = hasSavedCase;
@@ -1779,6 +1799,7 @@ namespace CustomerIssuesManager
                     : "اختر شكوى من القائمة أولاً لتصدير ملفها الشامل";
             }
             if (PrintCaseMenuItem != null) PrintCaseMenuItem.IsEnabled = hasSavedCase;
+            if (CopyCaseSummaryMenuItem != null) CopyCaseSummaryMenuItem.IsEnabled = hasSavedCase;
             if (ExportSingleCaseWordMenuItem != null) ExportSingleCaseWordMenuItem.IsEnabled = hasSavedCase;
             if (GenerateWordLetterMenuItem != null) GenerateWordLetterMenuItem.IsEnabled = hasSavedCase;
             if (ExportCaseDossierMenuItem != null) ExportCaseDossierMenuItem.IsEnabled = hasSavedCase;
@@ -1854,10 +1875,24 @@ namespace CustomerIssuesManager
             {
                 if (_isRestoringDatabase) return;
                 var caseData = await _editorViewModel.GetFreshCaseByIdAsync(caseId);
+                List<RelatedCaseItem> relatedCases = new();
+                if (caseData != null)
+                {
+                    relatedCases = await _caseService.GetRelatedCasesAsync(
+                        caseData.Id,
+                        caseData.SubscriberNumber,
+                        caseData.Phone);
+                }
+
                 await Dispatcher.InvokeAsync(() =>
                 {
                     if (_isRestoringDatabase || _editorViewModel.SelectedCase?.Id != caseId) return;
                     BindCaseChildGrids(caseData);
+                    if (RelatedCasesPanel != null)
+                    {
+                        RelatedCasesPanel.Visibility = caseData != null ? Visibility.Visible : Visibility.Collapsed;
+                        RelatedCasesPanel.BindRelatedCases(relatedCases);
+                    }
                 });
             }
             catch (Exception ex)
@@ -1963,6 +1998,11 @@ namespace CustomerIssuesManager
                 SolvedByLabel.Text = string.Empty;
 
                 ClearCaseChildGrids();
+                if (RelatedCasesPanel != null)
+                {
+                    RelatedCasesPanel.Clear();
+                    RelatedCasesPanel.Visibility = Visibility.Collapsed;
+                }
                 _editorViewModel.HasUnsavedChanges = false;
                 UpdateCaseActionControlsState();
             }
@@ -3176,96 +3216,298 @@ namespace CustomerIssuesManager
             }
         }
 
-        private async Task AttachFilesToSelectedCaseAsync(IReadOnlyList<string> rawPaths, int skippedDirectories)
+        private void CopySummaryButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_editorViewModel.SelectedCase == null)
+            {
+                _notificationService.ShowWarning("يرجى اختيار شكوى أولاً لنسخ ملخصها");
+                return;
+            }
+
+            try
+            {
+                var summaryText = ComplaintSummaryFormatter.Format(_editorViewModel.SelectedCase);
+                if (ClipboardHelper.TrySetText(summaryText, out var errorMessage))
+                {
+                    _notificationService.ShowSuccess("تم نسخ ملخص الشكوى إلى الحافظة بنجاح");
+                }
+                else
+                {
+                    _notificationService.ShowWarning(errorMessage ?? "تعذر النسخ إلى الحافظة حالياً");
+                }
+            }
+            catch (Exception ex)
+            {
+                _notificationService.ShowError("تعذر نسخ ملخص الشكوى", ex.Message);
+            }
+        }
+
+        private async void RelatedCasesPanel_RelatedCaseActivated(object? sender, RelatedCaseItem item)
+        {
+            if (item == null || item.CaseId <= 0 || _isRestoringDatabase || _loadingService.IsLoading)
+            {
+                return;
+            }
+
+            try
+            {
+                await SwitchToCaseAsync(item.CaseId);
+            }
+            catch (Exception ex)
+            {
+                _notificationService.ShowError("تعذر فتح الشكوى المرتبطة", ex.Message);
+            }
+        }
+
+        private bool TryHandleClipboardPasteShortcut()
+        {
+            try
+            {
+                if (System.Windows.Clipboard.ContainsImage())
+                {
+                    _ = PasteClipboardImageToSelectedCaseAsync(silentIfEmpty: true);
+                    return true;
+                }
+
+                if (System.Windows.Clipboard.ContainsFileDropList())
+                {
+                    var dropList = System.Windows.Clipboard.GetFileDropList();
+                    var paths = dropList.Cast<string>()
+                        .Where(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                    if (paths.Count > 0)
+                    {
+                        _ = AttachFilesToSelectedCaseAsync(paths, skippedDirectories: 0);
+                        return true;
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore transient clipboard access errors during passive shortcut checks
+            }
+
+            return false;
+        }
+
+        private async void PasteClipboardImageButton_Click(object? sender, EventArgs e)
+        {
+            await PasteClipboardImageToSelectedCaseAsync(silentIfEmpty: false);
+        }
+
+        private async Task PasteClipboardImageToSelectedCaseAsync(bool silentIfEmpty)
+        {
+            if (_loadingService.IsLoading || _editorViewModel.IsSaving || _isRestoringDatabase)
+            {
+                return;
+            }
+
+            if (_editorViewModel.SelectedCase == null)
+            {
+                _notificationService.ShowWarning("يرجى اختيار شكوى أولاً للصق صورة من الحافظة");
+                return;
+            }
+
+            if (!AttachmentImageHelper.TryGetClipboardImage(out var image, out var errorMessage) || image == null)
+            {
+                if (!string.IsNullOrWhiteSpace(errorMessage))
+                {
+                    _notificationService.ShowWarning(errorMessage);
+                }
+                else if (!silentIfEmpty)
+                {
+                    _notificationService.ShowWarning("لا توجد صورة محفوظة في الحافظة حالياً. التقط لقطة شاشة أو انسخ صورة ثم أعد المحاولة.");
+                }
+                return;
+            }
+
+            string? tempPngPath = null;
+            try
+            {
+                var timeProvider = _serviceProvider.GetService<TimeProvider>();
+                tempPngPath = AttachmentImageHelper.SaveClipboardImageToTempPng(image, timeProvider);
+                await AttachFilesToSelectedCaseAsync(
+                    new[] { tempPngPath },
+                    skippedDirectories: 0,
+                    extraTempFilesToCleanup: new[] { tempPngPath });
+            }
+            catch (Exception ex)
+            {
+                WpfMessageBox.Show($"حدث خطأ أثناء لصق الصورة من الحافظة:\n{ex.Message}", "خطأ في لصق الصورة", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                AttachmentImageHelper.TryDeleteStagingFile(tempPngPath);
+            }
+        }
+
+        private async Task AttachFilesToSelectedCaseAsync(
+            IReadOnlyList<string> rawPaths,
+            int skippedDirectories,
+            IEnumerable<string>? extraTempFilesToCleanup = null)
         {
             if (_editorViewModel.SelectedCase == null || _loadingService.IsLoading || _editorViewModel.IsSaving || _isRestoringDatabase)
             {
+                AttachmentQuickActionHelper.CleanupTempStagingFiles(extraTempFilesToCleanup);
                 return;
             }
 
-            if (!TryGetCurrentUserId(out int currentUserId)) return;
-
-            var existingFiles = rawPaths
-                .Where(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            if (existingFiles.Count == 0)
+            if (!TryGetCurrentUserId(out int currentUserId))
             {
-                WpfMessageBox.Show(
-                    "الملفات المختارة غير موجودة أو تعذر الوصول إليها حالياً.",
-                    "الملفات غير موجودة",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                AttachmentQuickActionHelper.CleanupTempStagingFiles(extraTempFilesToCleanup);
                 return;
             }
 
-            var fileManager = _attachmentsViewModel.FileManager;
-            var modeDialog = new AttachmentModeDialog(existingFiles, _attachmentsViewModel.GetDefaultCopyMode(), fileManager)
+            var tempFilesToCleanup = new List<string>();
+            if (extraTempFilesToCleanup != null)
             {
-                Owner = this
-            };
-            if (modeDialog.ShowDialog() != true) return;
+                tempFilesToCleanup.AddRange(extraTempFilesToCleanup);
+            }
 
-            bool useCopyMode = modeDialog.CopyToCaseFolder;
-            string description = modeDialog.AttachmentDescription;
-            int selectedCaseId = _editorViewModel.SelectedCase.Id;
-            AttachmentBatchResult? batchResult = null;
-
-            string loadingText = existingFiles.Count == 1
-                ? (useCopyMode ? "جاري نسخ وإضافة المرفق..." : "جاري ربط وإضافة المرفق...")
-                : (useCopyMode ? $"جاري نسخ وإضافة {existingFiles.Count} مرفقات..." : $"جاري ربط وإضافة {existingFiles.Count} مرفقات...");
-
-            using (BusyScope.Enter(AttachmentsPanel.AttachActionButton, AttachmentsPanel.DeleteActionButton))
-            await _loadingService.ExecuteWithLoadingAsync(async () =>
+            try
             {
-                SetStatus(StatusSaving);
-                try
+                var existingFiles = rawPaths
+                    .Where(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                if (existingFiles.Count == 0)
                 {
-                    batchResult = await AttachmentQuickActionHelper.AddFilesToCaseAsync(
-                        selectedCaseId,
-                        currentUserId,
-                        existingFiles,
-                        useCopyMode,
-                        description,
-                        _caseService,
-                        fileManager);
+                    WpfMessageBox.Show(
+                        "الملفات المختارة غير موجودة أو تعذر الوصول إليها حالياً.",
+                        "الملفات غير موجودة",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
 
-                    if (batchResult.SucceededCount > 0)
+                // > 25 MB warning & optional WPF image compression guard
+                var timeProvider = _serviceProvider.GetService<TimeProvider>();
+                var prepared = AttachmentQuickActionHelper.PrepareFilesWithLargeFileGuard(this, existingFiles, timeProvider);
+                tempFilesToCleanup.AddRange(prepared.TempStagingFilesToCleanup);
+
+                if (prepared.FilesToAttach.Count == 0)
+                {
+                    if (prepared.SkippedByUserCount > 0)
                     {
-                        await RefreshCaseDataAsync();
+                        _notificationService.ShowWarning("تم إلغاء إرفاق الملفات الكبيرة.");
+                    }
+                    return;
+                }
+
+                var fileManager = _attachmentsViewModel.FileManager;
+                var modeDialog = new AttachmentModeDialog(prepared.FilesToAttach, _attachmentsViewModel.GetDefaultCopyMode(), fileManager)
+                {
+                    Owner = this
+                };
+                if (modeDialog.ShowDialog() != true)
+                {
+                    return;
+                }
+
+                bool useCopyMode = modeDialog.CopyToCaseFolder;
+                string description = modeDialog.AttachmentDescription;
+                int selectedCaseId = _editorViewModel.SelectedCase.Id;
+                AttachmentBatchResult? batchResult = null;
+                bool wasCancelled = false;
+                Exception? copyException = null;
+
+                string dialogTitle = prepared.FilesToAttach.Count == 1
+                    ? "جاري نسخ وإرفاق الملف..."
+                    : $"جاري نسخ وإرفاق {prepared.FilesToAttach.Count} ملفات...";
+
+                using (BusyScope.Enter(AttachmentsPanel.AttachActionButton, AttachmentsPanel.PasteImageActionButton, AttachmentsPanel.DeleteActionButton))
+                {
+                    SetStatus(StatusSaving);
+                    try
+                    {
+                        var progressDialog = new AttachmentCopyProgressDialog(
+                            dialogTitle,
+                            (progress, ct) => AttachmentQuickActionHelper.AddFilesToCaseAsync(
+                                selectedCaseId,
+                                currentUserId,
+                                prepared.FilesToAttach,
+                                useCopyMode,
+                                description,
+                                _caseService,
+                                fileManager,
+                                progress,
+                                ct))
+                        {
+                            Owner = this
+                        };
+
+                        progressDialog.ShowDialog();
+                        batchResult = progressDialog.Result;
+                        wasCancelled = progressDialog.WasCancelled;
+                        copyException = progressDialog.CopyException;
+
+                        if (batchResult?.SucceededCount > 0)
+                        {
+                            await RefreshCaseDataAsync();
+                        }
+                    }
+                    finally
+                    {
+                        SetStatus(batchResult?.SucceededCount > 0 ? StatusAdded : StatusReady);
                     }
                 }
-                finally
+
+                UpdateCaseActionControlsState();
+
+                if (copyException != null)
                 {
-                    SetStatus(batchResult?.SucceededCount > 0 ? StatusAdded : StatusReady);
+                    WpfMessageBox.Show(
+                        $"حدث خطأ أثناء نسخ المرفقات:\n{copyException.Message}",
+                        "خطأ في إضافة المرفقات",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Error);
+                    return;
                 }
-            }, loadingText);
 
-            UpdateCaseActionControlsState();
-            if (batchResult == null) return;
+                if (wasCancelled)
+                {
+                    var cancelMsg = batchResult?.SucceededCount > 0
+                        ? $"تم إيقاف نسخ باقي الملفات وتنظيف الملفات المؤقتة (تم إرفاق {batchResult.SucceededCount} ملف قبل الإلغاء)."
+                        : "تم إلغاء عملية نسخ المرفقات وتنظيف الملفات المؤقتة بأمان.";
+                    _notificationService.ShowWarning(cancelMsg);
+                    return;
+                }
 
-            var summary = AttachmentQuickActionHelper.BuildBatchSummaryMessage(batchResult, useCopyMode, skippedDirectories);
-            if (batchResult.Failures.Count == 0)
-            {
-                _notificationService.ShowSuccess(summary);
+                if (batchResult == null) return;
+
+                var summary = AttachmentQuickActionHelper.BuildBatchSummaryMessage(batchResult, useCopyMode, skippedDirectories);
+                if (prepared.CompressedCount > 0)
+                {
+                    summary += $" (تم ضغط {prepared.CompressedCount} صورة تلقائياً)";
+                }
+
+                if (batchResult.Failures.Count == 0)
+                {
+                    _notificationService.ShowSuccess(summary);
+                }
+                else if (batchResult.SucceededCount > 0)
+                {
+                    _notificationService.ShowWarning(summary);
+                    WpfMessageBox.Show(
+                        $"{summary}\n\nتفاصيل الملفات التي تعذر إضافتها:\n{AttachmentQuickActionHelper.BuildFailureDetailsMessage(batchResult.Failures)}",
+                        "إضافة جزئية للمرفقات",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                }
+                else
+                {
+                    WpfMessageBox.Show(
+                        $"تعذر إضافة المرفقات المحددة:\n\n{AttachmentQuickActionHelper.BuildFailureDetailsMessage(batchResult.Failures)}",
+                        "خطأ في إضافة المرفقات",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Error);
+                }
             }
-            else if (batchResult.SucceededCount > 0)
+            finally
             {
-                _notificationService.ShowWarning(summary);
-                WpfMessageBox.Show(
-                    $"{summary}\n\nتفاصيل الملفات التي تعذر إضافتها:\n{AttachmentQuickActionHelper.BuildFailureDetailsMessage(batchResult.Failures)}",
-                    "إضافة جزئية للمرفقات",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-            }
-            else
-            {
-                WpfMessageBox.Show(
-                    $"تعذر إضافة المرفقات المحددة:\n\n{AttachmentQuickActionHelper.BuildFailureDetailsMessage(batchResult.Failures)}",
-                    "خطأ في إضافة المرفقات",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error);
+                AttachmentQuickActionHelper.CleanupTempStagingFiles(tempFilesToCleanup);
             }
         }
 

@@ -15,9 +15,35 @@ namespace CustomerIssuesManager.Core.Services
     public class FileManagerService : IFileManagerService
     {
         public const int DefaultBackupCleanupDays = 30;
+        public const long LargeAttachmentWarningThresholdBytes = 25L * 1024L * 1024L;
+        private const int AsyncCopyBufferSizeBytes = 81920;
         private const long BytesPerKilobyte = 1024L;
         private const long BytesPerMegabyte = 1024L * 1024L;
         private const long BytesPerGigabyte = 1024L * 1024L * 1024L;
+
+        private static readonly HashSet<string> CompressibleImageExtensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"
+        };
+
+        public static bool IsLargeAttachment(long fileSizeBytes) =>
+            fileSizeBytes > LargeAttachmentWarningThresholdBytes;
+
+        public static bool IsCompressibleImageExtension(string? pathOrExtension)
+        {
+            if (string.IsNullOrWhiteSpace(pathOrExtension))
+            {
+                return false;
+            }
+
+            var ext = Path.GetExtension(pathOrExtension.Trim());
+            if (string.IsNullOrWhiteSpace(ext) && pathOrExtension.Trim().StartsWith(".", StringComparison.Ordinal))
+            {
+                ext = pathOrExtension.Trim();
+            }
+
+            return !string.IsNullOrWhiteSpace(ext) && CompressibleImageExtensions.Contains(ext);
+        }
 
         private readonly string _defaultAttachmentsBasePath;
         private readonly ISettingsService? _settingsService;
@@ -817,7 +843,292 @@ namespace CustomerIssuesManager.Core.Services
 
         public async Task<string> CopyAttachmentAsync(string sourcePath, int caseId)
         {
-            return await Task.FromResult(CopyFileToCaseFolder(sourcePath, caseId));
+            return await CopyFileToCaseFolderAsync(sourcePath, caseId);
+        }
+
+        public async Task<string> CopyFileToCaseFolderAsync(
+            string sourcePath,
+            int caseId,
+            IProgress<long>? bytesProgress = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
+            {
+                return string.Empty;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            string caseFolder = CreateCaseFolder(caseId);
+            string fileName = Path.GetFileName(sourcePath);
+            string destPath = BuildCollisionSafeCaseFilePath(caseFolder, fileName);
+            string tempPath = Path.Combine(caseFolder, $".{Path.GetFileName(destPath)}.{Guid.NewGuid():N}.tmp");
+
+            try
+            {
+                var buffer = new byte[AsyncCopyBufferSizeBytes];
+                long copiedBytes = 0;
+
+                await using (var sourceStream = new FileStream(
+                    sourcePath,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.ReadWrite,
+                    bufferSize: AsyncCopyBufferSizeBytes,
+                    FileOptions.Asynchronous | FileOptions.SequentialScan))
+                await using (var tempStream = new FileStream(
+                    tempPath,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None,
+                    bufferSize: AsyncCopyBufferSizeBytes,
+                    FileOptions.Asynchronous))
+                {
+                    int bytesRead;
+                    while ((bytesRead = await sourceStream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken)) > 0)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        await tempStream.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
+                        copiedBytes += bytesRead;
+                        bytesProgress?.Report(copiedBytes);
+                    }
+
+                    await tempStream.FlushAsync(cancellationToken);
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // Re-check collision just before atomic move in case another copy claimed the same name
+                if (File.Exists(destPath))
+                {
+                    destPath = BuildCollisionSafeCaseFilePath(caseFolder, fileName);
+                }
+
+                File.Move(tempPath, destPath, overwrite: false);
+                return Path.GetFullPath(destPath);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Error copying file async from {sourcePath} to {destPath}: {ex.Message}");
+                throw new InvalidOperationException($"فشل في نسخ الملف: {ex.Message}", ex);
+            }
+            finally
+            {
+                if (File.Exists(tempPath))
+                {
+                    try
+                    {
+                        File.Delete(tempPath);
+                    }
+                    catch
+                    {
+                        // Best-effort cleanup of incomplete temp file
+                    }
+                }
+            }
+        }
+
+        public async Task<AttachmentBatchCopyResult> CopyFilesToCaseFolderAsync(
+            int caseId,
+            IReadOnlyList<string> sourcePaths,
+            IProgress<AttachmentCopyProgressInfo>? progress = null,
+            CancellationToken cancellationToken = default,
+            bool rollbackCopiedOnCancel = true)
+        {
+            ArgumentNullException.ThrowIfNull(sourcePaths);
+
+            var validSources = new List<(string Path, string FileName, long SizeBytes)>(sourcePaths.Count);
+            var failedItems = new List<AttachmentBatchCopyItemResult>();
+            var succeededItems = new List<AttachmentBatchCopyItemResult>();
+
+            foreach (var rawPath in sourcePaths)
+            {
+                var displayName = string.IsNullOrWhiteSpace(rawPath) ? "ملف غير معروف" : Path.GetFileName(rawPath);
+                if (string.IsNullOrWhiteSpace(rawPath) || !File.Exists(rawPath))
+                {
+                    failedItems.Add(new AttachmentBatchCopyItemResult
+                    {
+                        SourcePath = rawPath ?? string.Empty,
+                        FileName = displayName,
+                        Succeeded = false,
+                        ErrorMessage = "الملف غير موجود أو تعذر الوصول إليه حالياً."
+                    });
+                    continue;
+                }
+
+                long sizeBytes = 0;
+                try
+                {
+                    sizeBytes = new FileInfo(rawPath).Length;
+                }
+                catch
+                {
+                    // Keep 0 if size probe fails transiently
+                }
+
+                validSources.Add((Path.GetFullPath(rawPath), displayName, sizeBytes));
+            }
+
+            long totalBytes = validSources.Sum(s => s.SizeBytes);
+            int totalFiles = validSources.Count;
+            long completedFilesBytes = 0;
+            bool wasCancelled = false;
+
+            try
+            {
+                for (int i = 0; i < validSources.Count; i++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    var (srcPath, fileName, fileSizeBytes) = validSources[i];
+                    int fileNumber = i + 1;
+
+                    void ReportProgress(long currentFileBytes)
+                    {
+                        long totalCopied = completedFilesBytes + currentFileBytes;
+                        double percentage = totalBytes > 0
+                            ? Math.Clamp((totalCopied * 100.0) / totalBytes, 0, 100)
+                            : Math.Clamp(((fileNumber - 1) * 100.0) / Math.Max(1, totalFiles), 0, 100);
+
+                        progress?.Report(new AttachmentCopyProgressInfo
+                        {
+                            CurrentFileIndex = fileNumber,
+                            TotalFiles = totalFiles,
+                            CurrentFileName = fileName,
+                            CurrentFileBytesCopied = currentFileBytes,
+                            CurrentFileTotalBytes = fileSizeBytes,
+                            TotalBytesCopied = totalCopied,
+                            TotalBytes = totalBytes,
+                            Percentage = percentage,
+                            StageMessage = $"جاري نسخ الملف ({fileNumber} من {totalFiles}): {fileName}",
+                            IsIndeterminate = false
+                        });
+                    }
+
+                    ReportProgress(0);
+
+                    try
+                    {
+                        var perFileProgress = new Progress<long>(ReportProgress);
+                        var copiedPath = await CopyFileToCaseFolderAsync(srcPath, caseId, perFileProgress, cancellationToken);
+                        if (string.IsNullOrWhiteSpace(copiedPath) || !File.Exists(copiedPath))
+                        {
+                            failedItems.Add(new AttachmentBatchCopyItemResult
+                            {
+                                SourcePath = srcPath,
+                                FileName = fileName,
+                                Succeeded = false,
+                                ErrorMessage = "فشل نسخ الملف إلى مجلد الشكوى."
+                            });
+                            continue;
+                        }
+
+                        var finalSize = new FileInfo(copiedPath).Length;
+                        succeededItems.Add(new AttachmentBatchCopyItemResult
+                        {
+                            SourcePath = srcPath,
+                            DestinationPath = copiedPath,
+                            StoredManagedPath = ToStoredManagedPath(copiedPath),
+                            FileName = Path.GetFileName(copiedPath),
+                            FileSizeBytes = finalSize,
+                            Succeeded = true
+                        });
+
+                        completedFilesBytes += fileSizeBytes;
+                        ReportProgress(0);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        failedItems.Add(new AttachmentBatchCopyItemResult
+                        {
+                            SourcePath = srcPath,
+                            FileName = fileName,
+                            Succeeded = false,
+                            ErrorMessage = ex.Message
+                        });
+                        completedFilesBytes += fileSizeBytes;
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                wasCancelled = true;
+                if (rollbackCopiedOnCancel)
+                {
+                    foreach (var item in succeededItems)
+                    {
+                        try
+                        {
+                            DeleteManagedFile(item.DestinationPath);
+                        }
+                        catch
+                        {
+                            // Best-effort rollback of unattached batch files on cancel
+                        }
+                    }
+
+                    succeededItems.Clear();
+                }
+
+                throw;
+            }
+
+            if (!wasCancelled && totalFiles > 0)
+            {
+                progress?.Report(new AttachmentCopyProgressInfo
+                {
+                    CurrentFileIndex = totalFiles,
+                    TotalFiles = totalFiles,
+                    CurrentFileName = validSources[^1].FileName,
+                    CurrentFileBytesCopied = validSources[^1].SizeBytes,
+                    CurrentFileTotalBytes = validSources[^1].SizeBytes,
+                    TotalBytesCopied = totalBytes,
+                    TotalBytes = totalBytes,
+                    Percentage = 100,
+                    StageMessage = "اكتمل نسخ الملفات بنجاح.",
+                    IsIndeterminate = false
+                });
+            }
+
+            return new AttachmentBatchCopyResult
+            {
+                CaseId = caseId,
+                TotalRequested = sourcePaths.Count,
+                SucceededItems = succeededItems,
+                FailedItems = failedItems,
+                WasCancelled = wasCancelled
+            };
+        }
+
+        private string BuildCollisionSafeCaseFilePath(string caseFolder, string fileName)
+        {
+            string destPath = Path.Combine(caseFolder, fileName);
+            if (!File.Exists(destPath))
+            {
+                return destPath;
+            }
+
+            string nameWithoutExt = Path.GetFileNameWithoutExtension(fileName);
+            string extension = Path.GetExtension(fileName);
+            string timestamp = _timeProvider.GetLocalNow().DateTime.ToString("yyyyMMdd_HHmmss");
+            destPath = Path.Combine(caseFolder, $"{nameWithoutExt}_{timestamp}{extension}");
+
+            int counter = 1;
+            while (File.Exists(destPath))
+            {
+                destPath = Path.Combine(caseFolder, $"{nameWithoutExt}_{timestamp}_{counter}{extension}");
+                counter++;
+            }
+
+            return destPath;
         }
 
         public FileAttachmentInfo? GetAttachmentInfo(string filePath, string description = "")
@@ -1424,5 +1735,39 @@ namespace CustomerIssuesManager.Core.Services
         public int MovedFilesCount { get; set; }
         public int SkippedExistingCount { get; set; }
         public List<string> FailedFiles { get; set; } = new();
+    }
+
+    public sealed class AttachmentCopyProgressInfo
+    {
+        public int CurrentFileIndex { get; init; }
+        public int TotalFiles { get; init; }
+        public string CurrentFileName { get; init; } = string.Empty;
+        public long CurrentFileBytesCopied { get; init; }
+        public long CurrentFileTotalBytes { get; init; }
+        public long TotalBytesCopied { get; init; }
+        public long TotalBytes { get; init; }
+        public double Percentage { get; init; }
+        public string StageMessage { get; init; } = string.Empty;
+        public bool IsIndeterminate { get; init; }
+    }
+
+    public sealed class AttachmentBatchCopyItemResult
+    {
+        public string SourcePath { get; init; } = string.Empty;
+        public string DestinationPath { get; init; } = string.Empty;
+        public string StoredManagedPath { get; init; } = string.Empty;
+        public string FileName { get; init; } = string.Empty;
+        public long FileSizeBytes { get; init; }
+        public bool Succeeded { get; init; }
+        public string? ErrorMessage { get; init; }
+    }
+
+    public sealed class AttachmentBatchCopyResult
+    {
+        public int CaseId { get; init; }
+        public int TotalRequested { get; init; }
+        public List<AttachmentBatchCopyItemResult> SucceededItems { get; init; } = new();
+        public List<AttachmentBatchCopyItemResult> FailedItems { get; init; } = new();
+        public bool WasCancelled { get; init; }
     }
 }

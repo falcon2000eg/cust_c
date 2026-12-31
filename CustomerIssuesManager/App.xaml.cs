@@ -184,6 +184,22 @@ public partial class App : WpfApplication
                 provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
                 provider.GetService<ILoggingService>(),
                 provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IAttachmentsHealthService>(provider =>
+            new AttachmentsHealthService(
+                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+                provider.GetRequiredService<IFileManagerService>(),
+                provider.GetRequiredService<ICurrentUserSession>(),
+                provider.GetService<ILoggingService>(),
+                provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<ISupportBundleService>(provider =>
+            new SupportBundleService(
+                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+                provider.GetRequiredService<ISettingsService>(),
+                provider.GetRequiredService<IFileManagerService>(),
+                provider.GetRequiredService<IAttachmentsHealthService>(),
+                provider.GetRequiredService<ICurrentUserSession>(),
+                provider.GetService<ILoggingService>(),
+                provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<IPrintService>(provider =>
             new PrintService(
                 provider.GetRequiredService<ICaseService>(),
@@ -257,7 +273,9 @@ public partial class App : WpfApplication
                 provider.GetRequiredService<IFileManagerService>(),
                 provider.GetRequiredService<ISettingsService>(),
                 provider.GetRequiredService<IDatabaseMaintenanceService>(),
-                provider
+                provider,
+                provider.GetRequiredService<IAttachmentsHealthService>(),
+                provider.GetRequiredService<ISupportBundleService>()
             ));
         services.AddTransient<AdvancedSearchWindow>();
         services.AddTransient<PendingCorrespondencesWindow>();

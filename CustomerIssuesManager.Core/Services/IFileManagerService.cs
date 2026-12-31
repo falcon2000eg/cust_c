@@ -30,6 +30,17 @@ namespace CustomerIssuesManager.Core.Services
         bool TryOpenCaseFolder(int caseId, out string? errorMessage);
         FileInfo? GetFileInfo(string filePath);
         Task<string> CopyAttachmentAsync(string sourcePath, int caseId);
+        Task<string> CopyFileToCaseFolderAsync(
+            string sourcePath,
+            int caseId,
+            IProgress<long>? bytesProgress = null,
+            CancellationToken cancellationToken = default);
+        Task<AttachmentBatchCopyResult> CopyFilesToCaseFolderAsync(
+            int caseId,
+            IReadOnlyList<string> sourcePaths,
+            IProgress<AttachmentCopyProgressInfo>? progress = null,
+            CancellationToken cancellationToken = default,
+            bool rollbackCopiedOnCancel = true);
         
         // New methods from Python version
         string GetFileType(string fileName);

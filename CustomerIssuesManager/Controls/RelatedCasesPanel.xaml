@@ -1,0 +1,127 @@
+<UserControl x:Class="CustomerIssuesManager.Controls.RelatedCasesPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FlowDirection="RightToLeft"
+             FontFamily="{StaticResource AppFontFamily}"
+             FontSize="{StaticResource FontSizeBody}">
+    <Border Background="{StaticResource SurfaceCardBrush}"
+            BorderBrush="{StaticResource BorderSubtleBrush}"
+            BorderThickness="1"
+            CornerRadius="6"
+            Padding="8,5">
+        <Expander x:Name="RelatedCasesExpander"
+                  IsExpanded="False"
+                  Foreground="{StaticResource TextPrimaryBrush}"
+                  AutomationProperties.Name="لوحة الشكاوى المرتبطة">
+            <Expander.Header>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppCompactIconPathStyle}"
+                          Data="{StaticResource IconRelatedCasesGeometry}"
+                          Fill="{StaticResource PrimaryBrush}"
+                          Margin="0,0,6,0"/>
+                    <TextBlock Text="الشكاوى المرتبطة"
+                               Style="{StaticResource CardTitleTextStyle}"
+                               FontSize="{StaticResource FontSizeBodyCompact}"
+                               VerticalAlignment="Center"/>
+                    <Border x:Name="CountBadgeBorder"
+                            Background="{StaticResource SecondaryBrush}"
+                            CornerRadius="10"
+                            Padding="7,1"
+                            Margin="8,0,0,0"
+                            VerticalAlignment="Center">
+                        <TextBlock x:Name="CountBadgeTextBlock"
+                                   Text="0"
+                                   Style="{StaticResource CompactBadgeTextStyle}"/>
+                    </Border>
+                    <TextBlock x:Name="SummaryHintTextBlock"
+                               Text=""
+                               Style="{StaticResource CaptionTextStyle}"
+                               Margin="8,0,0,0"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </Expander.Header>
+
+            <Grid Margin="0,6,0,2">
+                <DataGrid x:Name="RelatedCasesDataGrid"
+                          Style="{StaticResource AppDataGridStyle}"
+                          MaxHeight="165"
+                          HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Auto"
+                          AutomationProperties.Name="جدول الشكاوى المرتبطة"
+                          PreviewKeyDown="RelatedCasesDataGrid_PreviewKeyDown"
+                          MouseDoubleClick="RelatedCasesDataGrid_MouseDoubleClick">
+                    <DataGrid.ContextMenu>
+                        <ContextMenu FlowDirection="RightToLeft">
+                            <MenuItem Header="فتح الشكوى المرتبطة" Click="OpenRelatedCaseMenuItem_Click">
+                                <MenuItem.Icon>
+                                    <Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconViewGeometry}"/>
+                                </MenuItem.Icon>
+                            </MenuItem>
+                        </ContextMenu>
+                    </DataGrid.ContextMenu>
+                    <DataGrid.RowDetailsTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource AppRowDetailsBorderStyle}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource CompactBodyTextStyle}" TextWrapping="Wrap">
+                                        <Run Text="العميل: " FontWeight="Bold"/>
+                                        <Run Text="{Binding CustomerName, Mode=OneWay}"/>
+                                        <Run Text="  |  رقم المشترك: " FontWeight="Bold"/>
+                                        <Run Text="{Binding SubscriberNumber, TargetNullValue='—', Mode=OneWay}"/>
+                                        <Run Text="  |  الهاتف: " FontWeight="Bold"/>
+                                        <Run Text="{Binding Phone, TargetNullValue='—', Mode=OneWay}"/>
+                                    </TextBlock>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </DataGrid.RowDetailsTemplate>
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="رقم الشكوى"
+                                            Binding="{Binding DisplayNumber}"
+                                            Width="118"
+                                            MinWidth="110"
+                                            ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="التاريخ"
+                                            Binding="{Binding FormattedDate}"
+                                            Width="100"
+                                            MinWidth="95"
+                                            ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="موضوع الشكوى"
+                                            Binding="{Binding SubjectDisplay}"
+                                            Width="*"
+                                            MinWidth="160"
+                                            ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                        <DataGridTemplateColumn Header="حالة الشكوى" Width="110" MinWidth="102">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border Background="{Binding Status, Converter={StaticResource StatusToColorConverter}}"
+                                            CornerRadius="8"
+                                            Padding="7,1.5"
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Status}"
+                                                   Style="{StaticResource CompactBadgeTextStyle}"/>
+                                    </Border>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="سبب الارتباط"
+                                            Binding="{Binding MatchReasonArabic}"
+                                            Width="135"
+                                            MinWidth="125"
+                                            ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <TextBlock x:Name="EmptyStateTextBlock"
+                           Text="لا توجد شكاوى أخرى مرتبطة بنفس رقم المشترك أو رقم الهاتف."
+                           Style="{StaticResource CaptionTextStyle}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           Margin="0,12"
+                           Visibility="Visible"/>
+            </Grid>
+        </Expander>
+    </Border>
+</UserControl>

@@ -29,6 +29,20 @@
                 </StackPanel>
             </Button>
 
+            <Button x:Name="PasteClipboardImageButton"
+                    Style="{StaticResource AccentButtonStyle}"
+                    IsEnabled="False"
+                    ToolTipService.ShowOnDisabled="True"
+                    Margin="0,2,8,2"
+                    AutomationProperties.Name="لصق صورة من الحافظة"
+                    ToolTip="اختر شكوى من القائمة أولاً للصق صورة من الحافظة (Ctrl+V)"
+                    Click="PasteClipboardImageButton_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconPasteImageGeometry}" Margin="0,0,6,0"/>
+                    <TextBlock Text="لصق صورة من الحافظة" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
             <Button x:Name="OpenAttachmentFileButton"
                     Style="{StaticResource SuccessButtonStyle}"
                     IsEnabled="False"
@@ -128,16 +142,23 @@
             </Button>
         </WrapPanel>
 
-        <Grid Grid.Row="1">
-            <DataGrid x:Name="AttachmentsDataGrid"
-                      Style="{StaticResource AppDataGridStyle}"
-                      HorizontalScrollBarVisibility="Auto"
-                      AllowDrop="True"
-                      PreviewDragOver="AttachmentsDropTarget_PreviewDragOver"
-                      Drop="AttachmentsDropTarget_Drop"
-                      PreviewKeyDown="AttachmentsDataGrid_PreviewKeyDown"
-                      SelectionChanged="AttachmentsDataGrid_SelectionChanged"
-                      MouseDoubleClick="AttachmentsDataGrid_MouseDoubleClick">
+        <Border Grid.Row="1"
+                x:Name="AttachmentsDropBorder"
+                BorderThickness="2"
+                BorderBrush="Transparent"
+                CornerRadius="4">
+            <Grid>
+                <DataGrid x:Name="AttachmentsDataGrid"
+                          Style="{StaticResource AppDataGridStyle}"
+                          HorizontalScrollBarVisibility="Auto"
+                          AllowDrop="True"
+                          PreviewDragEnter="AttachmentsDropTarget_PreviewDragEnter"
+                          PreviewDragOver="AttachmentsDropTarget_PreviewDragOver"
+                          DragLeave="AttachmentsDropTarget_DragLeave"
+                          Drop="AttachmentsDropTarget_Drop"
+                          PreviewKeyDown="AttachmentsDataGrid_PreviewKeyDown"
+                          SelectionChanged="AttachmentsDataGrid_SelectionChanged"
+                          MouseDoubleClick="AttachmentsDataGrid_MouseDoubleClick">
                 <DataGrid.ContextMenu>
                     <ContextMenu FlowDirection="RightToLeft">
                         <MenuItem Header="فتح الملف" Click="OpenAttachmentFileButton_Click">
@@ -181,7 +202,9 @@
             <Border x:Name="AttachmentsEmptyStatePanel"
                     Style="{StaticResource EmptyStateOverlayStyle}"
                     AllowDrop="True"
+                    PreviewDragEnter="AttachmentsDropTarget_PreviewDragEnter"
                     PreviewDragOver="AttachmentsDropTarget_PreviewDragOver"
+                    DragLeave="AttachmentsDropTarget_DragLeave"
                     Drop="AttachmentsDropTarget_Drop"
                     Margin="1,28,1,1">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -196,6 +219,7 @@
                                Style="{StaticResource EmptyStateHintStyle}"/>
                 </StackPanel>
             </Border>
-        </Grid>
+            </Grid>
+        </Border>
     </Grid>
 </UserControl>

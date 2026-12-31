@@ -80,7 +80,7 @@ public sealed class CaseAttachmentsViewModel : ViewModelBase
         : "اختر شكوى من القائمة لعرض مرفقاتها";
 
     public string EmptyStateHint => _hasSelectedCase
-        ? "يمكنك إضافة ملفات من زر «إضافة مرفق» بالأعلى أو سحبها وإفلاتها هنا مباشرة."
+        ? "يمكنك إضافة ملفات من زر «إضافة مرفق» أو سحبها وإفلاتها هنا مباشرة أو لصق صورة من الحافظة (Ctrl+V)."
         : string.Empty;
 
     public void LoadFromCase(Case? caseData)

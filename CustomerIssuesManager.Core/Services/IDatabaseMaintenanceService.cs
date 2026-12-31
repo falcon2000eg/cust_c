@@ -41,6 +41,31 @@ public sealed class DatabaseMaintenanceResult
     public TimeSpan Duration { get; init; }
 }
 
+public sealed class SqliteWalCheckpointResult
+{
+    public int BusyFrames { get; init; }
+    public int LogFrames { get; init; }
+    public int CheckpointedFrames { get; init; }
+    public long SizeBeforeBytes { get; init; }
+    public long SizeAfterBytes { get; init; }
+    public long WalSizeBeforeBytes { get; init; }
+    public long WalSizeAfterBytes { get; init; }
+    public TimeSpan Duration { get; init; }
+}
+
+public sealed class SqliteVacuumResult
+{
+    public long SizeBeforeBytes { get; init; }
+    public long SizeAfterBytes { get; init; }
+    public long ReclaimedBytes { get; init; }
+    public TimeSpan Duration { get; init; }
+}
+
+public sealed class SqliteOptimizeResult
+{
+    public TimeSpan Duration { get; init; }
+}
+
 public interface IDatabaseMaintenanceService
 {
     Task<DatabaseMaintenanceStats> GetMaintenanceStatsAsync(
@@ -50,4 +75,10 @@ public interface IDatabaseMaintenanceService
     Task<DatabaseMaintenanceResult> RunMaintenanceAsync(
         DatabaseMaintenanceOptions? options = null,
         CancellationToken cancellationToken = default);
+
+    Task<SqliteWalCheckpointResult> RunWalCheckpointAsync(CancellationToken cancellationToken = default);
+
+    Task<SqliteVacuumResult> RunVacuumAsync(CancellationToken cancellationToken = default);
+
+    Task<SqliteOptimizeResult> RunOptimizeAsync(CancellationToken cancellationToken = default);
 }
