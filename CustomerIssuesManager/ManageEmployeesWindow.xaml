@@ -66,6 +66,14 @@
                         Margin="0,2,8,2"
                         ToolTip="اختر موظفاً من الجدول لتعيين كلمة مرور مؤقتة وإلغاء أي قفل مؤقت"
                         Click="ResetPassword_Click"/>
+                <Button x:Name="UnlockEmployeeActionButton"
+                        Content="🔓 فك القفل"
+                        Style="{StaticResource AccentButtonStyle}"
+                        IsEnabled="False"
+                        ToolTipService.ShowOnDisabled="True"
+                        Margin="0,2,8,2"
+                        ToolTip="اختر موظفاً مقفولاً أو لديه محاولات دخول فاشلة لإلغاء القفل المؤقت"
+                        Click="UnlockEmployee_Click"/>
                 <Button x:Name="DeleteEmployeeActionButton"
                         Content="🗑 إيقاف الحساب"
                         Style="{StaticResource DangerButtonStyle}"

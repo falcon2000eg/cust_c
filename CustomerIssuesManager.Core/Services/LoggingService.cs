@@ -9,28 +9,35 @@ namespace CustomerIssuesManager.Core.Services
     public class LoggingService : ILoggingService
     {
         public const int DefaultRetentionDays = 30;
+        public const int ExtendedRetentionDays = 60;
         private const string LogFilePrefix = "app-";
         private const string LogFileExtension = ".log";
 
         private readonly string _logDirectory;
         private readonly int _retentionDays;
+        private readonly int _extendedRetentionDays;
         private readonly Func<DateTime> _nowProvider;
         private readonly object _lockObject = new();
+        private readonly int _startupRotatedLogFilesCount;
 
         public LoggingService()
-            : this(DatabasePathResolver.LogsPath, DefaultRetentionDays, null)
+            : this(DatabasePathResolver.LogsPath, DefaultRetentionDays, null, ExtendedRetentionDays)
         {
         }
 
         public LoggingService(
             string logDirectory,
             int retentionDays = DefaultRetentionDays,
-            Func<DateTime>? nowProvider = null)
+            Func<DateTime>? nowProvider = null,
+            int extendedRetentionDays = ExtendedRetentionDays)
         {
             _logDirectory = string.IsNullOrWhiteSpace(logDirectory)
                 ? DatabasePathResolver.LogsPath
                 : Path.GetFullPath(logDirectory);
             _retentionDays = retentionDays > 0 ? retentionDays : DefaultRetentionDays;
+            _extendedRetentionDays = extendedRetentionDays >= _retentionDays
+                ? extendedRetentionDays
+                : Math.Max(_retentionDays, ExtendedRetentionDays);
             _nowProvider = nowProvider ?? (() => DateTime.Now);
 
             try
@@ -42,10 +49,10 @@ namespace CustomerIssuesManager.Core.Services
                 System.Diagnostics.Debug.WriteLine($"Failed to create log directory '{_logDirectory}': {ex.Message}");
             }
 
-            // Automatic safe startup rotation (never blocks startup on error)
+            // Automatic safe startup rotation (never blocks startup or crashes on locked log files)
             try
             {
-                CleanupOldLogs(_retentionDays);
+                _startupRotatedLogFilesCount = CleanupOldLogs(_retentionDays, _extendedRetentionDays);
             }
             catch (Exception ex)
             {
@@ -55,6 +62,8 @@ namespace CustomerIssuesManager.Core.Services
 
         public string LogDirectory => _logDirectory;
 
+        public int StartupRotatedLogFilesCount => _startupRotatedLogFilesCount;
+
         public string GetCurrentLogFilePath()
         {
             var now = _nowProvider();
@@ -63,7 +72,18 @@ namespace CustomerIssuesManager.Core.Services
 
         public int CleanupOldLogs(int retentionDays = DefaultRetentionDays)
         {
+            var effectiveOperational = retentionDays > 0 ? retentionDays : DefaultRetentionDays;
+            var effectiveExtended = Math.Max(effectiveOperational, _extendedRetentionDays);
+            return CleanupOldLogs(effectiveOperational, effectiveExtended);
+        }
+
+        public int CleanupOldLogs(int retentionDays, int extendedRetentionDays)
+        {
             var effectiveRetention = retentionDays > 0 ? retentionDays : DefaultRetentionDays;
+            var effectiveExtendedRetention = extendedRetentionDays >= effectiveRetention
+                ? extendedRetentionDays
+                : Math.Max(effectiveRetention, ExtendedRetentionDays);
+
             int deletedCount = 0;
 
             try
@@ -74,27 +94,25 @@ namespace CustomerIssuesManager.Core.Services
                 }
 
                 var now = _nowProvider();
-                var cutoffDate = now.Date.AddDays(-effectiveRetention);
-                var cutoffUtc = now.ToUniversalTime().AddDays(-effectiveRetention);
+                var operationalCutoffDate = now.Date.AddDays(-effectiveRetention);
+                var operationalCutoffUtc = now.ToUniversalTime().AddDays(-effectiveRetention);
+                var extendedCutoffDate = now.Date.AddDays(-effectiveExtendedRetention);
+                var extendedCutoffUtc = now.ToUniversalTime().AddDays(-effectiveExtendedRetention);
 
-                foreach (var file in new DirectoryInfo(_logDirectory).EnumerateFiles($"{LogFilePrefix}*{LogFileExtension}"))
+                foreach (var file in new DirectoryInfo(_logDirectory).EnumerateFiles($"*{LogFileExtension}"))
                 {
                     try
                     {
-                        bool isExpired = false;
                         var stem = Path.GetFileNameWithoutExtension(file.Name);
-                        if (stem.StartsWith(LogFilePrefix, StringComparison.OrdinalIgnoreCase))
+                        var isOperationalAppLog = stem.StartsWith(LogFilePrefix, StringComparison.OrdinalIgnoreCase);
+
+                        var cutoffDate = isOperationalAppLog ? operationalCutoffDate : extendedCutoffDate;
+                        var cutoffUtc = isOperationalAppLog ? operationalCutoffUtc : extendedCutoffUtc;
+
+                        bool isExpired = false;
+                        if (TryExtractDateFromLogStem(stem, isOperationalAppLog, out var fileDate))
                         {
-                            var datePart = stem[LogFilePrefix.Length..];
-                            if (DateTime.TryParseExact(
-                                    datePart,
-                                    "yyyy-MM-dd",
-                                    CultureInfo.InvariantCulture,
-                                    DateTimeStyles.None,
-                                    out var fileDate))
-                            {
-                                isExpired = fileDate.Date < cutoffDate;
-                            }
+                            isExpired = fileDate.Date < cutoffDate;
                         }
 
                         if (!isExpired && file.LastWriteTimeUtc < cutoffUtc)
@@ -108,6 +126,11 @@ namespace CustomerIssuesManager.Core.Services
                             deletedCount++;
                         }
                     }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // Locked or protected log file: skip safely without crashing startup
+                        System.Diagnostics.Debug.WriteLine($"Skipped locked expired log file '{file.Name}': {ex.Message}");
+                    }
                     catch (Exception ex)
                     {
                         System.Diagnostics.Debug.WriteLine($"Failed to delete expired log file '{file.Name}': {ex.Message}");
@@ -120,6 +143,46 @@ namespace CustomerIssuesManager.Core.Services
             }
 
             return deletedCount;
+        }
+
+        private static bool TryExtractDateFromLogStem(string stem, bool isOperationalAppLog, out DateTime parsedDate)
+        {
+            parsedDate = default;
+            if (string.IsNullOrWhiteSpace(stem))
+            {
+                return false;
+            }
+
+            if (isOperationalAppLog && stem.Length > LogFilePrefix.Length)
+            {
+                var datePart = stem[LogFilePrefix.Length..];
+                if (DateTime.TryParseExact(
+                        datePart,
+                        "yyyy-MM-dd",
+                        CultureInfo.InvariantCulture,
+                        DateTimeStyles.None,
+                        out parsedDate))
+                {
+                    return true;
+                }
+            }
+
+            // Support trailing yyyy-MM-dd for extended diagnostic/crash logs (e.g., crash-2026-10-01.log)
+            if (stem.Length >= 10)
+            {
+                var tail = stem[^10..];
+                if (DateTime.TryParseExact(
+                        tail,
+                        "yyyy-MM-dd",
+                        CultureInfo.InvariantCulture,
+                        DateTimeStyles.None,
+                        out parsedDate))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         public void LogDebug(string message) => Log(LogLevel.Debug, message);

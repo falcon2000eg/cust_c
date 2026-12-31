@@ -52,6 +52,65 @@ public sealed class BackupManifest
     public List<string> MissingAttachments { get; init; } = new();
 }
 
+public sealed class FullBackupEstimate
+{
+    public string DatabasePath { get; init; } = string.Empty;
+    public long DatabaseSizeBytes { get; init; }
+    public string AttachmentsDirectory { get; init; } = string.Empty;
+    public int AttachmentFileCount { get; init; }
+    public long AttachmentsTotalSizeBytes { get; init; }
+    public long TotalEstimatedSizeBytes => DatabaseSizeBytes + AttachmentsTotalSizeBytes;
+    public int ExcludedFilesCount { get; init; }
+}
+
+public sealed class FullBackupProgressInfo
+{
+    public string StageMessage { get; init; } = string.Empty;
+    public int ProcessedFiles { get; init; }
+    public int TotalFiles { get; init; }
+    public long ProcessedBytes { get; init; }
+    public long TotalBytes { get; init; }
+    public double Percentage { get; init; }
+    public bool IsIndeterminate { get; init; }
+}
+
+public sealed class AutomaticBackupResult
+{
+    public bool Created { get; init; }
+    public bool Skipped { get; init; }
+    public string? BackupFilePath { get; init; }
+    public string? VerifiedExistingBackupPath { get; init; }
+    public string? SkipReason { get; init; }
+    public bool SecondaryCopyAttempted { get; init; }
+    public bool SecondaryCopySucceeded { get; init; }
+    public string? SecondaryCopyPath { get; init; }
+    public string? SecondaryCopyError { get; init; }
+
+    public static AutomaticBackupResult SkippedResult(string? existingBackupPath, string reason) => new()
+    {
+        Created = false,
+        Skipped = true,
+        VerifiedExistingBackupPath = existingBackupPath,
+        SkipReason = reason
+    };
+
+    public static AutomaticBackupResult CreatedResult(
+        string backupFilePath,
+        bool secondaryAttempted = false,
+        bool secondarySucceeded = false,
+        string? secondaryPath = null,
+        string? secondaryError = null) => new()
+    {
+        Created = true,
+        Skipped = false,
+        BackupFilePath = backupFilePath,
+        SecondaryCopyAttempted = secondaryAttempted,
+        SecondaryCopySucceeded = secondarySucceeded,
+        SecondaryCopyPath = secondaryPath,
+        SecondaryCopyError = secondaryError
+    };
+}
+
 public sealed class FullBackupResult
 {
     public string ZipFilePath { get; init; } = string.Empty;
@@ -68,13 +127,16 @@ public sealed class BackupHealthStatus
 {
     public bool HasWarning { get; init; }
     public bool IsStale { get; init; }
+    public bool IsSecondaryStale { get; init; }
     public bool HasPrimaryFailure { get; init; }
     public bool HasSecondaryFailure { get; init; }
     public bool SecondaryFolderConfigured { get; init; }
     public DateTime? LastSuccessfulBackupUtc { get; init; }
     public DateTime? LastSecondaryBackupUtc { get; init; }
+    public int? DaysSinceLastSecondaryBackup { get; init; }
     public string? LastPrimaryError { get; init; }
     public string? LastSecondaryError { get; init; }
+    public string? ExternalBackupReminderMessage { get; init; }
     public string? WarningMessage { get; init; }
 }
 
@@ -144,8 +206,18 @@ public interface IBackupService
     string GetBackupDirectory();
     Task CreateBackupAsync();
     Task CreateAutomaticBackupAsync();
+    Task<AutomaticBackupResult> CreateStartupBackupIfNeededAsync(CancellationToken cancellationToken = default);
+    Task<AutomaticBackupResult> CreateExitBackupIfChangedAsync(
+        IProgress<string>? progress = null,
+        CancellationToken cancellationToken = default);
+    bool HasDatabaseChangedSinceLastBackup();
+    Task<FullBackupEstimate> EstimateFullBackupAsync(CancellationToken cancellationToken = default);
     Task<FullBackupResult> CreateFullBackupAsync(
         string? destinationZipPath = null,
+        CancellationToken cancellationToken = default);
+    Task<FullBackupResult> CreateFullBackupAsync(
+        string? destinationZipPath,
+        IProgress<FullBackupProgressInfo>? progress,
         CancellationToken cancellationToken = default);
     Task<string> CreatePreMigrationBackupAsync(string databasePath, string? backupDirectory = null);
     Task<string> CreatePreMaintenanceBackupAsync(

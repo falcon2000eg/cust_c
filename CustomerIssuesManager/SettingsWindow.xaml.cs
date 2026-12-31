@@ -594,8 +594,9 @@ namespace CustomerIssuesManager
             if (_isBackupOrRestoreInProgress)
                 return;
 
-            FullBackupResult? fullResult = null;
-            Exception? backupException = null;
+            // Step 1: Pre-flight size & file count estimation before zipping attachments
+            FullBackupEstimate? estimate = null;
+            Exception? estimateException = null;
             _isBackupOrRestoreInProgress = true;
             SetActionButtonsEnabled(false);
 
@@ -603,8 +604,82 @@ namespace CustomerIssuesManager
             {
                 using (BusyScope.Enter())
                 {
-                    fullResult = await _backupService.CreateFullBackupAsync();
+                    estimate = await _backupService.EstimateFullBackupAsync();
                 }
+            }
+            catch (Exception ex)
+            {
+                estimateException = ex;
+            }
+            finally
+            {
+                if (IsLoaded)
+                {
+                    SetActionButtonsEnabled(true);
+                }
+                _isBackupOrRestoreInProgress = false;
+            }
+
+            if (!IsLoaded)
+                return;
+
+            if (estimateException != null || estimate == null)
+            {
+                WpfMessageBox.Show(
+                    $"تعذر حساب حجم النسخة الكاملة قبل البدء:\n{estimateException?.Message}",
+                    "خطأ في النسخ الاحتياطي",
+                    WpfMessageBoxButton.OK,
+                    WpfMessageBoxImage.Error);
+                return;
+            }
+
+            var secondaryFolder = _settingsService.GetSecondaryBackupFolder()?.Trim();
+            var secondaryNote = !string.IsNullOrWhiteSpace(secondaryFolder)
+                ? $"\n• المسار الخارجي الثانوي: {secondaryFolder}"
+                : string.Empty;
+
+            var confirmMessage =
+                "سيتم إنشاء «نسخة كاملة تشمل المرفقات (ZIP)» تضم قاعدة البيانات وجميع المرفقات المدارة (دون تضمين أي ملفات إعدادات أو أسرار).\n\n" +
+                $"• حجم قاعدة البيانات: {FileManagerService.FormatFileSizeBytes(estimate.DatabaseSizeBytes)}\n" +
+                $"• عدد ملفات المرفقات: {estimate.AttachmentFileCount:N0}\n" +
+                $"• إجمالي حجم المرفقات: {FileManagerService.FormatFileSizeBytes(estimate.AttachmentsTotalSizeBytes)}\n" +
+                $"• الحجم التقديري الإجمالي قبل الضغط: {FileManagerService.FormatFileSizeBytes(estimate.TotalEstimatedSizeBytes)}\n" +
+                $"• مجلد الحفظ: {_backupService.GetBackupDirectory()}{secondaryNote}\n\n" +
+                "هل ترغب في المتابعة الآن؟";
+
+            var confirmed = ArabicConfirmDialog.Confirm(
+                this,
+                "تأكيد إنشاء نسخة كاملة تشمل المرفقات",
+                confirmMessage,
+                confirmButtonText: "نعم، بدء النسخ الكامل",
+                cancelButtonText: "إلغاء",
+                tone: ArabicConfirmTone.Info,
+                isDestructive: false);
+
+            if (!confirmed)
+                return;
+
+            // Step 2: Run full backup inside modal progress dialog with safe cancellation
+            FullBackupResult? fullResult = null;
+            Exception? backupException = null;
+            bool wasCancelled = false;
+
+            _isBackupOrRestoreInProgress = true;
+            SetActionButtonsEnabled(false);
+
+            try
+            {
+                var progressDialog = new BackupProgressDialog(
+                    "🗜 إنشاء نسخة كاملة تشمل المرفقات (ZIP)",
+                    (progress, token) => _backupService.CreateFullBackupAsync(destinationZipPath: null, progress, token))
+                {
+                    Owner = this
+                };
+
+                progressDialog.ShowDialog();
+                wasCancelled = progressDialog.WasCancelled;
+                fullResult = progressDialog.Result;
+                backupException = progressDialog.BackupException;
             }
             catch (Exception ex)
             {
@@ -624,10 +699,19 @@ namespace CustomerIssuesManager
 
             RefreshBackupHealthSummary();
 
+            if (wasCancelled)
+            {
+                _notificationService.ShowNotification(
+                    "تم إلغاء إنشاء النسخة الكاملة وحذف الملفات المؤقتة بأمان مع الإبقاء على النسخ السابقة سليمة.",
+                    NotificationType.Warning);
+                await RefreshMaintenanceStatsAsync(showErrorNotification: false);
+                return;
+            }
+
             if (backupException != null)
             {
                 WpfMessageBox.Show(
-                    $"فشل إنشاء النسخة الاحتياطية الكاملة (ZIP):\n{backupException.Message}",
+                    $"فشل إنشاء النسخة الكاملة التي تشمل المرفقات (ZIP):\n{backupException.Message}",
                     "خطأ في النسخ الاحتياطي",
                     WpfMessageBoxButton.OK,
                     WpfMessageBoxImage.Error);
@@ -639,16 +723,16 @@ namespace CustomerIssuesManager
             if (fullResult != null)
             {
                 var message =
-                    "تم إنشاء النسخة الاحتياطية الكاملة (ZIP) والتحقق من سلامتها بنجاح!\n\n" +
+                    "تم إنشاء «نسخة كاملة تشمل المرفقات (ZIP)» والتحقق من سلامتها بنجاح.\n\n" +
                     $"• اسم الملف: {Path.GetFileName(fullResult.ZipFilePath)}\n" +
-                    $"• الحجم: {FileManagerService.FormatFileSizeBytes(fullResult.SizeBytes)}\n" +
-                    $"• عدد المرفقات المضمّنة: {fullResult.AttachmentCount}";
+                    $"• الحجم النهائي: {FileManagerService.FormatFileSizeBytes(fullResult.SizeBytes)}\n" +
+                    $"• عدد المرفقات المضمّنة: {fullResult.AttachmentCount:N0}";
 
                 if (fullResult.SecondaryCopyAttempted)
                 {
                     message += fullResult.SecondaryCopySucceeded
-                        ? $"\n• النسخة الثانية: تم النسخ بنجاح إلى ({Path.GetDirectoryName(fullResult.SecondaryCopyPath)})"
-                        : $"\n• تنبيه النسخة الثانية: {fullResult.SecondaryCopyError}";
+                        ? $"\n• المسار الخارجي الثانوي: تم النسخ والتحقق بنجاح إلى ({Path.GetDirectoryName(fullResult.SecondaryCopyPath)})"
+                        : $"\n• تنبيه المسار الخارجي الثانوي: {fullResult.SecondaryCopyError}";
                 }
 
                 if (fullResult.MissingAttachmentFiles.Count > 0)
@@ -660,7 +744,7 @@ namespace CustomerIssuesManager
                 WpfMessageBox.Show(
                     message,
                     fullResult.MissingAttachmentFiles.Count > 0 || (fullResult.SecondaryCopyAttempted && !fullResult.SecondaryCopySucceeded)
-                        ? "تم النسخ مع تنبيهات"
+                        ? "تم إنشاء النسخة الكاملة مع تنبيهات"
                         : "تم إنشاء النسخة الكاملة بنجاح",
                     WpfMessageBoxButton.OK,
                     fullResult.MissingAttachmentFiles.Count > 0 || (fullResult.SecondaryCopyAttempted && !fullResult.SecondaryCopySucceeded)
@@ -781,7 +865,7 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            _notificationService.ShowNotification("تم إنشاء النسخة الاحتياطية بنجاح", NotificationType.Success);
+            _notificationService.ShowNotification("تم إنشاء نسخة قاعدة البيانات (.db) والتحقق من سلامتها بنجاح", NotificationType.Success);
             await RefreshMaintenanceStatsAsync(showErrorNotification: false);
         }
 

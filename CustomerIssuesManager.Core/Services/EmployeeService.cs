@@ -1,6 +1,7 @@
 using CustomerIssuesManager.Core.Data;
 using CustomerIssuesManager.Core.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
@@ -50,16 +51,19 @@ namespace CustomerIssuesManager.Core.Services
         private readonly AppDbContext? _sharedContext;
         private readonly ICurrentUserSession? _currentUserSession;
         private readonly IPasswordHasher _passwordHasher;
+        private readonly ILoggingService? _loggingService;
 
         [ActivatorUtilitiesConstructor]
         public EmployeeService(
             IDbContextFactory<AppDbContext> contextFactory,
             ICurrentUserSession currentUserSession,
-            IPasswordHasher? passwordHasher = null)
+            IPasswordHasher? passwordHasher = null,
+            ILoggingService? loggingService = null)
         {
             _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
             _currentUserSession = currentUserSession ?? throw new ArgumentNullException(nameof(currentUserSession));
             _passwordHasher = passwordHasher ?? new Pbkdf2PasswordHasher();
+            _loggingService = loggingService;
         }
 
         public EmployeeService(IDbContextFactory<AppDbContext> contextFactory)
@@ -71,11 +75,37 @@ namespace CustomerIssuesManager.Core.Services
         public EmployeeService(
             AppDbContext context,
             ICurrentUserSession? currentUserSession = null,
-            IPasswordHasher? passwordHasher = null)
+            IPasswordHasher? passwordHasher = null,
+            ILoggingService? loggingService = null)
         {
             _sharedContext = context ?? throw new ArgumentNullException(nameof(context));
             _currentUserSession = currentUserSession;
             _passwordHasher = passwordHasher ?? new Pbkdf2PasswordHasher();
+            _loggingService = loggingService;
+        }
+
+        private async Task RollbackTransactionSafelyAsync(
+            IDbContextTransaction? transaction,
+            Exception originalException,
+            string operationName)
+        {
+            if (transaction == null)
+            {
+                return;
+            }
+
+            try
+            {
+                await transaction.RollbackAsync();
+            }
+            catch (Exception rollbackEx)
+            {
+                _loggingService?.LogError($"Failed to rollback database transaction during {operationName}.", rollbackEx);
+                throw new AggregateException(
+                    $"فشل التراجع عن معاملة قاعدة البيانات أثناء {operationName}.",
+                    originalException,
+                    rollbackEx);
+            }
         }
 
         private ValueTask<DbContextLease> AcquireContextAsync()
@@ -217,20 +247,9 @@ namespace CustomerIssuesManager.Core.Services
 
                 return employee;
             }
-            catch
+            catch (Exception ex)
             {
-                if (transaction != null)
-                {
-                    try
-                    {
-                        await transaction.RollbackAsync();
-                    }
-                    catch
-                    {
-                        // Preserve original exception
-                    }
-                }
-
+                await RollbackTransactionSafelyAsync(transaction, ex, nameof(CreateEmployeeInternalAsync));
                 throw;
             }
         }
@@ -317,6 +336,8 @@ namespace CustomerIssuesManager.Core.Services
                     var originalCreatedDate = entry.Property(e => e.CreatedDate).OriginalValue;
                     var originalPasswordHash = entry.Property(e => e.PasswordHash).OriginalValue;
                     var originalMustChangePassword = entry.Property(e => e.MustChangePassword).OriginalValue;
+                    var originalFailedLoginAttempts = entry.Property(e => e.FailedLoginAttempts).OriginalValue;
+                    var originalLockoutEndUtc = entry.Property(e => e.LockoutEndUtc).OriginalValue;
 
                     existing.Name = employee.Name;
                     existing.Position = employee.Position;
@@ -330,6 +351,22 @@ namespace CustomerIssuesManager.Core.Services
                     entry.Property(e => e.PasswordHash).IsModified = false;
                     entry.Property(e => e.MustChangePassword).CurrentValue = originalMustChangePassword;
                     entry.Property(e => e.MustChangePassword).IsModified = false;
+
+                    var isReactivating = !oldIsActive && existing.IsActive;
+                    var lockoutClearedOnReactivation = false;
+                    if (isReactivating)
+                    {
+                        lockoutClearedOnReactivation = originalFailedLoginAttempts > 0 || originalLockoutEndUtc.HasValue;
+                        existing.FailedLoginAttempts = 0;
+                        existing.LockoutEndUtc = null;
+                    }
+                    else
+                    {
+                        entry.Property(e => e.FailedLoginAttempts).CurrentValue = originalFailedLoginAttempts;
+                        entry.Property(e => e.FailedLoginAttempts).IsModified = false;
+                        entry.Property(e => e.LockoutEndUtc).CurrentValue = originalLockoutEndUtc;
+                        entry.Property(e => e.LockoutEndUtc).IsModified = false;
+                    }
 
                     employee.CreatedDate = originalCreatedDate;
                     employee.Role = targetRole;
@@ -374,19 +411,35 @@ namespace CustomerIssuesManager.Core.Services
 
                     if (activeChanged)
                     {
+                        var activationNewValues = existing.IsActive && lockoutClearedOnReactivation
+                            ? JsonSerializer.Serialize(new
+                            {
+                                EmployeeId = existing.Id,
+                                existing.Name,
+                                existing.Position,
+                                existing.PerformanceNumber,
+                                Role = EmployeeRoles.Normalize(existing.Role),
+                                existing.IsActive,
+                                existing.MustChangePassword,
+                                LockoutCleared = true
+                            }, ReadableAuditJsonOptions)
+                            : newSnapshot;
+
                         context.AuditLogs.Add(new AuditLog
                         {
                             CaseId = null,
                             ActionType = existing.IsActive ? "تفعيل موظف" : "تعطيل موظف",
                             ActionDescription = existing.IsActive
-                                ? $"تم إعادة تفعيل حساب الموظف '{existing.Name}'"
+                                ? (lockoutClearedOnReactivation
+                                    ? $"تم إعادة تفعيل حساب الموظف '{existing.Name}' وإلغاء قفل تسجيل الدخول"
+                                    : $"تم إعادة تفعيل حساب الموظف '{existing.Name}'")
                                 : $"تم تعطيل حساب الموظف '{existing.Name}'",
                             PerformedById = actorId,
                             PerformedBy = null!,
                             PerformedByName = actorName,
                             Timestamp = now,
                             OldValues = oldSnapshot,
-                            NewValues = newSnapshot
+                            NewValues = activationNewValues
                         });
                     }
 
@@ -425,20 +478,9 @@ namespace CustomerIssuesManager.Core.Services
                         }
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
-                    if (transaction != null)
-                    {
-                        try
-                        {
-                            await transaction.RollbackAsync();
-                        }
-                        catch
-                        {
-                            // Preserve original exception
-                        }
-                    }
-
+                    await RollbackTransactionSafelyAsync(transaction, ex, nameof(UpdateEmployeeAsync));
                     throw;
                 }
             }
@@ -526,20 +568,9 @@ namespace CustomerIssuesManager.Core.Services
                         await transaction.CommitAsync();
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
-                    if (transaction != null)
-                    {
-                        try
-                        {
-                            await transaction.RollbackAsync();
-                        }
-                        catch
-                        {
-                            // Preserve original exception
-                        }
-                    }
-
+                    await RollbackTransactionSafelyAsync(transaction, ex, nameof(DeleteEmployeeAsync));
                     throw;
                 }
             }

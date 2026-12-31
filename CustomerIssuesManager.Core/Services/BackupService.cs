@@ -26,14 +26,31 @@ public class BackupService : IBackupService
     public const string ArchivedRestoreFolderPrefix = "Archived_Restore_";
     public const int CurrentManifestFormatVersion = 1;
     public const int StaleBackupWarningDays = 2;
+    public const int ExternalBackupReminderDays = 7;
+    public static readonly TimeSpan StartupBackupSkipWindow = TimeSpan.FromHours(6);
 
     private const int DefaultMaxBackupsToKeep = 10;
     private const int MinimumSqliteFileSizeBytes = 100;
     private const int MaxFileOperationRetries = 6;
+    private const int ZipCopyBufferSize = 81920;
     private static readonly byte[] SqliteHeaderMagic = Encoding.ASCII.GetBytes("SQLite format 3\0");
     private static readonly byte[] ZipHeaderMagic = { (byte)'P', (byte)'K', 0x03, 0x04 };
     private static readonly string[] RequiredCoreTables = { "Cases", "Employees", "IssueCategories" };
     private static readonly string[] SidecarSuffixes = { "-journal", "-wal", "-shm" };
+    private static readonly HashSet<string> ExcludedSensitiveFileNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "settings.json",
+        "appsettings.json",
+        "portable.mode",
+        ".env"
+    };
+    private static readonly HashSet<string> ExcludedSensitiveExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".key",
+        ".pem",
+        ".pfx",
+        ".p12"
+    };
 
     private static readonly JsonSerializerOptions ReadableAuditJsonOptions = new()
     {
@@ -52,9 +69,11 @@ public class BackupService : IBackupService
     private readonly ICurrentUserSession? _currentUserSession;
     private readonly IDbContextFactory<AppDbContext>? _contextFactory;
     private readonly IFileManagerService? _fileManagerService;
+    private readonly TimeProvider _timeProvider;
     private readonly string? _explicitDatabasePath;
     private readonly string? _explicitAttachmentsDirectory;
     private readonly string _backupDirectory;
+    private string? _lastVerifiedBackupDbFingerprint;
 
     [ActivatorUtilitiesConstructor]
     public BackupService(
@@ -62,13 +81,15 @@ public class BackupService : IBackupService
         ISettingsService? settingsService = null,
         ILoggingService? loggingService = null,
         IDbContextFactory<AppDbContext>? contextFactory = null,
-        IFileManagerService? fileManagerService = null)
+        IFileManagerService? fileManagerService = null,
+        TimeProvider? timeProvider = null)
     {
         _currentUserSession = currentUserSession ?? throw new ArgumentNullException(nameof(currentUserSession));
         _settingsService = settingsService;
         _loggingService = loggingService;
         _contextFactory = contextFactory;
         _fileManagerService = fileManagerService;
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _backupDirectory = DatabasePathResolver.ResolveBackupsDirectory();
     }
 
@@ -80,7 +101,8 @@ public class BackupService : IBackupService
         ISettingsService? settingsService = null,
         IDbContextFactory<AppDbContext>? contextFactory = null,
         IFileManagerService? fileManagerService = null,
-        string? attachmentsDirectory = null)
+        string? attachmentsDirectory = null,
+        TimeProvider? timeProvider = null)
     {
         _explicitDatabasePath = databasePath;
         _backupDirectory = DatabasePathResolver.ResolveBackupsDirectory(backupDirectory);
@@ -89,6 +111,7 @@ public class BackupService : IBackupService
         _settingsService = settingsService;
         _contextFactory = contextFactory;
         _fileManagerService = fileManagerService;
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _explicitAttachmentsDirectory = string.IsNullOrWhiteSpace(attachmentsDirectory)
             ? null
             : Path.GetFullPath(attachmentsDirectory.Trim());
@@ -101,17 +124,21 @@ public class BackupService : IBackupService
         _currentUserSession?.EnsureAdmin();
         try
         {
-            var createdBackupPath = await CreateRegularBackupInternalAsync(fullIntegrityCheck: true);
+            var createdBackupPath = await CreateRegularBackupInternalAsync(CancellationToken.None);
             if (!string.IsNullOrWhiteSpace(createdBackupPath))
             {
-                var (secAttempted, secSucceeded, _, secError) = TryReplicateToSecondaryFolder(createdBackupPath);
-                _settingsService?.RecordBackupOutcome(
-                    primarySucceeded: true,
+                var (secAttempted, secSucceeded, _, secError) = TryReplicateToSecondaryFolder(createdBackupPath, CancellationToken.None);
+                await TryWriteBackupAuditAsync(ResolveDatabasePath(), createdBackupPath, mode: "يدوي (.db)");
+
+                var dbFingerprint = CaptureActiveDatabaseFingerprint();
+                RecordVerifiedBackupOutcome(
+                    dbFingerprint,
                     secondaryAttempted: secAttempted,
                     secondarySucceeded: secSucceeded,
                     secondaryError: secError);
 
-                await TryWriteBackupAuditAsync(ResolveDatabasePath(), createdBackupPath, mode: "يدوي (.db)");
+                // Prune old backups ONLY after the new backup has been verified and committed
+                CleanupOldBackupsInternal(_backupDirectory);
             }
         }
         catch (Exception ex)
@@ -126,15 +153,19 @@ public class BackupService : IBackupService
         // System startup/exit lifecycle backup; runs before login or on app exit and must not be blocked by RBAC.
         try
         {
-            var createdBackupPath = await CreateRegularBackupInternalAsync(fullIntegrityCheck: false);
+            var createdBackupPath = await CreateRegularBackupInternalAsync(CancellationToken.None);
             if (!string.IsNullOrWhiteSpace(createdBackupPath))
             {
-                var (secAttempted, secSucceeded, _, secError) = TryReplicateToSecondaryFolder(createdBackupPath);
-                _settingsService?.RecordBackupOutcome(
-                    primarySucceeded: true,
+                var (secAttempted, secSucceeded, _, secError) = TryReplicateToSecondaryFolder(createdBackupPath, CancellationToken.None);
+                var dbFingerprint = CaptureActiveDatabaseFingerprint();
+                RecordVerifiedBackupOutcome(
+                    dbFingerprint,
                     secondaryAttempted: secAttempted,
                     secondarySucceeded: secSucceeded,
                     secondaryError: secError);
+
+                // Prune old backups ONLY after the new backup has been verified and committed
+                CleanupOldBackupsInternal(_backupDirectory);
             }
         }
         catch (Exception ex)
@@ -144,8 +175,230 @@ public class BackupService : IBackupService
         }
     }
 
-    public async Task<FullBackupResult> CreateFullBackupAsync(
+    public async Task<AutomaticBackupResult> CreateStartupBackupIfNeededAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var dbPath = ResolveDatabasePath();
+        if (!File.Exists(dbPath) || new FileInfo(dbPath).Length == 0)
+        {
+            return AutomaticBackupResult.SkippedResult(null, "لا توجد قاعدة بيانات نشطة للنسخ الاحتياطي.");
+        }
+
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var recentCutoffUtc = nowUtc - StartupBackupSkipWindow;
+
+        var recentCandidates = GetAvailableBackups()
+            .Where(b => !b.IsSafetyBackup)
+            .Where(b => GetEffectiveBackupTimestampUtc(b) >= recentCutoffUtc)
+            .OrderByDescending(GetEffectiveBackupTimestampUtc)
+            .ToList();
+
+        foreach (var candidate in recentCandidates)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var validation = await ValidateBackupFileAsync(candidate.FullPath, cancellationToken);
+            if (validation.IsValid)
+            {
+                // Guardrail: Do NOT overwrite LastVerifiedBackupDbFingerprint when skipping startup backup
+                // so any edits made after that earlier backup are still detected on exit.
+                _loggingService?.LogInformation(
+                    $"Skipped automatic startup backup: verified valid backup '{candidate.FileName}' already exists within the last {StartupBackupSkipWindow.TotalHours:F0} hours.");
+                return AutomaticBackupResult.SkippedResult(
+                    candidate.FullPath,
+                    $"توجد نسخة احتياطية سليمة حديثة ({candidate.FileName}) خلال آخر {StartupBackupSkipWindow.TotalHours:F0} ساعات.");
+            }
+
+            _loggingService?.LogWarning(
+                $"Recent backup '{candidate.FileName}' failed integrity validation ({validation.ErrorMessage}); it will not satisfy the 6-hour startup skip window.");
+        }
+
+        try
+        {
+            var createdBackupPath = await CreateRegularBackupInternalAsync(cancellationToken);
+            if (string.IsNullOrWhiteSpace(createdBackupPath))
+            {
+                return AutomaticBackupResult.SkippedResult(null, "لا توجد قاعدة بيانات نشطة للنسخ الاحتياطي.");
+            }
+
+            var (secAttempted, secSucceeded, secPath, secError) = TryReplicateToSecondaryFolder(createdBackupPath, cancellationToken);
+            var dbFingerprint = CaptureActiveDatabaseFingerprint();
+            RecordVerifiedBackupOutcome(
+                dbFingerprint,
+                secondaryAttempted: secAttempted,
+                secondarySucceeded: secSucceeded,
+                secondaryError: secError);
+
+            // Prune old backups ONLY after the new backup has been verified and committed
+            CleanupOldBackupsInternal(_backupDirectory);
+
+            return AutomaticBackupResult.CreatedResult(
+                createdBackupPath,
+                secondaryAttempted: secAttempted,
+                secondarySucceeded: secSucceeded,
+                secondaryPath: secPath,
+                secondaryError: secError);
+        }
+        catch (OperationCanceledException)
+        {
+            _loggingService?.LogWarning("Automatic startup backup was cancelled; temporary files cleaned up.");
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _settingsService?.RecordBackupOutcome(primarySucceeded: false, primaryError: ex.Message);
+            throw;
+        }
+    }
+
+    public bool HasDatabaseChangedSinceLastBackup()
+    {
+        var dbPath = ResolveDatabasePath();
+        if (!File.Exists(dbPath) || new FileInfo(dbPath).Length == 0)
+        {
+            return false;
+        }
+
+        var lastFingerprint = _settingsService?.GetLastVerifiedBackupDbFingerprint()
+            ?? Volatile.Read(ref _lastVerifiedBackupDbFingerprint);
+
+        if (string.IsNullOrWhiteSpace(lastFingerprint))
+        {
+            return true;
+        }
+
+        if (!GetAvailableBackups().Any(b => !b.IsSafetyBackup))
+        {
+            return true;
+        }
+
+        var currentFingerprint = ComputeDatabaseChangeFingerprint(dbPath);
+        if (string.IsNullOrWhiteSpace(currentFingerprint))
+        {
+            return true;
+        }
+
+        return !string.Equals(currentFingerprint, lastFingerprint, StringComparison.Ordinal);
+    }
+
+    public async Task<AutomaticBackupResult> CreateExitBackupIfChangedAsync(
+        IProgress<string>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!HasDatabaseChangedSinceLastBackup())
+        {
+            _loggingService?.LogInformation("Skipped automatic exit backup: no database changes detected since last verified backup.");
+            return AutomaticBackupResult.SkippedResult(null, "لم تحدث تغييرات على البيانات منذ آخر نسخة احتياطية سليمة.");
+        }
+
+        try
+        {
+            progress?.Report("جاري إنشاء نسخة احتياطية لقاعدة البيانات والتحقق من سلامتها...");
+            var createdBackupPath = await CreateRegularBackupInternalAsync(cancellationToken);
+            if (string.IsNullOrWhiteSpace(createdBackupPath))
+            {
+                return AutomaticBackupResult.SkippedResult(null, "لا توجد قاعدة بيانات نشطة للنسخ الاحتياطي.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(_settingsService?.GetSecondaryBackupFolder()))
+            {
+                progress?.Report("جاري نسخ النسخة الاحتياطية إلى المسار الخارجي...");
+            }
+
+            var (secAttempted, secSucceeded, secPath, secError) = TryReplicateToSecondaryFolder(createdBackupPath, cancellationToken);
+            var dbFingerprint = CaptureActiveDatabaseFingerprint();
+            RecordVerifiedBackupOutcome(
+                dbFingerprint,
+                secondaryAttempted: secAttempted,
+                secondarySucceeded: secSucceeded,
+                secondaryError: secError);
+
+            progress?.Report("جاري تطبيق سياسة الاحتفاظ بالنسخ الاحتياطية...");
+            CleanupOldBackupsInternal(_backupDirectory);
+
+            _loggingService?.LogInformation($"Automatic exit backup completed and verified at '{createdBackupPath}'.");
+            return AutomaticBackupResult.CreatedResult(
+                createdBackupPath,
+                secondaryAttempted: secAttempted,
+                secondarySucceeded: secSucceeded,
+                secondaryPath: secPath,
+                secondaryError: secError);
+        }
+        catch (OperationCanceledException)
+        {
+            _loggingService?.LogWarning("Automatic exit backup was cancelled; temporary files cleaned up.");
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _settingsService?.RecordBackupOutcome(primarySucceeded: false, primaryError: ex.Message);
+            throw;
+        }
+    }
+
+    public Task<FullBackupEstimate> EstimateFullBackupAsync(CancellationToken cancellationToken = default)
+    {
+        return Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var dbPath = ResolveDatabasePath();
+            long dbSizeBytes = 0;
+            if (File.Exists(dbPath))
+            {
+                dbSizeBytes = new FileInfo(dbPath).Length;
+                var walPath = dbPath + "-wal";
+                if (File.Exists(walPath))
+                {
+                    try
+                    {
+                        dbSizeBytes += new FileInfo(walPath).Length;
+                    }
+                    catch
+                    {
+                        // Ignore transient WAL inspection error
+                    }
+                }
+            }
+
+            var attachmentsRoot = ResolveManagedAttachmentsDirectory();
+            var (eligibleFiles, excludedCount) = EnumerateEligibleAttachmentFiles(
+                attachmentsRoot,
+                targetZipPath: null,
+                tempZipPath: null,
+                cancellationToken);
+
+            long attachmentsTotalBytes = 0;
+            foreach (var item in eligibleFiles)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                attachmentsTotalBytes += item.SizeBytes;
+            }
+
+            return new FullBackupEstimate
+            {
+                DatabasePath = dbPath,
+                DatabaseSizeBytes = dbSizeBytes,
+                AttachmentsDirectory = attachmentsRoot,
+                AttachmentFileCount = eligibleFiles.Count,
+                AttachmentsTotalSizeBytes = attachmentsTotalBytes,
+                ExcludedFilesCount = excludedCount
+            };
+        }, cancellationToken);
+    }
+
+    public Task<FullBackupResult> CreateFullBackupAsync(
         string? destinationZipPath = null,
+        CancellationToken cancellationToken = default)
+    {
+        return CreateFullBackupAsync(destinationZipPath, progress: null, cancellationToken);
+    }
+
+    public async Task<FullBackupResult> CreateFullBackupAsync(
+        string? destinationZipPath,
+        IProgress<FullBackupProgressInfo>? progress,
         CancellationToken cancellationToken = default)
     {
         _currentUserSession?.EnsureAdmin();
@@ -153,22 +406,49 @@ public class BackupService : IBackupService
         try
         {
             var result = await Task.Run(
-                () => CreateFullZipBackupInternal(destinationZipPath, isSafetyBackup: false, cancellationToken),
+                () => CreateFullZipBackupInternal(destinationZipPath, isSafetyBackup: false, progress, cancellationToken),
                 cancellationToken);
 
-            var (secAttempted, secSucceeded, secPath, secError) = TryReplicateToSecondaryFolder(result.ZipFilePath);
-            _settingsService?.RecordBackupOutcome(
-                primarySucceeded: true,
-                secondaryAttempted: secAttempted,
-                secondarySucceeded: secSucceeded,
-                secondaryError: secError);
+            progress?.Report(new FullBackupProgressInfo
+            {
+                StageMessage = "جاري نسخ النسخة الكاملة إلى المسار الخارجي (إن وُجد)...",
+                ProcessedFiles = result.AttachmentCount + 1,
+                TotalFiles = result.AttachmentCount + 1,
+                ProcessedBytes = result.SizeBytes,
+                TotalBytes = Math.Max(1, result.SizeBytes),
+                Percentage = 96,
+                IsIndeterminate = false
+            });
+
+            var (secAttempted, secSucceeded, secPath, secError) = TryReplicateToSecondaryFolder(result.ZipFilePath, cancellationToken);
 
             await TryWriteBackupAuditAsync(
                 ResolveDatabasePath(),
                 result.ZipFilePath,
-                mode: "كامل (ZIP)",
+                mode: "نسخة كاملة تشمل المرفقات (ZIP)",
                 attachmentCount: result.AttachmentCount,
                 missingAttachmentsCount: result.MissingAttachmentFiles.Count);
+
+            var dbFingerprint = CaptureActiveDatabaseFingerprint();
+            RecordVerifiedBackupOutcome(
+                dbFingerprint,
+                secondaryAttempted: secAttempted,
+                secondarySucceeded: secSucceeded,
+                secondaryError: secError);
+
+            // Prune old backups ONLY after the new backup has been verified and committed
+            CleanupOldBackupsInternal(_backupDirectory);
+
+            progress?.Report(new FullBackupProgressInfo
+            {
+                StageMessage = "اكتمل إنشاء النسخة الكاملة والتحقق من سلامتها بنجاح.",
+                ProcessedFiles = result.AttachmentCount + 1,
+                TotalFiles = result.AttachmentCount + 1,
+                ProcessedBytes = result.SizeBytes,
+                TotalBytes = Math.Max(1, result.SizeBytes),
+                Percentage = 100,
+                IsIndeterminate = false
+            });
 
             return new FullBackupResult
             {
@@ -182,6 +462,11 @@ public class BackupService : IBackupService
                 SecondaryCopyError = secError
             };
         }
+        catch (OperationCanceledException)
+        {
+            _loggingService?.LogInformation("Full ZIP backup cancelled by user; temporary files cleaned up and existing backups preserved.");
+            throw;
+        }
         catch (Exception ex)
         {
             _settingsService?.RecordBackupOutcome(primarySucceeded: false, primaryError: ex.Message);
@@ -189,10 +474,12 @@ public class BackupService : IBackupService
         }
     }
 
-    private Task<string?> CreateRegularBackupInternalAsync(bool fullIntegrityCheck)
+    private Task<string?> CreateRegularBackupInternalAsync(CancellationToken cancellationToken)
     {
         return Task.Run<string?>(() =>
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             var dbPath = ResolveDatabasePath();
             if (!File.Exists(dbPath) || new FileInfo(dbPath).Length == 0)
             {
@@ -210,14 +497,220 @@ public class BackupService : IBackupService
                 counter++;
             }
 
-            CreateSqliteBackupFile(dbPath, backupPath, SqliteOpenMode.ReadWrite, fullIntegrityCheck);
+            // Always run full PRAGMA integrity_check on the .tmp file before atomic rename
+            CreateSqliteBackupFile(dbPath, backupPath, SqliteOpenMode.ReadWrite, cancellationToken);
             return backupPath;
-        });
+        }, cancellationToken);
+    }
+
+    private void RecordVerifiedBackupOutcome(
+        string? dbFingerprint,
+        bool secondaryAttempted,
+        bool secondarySucceeded,
+        string? secondaryError)
+    {
+        if (!string.IsNullOrWhiteSpace(dbFingerprint))
+        {
+            Volatile.Write(ref _lastVerifiedBackupDbFingerprint, dbFingerprint);
+        }
+
+        _settingsService?.RecordBackupOutcome(
+            primarySucceeded: true,
+            secondaryAttempted: secondaryAttempted,
+            secondarySucceeded: secondarySucceeded,
+            secondaryError: secondaryError,
+            verifiedDatabaseFingerprint: dbFingerprint);
+    }
+
+    private string? CaptureActiveDatabaseFingerprint()
+    {
+        SqliteConnection.ClearAllPools();
+        return ComputeDatabaseChangeFingerprint(ResolveDatabasePath());
+    }
+
+    internal static string? ComputeDatabaseChangeFingerprint(string databasePath)
+    {
+        if (string.IsNullOrWhiteSpace(databasePath) || !File.Exists(databasePath))
+        {
+            return null;
+        }
+
+        try
+        {
+            var dbInfo = new FileInfo(databasePath);
+            if (dbInfo.Length <= 0)
+            {
+                return null;
+            }
+
+            using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = new byte[ZipCopyBufferSize];
+
+            // 1. Stream-hash the entire SQLite .db file so writes in both rollback-journal and
+            //    post-checkpoint WAL mode (where header change_counter may stay unchanged) are always detected.
+            hasher.AppendData(BitConverter.GetBytes(dbInfo.Length));
+            using (var dbStream = new FileStream(databasePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, ZipCopyBufferSize))
+            {
+                int bytesRead;
+                while ((bytesRead = dbStream.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    hasher.AppendData(buffer, 0, bytesRead);
+                }
+            }
+
+            // 2. Include WAL frames when present (> 32-byte WAL header means at least one committed frame exists).
+            //    Treat missing or empty (<= 32 bytes) -wal files identically so read-only pooled connections never cause false positives.
+            var walPath = databasePath + "-wal";
+            long effectiveWalLength = 0;
+            if (File.Exists(walPath))
+            {
+                var walInfo = new FileInfo(walPath);
+                if (walInfo.Length > 32)
+                {
+                    effectiveWalLength = walInfo.Length;
+                }
+            }
+
+            hasher.AppendData(BitConverter.GetBytes(effectiveWalLength));
+            if (effectiveWalLength > 0)
+            {
+                using var walStream = new FileStream(walPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, ZipCopyBufferSize);
+                int bytesRead;
+                while ((bytesRead = walStream.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    hasher.AppendData(buffer, 0, bytesRead);
+                }
+            }
+
+            return "v2:" + Convert.ToHexString(hasher.GetHashAndReset()).ToLowerInvariant();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static DateTime GetEffectiveBackupTimestampUtc(BackupFileInfo backup)
+    {
+        return backup.LastWriteTimeUtc > backup.CreatedAtUtc
+            ? backup.LastWriteTimeUtc
+            : backup.CreatedAtUtc;
+    }
+
+    private sealed record EligibleAttachmentFile(string FullPath, string RelativePath, long SizeBytes);
+
+    private static bool IsExcludedSensitiveOrSystemFile(string fileName, string relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(fileName) || string.IsNullOrWhiteSpace(relativePath))
+        {
+            return true;
+        }
+
+        if (relativePath.StartsWith("..", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        var firstSegment = relativePath.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(firstSegment) &&
+            firstSegment.StartsWith(ArchivedRestoreFolderPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (IsTempBackupArtifact(fileName))
+        {
+            return true;
+        }
+
+        if (ExcludedSensitiveFileNames.Contains(fileName))
+        {
+            return true;
+        }
+
+        if (fileName.StartsWith("settings.json.", StringComparison.OrdinalIgnoreCase) ||
+            fileName.StartsWith("appsettings.", StringComparison.OrdinalIgnoreCase) ||
+            fileName.StartsWith(".env.", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var ext = Path.GetExtension(fileName);
+        if (!string.IsNullOrEmpty(ext) && ExcludedSensitiveExtensions.Contains(ext))
+        {
+            return true;
+        }
+
+        foreach (var suffix in SidecarSuffixes)
+        {
+            if (fileName.EndsWith(".db" + suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static (List<EligibleAttachmentFile> Files, int ExcludedCount) EnumerateEligibleAttachmentFiles(
+        string attachmentsRoot,
+        string? targetZipPath,
+        string? tempZipPath,
+        CancellationToken cancellationToken)
+    {
+        var files = new List<EligibleAttachmentFile>();
+        int excludedCount = 0;
+
+        if (string.IsNullOrWhiteSpace(attachmentsRoot) || !Directory.Exists(attachmentsRoot))
+        {
+            return (files, excludedCount);
+        }
+
+        var normalizedRoot = Path.GetFullPath(attachmentsRoot)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        foreach (var filePath in Directory.EnumerateFiles(normalizedRoot, "*", SearchOption.AllDirectories))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var fullFilePath = Path.GetFullPath(filePath);
+            if ((!string.IsNullOrWhiteSpace(targetZipPath) &&
+                 string.Equals(fullFilePath, targetZipPath, StringComparison.OrdinalIgnoreCase)) ||
+                (!string.IsNullOrWhiteSpace(tempZipPath) &&
+                 string.Equals(fullFilePath, tempZipPath, StringComparison.OrdinalIgnoreCase)))
+            {
+                excludedCount++;
+                continue;
+            }
+
+            var fileName = Path.GetFileName(fullFilePath);
+            var relativePath = Path.GetRelativePath(normalizedRoot, fullFilePath).Replace('\\', '/');
+            if (IsExcludedSensitiveOrSystemFile(fileName, relativePath))
+            {
+                excludedCount++;
+                continue;
+            }
+
+            long sizeBytes = 0;
+            try
+            {
+                sizeBytes = new FileInfo(fullFilePath).Length;
+            }
+            catch
+            {
+                // Keep 0 if size cannot be read momentarily
+            }
+
+            files.Add(new EligibleAttachmentFile(fullFilePath, relativePath, sizeBytes));
+        }
+
+        return (files, excludedCount);
     }
 
     private FullBackupResult CreateFullZipBackupInternal(
         string? explicitDestinationZipPath,
         bool isSafetyBackup,
+        IProgress<FullBackupProgressInfo>? progress,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -259,6 +752,15 @@ public class BackupService : IBackupService
 
         try
         {
+            progress?.Report(new FullBackupProgressInfo
+            {
+                StageMessage = "جاري تجهيز نسخة قاعدة البيانات والتحقق من سلامتها...",
+                ProcessedFiles = 0,
+                TotalFiles = 1,
+                Percentage = 5,
+                IsIndeterminate = false
+            });
+
             Directory.CreateDirectory(stagingDir);
             var dbFileName = Path.GetFileName(dbPath);
             if (string.IsNullOrWhiteSpace(dbFileName))
@@ -267,70 +769,92 @@ public class BackupService : IBackupService
             }
 
             var stagedDbPath = Path.Combine(stagingDir, dbFileName);
-            CreateSqliteBackupFile(dbPath, stagedDbPath, SqliteOpenMode.ReadWrite, fullIntegrityCheck: true);
+            CreateSqliteBackupFile(dbPath, stagedDbPath, SqliteOpenMode.ReadWrite, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
 
-            var dbSha256 = ComputeFileSha256(stagedDbPath);
+            var stagedDbSize = new FileInfo(stagedDbPath).Length;
+            var dbSha256 = ComputeFileSha256(stagedDbPath, cancellationToken);
             var attachmentsRoot = ResolveManagedAttachmentsDirectory();
             var manifestAttachments = new List<BackupManifestAttachmentEntry>();
             var missingAttachments = InspectMissingAttachmentsFromDatabase(stagedDbPath, attachmentsRoot, cancellationToken);
+
+            var (eligibleAttachments, _) = EnumerateEligibleAttachmentFiles(
+                attachmentsRoot,
+                targetZipPath,
+                tempZipPath,
+                cancellationToken);
+
+            var totalFilesToPack = eligibleAttachments.Count + 1;
+            var totalBytesToPack = stagedDbSize + eligibleAttachments.Sum(f => f.SizeBytes);
+            long processedBytes = 0;
+            int processedFiles = 0;
 
             var dbEntryName = ZipDatabaseEntryPrefix + dbFileName;
 
             using (var zipStream = new FileStream(tempZipPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
             using (var archive = new ZipArchive(zipStream, ZipArchiveMode.Create, leaveOpen: false))
             {
-                // 1. Add consistent SQLite snapshot
-                AddFileToZipArchive(archive, stagedDbPath, dbEntryName);
-
-                // 2. Add managed Attachments directory preserving relative folder structure
-                if (Directory.Exists(attachmentsRoot))
+                progress?.Report(new FullBackupProgressInfo
                 {
-                    var normalizedRoot = Path.GetFullPath(attachmentsRoot)
-                        .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                    StageMessage = "جاري ضغط ملف قاعدة البيانات...",
+                    ProcessedFiles = 0,
+                    TotalFiles = totalFilesToPack,
+                    ProcessedBytes = 0,
+                    TotalBytes = Math.Max(1, totalBytesToPack),
+                    Percentage = 15,
+                    IsIndeterminate = false
+                });
 
-                    foreach (var filePath in Directory.EnumerateFiles(normalizedRoot, "*", SearchOption.AllDirectories))
+                // 1. Add consistent verified SQLite snapshot
+                AddFileToZipArchiveAndComputeSha256(archive, stagedDbPath, dbEntryName, cancellationToken);
+                processedFiles++;
+                processedBytes += stagedDbSize;
+
+                // 2. Add managed Attachments directory preserving relative folder structure (excluding secrets & temp artifacts)
+                foreach (var item in eligibleAttachments)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    var entryName = ZipAttachmentsEntryPrefix + item.RelativePath;
+                    var (fileLength, fileSha256) = AddFileToZipArchiveAndComputeSha256(
+                        archive,
+                        item.FullPath,
+                        entryName,
+                        cancellationToken);
+
+                    manifestAttachments.Add(new BackupManifestAttachmentEntry
                     {
-                        cancellationToken.ThrowIfCancellationRequested();
+                        RelativePath = item.RelativePath,
+                        EntryName = entryName,
+                        SizeBytes = fileLength,
+                        Sha256 = fileSha256
+                    });
 
-                        var fullFilePath = Path.GetFullPath(filePath);
-                        if (string.Equals(fullFilePath, targetZipPath, StringComparison.OrdinalIgnoreCase) ||
-                            string.Equals(fullFilePath, tempZipPath, StringComparison.OrdinalIgnoreCase))
-                        {
-                            continue;
-                        }
+                    processedFiles++;
+                    processedBytes += fileLength;
 
-                        var relativePath = Path.GetRelativePath(normalizedRoot, fullFilePath).Replace('\\', '/');
-                        var firstSegment = relativePath.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-                        if (string.IsNullOrWhiteSpace(relativePath) ||
-                            relativePath.StartsWith("..", StringComparison.Ordinal) ||
-                            (!string.IsNullOrWhiteSpace(firstSegment) &&
-                             firstSegment.StartsWith(ArchivedRestoreFolderPrefix, StringComparison.OrdinalIgnoreCase)) ||
-                            IsTempBackupArtifact(Path.GetFileName(fullFilePath)))
-                        {
-                            continue;
-                        }
+                    var packRatio = totalBytesToPack > 0
+                        ? Math.Min(1.0, (double)processedBytes / totalBytesToPack)
+                        : (double)processedFiles / Math.Max(1, totalFilesToPack);
+                    var pct = 15.0 + (packRatio * 65.0);
 
-                        var entryName = ZipAttachmentsEntryPrefix + relativePath;
-                        var fileLength = new FileInfo(fullFilePath).Length;
-                        var fileSha256 = ComputeFileSha256(fullFilePath);
-                        AddFileToZipArchive(archive, fullFilePath, entryName);
-
-                        manifestAttachments.Add(new BackupManifestAttachmentEntry
-                        {
-                            RelativePath = relativePath,
-                            EntryName = entryName,
-                            SizeBytes = fileLength,
-                            Sha256 = fileSha256
-                        });
-                    }
+                    progress?.Report(new FullBackupProgressInfo
+                    {
+                        StageMessage = $"جاري ضغط المرفقات ({processedFiles - 1} من {eligibleAttachments.Count})...",
+                        ProcessedFiles = processedFiles,
+                        TotalFiles = totalFilesToPack,
+                        ProcessedBytes = processedBytes,
+                        TotalBytes = Math.Max(1, totalBytesToPack),
+                        Percentage = Math.Min(80, pct),
+                        IsIndeterminate = false
+                    });
                 }
 
                 // 3. Write manifest.json with checksums & metadata
                 var manifest = new BackupManifest
                 {
                     FormatVersion = CurrentManifestFormatVersion,
-                    CreatedAtUtc = DateTime.UtcNow,
+                    CreatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime,
                     AppVersion = "1.0.0",
                     DatabaseFileName = dbFileName,
                     DatabaseEntryName = dbEntryName,
@@ -341,16 +865,42 @@ public class BackupService : IBackupService
                 };
 
                 var manifestEntry = archive.CreateEntry(ManifestEntryName, CompressionLevel.Optimal);
-                using var manifestStream = manifestEntry.Open();
-                using var writer = new StreamWriter(manifestStream, new UTF8Encoding(false));
-                writer.Write(JsonSerializer.Serialize(manifest, ManifestJsonOptions));
+                using (var manifestStream = manifestEntry.Open())
+                using (var writer = new StreamWriter(manifestStream, new UTF8Encoding(false)))
+                {
+                    writer.Write(JsonSerializer.Serialize(manifest, ManifestJsonOptions));
+                }
             }
 
-            // Verify generated ZIP structure before atomic rename
-            if (!File.Exists(tempZipPath) || new FileInfo(tempZipPath).Length < 22)
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // 4. Verify the closed .tmp ZIP archive (Zip-Slip + Manifest + SHA-256 of DB & every attachment) BEFORE atomic rename
+            progress?.Report(new FullBackupProgressInfo
             {
-                throw new IOException("تعذر التحقق من سلامة ملف النسخة الاحتياطية المضغوط (ZIP).");
-            }
+                StageMessage = "جاري التحقق من سلامة الأرشيف وبصمات SHA-256 قبل الحفظ النهائي...",
+                ProcessedFiles = totalFilesToPack,
+                TotalFiles = totalFilesToPack,
+                ProcessedBytes = processedBytes,
+                TotalBytes = Math.Max(1, totalBytesToPack),
+                Percentage = 85,
+                IsIndeterminate = false
+            });
+
+            VerifyGeneratedFullZipTempFile(tempZipPath, stagingDir, cancellationToken);
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // 5. Atomic move into final ZIP destination only after verification passes
+            progress?.Report(new FullBackupProgressInfo
+            {
+                StageMessage = "جاري حفظ ملف النسخة الكاملة نهائياً...",
+                ProcessedFiles = totalFilesToPack,
+                TotalFiles = totalFilesToPack,
+                ProcessedBytes = processedBytes,
+                TotalBytes = Math.Max(1, totalBytesToPack),
+                Percentage = 92,
+                IsIndeterminate = false
+            });
 
             MoveFileWithRetry(tempZipPath, targetZipPath);
 
@@ -364,9 +914,88 @@ public class BackupService : IBackupService
         }
         finally
         {
-            TryDeleteFileQuietly(tempZipPath);
-            TryDeleteDirectoryQuietly(stagingDir);
             SqliteConnection.ClearAllPools();
+            TryDeleteFileWithRetryQuietly(tempZipPath);
+            TryDeleteDirectoryQuietly(stagingDir);
+        }
+    }
+
+    private static void VerifyGeneratedFullZipTempFile(
+        string tempZipPath,
+        string validationRootDirectory,
+        CancellationToken cancellationToken)
+    {
+        if (!File.Exists(tempZipPath) || new FileInfo(tempZipPath).Length < 22)
+        {
+            throw new IOException("تعذر التحقق من سلامة ملف النسخة الاحتياطية المضغوط (ZIP).");
+        }
+
+        using var zipStream = new FileStream(tempZipPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var archive = new ZipArchive(zipStream, ZipArchiveMode.Read, leaveOpen: false);
+
+        foreach (var entry in archive.Entries)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!TryValidateZipEntryPath(entry.FullName, validationRootDirectory, out _, out var pathError))
+            {
+                throw new InvalidOperationException(pathError);
+            }
+        }
+
+        var manifestEntry = archive.GetEntry(ManifestEntryName)
+            ?? throw new IOException("تعذر العثور على ملف الفهرس (manifest.json) أثناء التحقق من النسخة الكاملة.");
+
+        BackupManifest? manifest;
+        using (var ms = manifestEntry.Open())
+        {
+            manifest = JsonSerializer.Deserialize<BackupManifest>(ms, ManifestJsonOptions);
+        }
+
+        if (manifest == null ||
+            manifest.FormatVersion < 1 ||
+            string.IsNullOrWhiteSpace(manifest.DatabaseEntryName) ||
+            string.IsNullOrWhiteSpace(manifest.DatabaseSha256))
+        {
+            throw new IOException("ملف الفهرس (manifest.json) غير مكتمل داخل ملف النسخة الكاملة المؤقت.");
+        }
+
+        var dbEntry = archive.GetEntry(manifest.DatabaseEntryName)
+            ?? throw new IOException("ملف قاعدة البيانات مفقود داخل الأرشيف المؤقت.");
+
+        var actualDbSha256 = ComputeStreamSha256(dbEntry.Open(), cancellationToken);
+        if (!string.Equals(actualDbSha256, manifest.DatabaseSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new IOException("فشل التحقق من بصمة SHA-256 لملف قاعدة البيانات داخل الأرشيف المؤقت.");
+        }
+
+        foreach (var att in manifest.Attachments ?? Enumerable.Empty<BackupManifestAttachmentEntry>())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var zipAttEntry = archive.GetEntry(att.EntryName)
+                ?? throw new IOException($"المرفق '{att.RelativePath}' مفقود داخل الأرشيف المؤقت.");
+
+            var actualAttSha256 = ComputeStreamSha256(zipAttEntry.Open(), cancellationToken);
+            if (!string.Equals(actualAttSha256, att.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new IOException($"فشل التحقق من بصمة SHA-256 للمرفق '{att.RelativePath}' داخل الأرشيف المؤقت.");
+            }
+        }
+    }
+
+    private static string ComputeStreamSha256(Stream stream, CancellationToken cancellationToken)
+    {
+        using (stream)
+        using (var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+        {
+            var buffer = new byte[ZipCopyBufferSize];
+            int bytesRead;
+            while ((bytesRead = stream.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                hasher.AppendData(buffer, 0, bytesRead);
+            }
+
+            return Convert.ToHexString(hasher.GetHashAndReset()).ToLowerInvariant();
         }
     }
 
@@ -458,7 +1087,7 @@ public class BackupService : IBackupService
             var backupFileName = $"pre_migration_{timestamp}_{uniqueSuffix}.db";
             var backupPath = Path.Combine(targetDirectory, backupFileName);
 
-            CreateSqliteBackupFile(resolvedDbPath, backupPath, SqliteOpenMode.ReadWrite, fullIntegrityCheck: false);
+            CreateSqliteBackupFile(resolvedDbPath, backupPath, SqliteOpenMode.ReadWrite, CancellationToken.None);
 
             if (!File.Exists(backupPath) || new FileInfo(backupPath).Length == 0)
             {
@@ -500,7 +1129,7 @@ public class BackupService : IBackupService
             var backupFileName = $"pre_maintenance_{timestamp}_{uniqueSuffix}.db";
             var backupPath = Path.Combine(targetDirectory, backupFileName);
 
-            CreateSqliteBackupFile(resolvedDbPath, backupPath, SqliteOpenMode.ReadWrite, fullIntegrityCheck: true);
+            CreateSqliteBackupFile(resolvedDbPath, backupPath, SqliteOpenMode.ReadWrite, cancellationToken);
 
             if (!File.Exists(backupPath) || new FileInfo(backupPath).Length < MinimumSqliteFileSizeBytes)
             {
@@ -575,8 +1204,10 @@ public class BackupService : IBackupService
 
     public BackupHealthStatus GetBackupHealthStatus()
     {
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
         var lastSuccessUtc = _settingsService?.GetLastSuccessfulBackupUtc();
         var lastSecondaryUtc = _settingsService?.GetLastSecondaryBackupUtc();
+        var secondaryConfiguredAtUtc = _settingsService?.GetSecondaryBackupFolderConfiguredAtUtc();
         var primaryError = _settingsService?.GetLastBackupFailureMessage();
         var secondaryError = _settingsService?.GetLastSecondaryBackupFailureMessage();
         var secondaryFolder = _settingsService?.GetSecondaryBackupFolder()?.Trim() ?? string.Empty;
@@ -588,15 +1219,47 @@ public class BackupService : IBackupService
             var newest = GetAvailableBackups().FirstOrDefault(b => !b.IsSafetyBackup);
             if (newest != null)
             {
-                lastSuccessUtc = newest.LastWriteTimeUtc > newest.CreatedAtUtc
-                    ? newest.LastWriteTimeUtc
-                    : newest.CreatedAtUtc;
+                lastSuccessUtc = GetEffectiveBackupTimestampUtc(newest);
             }
         }
 
         var hasPrimaryFailure = !string.IsNullOrWhiteSpace(primaryError);
         var hasSecondaryFailure = secondaryConfigured && !string.IsNullOrWhiteSpace(secondaryError);
-        var isStale = !lastSuccessUtc.HasValue || (DateTime.UtcNow - lastSuccessUtc.Value) > TimeSpan.FromDays(StaleBackupWarningDays);
+        var isStale = !lastSuccessUtc.HasValue || (nowUtc - lastSuccessUtc.Value) > TimeSpan.FromDays(StaleBackupWarningDays);
+
+        bool isSecondaryStale = false;
+        int? daysSinceLastSecondary = null;
+        string? externalReminderMessage = null;
+
+        if (secondaryConfigured)
+        {
+            if (lastSecondaryUtc.HasValue)
+            {
+                var secondaryAge = nowUtc - lastSecondaryUtc.Value;
+                if (secondaryAge > TimeSpan.FromDays(ExternalBackupReminderDays))
+                {
+                    isSecondaryStale = true;
+                    daysSinceLastSecondary = Math.Max(ExternalBackupReminderDays, (int)Math.Floor(secondaryAge.TotalDays));
+                    externalReminderMessage = $"تذكير: مضى {daysSinceLastSecondary.Value} يوماً دون نسخة احتياطية ناجحة على المسار الخارجي.";
+                }
+            }
+            else if (!secondaryConfiguredAtUtc.HasValue ||
+                     (nowUtc - secondaryConfiguredAtUtc.Value) > TimeSpan.FromDays(ExternalBackupReminderDays))
+            {
+                isSecondaryStale = true;
+                if (secondaryConfiguredAtUtc.HasValue)
+                {
+                    daysSinceLastSecondary = Math.Max(
+                        ExternalBackupReminderDays,
+                        (int)Math.Floor((nowUtc - secondaryConfiguredAtUtc.Value).TotalDays));
+                    externalReminderMessage = $"تذكير: مضى {daysSinceLastSecondary.Value} يوماً دون حفظ نسخة احتياطية على المسار الخارجي.";
+                }
+                else
+                {
+                    externalReminderMessage = "تذكير: لم يتم حفظ أي نسخة احتياطية ناجحة على المسار الخارجي المحدد بعد.";
+                }
+            }
+        }
 
         var warningParts = new List<string>();
         if (hasPrimaryFailure)
@@ -606,7 +1269,12 @@ public class BackupService : IBackupService
 
         if (hasSecondaryFailure)
         {
-            warningParts.Add($"تعذر النسخ لمجلد النسخ الاحتياطي الثاني ({secondaryFolder}): {secondaryError}");
+            warningParts.Add($"تعذر النسخ إلى مسار النسخ الاحتياطي الخارجي ({secondaryFolder}): {secondaryError}");
+        }
+
+        if (isSecondaryStale && !string.IsNullOrWhiteSpace(externalReminderMessage))
+        {
+            warningParts.Add(externalReminderMessage);
         }
 
         if (isStale)
@@ -617,7 +1285,7 @@ public class BackupService : IBackupService
             }
             else
             {
-                var daysAgo = (int)Math.Floor((DateTime.UtcNow - lastSuccessUtc.Value).TotalDays);
+                var daysAgo = (int)Math.Floor((nowUtc - lastSuccessUtc.Value).TotalDays);
                 warningParts.Add($"آخر نسخة احتياطية ناجحة كانت منذ {daysAgo} يوم (أكثر من يومين). يُنصح بإنشاء نسخة احتياطية الآن.");
             }
         }
@@ -626,13 +1294,16 @@ public class BackupService : IBackupService
         {
             HasWarning = warningParts.Count > 0,
             IsStale = isStale,
+            IsSecondaryStale = isSecondaryStale,
             HasPrimaryFailure = hasPrimaryFailure,
             HasSecondaryFailure = hasSecondaryFailure,
             SecondaryFolderConfigured = secondaryConfigured,
             LastSuccessfulBackupUtc = lastSuccessUtc,
             LastSecondaryBackupUtc = lastSecondaryUtc,
+            DaysSinceLastSecondaryBackup = daysSinceLastSecondary,
             LastPrimaryError = primaryError,
             LastSecondaryError = secondaryError,
+            ExternalBackupReminderMessage = externalReminderMessage,
             WarningMessage = warningParts.Count > 0 ? string.Join("\n", warningParts) : null
         };
     }
@@ -718,7 +1389,7 @@ public class BackupService : IBackupService
             // Stage a clean standalone SQLite copy from the selected backup (strictly ReadOnly) before touching live connections
             await Task.Run(() =>
             {
-                CreateSqliteBackupFile(fullBackupPath, stagedDbPath, SqliteOpenMode.ReadOnly, fullIntegrityCheck: true);
+                CreateSqliteBackupFile(fullBackupPath, stagedDbPath, SqliteOpenMode.ReadOnly, cancellationToken);
                 if (!File.Exists(stagedDbPath) || new FileInfo(stagedDbPath).Length < MinimumSqliteFileSizeBytes)
                 {
                     throw new IOException("تعذر تجهيز ملف النسخة الاحتياطية للاستعادة.");
@@ -838,14 +1509,14 @@ public class BackupService : IBackupService
             try
             {
                 var safetyResult = await Task.Run(
-                    () => CreateFullZipBackupInternal(explicitDestinationZipPath: null, isSafetyBackup: true, cancellationToken),
+                    () => CreateFullZipBackupInternal(explicitDestinationZipPath: null, isSafetyBackup: true, progress: null, cancellationToken),
                     cancellationToken);
                 safetyZipPath = safetyResult.ZipFilePath;
 
                 // Keep a quick local DB snapshot in staging for guaranteed fast rollback even if ZIP rollback were needed
                 safetyRawDbRollbackPath = Path.Combine(targetDbDirectory, $".restore_db_rollback_{Guid.NewGuid():N}.db");
                 await Task.Run(
-                    () => CreateSqliteBackupFile(targetDbPath, safetyRawDbRollbackPath, SqliteOpenMode.ReadWrite, fullIntegrityCheck: false),
+                    () => CreateSqliteBackupFile(targetDbPath, safetyRawDbRollbackPath, SqliteOpenMode.ReadWrite, cancellationToken),
                     cancellationToken);
 
                 _loggingService?.LogInformation($"Pre-restore full ZIP safety backup created at: {safetyZipPath}");
@@ -878,7 +1549,7 @@ public class BackupService : IBackupService
                 Directory.CreateDirectory(stagingRoot);
                 Directory.CreateDirectory(stagedAttachmentsDir);
                 var extracted = ExtractAndVerifyFullZipToStaging(fullZipPath, stagingRoot, stagedAttachmentsDir, cancellationToken);
-                CreateSqliteBackupFile(extracted.ExtractedDbPath, stagedDbPath, SqliteOpenMode.ReadOnly, fullIntegrityCheck: true);
+                CreateSqliteBackupFile(extracted.ExtractedDbPath, stagedDbPath, SqliteOpenMode.ReadOnly, cancellationToken);
                 return extracted.RestoredAttachmentsCount;
             }, cancellationToken);
 
@@ -1654,7 +2325,7 @@ public class BackupService : IBackupService
             return; // Always protect the single newest valid backup
         }
 
-        var nowUtc = DateTime.UtcNow;
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
         var filesToKeep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         // Always keep the single newest valid regular backup regardless of age
@@ -1759,7 +2430,8 @@ public class BackupService : IBackupService
     }
 
     private (bool Attempted, bool Succeeded, string? CopiedPath, string? ErrorMessage) TryReplicateToSecondaryFolder(
-        string sourceBackupPath)
+        string sourceBackupPath,
+        CancellationToken cancellationToken = default)
     {
         var secondaryFolder = _settingsService?.GetSecondaryBackupFolder()?.Trim();
         if (string.IsNullOrWhiteSpace(secondaryFolder))
@@ -1769,6 +2441,8 @@ public class BackupService : IBackupService
 
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             var fullSecondaryDir = Path.GetFullPath(secondaryFolder);
             var fullSourceDir = Path.GetDirectoryName(Path.GetFullPath(sourceBackupPath));
             if (string.Equals(fullSecondaryDir.TrimEnd('\\', '/'), fullSourceDir?.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
@@ -1778,18 +2452,49 @@ public class BackupService : IBackupService
 
             Directory.CreateDirectory(fullSecondaryDir);
 
+            var sourceSha256 = ComputeFileSha256(sourceBackupPath, cancellationToken);
             var fileName = Path.GetFileName(sourceBackupPath);
             var destPath = Path.Combine(fullSecondaryDir, fileName);
             var tempDestPath = $"{destPath}.{Guid.NewGuid():N}.tmp";
 
             try
             {
-                File.Copy(sourceBackupPath, tempDestPath, overwrite: true);
+                using (var src = new FileStream(sourceBackupPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, ZipCopyBufferSize))
+                using (var dst = new FileStream(tempDestPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, ZipCopyBufferSize, FileOptions.WriteThrough))
+                {
+                    var buffer = new byte[ZipCopyBufferSize];
+                    int read;
+                    while ((read = src.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        dst.Write(buffer, 0, read);
+                    }
+                    dst.Flush(flushToDisk: true);
+                }
+
+                // Verify bit-for-bit SHA-256 parity on the secondary volume BEFORE atomic move
+                var copiedSha256 = ComputeFileSha256(tempDestPath, cancellationToken);
+                if (!string.Equals(copiedSha256, sourceSha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new IOException("فشل التحقق من تطابق بصمة SHA-256 للنسخة الاحتياطية على المسار الخارجي.");
+                }
+
+                if (string.Equals(Path.GetExtension(sourceBackupPath), ".db", StringComparison.OrdinalIgnoreCase))
+                {
+                    SqliteConnection.ClearAllPools();
+                    VerifyTempSqliteBackupHeader(tempDestPath);
+                    VerifyTempSqliteBackupIntegrity(tempDestPath);
+                    SqliteConnection.ClearAllPools();
+                    DeleteSidecarFilesWithRetry(tempDestPath);
+                }
+
                 MoveFileWithRetry(tempDestPath, destPath);
             }
             finally
             {
-                TryDeleteFileQuietly(tempDestPath);
+                SqliteConnection.ClearAllPools();
+                TryDeleteFileWithRetryQuietly(tempDestPath);
+                TryDeleteSidecarFilesWithRetryQuietly(tempDestPath);
             }
 
             // Apply safe GFS cleanup inside secondary backup folder as well (best-effort)
@@ -1802,12 +2507,16 @@ public class BackupService : IBackupService
                 _loggingService?.LogWarning($"Secondary backup cleanup skipped: {cleanupEx.Message}");
             }
 
-            _loggingService?.LogInformation($"Replicated backup '{fileName}' to secondary folder '{fullSecondaryDir}'.");
+            _loggingService?.LogInformation($"Replicated verified backup '{fileName}' to secondary folder '{fullSecondaryDir}'.");
             return (true, true, destPath, null);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch (Exception ex)
         {
-            var message = $"تعذر نسخ النسخة الاحتياطية للمجلد الثاني ({secondaryFolder}): {ex.Message}";
+            var message = $"تعذر نسخ النسخة الاحتياطية إلى المسار الخارجي ({secondaryFolder}): {ex.Message}";
             _loggingService?.LogWarning(message);
             return (true, false, null, message);
         }
@@ -2159,7 +2868,7 @@ public class BackupService : IBackupService
         var uniqueSuffix = Guid.NewGuid().ToString("N")[..6];
         var safetyBackupPath = Path.Combine(_backupDirectory, $"pre_restore_{timestamp}_{uniqueSuffix}.db");
 
-        CreateSqliteBackupFile(currentDatabasePath, safetyBackupPath, SqliteOpenMode.ReadWrite, fullIntegrityCheck: true);
+        CreateSqliteBackupFile(currentDatabasePath, safetyBackupPath, SqliteOpenMode.ReadWrite, CancellationToken.None);
 
         if (!File.Exists(safetyBackupPath) || new FileInfo(safetyBackupPath).Length < MinimumSqliteFileSizeBytes)
         {
@@ -2209,8 +2918,10 @@ public class BackupService : IBackupService
         string sourceDatabasePath,
         string destinationBackupPath,
         SqliteOpenMode sourceOpenMode,
-        bool fullIntegrityCheck)
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         var destinationDirectory = Path.GetDirectoryName(destinationBackupPath);
         if (!string.IsNullOrWhiteSpace(destinationDirectory))
         {
@@ -2218,7 +2929,7 @@ public class BackupService : IBackupService
         }
 
         // Write to a temporary file inside the target directory first so failed/interrupted backups
-        // can NEVER leave 0-byte .db files or stray journals behind.
+        // can NEVER leave 0-byte .db files, partial files, or stray journals behind.
         var tempBackupPath = $"{destinationBackupPath}.{Guid.NewGuid():N}.tmp";
 
         var sourceConnectionString = new SqliteConnectionStringBuilder
@@ -2242,6 +2953,7 @@ public class BackupService : IBackupService
             {
                 sourceConnection.Open();
                 destinationConnection.Open();
+                cancellationToken.ThrowIfCancellationRequested();
                 sourceConnection.BackupDatabase(destinationConnection);
 
                 SqliteConnection.ClearPool(destinationConnection);
@@ -2250,9 +2962,14 @@ public class BackupService : IBackupService
 
             // Ensure native SQLite handles are fully released on Windows before verifying and moving
             SqliteConnection.ClearAllPools();
+            cancellationToken.ThrowIfCancellationRequested();
 
             VerifyTempSqliteBackupHeader(tempBackupPath);
-            VerifyTempSqliteBackupIntegrity(tempBackupPath, fullIntegrityCheck);
+            VerifyTempSqliteBackupIntegrity(tempBackupPath, cancellationToken);
+
+            // Release read-only verification handle before deleting sidecars and moving atomically
+            SqliteConnection.ClearAllPools();
+            cancellationToken.ThrowIfCancellationRequested();
 
             // Delete any companion files generated next to the temp file (or existing destination)
             DeleteSidecarFilesWithRetry(tempBackupPath);
@@ -2274,9 +2991,11 @@ public class BackupService : IBackupService
         }
     }
 
-    private static void VerifyTempSqliteBackupIntegrity(string tempBackupPath, bool fullIntegrityCheck)
+    private static void VerifyTempSqliteBackupIntegrity(
+        string tempBackupPath,
+        CancellationToken cancellationToken = default)
     {
-        var checkPragma = fullIntegrityCheck ? "PRAGMA integrity_check;" : "PRAGMA quick_check;";
+        const string checkPragma = "PRAGMA integrity_check;";
         var cs = new SqliteConnectionStringBuilder
         {
             DataSource = tempBackupPath,
@@ -2295,6 +3014,7 @@ public class BackupService : IBackupService
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (!reader.IsDBNull(0))
                 {
                     results.Add(reader.GetString(0));
@@ -2313,7 +3033,11 @@ public class BackupService : IBackupService
         }
     }
 
-    private static void AddFileToZipArchive(ZipArchive archive, string sourceFilePath, string entryName)
+    private static (long SizeBytes, string Sha256) AddFileToZipArchiveAndComputeSha256(
+        ZipArchive archive,
+        string sourceFilePath,
+        string entryName,
+        CancellationToken cancellationToken)
     {
         var entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
         try
@@ -2329,16 +3053,29 @@ public class BackupService : IBackupService
             // Keep default timestamp if metadata cannot be read
         }
 
-        using var sourceStream = new FileStream(sourceFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        long totalBytes = 0;
+        var buffer = new byte[ZipCopyBufferSize];
+        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        using var sourceStream = new FileStream(sourceFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, ZipCopyBufferSize);
         using var entryStream = entry.Open();
-        sourceStream.CopyTo(entryStream);
+
+        int bytesRead;
+        while ((bytesRead = sourceStream.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            hasher.AppendData(buffer, 0, bytesRead);
+            entryStream.Write(buffer, 0, bytesRead);
+            totalBytes += bytesRead;
+        }
+
+        var sha256 = Convert.ToHexString(hasher.GetHashAndReset()).ToLowerInvariant();
+        return (totalBytes, sha256);
     }
 
-    internal static string ComputeFileSha256(string filePath)
+    internal static string ComputeFileSha256(string filePath, CancellationToken cancellationToken = default)
     {
-        using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        var hash = SHA256.HashData(stream);
-        return Convert.ToHexString(hash).ToLowerInvariant();
+        using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, ZipCopyBufferSize);
+        return ComputeStreamSha256(stream, cancellationToken);
     }
 
     private static void TryDeleteSidecarFilesWithRetryQuietly(string databasePath)

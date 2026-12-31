@@ -357,7 +357,7 @@
                                          FlowDirection="LeftToRight"
                                          TextAlignment="Right"
                                          Padding="6,4"
-                                         Text="12"/>
+                                         Text="8"/>
                             </StackPanel>
                         </Grid>
 
@@ -398,19 +398,19 @@
 
                         <WrapPanel Orientation="Horizontal">
                             <Button x:Name="CreateFullBackupButton"
-                                    Content="🗜 نسخة احتياطية كاملة (ZIP — قاعدة + مرفقات)"
-                                    MinWidth="260"
+                                    Content="🗜 نسخة كاملة تشمل المرفقات (ZIP)"
+                                    MinWidth="245"
                                     Margin="0,2,10,4"
                                     Style="{StaticResource PrimaryButtonStyle}"
-                                    ToolTip="إنشاء نسخة احتياطية كاملة مضغوطة تشمل قاعدة البيانات وكل المرفقات المدارة مع بصمة أمان SHA-256"
+                                    ToolTip="إنشاء نسخة احتياطية كاملة تشمل قاعدة البيانات وجميع المرفقات المدارة مع تقدير الحجم وتقدم مباشر وبصمة أمان SHA-256"
                                     Click="CreateFullBackup_Click"/>
 
                             <Button x:Name="CreateBackupButton"
-                                    Content="💾 نسخة قاعدة البيانات فقط (.db)"
+                                    Content="💾 نسخة قاعدة البيانات (.db)"
                                     MinWidth="195"
                                     Margin="0,2,10,4"
                                     Style="{StaticResource SecondaryButtonStyle}"
-                                    ToolTip="إنشاء نسخة احتياطية سريعة لملف قاعدة البيانات فقط"
+                                    ToolTip="إنشاء نسخة احتياطية سريعة ومفحوصة لملف قاعدة البيانات فقط دون المرفقات"
                                     Click="CreateBackup_Click"/>
 
                             <Button x:Name="RestoreBackupButton"
@@ -418,7 +418,7 @@
                                     MinWidth="215"
                                     Margin="0,2,10,4"
                                     Style="{StaticResource WarningButtonStyle}"
-                                    ToolTip="استعادة نسخة احتياطية كاملة (ZIP) أو ملف قاعدة بيانات (.db) مع إنشاء نسخة أمان تلقائياً"
+                                    ToolTip="استعادة نسخة كاملة تشمل المرفقات (ZIP) أو نسخة قاعدة البيانات (.db) مع إنشاء نسخة أمان تلقائياً"
                                     Click="RestoreBackup_Click"/>
 
                             <Button x:Name="VerifyBackupButton"

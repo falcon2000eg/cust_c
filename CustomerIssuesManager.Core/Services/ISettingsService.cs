@@ -33,6 +33,8 @@ namespace CustomerIssuesManager.Core.Services
         void SetSecondaryBackupFolder(string folderPath) { }
         DateTime? GetLastSuccessfulBackupUtc() => null;
         DateTime? GetLastSecondaryBackupUtc() => null;
+        DateTime? GetSecondaryBackupFolderConfiguredAtUtc() => null;
+        string? GetLastVerifiedBackupDbFingerprint() => null;
         string? GetLastBackupFailureMessage() => null;
         string? GetLastSecondaryBackupFailureMessage() => null;
         void RecordBackupOutcome(
@@ -40,7 +42,8 @@ namespace CustomerIssuesManager.Core.Services
             string? primaryError = null,
             bool secondaryAttempted = false,
             bool secondarySucceeded = false,
-            string? secondaryError = null)
+            string? secondaryError = null,
+            string? verifiedDatabaseFingerprint = null)
         {
         }
         string? GetLastLoadWarning() => null;

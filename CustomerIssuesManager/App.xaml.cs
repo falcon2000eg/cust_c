@@ -43,6 +43,7 @@ public partial class App : WpfApplication
     private readonly ICurrentUserSession _currentUserSession;
     private SingleInstanceGuard? _singleInstanceGuard;
     private int _handlingUnhandledException;
+    private int _exitBackupHandled;
     private bool _isSwitchingUser;
     private bool _isRestoringDatabase;
     private bool _isHandlingForcedLogout;
@@ -74,7 +75,8 @@ public partial class App : WpfApplication
         services.AddSingleton<ISettingsService>(provider =>
             new SettingsService(
                 provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetService<ILoggingService>()));
+                provider.GetService<ILoggingService>(),
+                TimeProvider.System));
 
         // Register IDbContextFactory<AppDbContext> using the unified DatabasePathResolver path
         // so every operation runs inside a short-lived DbContext instead of a shared session-wide instance
@@ -106,19 +108,22 @@ public partial class App : WpfApplication
                 provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
                 provider.GetRequiredService<IPasswordHasher>(),
                 provider.GetRequiredService<ICurrentUserSession>(),
-                TimeProvider.System));
+                TimeProvider.System,
+                provider.GetService<ILoggingService>()));
         services.AddSingleton<IEmployeeService>(provider =>
             new EmployeeService(
                 provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
                 provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetRequiredService<IPasswordHasher>()));
+                provider.GetRequiredService<IPasswordHasher>(),
+                provider.GetService<ILoggingService>()));
         services.AddSingleton<IBackupService>(provider =>
             new BackupService(
                 provider.GetRequiredService<ICurrentUserSession>(),
                 provider.GetRequiredService<ISettingsService>(),
                 provider.GetService<ILoggingService>(),
                 provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetRequiredService<IFileManagerService>()));
+                provider.GetRequiredService<IFileManagerService>(),
+                TimeProvider.System));
         services.AddSingleton<IDatabaseMigrationService>(provider =>
             new DatabaseMigrationService(
                 provider.GetRequiredService<IBackupService>(),
@@ -466,6 +471,12 @@ public partial class App : WpfApplication
             loggingService.LogInformation(
                 $"Application starting... StorageMode='{DatabasePathResolver.StorageModeDisplayName}', DataRoot='{dataRootPath}', AppBase='{DatabasePathResolver.AppBaseDirectory}'.");
 
+            if (loggingService.StartupRotatedLogFilesCount > 0)
+            {
+                loggingService.LogInformation(
+                    $"Startup log rotation pruned {loggingService.StartupRotatedLogFilesCount} expired log file(s).");
+            }
+
             if (recoveredAbandonedMutex)
             {
                 loggingService.LogWarning("Recovered abandoned single-instance mutex from a previous unexpected termination.");
@@ -510,11 +521,19 @@ public partial class App : WpfApplication
             {
                 if (settingsService.GetAutoBackup())
                 {
-                    splash.SetStatus("جاري إنشاء نسخة احتياطية...");
+                    splash.SetStatus("جاري فحص النسخ الاحتياطية الحديثة...");
                     var backupService = _serviceProvider.GetRequiredService<IBackupService>();
-                    await backupService.CreateAutomaticBackupAsync();
-                    backupService.CleanupOldBackupsOnStartup();
-                    loggingService.LogInformation("Automatic startup backup completed successfully");
+                    var startupBackupResult = await backupService.CreateStartupBackupIfNeededAsync();
+                    if (startupBackupResult.Created)
+                    {
+                        loggingService.LogInformation(
+                            $"Automatic startup backup created and verified at '{startupBackupResult.BackupFilePath}'.");
+                    }
+                    else
+                    {
+                        loggingService.LogInformation(
+                            $"Automatic startup backup skipped: {startupBackupResult.SkipReason}");
+                    }
                 }
             }
             catch (Exception ex)
@@ -705,6 +724,111 @@ public partial class App : WpfApplication
         }
     }
 
+    public bool ShouldRunGracefulExitBackupOnWindowClose(Window closingWindow)
+    {
+        if (_serviceProvider == null ||
+            !_databaseInitialized ||
+            !_hasAuthenticatedSession ||
+            _isSwitchingUser ||
+            _isRestoringDatabase ||
+            _isHandlingForcedLogout ||
+            Volatile.Read(ref _exitBackupHandled) != 0)
+        {
+            return false;
+        }
+
+        // Only trigger exit backup when closing the last primary session window
+        var otherSessionWindowOpen = Windows.OfType<Window>()
+            .Any(w => !ReferenceEquals(w, closingWindow) && (w is CustomerIssuesManager.MainWindow || w is DashboardWindow));
+        if (otherSessionWindowOpen)
+        {
+            return false;
+        }
+
+        try
+        {
+            var settingsService = _serviceProvider.GetRequiredService<ISettingsService>();
+            if (!settingsService.GetAutoBackup())
+            {
+                return false;
+            }
+
+            var backupService = _serviceProvider.GetRequiredService<IBackupService>();
+            return backupService.HasDatabaseChangedSinceLastBackup();
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public Task RunGracefulExitBackupAsync(Window? ownerWindow = null)
+    {
+        if (_serviceProvider == null || !_databaseInitialized || !_hasAuthenticatedSession)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (Interlocked.CompareExchange(ref _exitBackupHandled, 1, 0) != 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        try
+        {
+            var loggingService = _serviceProvider.GetRequiredService<ILoggingService>();
+            var settingsService = _serviceProvider.GetRequiredService<ISettingsService>();
+            var backupService = _serviceProvider.GetRequiredService<IBackupService>();
+
+            if (!settingsService.GetAutoBackup())
+            {
+                return Task.CompletedTask;
+            }
+
+            if (!backupService.HasDatabaseChangedSinceLastBackup())
+            {
+                loggingService.LogInformation("Graceful exit: skipped exit backup (no database changes since last verified backup).");
+                return Task.CompletedTask;
+            }
+
+            var statusWindow = new ExitBackupStatusWindow(
+                progress => backupService.CreateExitBackupIfChangedAsync(progress));
+
+            if (ownerWindow != null && ownerWindow.IsVisible)
+            {
+                statusWindow.Owner = ownerWindow;
+            }
+            else
+            {
+                statusWindow.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            }
+
+            statusWindow.ShowDialog();
+
+            if (statusWindow.BackupException != null)
+            {
+                loggingService.LogError("Graceful exit backup failed; temporary files cleaned up and prior backups preserved.", statusWindow.BackupException);
+            }
+            else if (statusWindow.Result?.Created == true)
+            {
+                loggingService.LogInformation($"Graceful exit backup completed at '{statusWindow.Result.BackupFilePath}'.");
+            }
+        }
+        catch (Exception ex)
+        {
+            try
+            {
+                _serviceProvider.GetService<ILoggingService>()?.LogError("Error during graceful exit backup.", ex);
+            }
+            catch
+            {
+                System.Diagnostics.Debug.WriteLine($"Error during graceful exit backup: {ex.Message}");
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
         try
@@ -717,13 +841,22 @@ public partial class App : WpfApplication
 
                 loggingService.LogInformation("Application shutting down...");
 
-                if (settingsService.GetAutoBackup())
+                // Fallback only if shutdown bypassed window-close graceful exit coordination.
+                // Run off the WPF UI SynchronizationContext to prevent any UI-thread deadlock, with NO 15-second hard truncation.
+                if (Interlocked.CompareExchange(ref _exitBackupHandled, 1, 0) == 0 &&
+                    settingsService.GetAutoBackup())
                 {
-                    var completed = Task.Run(() => backupService.CreateAutomaticBackupAsync())
-                        .Wait(TimeSpan.FromSeconds(15));
-                    if (!completed)
+                    var result = Task.Run(() => backupService.CreateExitBackupIfChangedAsync())
+                        .GetAwaiter()
+                        .GetResult();
+
+                    if (result.Created)
                     {
-                        loggingService.LogWarning("Automatic exit backup timed out after 15 seconds.");
+                        loggingService.LogInformation($"OnExit fallback backup completed and verified at '{result.BackupFilePath}'.");
+                    }
+                    else
+                    {
+                        loggingService.LogInformation($"OnExit fallback backup skipped: {result.SkipReason}");
                     }
                 }
 
@@ -732,7 +865,14 @@ public partial class App : WpfApplication
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Error during shutdown: {ex.Message}");
+            try
+            {
+                _serviceProvider?.GetService<ILoggingService>()?.LogError("Error during application shutdown backup.", ex);
+            }
+            catch
+            {
+                System.Diagnostics.Debug.WriteLine($"Error during shutdown: {ex.Message}");
+            }
         }
         finally
         {

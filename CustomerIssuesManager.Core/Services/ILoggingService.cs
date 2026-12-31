@@ -14,8 +14,10 @@ namespace CustomerIssuesManager.Core.Services
     public interface ILoggingService
     {
         string LogDirectory { get; }
+        int StartupRotatedLogFilesCount => 0;
         string GetCurrentLogFilePath();
         int CleanupOldLogs(int retentionDays = LoggingService.DefaultRetentionDays);
+        int CleanupOldLogs(int retentionDays, int extendedRetentionDays) => CleanupOldLogs(retentionDays);
         void LogDebug(string message);
         void LogInformation(string message);
         void LogWarning(string message);

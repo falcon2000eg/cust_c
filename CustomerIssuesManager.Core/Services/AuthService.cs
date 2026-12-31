@@ -1,6 +1,7 @@
 using CustomerIssuesManager.Core.Data;
 using CustomerIssuesManager.Core.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
@@ -25,12 +26,6 @@ public class AuthService : IAuthService
         TimeSpan.FromMinutes(15)
     };
 
-    private sealed class LoginLockoutState
-    {
-        public int ConsecutiveFailures { get; set; }
-        public DateTimeOffset? LockoutUntilUtc { get; set; }
-    }
-
     private static readonly JsonSerializerOptions ReadableAuditJsonOptions = new()
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
@@ -41,20 +36,21 @@ public class AuthService : IAuthService
     private readonly IPasswordHasher _passwordHasher;
     private readonly ICurrentUserSession? _currentUserSession;
     private readonly TimeProvider _timeProvider;
-    private readonly object _lockoutSync = new();
-    private readonly Dictionary<int, LoginLockoutState> _lockoutStates = new();
+    private readonly ILoggingService? _loggingService;
 
     [ActivatorUtilitiesConstructor]
     public AuthService(
         IDbContextFactory<AppDbContext> contextFactory,
         IPasswordHasher passwordHasher,
         ICurrentUserSession currentUserSession,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        ILoggingService? loggingService = null)
     {
         _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
         _passwordHasher = passwordHasher ?? throw new ArgumentNullException(nameof(passwordHasher));
         _currentUserSession = currentUserSession ?? throw new ArgumentNullException(nameof(currentUserSession));
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _loggingService = loggingService;
     }
 
     public AuthService(IDbContextFactory<AppDbContext> contextFactory)
@@ -68,19 +64,92 @@ public class AuthService : IAuthService
         AppDbContext context,
         IPasswordHasher? passwordHasher = null,
         ICurrentUserSession? currentUserSession = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        ILoggingService? loggingService = null)
     {
         _sharedContext = context ?? throw new ArgumentNullException(nameof(context));
         _passwordHasher = passwordHasher ?? new Pbkdf2PasswordHasher();
         _currentUserSession = currentUserSession;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _loggingService = loggingService;
+    }
+
+    private static DateTime NormalizeUtc(DateTime value)
+    {
+        return value.Kind switch
+        {
+            DateTimeKind.Utc => value,
+            DateTimeKind.Local => value.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
+        };
+    }
+
+    private async Task RollbackTransactionSafelyAsync(
+        IDbContextTransaction? transaction,
+        Exception originalException,
+        string operationName)
+    {
+        if (transaction == null)
+        {
+            return;
+        }
+
+        try
+        {
+            await transaction.RollbackAsync();
+        }
+        catch (Exception rollbackEx)
+        {
+            _loggingService?.LogError($"Failed to rollback database transaction during {operationName}.", rollbackEx);
+            throw new AggregateException(
+                $"فشل التراجع عن معاملة قاعدة البيانات أثناء {operationName}.",
+                originalException,
+                rollbackEx);
+        }
     }
 
     public void ClearLoginLockout(int employeeId)
     {
-        lock (_lockoutSync)
+        ClearLoginLockoutInternalAsync(employeeId).GetAwaiter().GetResult();
+    }
+
+    private async Task ClearLoginLockoutInternalAsync(int employeeId)
+    {
+        var dbLock = await AdminGuardLock.AcquireAsync(_contextFactory, _sharedContext);
+        try
         {
-            _lockoutStates.Remove(employeeId);
+            await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
+            var context = lease.Context;
+
+            var startedTransaction = context.Database.CurrentTransaction == null;
+            await using var transaction = startedTransaction
+                ? await context.Database.BeginTransactionAsync()
+                : null;
+
+            try
+            {
+                var employee = await context.Employees.FirstOrDefaultAsync(e => e.Id == employeeId);
+                if (employee != null && (employee.FailedLoginAttempts != 0 || employee.LockoutEndUtc.HasValue))
+                {
+                    employee.FailedLoginAttempts = 0;
+                    employee.LockoutEndUtc = null;
+                    await context.SaveChangesAsync();
+                }
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                await RollbackTransactionSafelyAsync(transaction, ex, nameof(ClearLoginLockout));
+                throw;
+            }
+        }
+        finally
+        {
+            dbLock.Release();
         }
     }
 
@@ -213,6 +282,8 @@ public class AuthService : IAuthService
                     adminEntity.Role = EmployeeRoles.Admin;
                     adminEntity.PasswordHash = passwordHash;
                     adminEntity.MustChangePassword = false;
+                    adminEntity.FailedLoginAttempts = 0;
+                    adminEntity.LockoutEndUtc = null;
                     mode = "PromotedExisting";
                     await context.SaveChangesAsync();
                 }
@@ -251,7 +322,9 @@ public class AuthService : IAuthService
                         IsActive = true,
                         Role = EmployeeRoles.Admin,
                         PasswordHash = passwordHash,
-                        MustChangePassword = false
+                        MustChangePassword = false,
+                        FailedLoginAttempts = 0,
+                        LockoutEndUtc = null
                     };
 
                     context.Employees.Add(adminEntity);
@@ -290,20 +363,9 @@ public class AuthService : IAuthService
 
                 return CurrentUserSession.CloneSanitized(adminEntity);
             }
-            catch
+            catch (Exception ex)
             {
-                if (transaction != null)
-                {
-                    try
-                    {
-                        await transaction.RollbackAsync();
-                    }
-                    catch
-                    {
-                        // Preserve original exception
-                    }
-                }
-
+                await RollbackTransactionSafelyAsync(transaction, ex, nameof(CompleteInitialAdminSetupAsync));
                 throw;
             }
         }
@@ -315,149 +377,238 @@ public class AuthService : IAuthService
 
     public async Task<AuthResult> AuthenticateAsync(int employeeId, string? password)
     {
-        await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
-        var context = lease.Context;
-
-        var employee = await context.Employees
-            .FirstOrDefaultAsync(e => e.Id == employeeId);
-
-        if (employee == null)
+        // Phase 1: Fast read-only pre-check (avoids holding a write transaction during PBKDF2 verification)
+        string? snapshotPasswordHash;
+        await using (var preLease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext))
         {
-            return AuthResult.Failed(AuthStatus.InvalidCredentials, "بيانات تسجيل الدخول غير صحيحة.");
-        }
+            var preEmployee = await preLease.Context.Employees
+                .AsNoTracking()
+                .FirstOrDefaultAsync(e => e.Id == employeeId);
 
-        if (!employee.IsActive)
-        {
-            return AuthResult.Failed(AuthStatus.InactiveEmployee, "هذا الحساب غير نشط ولا يمكن تسجيل الدخول به.");
-        }
-
-        if (string.IsNullOrWhiteSpace(employee.PasswordHash))
-        {
-            return AuthResult.RequireInitialPasswordSetup(CurrentUserSession.CloneSanitized(employee));
-        }
-
-        var nowUtc = _timeProvider.GetUtcNow();
-        TimeSpan? activeLockoutRemaining = null;
-        lock (_lockoutSync)
-        {
-            if (_lockoutStates.TryGetValue(employee.Id, out var existingState) &&
-                existingState.LockoutUntilUtc.HasValue &&
-                existingState.LockoutUntilUtc.Value > nowUtc)
+            if (preEmployee == null)
             {
-                activeLockoutRemaining = existingState.LockoutUntilUtc.Value - nowUtc;
+                return AuthResult.Failed(AuthStatus.InvalidCredentials, "بيانات تسجيل الدخول غير صحيحة.");
             }
-        }
 
-        if (activeLockoutRemaining.HasValue)
-        {
-            return AuthResult.LockedOut(
-                activeLockoutRemaining.Value,
-                FormatLockoutMessage(activeLockoutRemaining.Value));
-        }
-
-        if (!_passwordHasher.VerifyPassword(password, employee.PasswordHash))
-        {
-            int failureCount;
-            TimeSpan? appliedLockout = null;
-            lock (_lockoutSync)
+            if (!preEmployee.IsActive)
             {
-                if (!_lockoutStates.TryGetValue(employee.Id, out var state))
-                {
-                    state = new LoginLockoutState();
-                    _lockoutStates[employee.Id] = state;
-                }
+                return AuthResult.Failed(AuthStatus.InactiveEmployee, "هذا الحساب غير نشط ولا يمكن تسجيل الدخول به.");
+            }
 
-                state.ConsecutiveFailures++;
-                failureCount = state.ConsecutiveFailures;
+            if (string.IsNullOrWhiteSpace(preEmployee.PasswordHash))
+            {
+                return AuthResult.RequireInitialPasswordSetup(CurrentUserSession.CloneSanitized(preEmployee));
+            }
 
-                if (failureCount >= MaxFailedAttemptsBeforeLockout)
+            var preNowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+            if (preEmployee.LockoutEndUtc.HasValue)
+            {
+                var lockoutEndUtc = NormalizeUtc(preEmployee.LockoutEndUtc.Value);
+                if (lockoutEndUtc > preNowUtc)
                 {
-                    var tierIndex = Math.Min(
-                        failureCount - MaxFailedAttemptsBeforeLockout,
-                        ProgressiveLockoutDurations.Length - 1);
-                    appliedLockout = ProgressiveLockoutDurations[tierIndex];
-                    state.LockoutUntilUtc = _timeProvider.GetUtcNow() + appliedLockout.Value;
-                }
-                else
-                {
-                    state.LockoutUntilUtc = null;
+                    var remaining = lockoutEndUtc - preNowUtc;
+                    return AuthResult.LockedOut(remaining, FormatLockoutMessage(remaining));
                 }
             }
 
-            if (appliedLockout.HasValue)
+            snapshotPasswordHash = preEmployee.PasswordHash;
+        }
+
+        var passwordValid = _passwordHasher.VerifyPassword(password, snapshotPasswordHash);
+
+        // Phase 2: Serialized transactional state check & persistence in SQLite
+        var dbLock = await AdminGuardLock.AcquireAsync(_contextFactory, _sharedContext);
+        try
+        {
+            await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
+            var context = lease.Context;
+
+            var startedTransaction = context.Database.CurrentTransaction == null;
+            await using var transaction = startedTransaction
+                ? await context.Database.BeginTransactionAsync()
+                : null;
+
+            try
             {
-                var lockoutSeconds = Math.Max(1, (int)Math.Ceiling(appliedLockout.Value.TotalSeconds));
-                context.AuditLogs.Add(new AuditLog
+                var employee = await context.Employees.FirstOrDefaultAsync(e => e.Id == employeeId);
+                if (employee == null)
                 {
-                    CaseId = null,
-                    ActionType = "قفل مؤقت لتسجيل الدخول",
-                    ActionDescription = $"تم إيقاف محاولات الدخول مؤقتاً للموظف '{employee.Name}' بعد {failureCount} محاولات فاشلة لمدة {FormatArabicDuration(appliedLockout.Value)}",
-                    PerformedById = employee.Id,
-                    PerformedBy = null!,
-                    PerformedByName = employee.Name,
-                    Timestamp = DateTime.Now,
-                    OldValues = null,
-                    NewValues = JsonSerializer.Serialize(new
+                    if (transaction != null)
                     {
-                        targetEmployeeId = employee.Id,
-                        targetEmployeeName = employee.Name,
-                        FailedAttemptsCount = failureCount,
-                        LockoutSeconds = lockoutSeconds,
-                        IsLockedOut = true
-                    }, ReadableAuditJsonOptions)
-                });
-                await context.SaveChangesAsync();
+                        await transaction.CommitAsync();
+                    }
+                    return AuthResult.Failed(AuthStatus.InvalidCredentials, "بيانات تسجيل الدخول غير صحيحة.");
+                }
 
-                return AuthResult.LockedOut(
-                    appliedLockout.Value,
-                    FormatLockoutMessage(appliedLockout.Value));
-            }
-
-            var remainingAttempts = Math.Max(0, MaxFailedAttemptsBeforeLockout - failureCount);
-            context.AuditLogs.Add(new AuditLog
-            {
-                CaseId = null,
-                ActionType = "فشل تسجيل الدخول",
-                ActionDescription = $"محاولة تسجيل دخول فاشلة للموظف '{employee.Name}' (المحاولة {failureCount} من {MaxFailedAttemptsBeforeLockout})",
-                PerformedById = employee.Id,
-                PerformedBy = null!,
-                PerformedByName = employee.Name,
-                Timestamp = DateTime.Now,
-                OldValues = null,
-                NewValues = JsonSerializer.Serialize(new
+                if (!employee.IsActive)
                 {
-                    targetEmployeeId = employee.Id,
-                    targetEmployeeName = employee.Name,
-                    FailedAttemptsCount = failureCount,
-                    RemainingAttempts = remainingAttempts,
-                    IsLockedOut = false
-                }, ReadableAuditJsonOptions)
-            });
-            await context.SaveChangesAsync();
+                    if (transaction != null)
+                    {
+                        await transaction.CommitAsync();
+                    }
+                    return AuthResult.Failed(AuthStatus.InactiveEmployee, "هذا الحساب غير نشط ولا يمكن تسجيل الدخول به.");
+                }
 
-            return AuthResult.Failed(
-                AuthStatus.InvalidCredentials,
-                FormatRemainingAttemptsMessage(remainingAttempts),
-                remainingAttempts);
+                if (string.IsNullOrWhiteSpace(employee.PasswordHash))
+                {
+                    if (transaction != null)
+                    {
+                        await transaction.CommitAsync();
+                    }
+                    return AuthResult.RequireInitialPasswordSetup(CurrentUserSession.CloneSanitized(employee));
+                }
+
+                var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+                if (employee.LockoutEndUtc.HasValue)
+                {
+                    var lockoutEndUtc = NormalizeUtc(employee.LockoutEndUtc.Value);
+                    if (lockoutEndUtc > nowUtc)
+                    {
+                        var remaining = lockoutEndUtc - nowUtc;
+                        if (transaction != null)
+                        {
+                            await transaction.CommitAsync();
+                        }
+                        return AuthResult.LockedOut(remaining, FormatLockoutMessage(remaining));
+                    }
+                }
+
+                // Re-verify if password hash changed concurrently while Phase 1 verification ran
+                if (!string.Equals(employee.PasswordHash, snapshotPasswordHash, StringComparison.Ordinal))
+                {
+                    passwordValid = _passwordHasher.VerifyPassword(password, employee.PasswordHash);
+                }
+
+                if (!passwordValid)
+                {
+                    var failureCount = Math.Max(0, employee.FailedLoginAttempts) + 1;
+                    employee.FailedLoginAttempts = failureCount;
+
+                    TimeSpan? appliedLockout = null;
+                    if (failureCount >= MaxFailedAttemptsBeforeLockout)
+                    {
+                        var tierIndex = Math.Min(
+                            failureCount - MaxFailedAttemptsBeforeLockout,
+                            ProgressiveLockoutDurations.Length - 1);
+                        appliedLockout = ProgressiveLockoutDurations[tierIndex];
+                        employee.LockoutEndUtc = DateTime.SpecifyKind(nowUtc.Add(appliedLockout.Value), DateTimeKind.Utc);
+                    }
+                    else
+                    {
+                        employee.LockoutEndUtc = null;
+                    }
+
+                    if (appliedLockout.HasValue)
+                    {
+                        var lockoutSeconds = Math.Max(1, (int)Math.Ceiling(appliedLockout.Value.TotalSeconds));
+                        context.AuditLogs.Add(new AuditLog
+                        {
+                            CaseId = null,
+                            ActionType = "قفل مؤقت لتسجيل الدخول",
+                            ActionDescription = $"تم إيقاف محاولات الدخول مؤقتاً للموظف '{employee.Name}' بعد {failureCount} محاولات فاشلة لمدة {FormatArabicDuration(appliedLockout.Value)}",
+                            PerformedById = employee.Id,
+                            PerformedBy = null!,
+                            PerformedByName = employee.Name,
+                            Timestamp = DateTime.Now,
+                            OldValues = null,
+                            NewValues = JsonSerializer.Serialize(new
+                            {
+                                targetEmployeeId = employee.Id,
+                                targetEmployeeName = employee.Name,
+                                FailedAttemptsCount = failureCount,
+                                LockoutSeconds = lockoutSeconds,
+                                LockoutEndUtc = employee.LockoutEndUtc,
+                                IsLockedOut = true
+                            }, ReadableAuditJsonOptions)
+                        });
+
+                        await context.SaveChangesAsync();
+                        if (transaction != null)
+                        {
+                            await transaction.CommitAsync();
+                        }
+
+                        return AuthResult.LockedOut(
+                            appliedLockout.Value,
+                            FormatLockoutMessage(appliedLockout.Value));
+                    }
+
+                    var remainingAttempts = Math.Max(0, MaxFailedAttemptsBeforeLockout - failureCount);
+                    context.AuditLogs.Add(new AuditLog
+                    {
+                        CaseId = null,
+                        ActionType = "فشل تسجيل الدخول",
+                        ActionDescription = $"محاولة تسجيل دخول فاشلة للموظف '{employee.Name}' (المحاولة {failureCount} من {MaxFailedAttemptsBeforeLockout})",
+                        PerformedById = employee.Id,
+                        PerformedBy = null!,
+                        PerformedByName = employee.Name,
+                        Timestamp = DateTime.Now,
+                        OldValues = null,
+                        NewValues = JsonSerializer.Serialize(new
+                        {
+                            targetEmployeeId = employee.Id,
+                            targetEmployeeName = employee.Name,
+                            FailedAttemptsCount = failureCount,
+                            RemainingAttempts = remainingAttempts,
+                            IsLockedOut = false
+                        }, ReadableAuditJsonOptions)
+                    });
+
+                    await context.SaveChangesAsync();
+                    if (transaction != null)
+                    {
+                        await transaction.CommitAsync();
+                    }
+
+                    return AuthResult.Failed(
+                        AuthStatus.InvalidCredentials,
+                        FormatRemainingAttemptsMessage(remainingAttempts),
+                        remainingAttempts);
+                }
+
+                // Successful password verification: only write to SQLite if lockout state needs reset or hash needs upgrade
+                var needsLockoutReset = employee.FailedLoginAttempts != 0 || employee.LockoutEndUtc.HasValue;
+                var needsRehash = _passwordHasher.NeedsRehash(employee.PasswordHash);
+
+                if (needsLockoutReset || needsRehash)
+                {
+                    if (needsLockoutReset)
+                    {
+                        employee.FailedLoginAttempts = 0;
+                        employee.LockoutEndUtc = null;
+                    }
+
+                    if (needsRehash)
+                    {
+                        employee.PasswordHash = _passwordHasher.HashPassword(password!);
+                    }
+
+                    await context.SaveChangesAsync();
+                }
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+
+                var sanitized = CurrentUserSession.CloneSanitized(employee);
+                if (employee.MustChangePassword)
+                {
+                    return AuthResult.RequirePasswordChange(sanitized);
+                }
+
+                return AuthResult.Succeeded(sanitized);
+            }
+            catch (Exception ex)
+            {
+                await RollbackTransactionSafelyAsync(transaction, ex, nameof(AuthenticateAsync));
+                throw;
+            }
         }
-
-        // Successful password verification resets consecutive failure counter & lockout
-        ClearLoginLockout(employee.Id);
-
-        // Transparently upgrade legacy lower-iteration hashes (e.g., 100k -> 600k OWASP PBKDF2)
-        if (_passwordHasher.NeedsRehash(employee.PasswordHash))
+        finally
         {
-            employee.PasswordHash = _passwordHasher.HashPassword(password!);
-            await context.SaveChangesAsync();
+            dbLock.Release();
         }
-
-        var sanitized = CurrentUserSession.CloneSanitized(employee);
-        if (employee.MustChangePassword)
-        {
-            return AuthResult.RequirePasswordChange(sanitized);
-        }
-
-        return AuthResult.Succeeded(sanitized);
     }
 
     public async Task<Employee> SetInitialPasswordAsync(int employeeId, string newPassword)
@@ -468,48 +619,75 @@ public class AuthService : IAuthService
             throw new ArgumentException(policy.ErrorMessage ?? "كلمة المرور غير صالحة.", nameof(newPassword));
         }
 
-        await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
-        var context = lease.Context;
-
-        var employee = await context.Employees.FirstOrDefaultAsync(e => e.Id == employeeId)
-            ?? throw new KeyNotFoundException("الموظف المحدد غير موجود.");
-
-        if (!employee.IsActive)
+        var dbLock = await AdminGuardLock.AcquireAsync(_contextFactory, _sharedContext);
+        try
         {
-            throw new InvalidOperationException("هذا الحساب غير نشط ولا يمكن تعيين كلمة مرور له.");
-        }
+            await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
+            var context = lease.Context;
 
-        if (!string.IsNullOrWhiteSpace(employee.PasswordHash))
-        {
-            throw new InvalidOperationException("تم تعيين كلمة مرور لهذا الحساب مسبقاً.");
-        }
+            var startedTransaction = context.Database.CurrentTransaction == null;
+            await using var transaction = startedTransaction
+                ? await context.Database.BeginTransactionAsync()
+                : null;
 
-        employee.PasswordHash = _passwordHasher.HashPassword(newPassword);
-        employee.MustChangePassword = false;
-
-        context.AuditLogs.Add(new AuditLog
-        {
-            CaseId = null,
-            ActionType = "PasswordChanged",
-            ActionDescription = $"تم تعيين كلمة المرور لأول مرة للموظف: {employee.Name}",
-            PerformedById = employee.Id,
-            PerformedBy = null!,
-            PerformedByName = employee.Name,
-            Timestamp = DateTime.Now,
-            OldValues = null,
-            NewValues = JsonSerializer.Serialize(new
+            try
             {
-                targetEmployeeId = employee.Id,
-                targetEmployeeName = employee.Name,
-                flow = "InitialSetup",
-                passwordChanged = true,
-                mustChangePassword = false
-            }, ReadableAuditJsonOptions)
-        });
+                var employee = await context.Employees.FirstOrDefaultAsync(e => e.Id == employeeId)
+                    ?? throw new KeyNotFoundException("الموظف المحدد غير موجود.");
 
-        await context.SaveChangesAsync();
-        ClearLoginLockout(employee.Id);
-        return CurrentUserSession.CloneSanitized(employee);
+                if (!employee.IsActive)
+                {
+                    throw new InvalidOperationException("هذا الحساب غير نشط ولا يمكن تعيين كلمة مرور له.");
+                }
+
+                if (!string.IsNullOrWhiteSpace(employee.PasswordHash))
+                {
+                    throw new InvalidOperationException("تم تعيين كلمة مرور لهذا الحساب مسبقاً.");
+                }
+
+                employee.PasswordHash = _passwordHasher.HashPassword(newPassword);
+                employee.MustChangePassword = false;
+                employee.FailedLoginAttempts = 0;
+                employee.LockoutEndUtc = null;
+
+                context.AuditLogs.Add(new AuditLog
+                {
+                    CaseId = null,
+                    ActionType = "PasswordChanged",
+                    ActionDescription = $"تم تعيين كلمة المرور لأول مرة للموظف: {employee.Name}",
+                    PerformedById = employee.Id,
+                    PerformedBy = null!,
+                    PerformedByName = employee.Name,
+                    Timestamp = DateTime.Now,
+                    OldValues = null,
+                    NewValues = JsonSerializer.Serialize(new
+                    {
+                        targetEmployeeId = employee.Id,
+                        targetEmployeeName = employee.Name,
+                        flow = "InitialSetup",
+                        passwordChanged = true,
+                        mustChangePassword = false
+                    }, ReadableAuditJsonOptions)
+                });
+
+                await context.SaveChangesAsync();
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+
+                return CurrentUserSession.CloneSanitized(employee);
+            }
+            catch (Exception ex)
+            {
+                await RollbackTransactionSafelyAsync(transaction, ex, nameof(SetInitialPasswordAsync));
+                throw;
+            }
+        }
+        finally
+        {
+            dbLock.Release();
+        }
     }
 
     public async Task<Employee> ChangeOwnPasswordAsync(int employeeId, string currentPassword, string newPassword)
@@ -525,62 +703,90 @@ public class AuthService : IAuthService
             throw new ArgumentException(policy.ErrorMessage ?? "كلمة المرور الجديدة غير صالحة.", nameof(newPassword));
         }
 
-        await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
-        var context = lease.Context;
-
-        var employee = await context.Employees.FirstOrDefaultAsync(e => e.Id == employeeId)
-            ?? throw new KeyNotFoundException("الموظف المحدد غير موجود.");
-
-        if (!employee.IsActive)
+        Employee sanitized;
+        var dbLock = await AdminGuardLock.AcquireAsync(_contextFactory, _sharedContext);
+        try
         {
-            throw new InvalidOperationException("هذا الحساب غير نشط ولا يمكن تغيير كلمة المرور الخاصة به.");
-        }
+            await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
+            var context = lease.Context;
 
-        if (string.IsNullOrWhiteSpace(employee.PasswordHash))
-        {
-            throw new InvalidOperationException("لم يتم تعيين كلمة مرور لهذا الحساب بعد. يرجى إعداد كلمة المرور أولاً.");
-        }
+            var startedTransaction = context.Database.CurrentTransaction == null;
+            await using var transaction = startedTransaction
+                ? await context.Database.BeginTransactionAsync()
+                : null;
 
-        if (!_passwordHasher.VerifyPassword(currentPassword, employee.PasswordHash))
-        {
-            throw new InvalidOperationException("كلمة المرور الحالية غير صحيحة.");
-        }
-
-        var wasForced = employee.MustChangePassword;
-        employee.PasswordHash = _passwordHasher.HashPassword(newPassword);
-        employee.MustChangePassword = false;
-
-        context.AuditLogs.Add(new AuditLog
-        {
-            CaseId = null,
-            ActionType = "PasswordChanged",
-            ActionDescription = wasForced
-                ? $"تم تغيير كلمة المرور الإجباري للموظف: {employee.Name}"
-                : $"تم تغيير كلمة المرور بواسطة الموظف: {employee.Name}",
-            PerformedById = employee.Id,
-            PerformedBy = null!,
-            PerformedByName = employee.Name,
-            Timestamp = DateTime.Now,
-            OldValues = JsonSerializer.Serialize(new
+            try
             {
-                targetEmployeeId = employee.Id,
-                mustChangePassword = wasForced
-            }, ReadableAuditJsonOptions),
-            NewValues = JsonSerializer.Serialize(new
+                var employee = await context.Employees.FirstOrDefaultAsync(e => e.Id == employeeId)
+                    ?? throw new KeyNotFoundException("الموظف المحدد غير موجود.");
+
+                if (!employee.IsActive)
+                {
+                    throw new InvalidOperationException("هذا الحساب غير نشط ولا يمكن تغيير كلمة المرور الخاصة به.");
+                }
+
+                if (string.IsNullOrWhiteSpace(employee.PasswordHash))
+                {
+                    throw new InvalidOperationException("لم يتم تعيين كلمة مرور لهذا الحساب بعد. يرجى إعداد كلمة المرور أولاً.");
+                }
+
+                if (!_passwordHasher.VerifyPassword(currentPassword, employee.PasswordHash))
+                {
+                    throw new InvalidOperationException("كلمة المرور الحالية غير صحيحة.");
+                }
+
+                var wasForced = employee.MustChangePassword;
+                employee.PasswordHash = _passwordHasher.HashPassword(newPassword);
+                employee.MustChangePassword = false;
+                employee.FailedLoginAttempts = 0;
+                employee.LockoutEndUtc = null;
+
+                context.AuditLogs.Add(new AuditLog
+                {
+                    CaseId = null,
+                    ActionType = "PasswordChanged",
+                    ActionDescription = wasForced
+                        ? $"تم تغيير كلمة المرور الإجباري للموظف: {employee.Name}"
+                        : $"تم تغيير كلمة المرور بواسطة الموظف: {employee.Name}",
+                    PerformedById = employee.Id,
+                    PerformedBy = null!,
+                    PerformedByName = employee.Name,
+                    Timestamp = DateTime.Now,
+                    OldValues = JsonSerializer.Serialize(new
+                    {
+                        targetEmployeeId = employee.Id,
+                        mustChangePassword = wasForced
+                    }, ReadableAuditJsonOptions),
+                    NewValues = JsonSerializer.Serialize(new
+                    {
+                        targetEmployeeId = employee.Id,
+                        targetEmployeeName = employee.Name,
+                        flow = wasForced ? "ForcedChange" : "SelfChange",
+                        passwordChanged = true,
+                        mustChangePassword = false
+                    }, ReadableAuditJsonOptions)
+                });
+
+                await context.SaveChangesAsync();
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+
+                sanitized = CurrentUserSession.CloneSanitized(employee);
+            }
+            catch (Exception ex)
             {
-                targetEmployeeId = employee.Id,
-                targetEmployeeName = employee.Name,
-                flow = wasForced ? "ForcedChange" : "SelfChange",
-                passwordChanged = true,
-                mustChangePassword = false
-            }, ReadableAuditJsonOptions)
-        });
+                await RollbackTransactionSafelyAsync(transaction, ex, nameof(ChangeOwnPasswordAsync));
+                throw;
+            }
+        }
+        finally
+        {
+            dbLock.Release();
+        }
 
-        await context.SaveChangesAsync();
-        ClearLoginLockout(employee.Id);
-
-        var sanitized = CurrentUserSession.CloneSanitized(employee);
-        if (_currentUserSession?.CurrentUserId == employee.Id)
+        if (_currentUserSession?.CurrentUserId == sanitized.Id)
         {
             _currentUserSession.SetCurrentUser(sanitized);
         }
@@ -598,43 +804,152 @@ public class AuthService : IAuthService
             throw new ArgumentException(policy.ErrorMessage ?? "كلمة المرور المؤقتة غير صالحة.", nameof(temporaryPassword));
         }
 
-        await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
-        var context = lease.Context;
-
-        var target = await context.Employees.FirstOrDefaultAsync(e => e.Id == targetEmployeeId)
-            ?? throw new KeyNotFoundException("الموظف المحدد غير موجود.");
-
-        target.PasswordHash = _passwordHasher.HashPassword(temporaryPassword);
-        target.MustChangePassword = true;
-
-        var actorId = _currentUserSession?.CurrentUserId ?? target.Id;
-        var actorName = _currentUserSession?.CurrentUser?.Name ?? target.Name;
-
-        context.AuditLogs.Add(new AuditLog
+        Employee? updatedSessionTarget = null;
+        var dbLock = await AdminGuardLock.AcquireAsync(_contextFactory, _sharedContext);
+        try
         {
-            CaseId = null,
-            ActionType = "PasswordResetByAdmin",
-            ActionDescription = $"تم إعادة تعيين كلمة المرور للموظف: {target.Name}",
-            PerformedById = actorId,
-            PerformedBy = null!,
-            PerformedByName = actorName,
-            Timestamp = DateTime.Now,
-            OldValues = null,
-            NewValues = JsonSerializer.Serialize(new
+            await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
+            var context = lease.Context;
+
+            var startedTransaction = context.Database.CurrentTransaction == null;
+            await using var transaction = startedTransaction
+                ? await context.Database.BeginTransactionAsync()
+                : null;
+
+            try
             {
-                targetEmployeeId = target.Id,
-                targetEmployeeName = target.Name,
-                passwordChanged = true,
-                mustChangePassword = true
-            }, ReadableAuditJsonOptions)
-        });
+                var target = await context.Employees.FirstOrDefaultAsync(e => e.Id == targetEmployeeId)
+                    ?? throw new KeyNotFoundException("الموظف المحدد غير موجود.");
 
-        await context.SaveChangesAsync();
-        ClearLoginLockout(target.Id);
+                var hadLockoutState = target.FailedLoginAttempts > 0 || target.LockoutEndUtc.HasValue;
+                target.PasswordHash = _passwordHasher.HashPassword(temporaryPassword);
+                target.MustChangePassword = true;
+                target.FailedLoginAttempts = 0;
+                target.LockoutEndUtc = null;
 
-        if (_currentUserSession?.CurrentUserId == target.Id)
+                var actorId = _currentUserSession?.CurrentUserId ?? target.Id;
+                var actorName = _currentUserSession?.CurrentUser?.Name ?? target.Name;
+
+                context.AuditLogs.Add(new AuditLog
+                {
+                    CaseId = null,
+                    ActionType = "PasswordResetByAdmin",
+                    ActionDescription = $"تم إعادة تعيين كلمة المرور للموظف: {target.Name}",
+                    PerformedById = actorId,
+                    PerformedBy = null!,
+                    PerformedByName = actorName,
+                    Timestamp = DateTime.Now,
+                    OldValues = null,
+                    NewValues = JsonSerializer.Serialize(new
+                    {
+                        targetEmployeeId = target.Id,
+                        targetEmployeeName = target.Name,
+                        passwordChanged = true,
+                        mustChangePassword = true,
+                        lockoutCleared = hadLockoutState
+                    }, ReadableAuditJsonOptions)
+                });
+
+                await context.SaveChangesAsync();
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+
+                if (_currentUserSession?.CurrentUserId == target.Id)
+                {
+                    updatedSessionTarget = CurrentUserSession.CloneSanitized(target);
+                }
+            }
+            catch (Exception ex)
+            {
+                await RollbackTransactionSafelyAsync(transaction, ex, nameof(AdminResetPasswordAsync));
+                throw;
+            }
+        }
+        finally
         {
-            _currentUserSession.SetCurrentUser(CurrentUserSession.CloneSanitized(target));
+            dbLock.Release();
+        }
+
+        if (updatedSessionTarget != null)
+        {
+            _currentUserSession?.SetCurrentUser(updatedSessionTarget);
+        }
+    }
+
+    public async Task AdminUnlockEmployeeAsync(int targetEmployeeId)
+    {
+        _currentUserSession?.EnsureAdmin();
+
+        var dbLock = await AdminGuardLock.AcquireAsync(_contextFactory, _sharedContext);
+        try
+        {
+            await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
+            var context = lease.Context;
+
+            var startedTransaction = context.Database.CurrentTransaction == null;
+            await using var transaction = startedTransaction
+                ? await context.Database.BeginTransactionAsync()
+                : null;
+
+            try
+            {
+                var target = await context.Employees.FirstOrDefaultAsync(e => e.Id == targetEmployeeId)
+                    ?? throw new KeyNotFoundException("الموظف المحدد غير موجود.");
+
+                var previousFailedAttempts = target.FailedLoginAttempts;
+                var previousLockoutEndUtc = target.LockoutEndUtc.HasValue
+                    ? NormalizeUtc(target.LockoutEndUtc.Value)
+                    : (DateTime?)null;
+
+                target.FailedLoginAttempts = 0;
+                target.LockoutEndUtc = null;
+
+                var actorId = _currentUserSession?.CurrentUserId ?? target.Id;
+                var actorName = _currentUserSession?.CurrentUser?.Name ?? target.Name;
+
+                context.AuditLogs.Add(new AuditLog
+                {
+                    CaseId = null,
+                    ActionType = "إلغاء قفل تسجيل الدخول",
+                    ActionDescription = $"تم إلغاء قفل تسجيل الدخول للموظف '{target.Name}' بواسطة مدير النظام",
+                    PerformedById = actorId,
+                    PerformedBy = null!,
+                    PerformedByName = actorName,
+                    Timestamp = DateTime.Now,
+                    OldValues = JsonSerializer.Serialize(new
+                    {
+                        targetEmployeeId = target.Id,
+                        targetEmployeeName = target.Name,
+                        FailedAttemptsCount = previousFailedAttempts,
+                        LockoutEndUtc = previousLockoutEndUtc
+                    }, ReadableAuditJsonOptions),
+                    NewValues = JsonSerializer.Serialize(new
+                    {
+                        targetEmployeeId = target.Id,
+                        targetEmployeeName = target.Name,
+                        FailedAttemptsCount = 0,
+                        LockoutEndUtc = (DateTime?)null,
+                        UnlockedByAdmin = true
+                    }, ReadableAuditJsonOptions)
+                });
+
+                await context.SaveChangesAsync();
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                await RollbackTransactionSafelyAsync(transaction, ex, nameof(AdminUnlockEmployeeAsync));
+                throw;
+            }
+        }
+        finally
+        {
+            dbLock.Release();
         }
     }
 
@@ -722,20 +1037,9 @@ public class AuthService : IAuthService
 
                 sanitized = CurrentUserSession.CloneSanitized(target);
             }
-            catch
+            catch (Exception ex)
             {
-                if (transaction != null)
-                {
-                    try
-                    {
-                        await transaction.RollbackAsync();
-                    }
-                    catch
-                    {
-                        // Preserve original exception
-                    }
-                }
-
+                await RollbackTransactionSafelyAsync(transaction, ex, nameof(UpdateEmployeeRoleAsync));
                 throw;
             }
         }

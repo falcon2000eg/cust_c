@@ -13,7 +13,7 @@ namespace CustomerIssuesManager.Core.Services
     public class SettingsService : ISettingsService
     {
         public const string DefaultAttachmentMode = "CopyToFolder";
-        public const int DefaultWeeklyBackupRetentionWeeks = 12;
+        public const int DefaultWeeklyBackupRetentionWeeks = 8;
 
         private const int MaxSaveRetries = 4;
         private static readonly JsonSerializerOptions WriteJsonOptions = new() { WriteIndented = true };
@@ -21,6 +21,7 @@ namespace CustomerIssuesManager.Core.Services
         private readonly string _settingsFilePath;
         private readonly ICurrentUserSession? _currentUserSession;
         private readonly ILoggingService? _loggingService;
+        private readonly TimeProvider _timeProvider;
         private readonly object _fileLock = new();
         private AppSettings _settings;
         private readonly List<string> _validationErrors;
@@ -29,12 +30,16 @@ namespace CustomerIssuesManager.Core.Services
         public event EventHandler<SettingsChangedEventArgs>? SettingsChanged;
 
         [ActivatorUtilitiesConstructor]
-        public SettingsService(ICurrentUserSession currentUserSession, ILoggingService? loggingService = null)
+        public SettingsService(
+            ICurrentUserSession currentUserSession,
+            ILoggingService? loggingService = null,
+            TimeProvider? timeProvider = null)
             : this(
                 DatabasePathResolver.SettingsFilePath,
                 currentUserSession,
                 loggingService,
-                requireSession: true)
+                requireSession: true,
+                timeProvider)
         {
         }
 
@@ -43,21 +48,24 @@ namespace CustomerIssuesManager.Core.Services
                 DatabasePathResolver.SettingsFilePath,
                 currentUserSession: null,
                 loggingService: null,
-                requireSession: false)
+                requireSession: false,
+                timeProvider: null)
         {
         }
 
         public SettingsService(
             string settingsFilePath,
             ICurrentUserSession? currentUserSession = null,
-            ILoggingService? loggingService = null)
+            ILoggingService? loggingService = null,
+            TimeProvider? timeProvider = null)
             : this(
                 string.IsNullOrWhiteSpace(settingsFilePath)
                     ? DatabasePathResolver.SettingsFilePath
                     : Path.GetFullPath(settingsFilePath.Trim()),
                 currentUserSession,
                 loggingService,
-                requireSession: false)
+                requireSession: false,
+                timeProvider)
         {
         }
 
@@ -65,7 +73,8 @@ namespace CustomerIssuesManager.Core.Services
             string settingsFilePath,
             ICurrentUserSession? currentUserSession,
             ILoggingService? loggingService,
-            bool requireSession)
+            bool requireSession,
+            TimeProvider? timeProvider)
         {
             if (requireSession && currentUserSession == null)
             {
@@ -74,6 +83,7 @@ namespace CustomerIssuesManager.Core.Services
 
             _currentUserSession = currentUserSession;
             _loggingService = loggingService;
+            _timeProvider = timeProvider ?? TimeProvider.System;
             _settingsFilePath = settingsFilePath;
             _validationErrors = new List<string>();
             _settings = CreateDefaultSettings(DatabasePathResolver.DefaultDatabaseFileName);
@@ -194,15 +204,39 @@ namespace CustomerIssuesManager.Core.Services
         {
             _currentUserSession?.EnsureAdmin();
             var oldValue = _settings.SecondaryBackupFolder;
+            var oldConfiguredAt = _settings.SecondaryBackupFolderConfiguredAtUtc;
+            var oldSecondaryError = _settings.LastSecondaryBackupFailureMessage;
             var normalized = string.IsNullOrWhiteSpace(folderPath) ? string.Empty : folderPath.Trim();
+
             _settings.SecondaryBackupFolder = normalized;
-            SaveSettingsWithRollback(() => _settings.SecondaryBackupFolder = oldValue);
+            if (string.IsNullOrWhiteSpace(normalized))
+            {
+                _settings.SecondaryBackupFolderConfiguredAtUtc = null;
+                _settings.LastSecondaryBackupFailureMessage = null;
+            }
+            else if (!string.Equals(oldValue, normalized, StringComparison.OrdinalIgnoreCase) ||
+                     !_settings.SecondaryBackupFolderConfiguredAtUtc.HasValue)
+            {
+                _settings.SecondaryBackupFolderConfiguredAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
+                _settings.LastSecondaryBackupFailureMessage = null;
+            }
+
+            SaveSettingsWithRollback(() =>
+            {
+                _settings.SecondaryBackupFolder = oldValue;
+                _settings.SecondaryBackupFolderConfiguredAtUtc = oldConfiguredAt;
+                _settings.LastSecondaryBackupFailureMessage = oldSecondaryError;
+            });
             OnSettingsChanged("SecondaryBackupFolder", oldValue, normalized, "Backup");
         }
 
         public DateTime? GetLastSuccessfulBackupUtc() => _settings.LastSuccessfulBackupUtc;
 
         public DateTime? GetLastSecondaryBackupUtc() => _settings.LastSecondaryBackupUtc;
+
+        public DateTime? GetSecondaryBackupFolderConfiguredAtUtc() => _settings.SecondaryBackupFolderConfiguredAtUtc;
+
+        public string? GetLastVerifiedBackupDbFingerprint() => _settings.LastVerifiedBackupDbFingerprint;
 
         public string? GetLastBackupFailureMessage() => _settings.LastBackupFailureMessage;
 
@@ -213,15 +247,21 @@ namespace CustomerIssuesManager.Core.Services
             string? primaryError = null,
             bool secondaryAttempted = false,
             bool secondarySucceeded = false,
-            string? secondaryError = null)
+            string? secondaryError = null,
+            string? verifiedDatabaseFingerprint = null)
         {
             // System telemetry update; may run during startup/exit auto-backup without an authenticated Admin session.
             lock (_fileLock)
             {
+                var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
                 if (primarySucceeded)
                 {
-                    _settings.LastSuccessfulBackupUtc = DateTime.UtcNow;
+                    _settings.LastSuccessfulBackupUtc = nowUtc;
                     _settings.LastBackupFailureMessage = null;
+                    if (!string.IsNullOrWhiteSpace(verifiedDatabaseFingerprint))
+                    {
+                        _settings.LastVerifiedBackupDbFingerprint = verifiedDatabaseFingerprint.Trim();
+                    }
                 }
                 else if (!string.IsNullOrWhiteSpace(primaryError))
                 {
@@ -232,7 +272,7 @@ namespace CustomerIssuesManager.Core.Services
                 {
                     if (secondarySucceeded)
                     {
-                        _settings.LastSecondaryBackupUtc = DateTime.UtcNow;
+                        _settings.LastSecondaryBackupUtc = nowUtc;
                         _settings.LastSecondaryBackupFailureMessage = null;
                     }
                     else
@@ -640,8 +680,10 @@ namespace CustomerIssuesManager.Core.Services
             public int BackupRetention { get; set; } = 30;
             public int WeeklyBackupRetentionWeeks { get; set; } = DefaultWeeklyBackupRetentionWeeks;
             public string SecondaryBackupFolder { get; set; } = "";
+            public DateTime? SecondaryBackupFolderConfiguredAtUtc { get; set; }
             public DateTime? LastSuccessfulBackupUtc { get; set; }
             public DateTime? LastSecondaryBackupUtc { get; set; }
+            public string? LastVerifiedBackupDbFingerprint { get; set; }
             public string? LastBackupFailureMessage { get; set; }
             public string? LastSecondaryBackupFailureMessage { get; set; }
 

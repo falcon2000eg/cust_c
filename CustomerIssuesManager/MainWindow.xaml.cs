@@ -284,6 +284,8 @@ namespace CustomerIssuesManager
                     _pendingInitialFilter = null;
                     ApplyPendingInitialFilter(initialFilter);
                 }
+
+                RefreshExternalBackupReminder();
             }
             catch (Exception ex)
             {
@@ -4252,6 +4254,7 @@ namespace CustomerIssuesManager
                 var settingsWindow = _serviceProvider.GetRequiredService<SettingsWindow>();
                 settingsWindow.Owner = this;
                 settingsWindow.ShowDialog();
+                RefreshExternalBackupReminder();
             }
             catch (Exception ex)
             {
@@ -5266,7 +5269,8 @@ namespace CustomerIssuesManager
                 {
                     var backupService = _serviceProvider.GetRequiredService<IBackupService>();
                     await backupService.CreateBackupAsync();
-                    _notificationService.ShowSuccess("تم إنشاء نسخة احتياطية بنجاح");
+                    RefreshExternalBackupReminder();
+                    _notificationService.ShowSuccess("تم إنشاء نسخة قاعدة البيانات الاحتياطية بنجاح");
                 }
                 catch (UnauthorizedAccessException ex)
                 {
@@ -5980,8 +5984,16 @@ namespace CustomerIssuesManager
                 if (choice == ArabicConfirmResult.Secondary)
                 {
                     _hasUnsavedChanges = false;
-                    _allowClose = true;
-                    _ = Dispatcher.InvokeAsync(Close);
+                    if (!_isNavigatingToDashboard && !_isSwitchingUser)
+                    {
+                        _shutdownAfterClose = true;
+                        _ = RunExitBackupAndCloseAsync();
+                    }
+                    else
+                    {
+                        _allowClose = true;
+                        _ = Dispatcher.InvokeAsync(Close);
+                    }
                     return;
                 }
 
@@ -6006,20 +6018,69 @@ namespace CustomerIssuesManager
             if (ArabicConfirmDialog.Confirm(
                 this,
                 "تأكيد الخروج",
-                "هل أنت متأكد إنك عايز تخرج من النظام؟",
+                "هل أنت متأكد من رغبتك في إغلاق النظام؟",
                 confirmButtonText: "نعم، خروج",
                 cancelButtonText: "إلغاء",
                 tone: ArabicConfirmTone.Question,
                 isDestructive: false))
             {
                 _shutdownAfterClose = true;
-                _allowClose = true;
-                _ = Dispatcher.InvokeAsync(Close);
+                _ = RunExitBackupAndCloseAsync();
             }
             else
             {
                 _isClosingInProgress = false;
                 _shutdownAfterClose = false;
+            }
+        }
+
+        private void RefreshExternalBackupReminder()
+        {
+            if (ExternalBackupReminderBorder == null || ExternalBackupReminderTextBlock == null)
+            {
+                return;
+            }
+
+            try
+            {
+                var backupService = _serviceProvider.GetService<IBackupService>();
+                var health = backupService?.GetBackupHealthStatus();
+                if (health != null &&
+                    health.SecondaryFolderConfigured &&
+                    health.IsSecondaryStale &&
+                    !string.IsNullOrWhiteSpace(health.ExternalBackupReminderMessage))
+                {
+                    ExternalBackupReminderTextBlock.Text = $"ℹ {health.ExternalBackupReminderMessage}";
+                    ExternalBackupReminderBorder.ToolTip = health.ExternalBackupReminderMessage;
+                    ExternalBackupReminderBorder.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    ExternalBackupReminderTextBlock.Text = string.Empty;
+                    ExternalBackupReminderBorder.ToolTip = null;
+                    ExternalBackupReminderBorder.Visibility = Visibility.Collapsed;
+                }
+            }
+            catch
+            {
+                ExternalBackupReminderBorder.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private async Task RunExitBackupAndCloseAsync()
+        {
+            try
+            {
+                if (System.Windows.Application.Current is App currentApp &&
+                    currentApp.ShouldRunGracefulExitBackupOnWindowClose(this))
+                {
+                    await currentApp.RunGracefulExitBackupAsync(this);
+                }
+            }
+            finally
+            {
+                _allowClose = true;
+                await Dispatcher.InvokeAsync(Close);
             }
         }
 
@@ -6031,6 +6092,13 @@ namespace CustomerIssuesManager
                 if (saved)
                 {
                     _hasUnsavedChanges = false;
+                    if (!_isNavigatingToDashboard &&
+                        !_isSwitchingUser &&
+                        System.Windows.Application.Current is App currentApp &&
+                        currentApp.ShouldRunGracefulExitBackupOnWindowClose(this))
+                    {
+                        await currentApp.RunGracefulExitBackupAsync(this);
+                    }
                     _allowClose = true;
                     await Dispatcher.InvokeAsync(Close);
                 }
