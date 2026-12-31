@@ -4,6 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:CustomerIssuesManager"
+        xmlns:controls="clr-namespace:CustomerIssuesManager.Controls"
         mc:Ignorable="d"
         Title="تفاصيل الشكوى"
         Height="660" Width="860"
@@ -313,6 +314,11 @@
                                 <TextBlock x:Name="LastReadingDateErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                             </StackPanel>
                         </Grid>
+
+                        <!-- Collapsible Related Complaints Panel (Edit mode) -->
+                        <controls:RelatedCasesPanel x:Name="RelatedCasesPanel"
+                                                    Margin="0,12,0,4"
+                                                    Visibility="Collapsed"/>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -335,6 +341,17 @@
                                 ToolTip="اختيار ملف أو عدة ملفات لإرفاقها (أو اسحبها وأفلتها بالأسفل)"
                                 Margin="0,2,6,2"
                                 Click="AddAttachmentButton_Click"/>
+                        <Button x:Name="PasteClipboardImageButton"
+                                Style="{StaticResource AccentButtonStyle}"
+                                AutomationProperties.Name="لصق صورة من الحافظة"
+                                ToolTip="لصق صورة محفوظة في الحافظة وإرفاقها بهذه الشكوى (Ctrl+V)"
+                                Margin="0,2,6,2"
+                                Click="PasteClipboardImageButton_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconPasteImageGeometry}" Margin="0,0,5,0"/>
+                                <TextBlock Text="لصق صورة من الحافظة" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="OpenAttachmentFileButton"
                                 Content="📄 فتح الملف"
                                 Style="{StaticResource SuccessButtonStyle}"
@@ -622,6 +639,20 @@
             </WrapPanel>
 
             <WrapPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <Button x:Name="CopyCaseSummaryButton"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Padding="11,7"
+                        Margin="6,2,0,2"
+                        IsEnabled="False"
+                        ToolTipService.ShowOnDisabled="True"
+                        AutomationProperties.Name="نسخ ملخص الشكوى"
+                        ToolTip="نسخ ملخص الشكوى المنسّق إلى الحافظة (متاح بعد حفظ الشكوى)"
+                        Click="CopyCaseSummaryButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconCopySummaryGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="نسخ الملخص" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="ExportCaseWordButton"
                         Style="{StaticResource PrimaryButtonStyle}"
                         Padding="11,7"

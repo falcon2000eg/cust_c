@@ -1614,6 +1614,147 @@ namespace CustomerIssuesManager.Core.Services
                 .ToListAsync();
         }
 
+        public async Task<List<RelatedCaseItem>> GetRelatedCasesAsync(
+            int currentCaseId,
+            string? subscriberNumber,
+            string? phone,
+            CancellationToken cancellationToken = default)
+        {
+            var normalizedSubLookup = SubscriberNumberFormatter.NormalizeForLookup(subscriberNumber);
+            var strippedSubUpper = SubscriberNumberFormatter.StripSlashes(subscriberNumber)
+                .Replace("-", "")
+                .ToUpperInvariant();
+            var normalizedPhone = PhoneNumberNormalizer.Normalize(phone);
+
+            bool hasSub = !string.IsNullOrWhiteSpace(normalizedSubLookup) || !string.IsNullOrWhiteSpace(strippedSubUpper);
+            bool hasPhone = !string.IsNullOrWhiteSpace(normalizedPhone);
+
+            if (!hasSub && !hasPhone)
+            {
+                return new List<RelatedCaseItem>();
+            }
+
+            await using var lease = await AcquireContextAsync();
+            var baseQuery = lease.Context.Cases
+                .AsNoTracking()
+                .Include(c => c.Category)
+                .Where(c => !c.IsDeleted && c.Id != currentCaseId);
+
+            IQueryable<Case> filteredQuery;
+            if (hasSub && hasPhone)
+            {
+                filteredQuery = baseQuery.Where(c =>
+                    (c.SubscriberNumber != null && (
+                        c.SubscriberNumber
+                            .Replace("/", "").Replace("-", "").Replace(" ", "")
+                            .Replace("٠", "0").Replace("١", "1").Replace("٢", "2").Replace("٣", "3").Replace("٤", "4")
+                            .Replace("٥", "5").Replace("٦", "6").Replace("٧", "7").Replace("٨", "8").Replace("٩", "9")
+                            .Replace("۰", "0").Replace("۱", "1").Replace("۲", "2").Replace("۳", "3").Replace("۴", "4")
+                            .Replace("۵", "5").Replace("۶", "6").Replace("۷", "7").Replace("۸", "8").Replace("۹", "9")
+                            .ToUpper() == strippedSubUpper ||
+                        c.SubscriberNumber.Trim().ToUpper() == normalizedSubLookup))
+                    ||
+                    (c.Phone != null &&
+                        c.Phone
+                            .Replace(" ", "").Replace("-", "").Replace("(", "").Replace(")", "").Replace("+", "").Replace(".", "").Replace("/", "")
+                            .Replace("٠", "0").Replace("١", "1").Replace("٢", "2").Replace("٣", "3").Replace("٤", "4")
+                            .Replace("٥", "5").Replace("٦", "6").Replace("٧", "7").Replace("٨", "8").Replace("٩", "9")
+                            .Replace("۰", "0").Replace("۱", "1").Replace("۲", "2").Replace("۳", "3").Replace("۴", "4")
+                            .Replace("۵", "5").Replace("۶", "6").Replace("۷", "7").Replace("۸", "8").Replace("۹", "9")
+                            .ToUpper() == normalizedPhone));
+            }
+            else if (hasSub)
+            {
+                filteredQuery = baseQuery.Where(c =>
+                    c.SubscriberNumber != null && (
+                        c.SubscriberNumber
+                            .Replace("/", "").Replace("-", "").Replace(" ", "")
+                            .Replace("٠", "0").Replace("١", "1").Replace("٢", "2").Replace("٣", "3").Replace("٤", "4")
+                            .Replace("٥", "5").Replace("٦", "6").Replace("٧", "7").Replace("٨", "8").Replace("٩", "9")
+                            .Replace("۰", "0").Replace("۱", "1").Replace("۲", "2").Replace("۳", "3").Replace("۴", "4")
+                            .Replace("۵", "5").Replace("۶", "6").Replace("۷", "7").Replace("۸", "8").Replace("۹", "9")
+                            .ToUpper() == strippedSubUpper ||
+                        c.SubscriberNumber.Trim().ToUpper() == normalizedSubLookup));
+            }
+            else
+            {
+                filteredQuery = baseQuery.Where(c =>
+                    c.Phone != null &&
+                    c.Phone
+                        .Replace(" ", "").Replace("-", "").Replace("(", "").Replace(")", "").Replace("+", "").Replace(".", "").Replace("/", "")
+                        .Replace("٠", "0").Replace("١", "1").Replace("٢", "2").Replace("٣", "3").Replace("٤", "4")
+                        .Replace("٥", "5").Replace("٦", "6").Replace("٧", "7").Replace("٨", "8").Replace("٩", "9")
+                        .Replace("۰", "0").Replace("۱", "1").Replace("۲", "2").Replace("۳", "3").Replace("۴", "4")
+                        .Replace("۵", "5").Replace("۶", "6").Replace("۷", "7").Replace("۸", "8").Replace("۹", "9")
+                        .ToUpper() == normalizedPhone);
+            }
+
+            var candidates = await filteredQuery.ToListAsync(cancellationToken);
+            var results = new List<RelatedCaseItem>(candidates.Count);
+
+            foreach (var c in candidates)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                bool subMatches = false;
+                if (hasSub && !string.IsNullOrWhiteSpace(c.SubscriberNumber))
+                {
+                    var candidateLookup = SubscriberNumberFormatter.NormalizeForLookup(c.SubscriberNumber);
+                    var candidateStripped = SubscriberNumberFormatter.StripSlashes(c.SubscriberNumber)
+                        .Replace("-", "")
+                        .ToUpperInvariant();
+
+                    subMatches =
+                        (!string.IsNullOrEmpty(normalizedSubLookup) &&
+                         string.Equals(candidateLookup, normalizedSubLookup, StringComparison.OrdinalIgnoreCase))
+                        ||
+                        (!string.IsNullOrEmpty(strippedSubUpper) &&
+                         string.Equals(candidateStripped, strippedSubUpper, StringComparison.OrdinalIgnoreCase));
+                }
+
+                bool phoneMatches = false;
+                if (hasPhone && !string.IsNullOrWhiteSpace(c.Phone))
+                {
+                    var candidatePhone = PhoneNumberNormalizer.Normalize(c.Phone);
+                    phoneMatches = !string.IsNullOrEmpty(candidatePhone) &&
+                                   string.Equals(candidatePhone, normalizedPhone, StringComparison.OrdinalIgnoreCase);
+                }
+
+                if (!subMatches && !phoneMatches)
+                {
+                    continue;
+                }
+
+                var reason = (subMatches, phoneMatches) switch
+                {
+                    (true, true) => RelatedCaseMatchReason.Both,
+                    (true, false) => RelatedCaseMatchReason.SubscriberNumber,
+                    _ => RelatedCaseMatchReason.Phone
+                };
+
+                results.Add(new RelatedCaseItem
+                {
+                    CaseId = c.Id,
+                    CaseNumber = c.CaseNumber,
+                    DisplayNumber = CaseNumberHelper.GetDisplayNumber(c),
+                    CustomerName = c.CustomerName,
+                    SubscriberNumber = c.SubscriberNumber,
+                    Phone = c.Phone,
+                    Title = c.Title,
+                    CategoryName = c.Category?.CategoryName ?? string.Empty,
+                    Status = c.Status,
+                    Priority = CasePriorities.Normalize(c.Priority),
+                    DisplayDate = c.ReceivedDate ?? c.CreatedDate,
+                    MatchReason = reason
+                });
+            }
+
+            return results
+                .OrderByDescending(r => r.DisplayDate ?? DateTime.MinValue)
+                .ThenByDescending(r => r.CaseId)
+                .ToList();
+        }
+
         private static IQueryable<Case> ApplyLeanListIncludes(IQueryable<Case> query)
         {
             return query

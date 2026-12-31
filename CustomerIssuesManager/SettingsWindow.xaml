@@ -486,6 +486,152 @@
                                             ToolTip="حذف النسخ الاحتياطية القديمة حسب إعدادات الاحتفاظ مع الحفاظ على أحدث نسخة صالحة"
                                             Click="CleanupFiles_Click"/>
                                 </WrapPanel>
+
+                                <Separator Margin="0,10,0,8"/>
+
+                                <TextBlock Text="أوامر صيانة SQLite اليدوية:"
+                                           Style="{StaticResource CardSubtitleTextStyle}"
+                                           Margin="0,0,0,6"/>
+
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button x:Name="RunWalCheckpointButton"
+                                            MinWidth="185"
+                                            Margin="0,2,10,4"
+                                            Style="{StaticResource SecondaryButtonStyle}"
+                                            AutomationProperties.Name="دمج سجل WAL لقاعدة البيانات"
+                                            ToolTip="تنفيذ PRAGMA wal_checkpoint(TRUNCATE) لدمج سجل التغييرات داخل ملف قاعدة البيانات الرئيسي"
+                                            Click="RunWalCheckpoint_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconDatabaseOptimizeGeometry}" Margin="0,0,6,0"/>
+                                            <TextBlock Text="دمج سجل WAL (Checkpoint)" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+
+                                    <Button x:Name="RunVacuumOnlyButton"
+                                            MinWidth="175"
+                                            Margin="0,2,10,4"
+                                            Style="{StaticResource PrimaryButtonStyle}"
+                                            AutomationProperties.Name="ضغط قاعدة البيانات VACUUM فقط"
+                                            ToolTip="تنفيذ ضغط SQLite VACUUM لاستعادة المساحة غير المستخدمة دون تعديل السجلات"
+                                            Click="RunVacuumOnly_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconDatabaseOptimizeGeometry}" Margin="0,0,6,0"/>
+                                            <TextBlock Text="ضغط القاعدة (VACUUM)" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+
+                                    <Button x:Name="RunOptimizeButton"
+                                            MinWidth="185"
+                                            Margin="0,2,0,4"
+                                            Style="{StaticResource AccentButtonStyle}"
+                                            AutomationProperties.Name="تحسين فهارس واستعلامات SQLite"
+                                            ToolTip="تنفيذ PRAGMA optimize لتحديث إحصائيات الفهارس وتحسين أداء الاستعلامات"
+                                            Click="RunOptimize_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconDatabaseOptimizeGeometry}" Margin="0,0,6,0"/>
+                                            <TextBlock Text="تحسين الفهارس (Optimize)" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </WrapPanel>
+                            </StackPanel>
+                        </GroupBox>
+
+                        <!-- Attachments Health Check -->
+                        <GroupBox Header="فحص سلامة المرفقات"
+                                  Margin="0,0,0,14"
+                                  FontWeight="SemiBold"
+                                  BorderBrush="{StaticResource AccentBrush}"
+                                  BorderThickness="1.5">
+                            <StackPanel Margin="10">
+                                <TextBlock Text="فحص تطابق سجلات المرفقات في قاعدة البيانات (الشكاوى النشطة وسلة المحذوفات) مع الملفات الفعلية داخل مجلد المرفقات لاكتشاف الملفات المفقودة أو اليتيمة، بدون حذف تلقائي."
+                                           Style="{StaticResource MutedTextStyle}"
+                                           FontWeight="Normal"
+                                           Margin="0,0,0,10"
+                                           TextWrapping="Wrap"/>
+
+                                <Border Style="{StaticResource AppSubtleCardStyle}" Margin="0,0,0,10">
+                                    <TextBlock x:Name="AttachmentsHealthSummaryTextBlock"
+                                               Text="لم يتم تشغيل فحص سلامة المرفقات بعد. اضغط «فحص سلامة المرفقات» للبدء."
+                                               Style="{StaticResource CompactBodyTextStyle}"
+                                               FontWeight="Normal"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               TextWrapping="Wrap"/>
+                                </Border>
+
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button x:Name="CheckAttachmentsHealthButton"
+                                            MinWidth="185"
+                                            Margin="0,2,10,4"
+                                            Style="{StaticResource PrimaryButtonStyle}"
+                                            AutomationProperties.Name="فحص سلامة المرفقات"
+                                            ToolTip="فحص الملفات المفقودة والملفات اليتيمة داخل مجلد المرفقات المدار"
+                                            Click="CheckAttachmentsHealth_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconHealthCheckGeometry}" Margin="0,0,6,0"/>
+                                            <TextBlock Text="فحص سلامة المرفقات" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+
+                                    <Button x:Name="ShowAttachmentsHealthDetailsButton"
+                                            MinWidth="160"
+                                            Margin="0,2,10,4"
+                                            IsEnabled="False"
+                                            ToolTipService.ShowOnDisabled="True"
+                                            Style="{StaticResource SecondaryButtonStyle}"
+                                            AutomationProperties.Name="عرض تفاصيل فحص سلامة المرفقات"
+                                            ToolTip="عرض قائمة الملفات المفقودة أو اليتيمة التي تم رصدها في آخر فحص"
+                                            Click="ShowAttachmentsHealthDetails_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconInfoGeometry}" Margin="0,0,6,0"/>
+                                            <TextBlock Text="عرض التفاصيل" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+
+                                    <Button x:Name="QuarantineOrphanedAttachmentsButton"
+                                            MinWidth="210"
+                                            Margin="0,2,0,4"
+                                            IsEnabled="False"
+                                            ToolTipService.ShowOnDisabled="True"
+                                            Style="{StaticResource WarningButtonStyle}"
+                                            AutomationProperties.Name="أرشفة الملفات اليتيمة بأمان"
+                                            ToolTip="نقل الملفات اليتيمة غير المرتبطة بأي شكوى إلى مجلد أرشيف آمن بدون المساس بقاعدة البيانات"
+                                            Click="QuarantineOrphanedAttachments_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconFolderOpenGeometry}" Margin="0,0,6,0"/>
+                                            <TextBlock Text="أرشفة الملفات اليتيمة بأمان" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </WrapPanel>
+                            </StackPanel>
+                        </GroupBox>
+
+                        <!-- Sanitized Support Bundle -->
+                        <GroupBox Header="حزمة الدعم الفني المنقّاة"
+                                  Margin="0,0,0,14"
+                                  FontWeight="SemiBold"
+                                  BorderBrush="{StaticResource PrimaryBrush}"
+                                  BorderThickness="1.5">
+                            <StackPanel Margin="10">
+                                <TextBlock Text="إنشاء حزمة ZIP تشخيصية آمنة تحتوي فقط على معلومات الإصدار والنظام والترحيلات وأعداد السجلات وملخص الإعدادات المنقّى وملخص فحص المرفقات وآخر السجلات بعد تنقيح المسارات. لا تتضمن أبداً قاعدة البيانات أو المرفقات أو كلمات المرور أو بيانات العملاء."
+                                           Style="{StaticResource MutedTextStyle}"
+                                           FontWeight="Normal"
+                                           Margin="0,0,0,10"
+                                           TextWrapping="Wrap"/>
+
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button x:Name="GenerateSupportBundleButton"
+                                            MinWidth="235"
+                                            Margin="0,2,0,2"
+                                            Style="{StaticResource PrimaryButtonStyle}"
+                                            AutomationProperties.Name="توليد حزمة دعم فني منقّاة"
+                                            ToolTip="حفظ حزمة دعم فني ZIP خالية من قاعدة البيانات والمرفقات والبيانات الحساسة"
+                                            Click="GenerateSupportBundle_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconSupportBundleGeometry}" Margin="0,0,6,0"/>
+                                            <TextBlock Text="توليد حزمة دعم فني منقّاة (ZIP)" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </WrapPanel>
                             </StackPanel>
                         </GroupBox>
 

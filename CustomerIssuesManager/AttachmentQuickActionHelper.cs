@@ -1,10 +1,12 @@
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
+using CustomerIssuesManager.Services;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using WpfDataFormats = System.Windows.DataFormats;
@@ -13,9 +15,16 @@ using WpfMessageBox = System.Windows.MessageBox;
 
 namespace CustomerIssuesManager;
 
-internal sealed record AttachmentBatchResult(
+public sealed record AttachmentBatchResult(
     int SucceededCount,
-    List<(string FileName, string Reason)> Failures);
+    List<(string FileName, string Reason)> Failures,
+    bool WasCancelled = false);
+
+internal sealed record PreparedAttachmentsPlan(
+    List<string> FilesToAttach,
+    List<string> TempStagingFilesToCleanup,
+    int CompressedCount,
+    int SkippedByUserCount);
 
 internal static class AttachmentQuickActionHelper
 {
@@ -193,6 +202,106 @@ internal static class AttachmentQuickActionHelper
         }
     }
 
+    public static PreparedAttachmentsPlan PrepareFilesWithLargeFileGuard(
+        Window owner,
+        IReadOnlyList<string> rawPaths,
+        TimeProvider? timeProvider = null)
+    {
+        var filesToAttach = new List<string>(rawPaths.Count);
+        var tempStagingFiles = new List<string>();
+        int compressedCount = 0;
+        int skippedByUserCount = 0;
+
+        foreach (var path in rawPaths)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                continue;
+            }
+
+            long fileSizeBytes = 0;
+            try
+            {
+                fileSizeBytes = new FileInfo(path).Length;
+            }
+            catch
+            {
+                // Let downstream handle unreadable file
+            }
+
+            if (!FileManagerService.IsLargeAttachment(fileSizeBytes))
+            {
+                filesToAttach.Add(path);
+                continue;
+            }
+
+            bool isImage = AttachmentImageHelper.IsSupportedCompressibleImage(path);
+            var warningDialog = new LargeAttachmentWarningDialog(Path.GetFileName(path), fileSizeBytes, isImage)
+            {
+                Owner = owner
+            };
+            warningDialog.ShowDialog();
+
+            switch (warningDialog.Decision)
+            {
+                case LargeAttachmentDecision.CompressAndAttach when isImage:
+                    try
+                    {
+                        var compressed = AttachmentImageHelper.CompressImageToTempJpeg(
+                            path,
+                            timeProvider: timeProvider);
+                        filesToAttach.Add(compressed.CompressedFilePath);
+                        tempStagingFiles.Add(compressed.CompressedFilePath);
+                        compressedCount++;
+                    }
+                    catch (Exception ex)
+                    {
+                        var keepOriginal = ArabicConfirmDialog.Confirm(
+                            owner,
+                            "تعذر ضغط الصورة",
+                            $"تعذر ضغط الصورة '{Path.GetFileName(path)}':\n{ex.Message}\n\nهل ترغب في إرفاق الصورة الأصلية كما هي؟",
+                            confirmButtonText: "إرفاق كما هي",
+                            cancelButtonText: "إلغاء",
+                            tone: ArabicConfirmTone.Warning,
+                            isDestructive: false);
+
+                        if (keepOriginal)
+                        {
+                            filesToAttach.Add(path);
+                        }
+                        else
+                        {
+                            skippedByUserCount++;
+                        }
+                    }
+                    break;
+
+                case LargeAttachmentDecision.AttachAsIs:
+                    filesToAttach.Add(path);
+                    break;
+
+                default:
+                    skippedByUserCount++;
+                    break;
+            }
+        }
+
+        return new PreparedAttachmentsPlan(filesToAttach, tempStagingFiles, compressedCount, skippedByUserCount);
+    }
+
+    public static void CleanupTempStagingFiles(IEnumerable<string>? tempPaths)
+    {
+        if (tempPaths == null)
+        {
+            return;
+        }
+
+        foreach (var path in tempPaths)
+        {
+            AttachmentImageHelper.TryDeleteStagingFile(path);
+        }
+    }
+
     public static async Task<AttachmentBatchResult> AddFilesToCaseAsync(
         int caseId,
         int uploadedById,
@@ -200,37 +309,100 @@ internal static class AttachmentQuickActionHelper
         bool copyToCaseFolder,
         string? description,
         ICaseService caseService,
-        IFileManagerService fileManagerService)
+        IFileManagerService fileManagerService,
+        IProgress<AttachmentCopyProgressInfo>? progress = null,
+        CancellationToken cancellationToken = default)
     {
         var failures = new List<(string FileName, string Reason)>();
         int succeeded = 0;
+        bool wasCancelled = false;
 
         string resolvedDescription = string.IsNullOrWhiteSpace(description)
             ? $"مرفق تم إضافته في {DateDisplayFormatter.FormatDateTime(DateTime.Now)}"
             : description.Trim();
 
-        foreach (var rawPath in filePaths)
+        long totalBytes = 0;
+        var fileSizes = new long[filePaths.Count];
+        for (int idx = 0; idx < filePaths.Count; idx++)
         {
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(filePaths[idx]) && File.Exists(filePaths[idx]))
+                {
+                    fileSizes[idx] = new FileInfo(filePaths[idx]).Length;
+                    totalBytes += fileSizes[idx];
+                }
+            }
+            catch
+            {
+                fileSizes[idx] = 0;
+            }
+        }
+
+        long completedBytes = 0;
+        int totalFiles = filePaths.Count;
+
+        for (int i = 0; i < filePaths.Count; i++)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                wasCancelled = true;
+                break;
+            }
+
+            var rawPath = filePaths[i];
+            int fileNumber = i + 1;
+            long currentFileTotalBytes = fileSizes[i];
             string displayName = string.IsNullOrWhiteSpace(rawPath) ? "ملف غير معروف" : Path.GetFileName(rawPath);
+
             if (string.IsNullOrWhiteSpace(rawPath) || !File.Exists(rawPath))
             {
                 failures.Add((displayName, "الملف غير موجود أو تعذر الوصول إليه حالياً."));
                 continue;
             }
 
+            void ReportCurrentProgress(long currentFileBytes, string? stageOverride = null)
+            {
+                long totalCopied = completedBytes + currentFileBytes;
+                double percentage = totalBytes > 0
+                    ? Math.Clamp((totalCopied * 100.0) / totalBytes, 0, 100)
+                    : Math.Clamp(((fileNumber - 1) * 100.0) / Math.Max(1, totalFiles), 0, 100);
+
+                progress?.Report(new AttachmentCopyProgressInfo
+                {
+                    CurrentFileIndex = fileNumber,
+                    TotalFiles = totalFiles,
+                    CurrentFileName = displayName,
+                    CurrentFileBytesCopied = currentFileBytes,
+                    CurrentFileTotalBytes = currentFileTotalBytes,
+                    TotalBytesCopied = totalCopied,
+                    TotalBytes = totalBytes,
+                    Percentage = percentage,
+                    StageMessage = stageOverride ?? $"جاري نسخ وإرفاق ({fileNumber} من {totalFiles}): {displayName}",
+                    IsIndeterminate = false
+                });
+            }
+
             string? copiedPathForRollback = null;
             try
             {
+                ReportCurrentProgress(0);
+
                 string physicalPath;
                 string storedDbPath;
                 if (copyToCaseFolder)
                 {
-                    physicalPath = await Task.Run(() =>
-                        fileManagerService.CopyFileToCaseFolder(rawPath, caseId, resolvedDescription));
+                    var perFileProgress = new Progress<long>(bytes => ReportCurrentProgress(bytes));
+                    physicalPath = await fileManagerService.CopyFileToCaseFolderAsync(
+                        rawPath,
+                        caseId,
+                        perFileProgress,
+                        cancellationToken);
 
                     if (string.IsNullOrWhiteSpace(physicalPath) || !File.Exists(physicalPath))
                     {
                         failures.Add((displayName, "فشل نسخ الملف إلى مجلد الشكوى."));
+                        completedBytes += currentFileTotalBytes;
                         continue;
                     }
 
@@ -243,11 +415,16 @@ internal static class AttachmentQuickActionHelper
                     if (!File.Exists(physicalPath))
                     {
                         failures.Add((displayName, "الملف الأصلي غير موجود حالياً."));
+                        completedBytes += currentFileTotalBytes;
                         continue;
                     }
 
                     storedDbPath = physicalPath;
                 }
+
+                cancellationToken.ThrowIfCancellationRequested();
+
+                ReportCurrentProgress(currentFileTotalBytes, $"جاري تسجيل المرفق ({fileNumber} من {totalFiles}): {displayName}");
 
                 var storedFileInfo = fileManagerService.GetFileInfo(physicalPath);
                 var attachment = new Attachment
@@ -263,7 +440,27 @@ internal static class AttachmentQuickActionHelper
                 };
 
                 await caseService.AddAttachmentAsync(attachment, uploadedById, copyToCaseFolder);
+                copiedPathForRollback = null; // Committed in DB
                 succeeded++;
+                completedBytes += currentFileTotalBytes;
+                ReportCurrentProgress(0);
+            }
+            catch (OperationCanceledException)
+            {
+                if (!string.IsNullOrWhiteSpace(copiedPathForRollback))
+                {
+                    try
+                    {
+                        fileManagerService.DeleteManagedFile(copiedPathForRollback);
+                    }
+                    catch
+                    {
+                        // Best-effort cleanup of uncommitted file on cancellation
+                    }
+                }
+
+                wasCancelled = true;
+                break;
             }
             catch (Exception ex)
             {
@@ -280,10 +477,28 @@ internal static class AttachmentQuickActionHelper
                 }
 
                 failures.Add((displayName, ex.Message));
+                completedBytes += currentFileTotalBytes;
             }
         }
 
-        return new AttachmentBatchResult(succeeded, failures);
+        if (!wasCancelled && totalFiles > 0)
+        {
+            progress?.Report(new AttachmentCopyProgressInfo
+            {
+                CurrentFileIndex = totalFiles,
+                TotalFiles = totalFiles,
+                CurrentFileName = Path.GetFileName(filePaths[^1]),
+                CurrentFileBytesCopied = fileSizes[^1],
+                CurrentFileTotalBytes = fileSizes[^1],
+                TotalBytesCopied = totalBytes,
+                TotalBytes = totalBytes,
+                Percentage = 100,
+                StageMessage = "اكتملت عملية نسخ وإرفاق الملفات.",
+                IsIndeterminate = false
+            });
+        }
+
+        return new AttachmentBatchResult(succeeded, failures, wasCancelled);
     }
 
     public static string BuildBatchSummaryMessage(AttachmentBatchResult result, bool copyToCaseFolder, int skippedDirectories = 0)

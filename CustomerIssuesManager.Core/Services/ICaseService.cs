@@ -102,6 +102,11 @@ namespace CustomerIssuesManager.Core.Services
         Task<IEnumerable<Correspondence>> GetAllCorrespondencesAsync();
         Task<List<PendingCorrespondenceItem>> GetPendingReplyCorrespondencesAsync();
         Task<List<Case>> FindCasesBySubscriberNumberAsync(string subscriberNumber, int? excludeCaseId = null);
+        Task<List<RelatedCaseItem>> GetRelatedCasesAsync(
+            int currentCaseId,
+            string? subscriberNumber,
+            string? phone,
+            CancellationToken cancellationToken = default);
 
         // Audit log querying & system-level audit trail
         Task<AuditLogQueryResult> GetAuditLogsAsync(AuditLogQuery? query = null);

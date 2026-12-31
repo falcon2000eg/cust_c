@@ -271,6 +271,9 @@
                             <MenuItem x:Name="PrintCaseMenuItem" Header="طباعة / معاينة الشكوى" Foreground="{StaticResource TextPrimaryBrush}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="اختر شكوى من القائمة أولاً لطباعتها" Click="PrintButton_Click">
                                 <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconPrintGeometry}"/></MenuItem.Icon>
                             </MenuItem>
+                            <MenuItem x:Name="CopyCaseSummaryMenuItem" Header="نسخ ملخص الشكوى" Foreground="{StaticResource TextPrimaryBrush}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="اختر شكوى من القائمة أولاً لنسخ ملخصها النصي إلى الحافظة" Click="CopySummaryButton_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconCopySummaryGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
                             <MenuItem Header="طباعة الشكاوى المعروضة" Foreground="{StaticResource TextPrimaryBrush}" Click="PrintAllCasesButton_Click">
                                 <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconPrintGeometry}"/></MenuItem.Icon>
                             </MenuItem>
@@ -408,6 +411,7 @@
                     CornerRadius="8">
                 <Grid>
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
@@ -985,6 +989,7 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
@@ -1046,6 +1051,20 @@
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconSaveGeometry}" Margin="0,0,6,0"/>
                                     <TextBlock Text="حفظ التغييرات" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+
+                            <Button x:Name="CopySummaryButton"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    IsEnabled="False"
+                                    ToolTipService.ShowOnDisabled="True"
+                                    Margin="0,2,8,2"
+                                    AutomationProperties.Name="نسخ ملخص الشكوى"
+                                    ToolTip="اختر شكوى من القائمة أولاً لنسخ ملخصها إلى الحافظة"
+                                    Click="CopySummaryButton_Click">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconCopySummaryGeometry}" Margin="0,0,6,0"/>
+                                    <TextBlock Text="نسخ ملخص الشكوى" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
 
@@ -1133,9 +1152,15 @@
                         </WrapPanel>
                     </Border>
 
+                    <!-- Collapsible Related Complaints Panel (collapsed by default for 1024x768 DPI safety) -->
+                    <controls:RelatedCasesPanel x:Name="RelatedCasesPanel"
+                                                Grid.Row="2"
+                                                Margin="10,6,10,0"
+                                                Visibility="Collapsed"/>
+
                     <!-- Tab Control -->
                     <TabControl x:Name="CaseDetailsTabControl"
-                                Grid.Row="2"
+                                Grid.Row="3"
                                 Margin="10"
                                 Background="Transparent">
 

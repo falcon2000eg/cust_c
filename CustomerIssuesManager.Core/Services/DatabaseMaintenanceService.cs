@@ -238,6 +238,321 @@ public class DatabaseMaintenanceService : IDatabaseMaintenanceService
         };
     }
 
+    public async Task<SqliteWalCheckpointResult> RunWalCheckpointAsync(CancellationToken cancellationToken = default)
+    {
+        _currentUserSession?.EnsureAdmin();
+
+        var dbPath = ResolveDatabasePath();
+        if (!File.Exists(dbPath) || new FileInfo(dbPath).Length == 0)
+        {
+            throw new FileNotFoundException("ملف قاعدة البيانات النشط غير موجود أو فارغ.", dbPath);
+        }
+
+        return await Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var stopwatch = Stopwatch.StartNew();
+
+            var (dbBefore, walBefore, shmBefore) = MeasureDatabaseFileSizes(dbPath);
+            var totalBefore = dbBefore + walBefore + shmBefore;
+
+            SqliteConnection.ClearAllPools();
+
+            var connectionString = new SqliteConnectionStringBuilder
+            {
+                DataSource = dbPath,
+                Mode = SqliteOpenMode.ReadWrite,
+                Pooling = false,
+                DefaultTimeout = MaintenanceCommandTimeoutSeconds
+            }.ToString();
+
+            int busyFrames = 0;
+            int logFrames = 0;
+            int checkpointedFrames = 0;
+
+            try
+            {
+                using var connection = new SqliteConnection(connectionString);
+                connection.Open();
+                ExecuteNonQuery(connection, $"PRAGMA busy_timeout = {BusyTimeoutMilliseconds};");
+
+                using var cmd = connection.CreateCommand();
+                cmd.CommandTimeout = MaintenanceCommandTimeoutSeconds;
+                cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                using var reader = cmd.ExecuteReader();
+                if (reader.Read())
+                {
+                    busyFrames = reader.IsDBNull(0) ? 0 : reader.GetInt32(0);
+                    logFrames = reader.IsDBNull(1) ? 0 : reader.GetInt32(1);
+                    checkpointedFrames = reader.IsDBNull(2) ? 0 : reader.GetInt32(2);
+                }
+
+                SqliteConnection.ClearPool(connection);
+            }
+            catch (SqliteException ex) when (IsSqliteBusyOrLocked(ex))
+            {
+                throw new InvalidOperationException(
+                    "تعذر دمج سجل WAL حالياً لأن قاعدة البيانات مشغولة بعملية أخرى. يرجى الانتظار لحظة ثم إعادة المحاولة.",
+                    ex);
+            }
+            finally
+            {
+                SqliteConnection.ClearAllPools();
+            }
+
+            var (dbAfter, walAfter, shmAfter) = MeasureDatabaseFileSizes(dbPath);
+            var totalAfter = dbAfter + walAfter + shmAfter;
+            stopwatch.Stop();
+
+            try
+            {
+                WriteCustomMaintenanceAuditLog(
+                    dbPath,
+                    actionType: "DatabaseWalCheckpoint",
+                    description: $"تنفيذ دمج سجل WAL (Checkpoint) — إطارات مدمجة: {checkpointedFrames} من {logFrames}، حجم WAL قبل: {FileManagerService.FormatFileSizeBytes(walBefore)} وبعد: {FileManagerService.FormatFileSizeBytes(walAfter)}",
+                    payload: new
+                    {
+                        busyFrames,
+                        logFrames,
+                        checkpointedFrames,
+                        sizeBeforeBytes = totalBefore,
+                        sizeAfterBytes = totalAfter,
+                        walSizeBeforeBytes = walBefore,
+                        walSizeAfterBytes = walAfter
+                    });
+            }
+            catch (Exception auditEx)
+            {
+                _loggingService?.LogWarning($"WAL checkpoint succeeded, but writing audit log failed: {auditEx.Message}");
+            }
+
+            _loggingService?.LogInformation(
+                $"SQLite WAL Checkpoint completed in {stopwatch.Elapsed.TotalMilliseconds:F0}ms: busy={busyFrames}, log={logFrames}, checkpointed={checkpointedFrames}, walBefore={walBefore}B, walAfter={walAfter}B.");
+
+            return new SqliteWalCheckpointResult
+            {
+                BusyFrames = busyFrames,
+                LogFrames = logFrames,
+                CheckpointedFrames = checkpointedFrames,
+                SizeBeforeBytes = totalBefore,
+                SizeAfterBytes = totalAfter,
+                WalSizeBeforeBytes = walBefore,
+                WalSizeAfterBytes = walAfter,
+                Duration = stopwatch.Elapsed
+            };
+        }, cancellationToken);
+    }
+
+    public async Task<SqliteVacuumResult> RunVacuumAsync(CancellationToken cancellationToken = default)
+    {
+        _currentUserSession?.EnsureAdmin();
+
+        var dbPath = ResolveDatabasePath();
+        if (!File.Exists(dbPath) || new FileInfo(dbPath).Length == 0)
+        {
+            throw new FileNotFoundException("ملف قاعدة البيانات النشط غير موجود أو فارغ.", dbPath);
+        }
+
+        var (dbBefore, walBefore, shmBefore) = MeasureDatabaseFileSizes(dbPath);
+        var totalBefore = dbBefore + walBefore + shmBefore;
+
+        ValidateSufficientDiskSpace(
+            dbPath,
+            _backupService.GetBackupDirectory(),
+            totalBefore,
+            new DatabaseMaintenanceOptions
+            {
+                SanitizeBloatedAuditLogs = false,
+                CompactDatabase = true,
+                CreatePreMaintenanceBackup = false
+            });
+
+        return await Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var stopwatch = Stopwatch.StartNew();
+
+            try
+            {
+                CompactDatabaseWithVacuum(dbPath, cancellationToken);
+            }
+            catch (SqliteException ex) when (IsSqliteBusyOrLocked(ex))
+            {
+                throw new InvalidOperationException(
+                    "تعذر تنفيذ ضغط قاعدة البيانات (VACUUM) لأن قاعدة البيانات مشغولة حالياً بعملية أخرى. يرجى إغلاق النوافذ المفتوحة والانتظار لحظة ثم إعادة المحاولة.",
+                    ex);
+            }
+
+            var (dbAfter, walAfter, shmAfter) = MeasureDatabaseFileSizes(dbPath);
+            var totalAfter = dbAfter + walAfter + shmAfter;
+            var reclaimed = Math.Max(0L, totalBefore - totalAfter);
+            stopwatch.Stop();
+
+            try
+            {
+                WriteCustomMaintenanceAuditLog(
+                    dbPath,
+                    actionType: "DatabaseVacuum",
+                    description: $"تنفيذ ضغط قاعدة البيانات (VACUUM) — قبل: {FileManagerService.FormatFileSizeBytes(totalBefore)}، بعد: {FileManagerService.FormatFileSizeBytes(totalAfter)}، المساحة الموفّرة: {FileManagerService.FormatFileSizeBytes(reclaimed)}",
+                    payload: new
+                    {
+                        sizeBeforeBytes = totalBefore,
+                        sizeAfterBytes = totalAfter,
+                        reclaimedBytes = reclaimed
+                    });
+            }
+            catch (Exception auditEx)
+            {
+                _loggingService?.LogWarning($"SQLite VACUUM succeeded, but writing audit log failed: {auditEx.Message}");
+            }
+
+            _loggingService?.LogInformation(
+                $"SQLite VACUUM completed in {stopwatch.Elapsed.TotalSeconds:F2}s: before={totalBefore}B, after={totalAfter}B, reclaimed={reclaimed}B.");
+
+            return new SqliteVacuumResult
+            {
+                SizeBeforeBytes = totalBefore,
+                SizeAfterBytes = totalAfter,
+                ReclaimedBytes = reclaimed,
+                Duration = stopwatch.Elapsed
+            };
+        }, cancellationToken);
+    }
+
+    public async Task<SqliteOptimizeResult> RunOptimizeAsync(CancellationToken cancellationToken = default)
+    {
+        _currentUserSession?.EnsureAdmin();
+
+        var dbPath = ResolveDatabasePath();
+        if (!File.Exists(dbPath) || new FileInfo(dbPath).Length == 0)
+        {
+            throw new FileNotFoundException("ملف قاعدة البيانات النشط غير موجود أو فارغ.", dbPath);
+        }
+
+        return await Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var stopwatch = Stopwatch.StartNew();
+
+            var connectionString = new SqliteConnectionStringBuilder
+            {
+                DataSource = dbPath,
+                Mode = SqliteOpenMode.ReadWrite,
+                Pooling = false,
+                DefaultTimeout = MaintenanceCommandTimeoutSeconds
+            }.ToString();
+
+            try
+            {
+                using var connection = new SqliteConnection(connectionString);
+                connection.Open();
+                ExecuteNonQuery(connection, $"PRAGMA busy_timeout = {BusyTimeoutMilliseconds};");
+                ExecuteNonQuery(connection, "PRAGMA optimize;");
+                SqliteConnection.ClearPool(connection);
+            }
+            catch (SqliteException ex) when (IsSqliteBusyOrLocked(ex))
+            {
+                throw new InvalidOperationException(
+                    "تعذر تنفيذ تحسين قاعدة البيانات (PRAGMA optimize) لأن القاعدة مشغولة حالياً بعملية أخرى. يرجى إعادة المحاولة بعد لحظة.",
+                    ex);
+            }
+
+            stopwatch.Stop();
+
+            try
+            {
+                WriteCustomMaintenanceAuditLog(
+                    dbPath,
+                    actionType: "DatabaseOptimize",
+                    description: $"تنفيذ تحسين استعلامات وفهارس قاعدة البيانات (PRAGMA optimize) خلال {stopwatch.Elapsed.TotalMilliseconds:F0} مللي ثانية",
+                    payload: new
+                    {
+                        durationMs = Math.Round(stopwatch.Elapsed.TotalMilliseconds, 1)
+                    });
+            }
+            catch (Exception auditEx)
+            {
+                _loggingService?.LogWarning($"SQLite PRAGMA optimize succeeded, but writing audit log failed: {auditEx.Message}");
+            }
+
+            _loggingService?.LogInformation($"SQLite PRAGMA optimize completed in {stopwatch.Elapsed.TotalMilliseconds:F0}ms.");
+
+            return new SqliteOptimizeResult
+            {
+                Duration = stopwatch.Elapsed
+            };
+        }, cancellationToken);
+    }
+
+    private static bool IsSqliteBusyOrLocked(SqliteException ex)
+    {
+        // SQLITE_BUSY = 5, SQLITE_LOCKED = 6
+        return ex.SqliteErrorCode is 5 or 6;
+    }
+
+    private void WriteCustomMaintenanceAuditLog(
+        string dbPath,
+        string actionType,
+        string description,
+        object payload)
+    {
+        var connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = dbPath,
+            Mode = SqliteOpenMode.ReadWrite,
+            Pooling = false,
+            DefaultTimeout = MaintenanceCommandTimeoutSeconds
+        }.ToString();
+
+        try
+        {
+            using var connection = new SqliteConnection(connectionString);
+            connection.Open();
+            ExecuteNonQuery(connection, $"PRAGMA busy_timeout = {BusyTimeoutMilliseconds};");
+
+            if (!TableExists(connection, "AuditLogs"))
+            {
+                SqliteConnection.ClearPool(connection);
+                return;
+            }
+
+            var (performedById, performedByName) = ResolveAuditPerformer(connection);
+            if (!performedById.HasValue)
+            {
+                SqliteConnection.ClearPool(connection);
+                return;
+            }
+
+            var newValuesJson = JsonSerializer.Serialize(payload, CompactAuditJsonOptions);
+            var timestampText = _timeProvider.GetLocalNow().DateTime.ToString("yyyy-MM-dd HH:mm:ss.fffffff", CultureInfo.InvariantCulture);
+
+            using (var insertCmd = connection.CreateCommand())
+            {
+                insertCmd.CommandTimeout = MaintenanceCommandTimeoutSeconds;
+                insertCmd.CommandText = """
+                    INSERT INTO "AuditLogs"
+                        ("CaseId", "ActionType", "ActionDescription", "PerformedById", "PerformedByName", "Timestamp", "OldValues", "NewValues")
+                    VALUES
+                        (NULL, $actionType, $actionDescription, $performedById, $performedByName, $timestamp, NULL, $newValues);
+                    """;
+                insertCmd.Parameters.AddWithValue("$actionType", actionType);
+                insertCmd.Parameters.AddWithValue("$actionDescription", description);
+                insertCmd.Parameters.AddWithValue("$performedById", performedById.Value);
+                insertCmd.Parameters.AddWithValue("$performedByName", (object?)performedByName ?? DBNull.Value);
+                insertCmd.Parameters.AddWithValue("$timestamp", timestampText);
+                insertCmd.Parameters.AddWithValue("$newValues", newValuesJson);
+                insertCmd.ExecuteNonQuery();
+            }
+
+            ExecuteNonQuery(connection, "PRAGMA wal_checkpoint(TRUNCATE);");
+            SqliteConnection.ClearPool(connection);
+        }
+        finally
+        {
+            // Non-pooled connection already closed & cleared above; avoid disturbing unrelated connections.
+        }
+    }
+
     private void ValidateSufficientDiskSpace(
         string dbPath,
         string backupDirectory,
@@ -564,7 +879,7 @@ public class DatabaseMaintenanceService : IDatabaseMaintenanceService
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
+            // Non-pooled connection already closed & cleared above; avoid disturbing unrelated connections.
         }
     }
 
