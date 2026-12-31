@@ -1,5 +1,7 @@
 using CustomerIssuesManager.Core.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using System;
 
 namespace CustomerIssuesManager.Core.Data;
 
@@ -156,6 +158,25 @@ public class AppDbContext : DbContext
             .Property(e => e.MustChangePassword)
             .IsRequired()
             .HasDefaultValue(false);
+
+        var utcNullableDateTimeConverter = new ValueConverter<DateTime?, DateTime?>(
+            toProvider => toProvider.HasValue
+                ? (toProvider.Value.Kind == DateTimeKind.Local
+                    ? toProvider.Value.ToUniversalTime()
+                    : DateTime.SpecifyKind(toProvider.Value, DateTimeKind.Utc))
+                : null,
+            fromProvider => fromProvider.HasValue
+                ? DateTime.SpecifyKind(fromProvider.Value, DateTimeKind.Utc)
+                : null);
+
+        modelBuilder.Entity<Employee>()
+            .Property(e => e.FailedLoginAttempts)
+            .IsRequired()
+            .HasDefaultValue(0);
+
+        modelBuilder.Entity<Employee>()
+            .Property(e => e.LockoutEndUtc)
+            .HasConversion(utcNullableDateTimeConverter);
 
         modelBuilder.Entity<IssueCategory>()
             .Property(ic => ic.IsActive)

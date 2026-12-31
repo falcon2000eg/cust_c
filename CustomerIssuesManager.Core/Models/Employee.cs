@@ -34,6 +34,18 @@ public class Employee
 
     public bool MustChangePassword { get; set; } = false;
 
+    public int FailedLoginAttempts { get; set; } = 0;
+
+    public DateTime? LockoutEndUtc { get; set; }
+
+    [NotMapped]
+    public bool IsCurrentlyLockedOut =>
+        LockoutEndUtc.HasValue &&
+        DateTime.SpecifyKind(LockoutEndUtc.Value, DateTimeKind.Utc) > DateTime.UtcNow;
+
+    [NotMapped]
+    public bool HasLockoutState => FailedLoginAttempts > 0 || LockoutEndUtc.HasValue;
+
     [NotMapped]
     public string RoleDisplayName => EmployeeRoles.GetArabicDisplayName(Role);
 

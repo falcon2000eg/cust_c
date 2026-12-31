@@ -93,6 +93,7 @@ public interface IAuthService
     Task<Employee> SetInitialPasswordAsync(int employeeId, string newPassword);
     Task<Employee> ChangeOwnPasswordAsync(int employeeId, string currentPassword, string newPassword);
     Task AdminResetPasswordAsync(int targetEmployeeId, string temporaryPassword);
+    Task AdminUnlockEmployeeAsync(int targetEmployeeId);
     Task<Employee> UpdateEmployeeRoleAsync(int targetEmployeeId, string newRole);
     void ClearLoginLockout(int employeeId);
 }

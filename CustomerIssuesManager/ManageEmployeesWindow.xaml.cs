@@ -131,6 +131,17 @@ namespace CustomerIssuesManager
                     : "اختر موظفاً من الجدول لتعيين كلمة مرور مؤقتة وإلغاء أي قفل مؤقت";
             }
 
+            if (UnlockEmployeeActionButton != null)
+            {
+                bool canUnlock = hasSelection && selected!.HasLockoutState;
+                UnlockEmployeeActionButton.IsEnabled = canUnlock;
+                UnlockEmployeeActionButton.ToolTip = !hasSelection
+                    ? "اختر موظفاً من الجدول لإلغاء قفل محاولات الدخول"
+                    : canUnlock
+                        ? $"إلغاء قفل محاولات الدخول وتصفير العداد للموظف '{selected!.Name}'"
+                        : "لا يوجد قفل أو محاولات دخول فاشلة مسجلة على هذا الحساب حالياً";
+            }
+
             if (DeleteEmployeeActionButton != null)
             {
                 bool canDeactivate = hasSelection && selected!.IsActive;
@@ -290,6 +301,52 @@ namespace CustomerIssuesManager
             catch (Exception ex)
             {
                 WpfMessageBox.Show(ex.Message, "تعذر إعادة تعيين كلمة المرور", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private async void UnlockEmployee_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_currentUserSession.IsAdmin)
+            {
+                WpfMessageBox.Show(CurrentUserSession.AdminOnlyErrorMessage, "صلاحيات غير كافية", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            if (EmployeesDataGrid.SelectedItem is not Employee selectedEmployee)
+            {
+                WpfMessageBox.Show("يرجى اختيار موظف لإلغاء قفل تسجيل الدخول.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var confirmed = ArabicConfirmDialog.Confirm(
+                this,
+                "تأكيد إلغاء قفل تسجيل الدخول",
+                $"هل ترغب في إلغاء قفل محاولات الدخول وتصفير عداد المحاولات الفاشلة للموظف '{selectedEmployee.Name}'؟",
+                confirmButtonText: "نعم، فك القفل",
+                cancelButtonText: "إلغاء",
+                tone: ArabicConfirmTone.Info,
+                isDestructive: false);
+
+            if (!confirmed)
+            {
+                return;
+            }
+
+            try
+            {
+                using (BusyScope.Enter(UnlockEmployeeActionButton))
+                {
+                    await _authService.AdminUnlockEmployeeAsync(selectedEmployee.Id);
+                }
+
+                _notificationService.ShowNotification(
+                    $"تم إلغاء قفل تسجيل الدخول للموظف '{selectedEmployee.Name}' بنجاح.",
+                    NotificationType.Success);
+                await LoadEmployees();
+            }
+            catch (Exception ex)
+            {
+                WpfMessageBox.Show(ex.Message, "تعذر إلغاء القفل", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 

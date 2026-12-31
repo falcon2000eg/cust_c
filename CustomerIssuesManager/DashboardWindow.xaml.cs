@@ -28,6 +28,7 @@ namespace CustomerIssuesManager
         private CaseStatistics? _latestStatistics;
         private bool _isOpeningCase;
         private bool _forceClosing;
+        private bool _isClosingWithExitBackup;
 
         public DashboardWindow(
             ICaseService caseService,
@@ -54,6 +55,7 @@ namespace CustomerIssuesManager
                 
                 this.SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
                 this.Loaded += DashboardWindow_Loaded;
+                this.Closing += DashboardWindow_Closing;
                 this.Closed += DashboardWindow_Closed;
             }
             catch (Exception ex)
@@ -168,6 +170,41 @@ namespace CustomerIssuesManager
             {
                 BackupWarningOpenSettingsButton.Visibility = adminVisibility;
                 BackupWarningOpenSettingsButton.IsEnabled = isAdmin;
+            }
+        }
+
+        private void DashboardWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+        {
+            if (_forceClosing)
+            {
+                return;
+            }
+
+            if (_isClosingWithExitBackup)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            if (System.Windows.Application.Current is App currentApp &&
+                currentApp.ShouldRunGracefulExitBackupOnWindowClose(this))
+            {
+                e.Cancel = true;
+                _isClosingWithExitBackup = true;
+                _ = RunExitBackupAndCloseAsync(currentApp);
+            }
+        }
+
+        private async Task RunExitBackupAndCloseAsync(App currentApp)
+        {
+            try
+            {
+                await currentApp.RunGracefulExitBackupAsync(this);
+            }
+            finally
+            {
+                _forceClosing = true;
+                await Dispatcher.InvokeAsync(Close);
             }
         }
 
