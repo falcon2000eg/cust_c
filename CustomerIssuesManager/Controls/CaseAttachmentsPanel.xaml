@@ -1,0 +1,201 @@
+<UserControl x:Class="CustomerIssuesManager.Controls.CaseAttachmentsPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FlowDirection="RightToLeft"
+             FontFamily="{StaticResource AppFontFamily}"
+             FontSize="{StaticResource FontSizeBody}">
+    <Grid Margin="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <WrapPanel Grid.Row="0"
+                   Orientation="Horizontal"
+                   HorizontalAlignment="Right"
+                   Margin="0,0,0,10">
+
+            <Button x:Name="AttachButton"
+                    Style="{StaticResource PrimaryButtonStyle}"
+                    IsEnabled="False"
+                    ToolTipService.ShowOnDisabled="True"
+                    Margin="0,2,8,2"
+                    AutomationProperties.Name="إضافة مرفق"
+                    ToolTip="اختر شكوى من القائمة أولاً لإضافة مرفقات"
+                    Click="AttachButton_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconAttachGeometry}" Margin="0,0,6,0"/>
+                    <TextBlock Text="إضافة مرفق" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="OpenAttachmentFileButton"
+                    Style="{StaticResource SuccessButtonStyle}"
+                    IsEnabled="False"
+                    ToolTipService.ShowOnDisabled="True"
+                    Margin="0,2,8,2"
+                    AutomationProperties.Name="فتح الملف"
+                    ToolTip="اختر مرفقاً من الجدول لفتحه مباشرة (Enter)"
+                    Click="OpenAttachmentFileButton_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconOpenFileGeometry}" Margin="0,0,6,0"/>
+                    <TextBlock Text="فتح الملف" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="OpenAttachmentLocationButton"
+                    Style="{StaticResource SecondaryButtonStyle}"
+                    IsEnabled="False"
+                    ToolTipService.ShowOnDisabled="True"
+                    Margin="0,2,8,2"
+                    AutomationProperties.Name="فتح موقع الملف"
+                    ToolTip="اختر مرفقاً من الجدول لفتح موقعه في المستكشف"
+                    Click="OpenAttachmentLocationButton_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconFolderOpenGeometry}" Margin="0,0,6,0"/>
+                    <TextBlock Text="فتح موقع الملف" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="AttachmentDetailsButton"
+                    Style="{StaticResource SecondaryButtonStyle}"
+                    IsEnabled="False"
+                    ToolTipService.ShowOnDisabled="True"
+                    Margin="0,2,8,2"
+                    AutomationProperties.Name="تفاصيل المرفق"
+                    ToolTip="اختر مرفقاً من الجدول لعرض تفاصيله ومساره"
+                    Click="AttachmentDetailsButton_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconInfoGeometry}" Margin="0,0,6,0"/>
+                    <TextBlock Text="تفاصيل المرفق" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="MoveAttachmentButton"
+                    Style="{StaticResource WarningButtonStyle}"
+                    Margin="0,2,8,2"
+                    IsEnabled="False"
+                    ToolTipService.ShowOnDisabled="True"
+                    AutomationProperties.Name="نقل المرفق إلى شكوى أخرى"
+                    ToolTip="اختر مرفقاً من الجدول لنقله إلى شكوى أخرى"
+                    Click="MoveAttachmentButton_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconMoveGeometry}" Margin="0,0,6,0"/>
+                    <TextBlock Text="نقل لشكوى أخرى" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="OpenCaseFolderButton"
+                    Style="{StaticResource SuccessButtonStyle}"
+                    Margin="0,2,8,2"
+                    IsEnabled="False"
+                    ToolTipService.ShowOnDisabled="True"
+                    AutomationProperties.Name="فتح مجلد مرفقات الشكوى"
+                    ToolTip="اختر شكوى من القائمة أولاً لفتح مجلد مرفقاتها"
+                    Click="OpenCaseFolderButton_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconFolderOpenGeometry}" Margin="0,0,6,0"/>
+                    <TextBlock Text="فتح مجلد الشكوى" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="BackupAttachmentsZipButton"
+                    Style="{StaticResource AccentButtonStyle}"
+                    Margin="0,2,8,2"
+                    IsEnabled="False"
+                    ToolTipService.ShowOnDisabled="True"
+                    AutomationProperties.Name="نسخ المرفقات بصيغة ZIP"
+                    ToolTip="اختر شكوى من القائمة أولاً لعمل نسخة مضغوطة من مرفقاتها"
+                    Click="BackupAttachmentsZipButton_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconZipGeometry}" Margin="0,0,6,0"/>
+                    <TextBlock Text="نسخ المرفقات (ZIP)" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="DeleteAttachmentButton"
+                    Style="{StaticResource DangerButtonStyle}"
+                    IsEnabled="False"
+                    ToolTipService.ShowOnDisabled="True"
+                    Margin="0,2,0,2"
+                    AutomationProperties.Name="حذف مرفق"
+                    ToolTip="اختر مرفقاً من الجدول لحذفه"
+                    Click="DeleteAttachmentButton_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconDeleteGeometry}" Margin="0,0,6,0"/>
+                    <TextBlock Text="حذف مرفق" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+        </WrapPanel>
+
+        <Grid Grid.Row="1">
+            <DataGrid x:Name="AttachmentsDataGrid"
+                      Style="{StaticResource AppDataGridStyle}"
+                      HorizontalScrollBarVisibility="Auto"
+                      AllowDrop="True"
+                      PreviewDragOver="AttachmentsDropTarget_PreviewDragOver"
+                      Drop="AttachmentsDropTarget_Drop"
+                      PreviewKeyDown="AttachmentsDataGrid_PreviewKeyDown"
+                      SelectionChanged="AttachmentsDataGrid_SelectionChanged"
+                      MouseDoubleClick="AttachmentsDataGrid_MouseDoubleClick">
+                <DataGrid.ContextMenu>
+                    <ContextMenu FlowDirection="RightToLeft">
+                        <MenuItem Header="فتح الملف" Click="OpenAttachmentFileButton_Click">
+                            <MenuItem.Icon>
+                                <Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconOpenFileGeometry}"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="فتح موقع الملف" Click="OpenAttachmentLocationButton_Click">
+                            <MenuItem.Icon>
+                                <Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconFolderOpenGeometry}"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="تفاصيل المرفق" Click="AttachmentDetailsButton_Click">
+                            <MenuItem.Icon>
+                                <Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconInfoGeometry}"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="نقل لشكوى أخرى" Click="MoveAttachmentButton_Click">
+                            <MenuItem.Icon>
+                                <Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconMoveGeometry}"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <Separator/>
+                        <MenuItem Header="حذف مرفق" Foreground="{StaticResource DangerBrush}" Click="DeleteAttachmentButton_Click">
+                            <MenuItem.Icon>
+                                <Path Style="{StaticResource AppDangerMenuIconPathStyle}" Data="{StaticResource IconDeleteGeometry}"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
+                    </ContextMenu>
+                </DataGrid.ContextMenu>
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="اسم الملف" Binding="{Binding FileName}" Width="*" MinWidth="170" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="النوع" Binding="{Binding FileType}" Width="90" MinWidth="80"/>
+                    <DataGridTextColumn Header="الحجم" Binding="{Binding FormattedFileSize}" Width="100" MinWidth="92" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="الوصف" Binding="{Binding Description}" Width="0.8*" MinWidth="130" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="تاريخ الرفع" Binding="{Binding UploadDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="115" MinWidth="104" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="رفع بواسطة" Binding="{Binding UploadedBy.Name}" Width="120" MinWidth="110" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <Border x:Name="AttachmentsEmptyStatePanel"
+                    Style="{StaticResource EmptyStateOverlayStyle}"
+                    AllowDrop="True"
+                    PreviewDragOver="AttachmentsDropTarget_PreviewDragOver"
+                    Drop="AttachmentsDropTarget_Drop"
+                    Margin="1,28,1,1">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppEmptyStateIconPathStyle}"
+                          Data="{StaticResource IconAttachGeometry}"
+                          Margin="0,0,0,8"/>
+                    <TextBlock x:Name="AttachmentsEmptyStateTitleTextBlock"
+                               Text="اختر شكوى من القائمة لعرض مرفقاتها"
+                               Style="{StaticResource EmptyStateTitleStyle}"/>
+                    <TextBlock x:Name="AttachmentsEmptyStateHintTextBlock"
+                               Text=""
+                               Style="{StaticResource EmptyStateHintStyle}"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

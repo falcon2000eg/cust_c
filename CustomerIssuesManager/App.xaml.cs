@@ -2,6 +2,7 @@ using CustomerIssuesManager.Core.Data;
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
 using CustomerIssuesManager.Services;
+using CustomerIssuesManager.ViewModels;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -190,12 +191,15 @@ public partial class App : WpfApplication
         services.AddSingleton<IPdfReportService>(provider =>
             new PdfReportService(provider.GetRequiredService<TimeProvider>()));
 
-        // Register Windows with factories to resolve dependencies
-        services.AddTransient<MainWindow>(provider =>
-            new MainWindow(
-                provider.GetRequiredService<ICaseService>(),
-                provider
-            ));
+        // Register MainWindow ViewModels & Coordinators (single unambiguous public constructors)
+        services.AddTransient<CaseListFilterViewModel>();
+        services.AddTransient<CaseEditorViewModel>();
+        services.AddTransient<CaseAttachmentsViewModel>();
+        services.AddTransient<CaseCorrespondencesViewModel>();
+        services.AddTransient<CaseExportPrintCoordinator>();
+
+        // Register Windows with DI / factories to resolve dependencies
+        services.AddTransient<MainWindow>();
         services.AddTransient<LoginWindow>(provider =>
             new LoginWindow(
                 provider,

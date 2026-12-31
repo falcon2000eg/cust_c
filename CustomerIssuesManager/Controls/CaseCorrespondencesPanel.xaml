@@ -1,0 +1,132 @@
+<UserControl x:Class="CustomerIssuesManager.Controls.CaseCorrespondencesPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FlowDirection="RightToLeft"
+             FontFamily="{StaticResource AppFontFamily}"
+             FontSize="{StaticResource FontSizeBody}">
+    <Grid Margin="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <WrapPanel Grid.Row="0"
+                   Orientation="Horizontal"
+                   HorizontalAlignment="Right"
+                   Margin="0,0,0,10">
+
+            <Button x:Name="AddCorrespondenceButton"
+                    Style="{StaticResource PrimaryButtonStyle}"
+                    IsEnabled="False"
+                    ToolTipService.ShowOnDisabled="True"
+                    Margin="0,2,8,2"
+                    AutomationProperties.Name="إضافة مراسلة"
+                    ToolTip="اختر شكوى من القائمة أولاً لإضافة مراسلة"
+                    Click="AddCorrespondenceButton_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconMailGeometry}" Margin="0,0,6,0"/>
+                    <TextBlock Text="إضافة مراسلة" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="EditCorrespondenceButton"
+                    Style="{StaticResource WarningButtonStyle}"
+                    IsEnabled="False"
+                    ToolTipService.ShowOnDisabled="True"
+                    Margin="0,2,8,2"
+                    AutomationProperties.Name="تعديل مراسلة"
+                    ToolTip="اختر مراسلة من الجدول لتعديلها أو تسجيل الرد"
+                    Click="EditCorrespondenceButton_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconEditGeometry}" Margin="0,0,6,0"/>
+                    <TextBlock Text="تعديل مراسلة" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="DeleteCorrespondenceButton"
+                    Style="{StaticResource DangerButtonStyle}"
+                    IsEnabled="False"
+                    ToolTipService.ShowOnDisabled="True"
+                    Margin="0,2,8,2"
+                    AutomationProperties.Name="حذف مراسلة"
+                    ToolTip="اختر مراسلة من الجدول لحذفها"
+                    Click="DeleteCorrespondenceButton_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconDeleteGeometry}" Margin="0,0,6,0"/>
+                    <TextBlock Text="حذف مراسلة" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="ExportCaseCorrespondencesPdfButton"
+                    Style="{StaticResource SuccessButtonStyle}"
+                    IsEnabled="False"
+                    ToolTipService.ShowOnDisabled="True"
+                    Margin="0,2,0,2"
+                    AutomationProperties.Name="تصدير المراسلات بصيغة PDF"
+                    ToolTip="اختر شكوى من القائمة أولاً لتصدير مراسلاتها PDF"
+                    Click="ExportCaseCorrespondencesPdfButton_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconPdfGeometry}" Margin="0,0,6,0"/>
+                    <TextBlock Text="تصدير المراسلات PDF" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+        </WrapPanel>
+
+        <Grid Grid.Row="1">
+            <DataGrid x:Name="CorrespondencesDataGrid"
+                      Style="{StaticResource AppDataGridStyle}"
+                      HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollBarVisibility="Auto"
+                      SelectionChanged="CorrespondencesDataGrid_SelectionChanged"
+                      MouseDoubleClick="CorrespondencesDataGrid_MouseDoubleClick">
+                <DataGrid.RowDetailsTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource AppRowDetailsBorderStyle}">
+                            <StackPanel>
+                                <TextBlock Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4">
+                                    <Run Text="محتوى المراسلة: " FontWeight="Bold"/>
+                                    <Run Text="{Binding MessageContent, TargetNullValue='—'}"/>
+                                </TextBlock>
+                                <TextBlock Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap">
+                                    <Run Text="محتوى الرد: " FontWeight="Bold"/>
+                                    <Run Text="{Binding ResponseContent, TargetNullValue='—'}"/>
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </DataGrid.RowDetailsTemplate>
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="الرقم السنوي" Binding="{Binding YearlySequenceNumber}" Width="115" MinWidth="108" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="الرقم المرجعي" Binding="{Binding ManualReferenceNumber, TargetNullValue='—'}" Width="125" MinWidth="115" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="الموضوع" Binding="{Binding Subject, TargetNullValue=''}" Width="150" MinWidth="135" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="المرسل" Binding="{Binding Sender, TargetNullValue=''}" Width="120" MinWidth="110" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="المستلم" Binding="{Binding Receiver, TargetNullValue=''}" Width="120" MinWidth="110" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="المحتوى" Binding="{Binding MessageContent}" Width="*" MinWidth="220" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="تاريخ الإرسال" Binding="{Binding SentDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=DateTime}" Width="138" MinWidth="134" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="تحتاج رد" Binding="{Binding RequiresReplyDisplay}" Width="80" MinWidth="76"/>
+                    <DataGridTextColumn Header="الرد المتوقع" Binding="{Binding ExpectedReplyDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="108" MinWidth="104" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="تاريخ الاستلام" Binding="{Binding DateReceived, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="110" MinWidth="104" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="محتوى الرد" Binding="{Binding ResponseContent, TargetNullValue=''}" Width="180" MinWidth="160" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="تاريخ الرد" Binding="{Binding ResponseDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="110" MinWidth="104" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="كاتب المراسلة" Binding="{Binding CreatedBy.Name, TargetNullValue='—'}" Width="120" MinWidth="110" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <Border x:Name="CorrespondencesEmptyStatePanel"
+                    Style="{StaticResource EmptyStateOverlayStyle}"
+                    Margin="1,28,1,1">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppEmptyStateIconPathStyle}"
+                          Data="{StaticResource IconMailGeometry}"
+                          Margin="0,0,0,8"/>
+                    <TextBlock x:Name="CorrespondencesEmptyStateTitleTextBlock"
+                               Text="اختر شكوى من القائمة لعرض مراسلاتها"
+                               Style="{StaticResource EmptyStateTitleStyle}"/>
+                    <TextBlock x:Name="CorrespondencesEmptyStateHintTextBlock"
+                               Text=""
+                               Style="{StaticResource EmptyStateHintStyle}"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>
