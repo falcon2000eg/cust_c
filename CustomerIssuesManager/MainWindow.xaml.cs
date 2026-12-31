@@ -185,6 +185,18 @@ namespace CustomerIssuesManager
             };
 
             RelatedCasesPanel.RelatedCaseActivated += RelatedCasesPanel_RelatedCaseActivated;
+
+            var caseActionService = _serviceProvider.GetRequiredService<ICaseActionService>();
+            var employeeService = _serviceProvider.GetRequiredService<IEmployeeService>();
+            var timeProvider = _serviceProvider.GetService<TimeProvider>();
+            CaseActionsPanel.Initialize(caseActionService, employeeService, _currentUserSession, timeProvider);
+            CaseActionsPanel.ActionsChanged += async (_, _) =>
+            {
+                if (_editorViewModel.SelectedCase is { Id: > 0 } currentCase && !_isRestoringDatabase)
+                {
+                    await LoadCaseRelatedCollectionsAsync(currentCase.Id);
+                }
+            };
         }
 
         public void SetInitialSearchResults(List<Case> results, int? selectedCaseId = null)
@@ -626,6 +638,16 @@ namespace CustomerIssuesManager
                     else
                     {
                         EnsureAdminOrShowDenied();
+                    }
+                    return;
+                }
+
+                if (e.Key == Key.M && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+                {
+                    e.Handled = true;
+                    if (!IsWindowBusyForShortcuts())
+                    {
+                        MyWorkButton_Click(this, new RoutedEventArgs());
                     }
                     return;
                 }
@@ -1718,12 +1740,15 @@ namespace CustomerIssuesManager
 
                 CustomerNameLabel.Text = caseItem.CustomerName;
                 SolvedByLabel.Text = caseItem.SolvedBy?.Name ?? string.Empty;
+                UpdateHeaderSlaBadge(caseItem);
 
                 if (reloadRelatedCollections)
                 {
                     ClearCaseChildGrids();
                     _ = LoadCaseRelatedCollectionsAsync(caseItem.Id);
                 }
+
+                _ = CaseActionsPanel.LoadForCaseAsync(caseItem);
 
                 _editorViewModel.HasUnsavedChanges = false;
                 UpdateCaseActionControlsState();
@@ -1852,6 +1877,41 @@ namespace CustomerIssuesManager
             AuditLogPanel?.ClearItems(
                 _correspondencesViewModel.AuditLogEmptyStateTitle,
                 _correspondencesViewModel.AuditLogEmptyStateHint);
+            CaseActionsPanel?.ClearState(
+                "اختر شكوى من القائمة لعرض السجل الزمني للإجراءات",
+                "يمكنك إضافة ومتابعة الإجراءات الزمنية للشكوى المحددة.");
+        }
+
+        private void UpdateHeaderSlaBadge(Case? caseItem)
+        {
+            if (HeaderSlaBadgeBorder == null || HeaderSlaBadgeTextBlock == null)
+            {
+                return;
+            }
+
+            var timeProvider = _serviceProvider.GetService<TimeProvider>();
+            var eval = CaseSlaHelper.Evaluate(caseItem, timeProvider);
+            if (eval.Status is not (CaseSlaStatus.Overdue or CaseSlaStatus.DueSoon or CaseSlaStatus.OnTrack))
+            {
+                HeaderSlaBadgeBorder.Visibility = Visibility.Collapsed;
+                HeaderSlaBadgeTextBlock.Text = string.Empty;
+                return;
+            }
+
+            var (bgKey, borderKey, fgKey) = eval.Status switch
+            {
+                CaseSlaStatus.Overdue => ("SlaOverdueBgBrush", "SlaOverdueBorderBrush", "SlaOverdueTextBrush"),
+                CaseSlaStatus.DueSoon => ("SlaDueSoonBgBrush", "SlaDueSoonBorderBrush", "SlaDueSoonTextBrush"),
+                _ => ("SlaOnTrackBgBrush", "SlaOnTrackBorderBrush", "SlaOnTrackTextBrush")
+            };
+
+            if (TryFindResource(bgKey) is System.Windows.Media.Brush bg) HeaderSlaBadgeBorder.Background = bg;
+            if (TryFindResource(borderKey) is System.Windows.Media.Brush border) HeaderSlaBadgeBorder.BorderBrush = border;
+            if (TryFindResource(fgKey) is System.Windows.Media.Brush fg) HeaderSlaBadgeTextBlock.Foreground = fg;
+
+            HeaderSlaBadgeTextBlock.Text = eval.BadgeText;
+            HeaderSlaBadgeBorder.ToolTip = eval.DetailText;
+            HeaderSlaBadgeBorder.Visibility = Visibility.Visible;
         }
 
         private void BindCaseChildGrids(Case? caseData)
@@ -2005,6 +2065,7 @@ namespace CustomerIssuesManager
 
                 CustomerNameLabel.Text = "اختر شكوى من القائمة";
                 SolvedByLabel.Text = string.Empty;
+                UpdateHeaderSlaBadge(null);
 
                 ClearCaseChildGrids();
                 if (RelatedCasesPanel != null)
@@ -4013,6 +4074,34 @@ namespace CustomerIssuesManager
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"LoadPendingCorrespondencesCountAsync error: {ex.Message}");
+            }
+        }
+
+        private async void MyWorkButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_loadingService.IsLoading || _editorViewModel.IsSaving || _isRestoringDatabase) return;
+
+            try
+            {
+                var myWorkWindow = _serviceProvider.GetRequiredService<MyWorkWindow>();
+                myWorkWindow.Owner = this;
+                var dialogResult = myWorkWindow.ShowDialog();
+
+                if (dialogResult == true && myWorkWindow.SelectedCaseIdToOpen is int targetCaseId && targetCaseId > 0)
+                {
+                    if (myWorkWindow.SelectedCorrespondenceIdToOpen is int corrId && corrId > 0)
+                    {
+                        await NavigateToCaseCorrespondenceAsync(targetCaseId, corrId);
+                    }
+                    else
+                    {
+                        await SwitchToCaseAsync(targetCaseId);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _notificationService.ShowError("تعذر فتح قائمة «المطلوب مني»", ex.Message);
             }
         }
 

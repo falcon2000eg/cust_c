@@ -250,6 +250,53 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.ToTable("Cases");
                 });
 
+            modelBuilder.Entity("CustomerIssuesManager.Core.Models.CaseAction", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("ActionDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ActionType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("متابعة");
+
+                    b.Property<int>("CaseId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTime?>("ModifiedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("PerformedByEmployeeId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PerformedByEmployeeId");
+
+                    b.HasIndex("CaseId", "IsDeleted", "ActionDate");
+
+                    b.ToTable("CaseActions");
+                });
+
             modelBuilder.Entity("CustomerIssuesManager.Core.Models.Correspondence", b =>
                 {
                     b.Property<int>("Id")
@@ -496,6 +543,9 @@ namespace CustomerIssuesManager.Core.Migrations
                         .HasColumnType("INTEGER")
                         .HasDefaultValue(true);
 
+                    b.Property<int?>("SlaTargetDays")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryName")
@@ -705,6 +755,24 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Navigation("SolvedBy");
                 });
 
+            modelBuilder.Entity("CustomerIssuesManager.Core.Models.CaseAction", b =>
+                {
+                    b.HasOne("CustomerIssuesManager.Core.Models.Case", "Case")
+                        .WithMany("CaseActions")
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CustomerIssuesManager.Core.Models.Employee", "PerformedBy")
+                        .WithMany()
+                        .HasForeignKey("PerformedByEmployeeId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Case");
+
+                    b.Navigation("PerformedBy");
+                });
+
             modelBuilder.Entity("CustomerIssuesManager.Core.Models.Correspondence", b =>
                 {
                     b.HasOne("CustomerIssuesManager.Core.Models.Case", "Case")
@@ -753,6 +821,8 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Navigation("Attachments");
 
                     b.Navigation("AuditLogs");
+
+                    b.Navigation("CaseActions");
 
                     b.Navigation("Correspondences");
                 });

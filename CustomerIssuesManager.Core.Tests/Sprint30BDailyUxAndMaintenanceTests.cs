@@ -258,14 +258,14 @@ public sealed class Sprint30BDailyUxAndMaintenanceTests : IDisposable
             .Where(f => !f.EndsWith(".Designer.cs", StringComparison.OrdinalIgnoreCase)
                      && !f.EndsWith("ModelSnapshot.cs", StringComparison.OrdinalIgnoreCase))
             .ToList();
-        Assert.Equal(18, migrationFiles.Count);
+        Assert.Equal(19, migrationFiles.Count);
 
         var dbPath = Path.Combine(_tempRoot, "t19_check.db");
         var factory = new TestDbContextFactory(dbPath);
         await using var ctx = factory.CreateDbContext();
         await ctx.Database.MigrateAsync();
         Assert.False(ctx.Database.HasPendingModelChanges());
-        Assert.Equal(18, (await ctx.Database.GetAppliedMigrationsAsync()).Count());
+        Assert.Equal(19, (await ctx.Database.GetAppliedMigrationsAsync()).Count());
     }
 
     // =========================================================================
@@ -943,7 +943,7 @@ public sealed class Sprint30BDailyUxAndMaintenanceTests : IDisposable
         {
             var diagDoc = JsonDocument.Parse(await diagReader.ReadToEndAsync());
             Assert.Equal("1.2.0", diagDoc.RootElement.GetProperty("appVersion").GetString());
-            Assert.Equal(18, diagDoc.RootElement.GetProperty("appliedMigrationsCount").GetInt32());
+            Assert.Equal(19, diagDoc.RootElement.GetProperty("appliedMigrationsCount").GetInt32());
             Assert.Equal(1, diagDoc.RootElement.GetProperty("tableRowCounts").GetProperty("casesActive").GetInt32());
         }
 

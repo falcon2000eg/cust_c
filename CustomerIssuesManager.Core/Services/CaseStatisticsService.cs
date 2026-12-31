@@ -377,6 +377,36 @@ public class CaseStatisticsService : ICaseStatisticsService
         statistics.PendingReplyCorrespondencesCount = pendingRepliesCount;
         statistics.OverdueExpectedReplyCorrespondencesCount = overdueRepliesCount;
 
+        // Lightweight scalar SQL projection for active complaint SLA counts (only categories with SlaTargetDays configured)
+        var slaCandidates = await activeCasesQuery
+            .Where(c => c.Category != null && c.Category.SlaTargetDays.HasValue && c.Category.SlaTargetDays.Value > 0)
+            .Select(c => new
+            {
+                c.Status,
+                c.ReceivedDate,
+                c.CreatedDate,
+                SlaTargetDays = c.Category!.SlaTargetDays!.Value
+            })
+            .ToListAsync();
+
+        int overdueSlaCount = 0;
+        int dueSoonSlaCount = 0;
+        foreach (var row in slaCandidates)
+        {
+            var eval = CaseSlaHelper.Evaluate(row.Status, row.ReceivedDate, row.CreatedDate, row.SlaTargetDays, today);
+            if (eval.Status == CaseSlaStatus.Overdue)
+            {
+                overdueSlaCount++;
+            }
+            else if (eval.Status == CaseSlaStatus.DueSoon)
+            {
+                dueSoonSlaCount++;
+            }
+        }
+
+        statistics.OverdueSlaCasesCount = overdueSlaCount;
+        statistics.DueSoonSlaCasesCount = dueSoonSlaCount;
+
         // Lightweight scalar projection for average resolution time using ReceivedDate ?? CreatedDate
         var resolutionDatePairs = await context.Cases
             .AsNoTracking()

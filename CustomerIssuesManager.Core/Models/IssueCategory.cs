@@ -19,6 +19,11 @@ public class IssueCategory
 
     public bool IsActive { get; set; } = true;
 
+    /// <summary>
+    /// مدة الاستجابة المستهدفة بالأيام (SLA) لهذا التصنيف (اختياري، من 1 إلى 365 يوماً).
+    /// </summary>
+    public int? SlaTargetDays { get; set; }
+
     // Navigation Property
     public virtual ICollection<Case> Cases { get; set; } = new List<Case>();
 }

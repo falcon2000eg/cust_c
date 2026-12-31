@@ -114,7 +114,8 @@
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="1.2*"/>
-                        <ColumnDefinition Width="1.4*"/>
+                        <ColumnDefinition Width="1.3*"/>
+                        <ColumnDefinition Width="0.75*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
@@ -139,12 +140,27 @@
                                  AutomationProperties.Name="وصف التصنيف"/>
                     </StackPanel>
 
-                    <StackPanel Grid.Column="2" VerticalAlignment="Bottom">
+                    <StackPanel Grid.Column="2" Margin="0,0,10,0">
+                        <Label Content="مدة الاستجابة (أيام SLA):" Target="{Binding ElementName=SlaTargetDaysTextBox}" Style="{StaticResource MutedFieldLabelStyle}"/>
+                        <TextBox x:Name="SlaTargetDaysTextBox"
+                                 Padding="8,5"
+                                 MaxLength="3"
+                                 TabIndex="2"
+                                 FlowDirection="LeftToRight"
+                                 TextAlignment="Right"
+                                 AutomationProperties.Name="مدة الاستجابة المستهدفة بالأيام"
+                                 ToolTip="عدد أيام الاستجابة المستهدفة (من 1 إلى 365 يوماً، أو اتركه فارغاً بدون SLA)"
+                                 local:ValidationHelper.InlineErrorTarget="{Binding ElementName=SlaTargetDaysErrorText}"
+                                 TextChanged="FormField_Changed"/>
+                        <TextBlock x:Name="SlaTargetDaysErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="3" VerticalAlignment="Bottom">
                         <CheckBox x:Name="IsActiveCheckBox"
                                   Content="تصنيف نشط"
                                   IsChecked="True"
                                   FontWeight="SemiBold"
-                                  TabIndex="2"
+                                  TabIndex="3"
                                   Margin="0,0,0,7"
                                   AutomationProperties.Name="تفعيل التصنيف"
                                   ToolTip="التصنيفات غير النشطة لا تظهر عند إضافة شكوى جديدة لكنها تظل محفوظة للشكاوى السابقة"/>
@@ -244,8 +260,9 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="اسم التصنيف" Binding="{Binding CategoryName}" Width="1.2*" MinWidth="160"/>
-                        <DataGridTextColumn Header="الوصف" Binding="{Binding Description, TargetNullValue='—'}" Width="1.5*" MinWidth="180"/>
+                        <DataGridTextColumn Header="اسم التصنيف" Binding="{Binding CategoryName}" Width="1.1*" MinWidth="150"/>
+                        <DataGridTextColumn Header="الوصف" Binding="{Binding Description, TargetNullValue='—'}" Width="1.3*" MinWidth="165"/>
+                        <DataGridTextColumn Header="مهلة SLA" Binding="{Binding SlaDisplay}" Width="115" MinWidth="110"/>
                         <DataGridTemplateColumn Header="الحالة" Width="105">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>

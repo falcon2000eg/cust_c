@@ -222,6 +222,17 @@ public partial class App : WpfApplication
                 provider.GetRequiredService<IFileManagerService>(),
                 provider.GetRequiredService<ICurrentUserSession>(),
                 provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<ICaseActionService>(provider =>
+            new CaseActionService(
+                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+                provider.GetRequiredService<ICurrentUserSession>(),
+                provider.GetService<ILoggingService>(),
+                provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IMyWorkQueueService>(provider =>
+            new MyWorkQueueService(
+                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+                provider.GetRequiredService<ICurrentUserSession>(),
+                provider.GetRequiredService<TimeProvider>()));
 
         // Register MainWindow ViewModels & Coordinators (single unambiguous public constructors)
         services.AddTransient<CaseListFilterViewModel>();
@@ -279,6 +290,7 @@ public partial class App : WpfApplication
             ));
         services.AddTransient<AdvancedSearchWindow>();
         services.AddTransient<PendingCorrespondencesWindow>();
+        services.AddTransient<MyWorkWindow>();
         services.AddTransient<CorrespondenceDialog>();
         services.AddTransient<GenerateWordLetterDialog>();
         services.AddTransient<SplashScreen>();

@@ -44,6 +44,7 @@ public partial class CaseDetailWindow : Window
     private readonly IWordTemplateService? _wordTemplateService;
     private readonly ICaseDossierExportService? _caseDossierExportService;
     private readonly ICurrentUserSession? _currentUserSession;
+    private readonly ICaseActionService? _caseActionService;
     private readonly TimeProvider _timeProvider;
     private readonly NotificationService _notificationService;
     private readonly List<DraftAttachmentItem> _draftAttachments = new();
@@ -83,7 +84,8 @@ public partial class CaseDetailWindow : Window
         IWordTemplateService? wordTemplateService = null,
         ICaseDossierExportService? caseDossierExportService = null,
         ICurrentUserSession? currentUserSession = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        ICaseActionService? caseActionService = null)
     {
         InitializeComponent();
         _caseService = caseService;
@@ -96,6 +98,7 @@ public partial class CaseDetailWindow : Window
         _wordTemplateService = wordTemplateService ?? appServices?.GetService<IWordTemplateService>();
         _caseDossierExportService = caseDossierExportService ?? appServices?.GetService<ICaseDossierExportService>();
         _currentUserSession = currentUserSession ?? appServices?.GetService<ICurrentUserSession>();
+        _caseActionService = caseActionService ?? appServices?.GetService<ICaseActionService>();
         _timeProvider = timeProvider ?? appServices?.GetService<TimeProvider>() ?? TimeProvider.System;
         _notificationService = new NotificationService(this);
 
@@ -121,6 +124,16 @@ public partial class CaseDetailWindow : Window
         this.PreviewKeyDown += CaseDetailWindow_PreviewKeyDown;
         AuditLogDataGrid.MouseDoubleClick += AuditLogDataGrid_MouseDoubleClick;
         RelatedCasesPanel.RelatedCaseActivated += RelatedCasesPanel_RelatedCaseActivated;
+
+        if (_caseActionService != null)
+        {
+            CaseActionsPanel.Initialize(_caseActionService, _employeeService, _currentUserSession, _timeProvider);
+            CaseActionsPanel.ActionsChanged += async (_, _) =>
+            {
+                HasChildChanges = true;
+                await ReloadSavedChildCollectionsAsync();
+            };
+        }
     }
 
     private void CaseDetailWindow_Closed(object? sender, EventArgs e)
@@ -703,6 +716,7 @@ public partial class CaseDetailWindow : Window
         {
             CaseNumberBadgeTextBlock.Text = fullDisplayNum;
             CaseNumberHeaderBanner.Visibility = Visibility.Visible;
+            UpdateSlaHeaderBadge(_currentCase);
         }
 
         // Preserve original values for legacy-safe editing
@@ -754,6 +768,38 @@ public partial class CaseDetailWindow : Window
 
         BindSavedChildCollections(_currentCase);
         _ = LoadRelatedCasesForCurrentAsync(_currentCase);
+        _ = CaseActionsPanel.LoadForCaseAsync(_currentCase);
+    }
+
+    private void UpdateSlaHeaderBadge(Case? caseEntity)
+    {
+        if (SlaHeaderBadgeBorder == null || SlaHeaderBadgeTextBlock == null)
+        {
+            return;
+        }
+
+        var eval = CaseSlaHelper.Evaluate(caseEntity, _timeProvider);
+        if (eval.Status is not (CaseSlaStatus.Overdue or CaseSlaStatus.DueSoon or CaseSlaStatus.OnTrack))
+        {
+            SlaHeaderBadgeBorder.Visibility = Visibility.Collapsed;
+            SlaHeaderBadgeTextBlock.Text = string.Empty;
+            return;
+        }
+
+        var (bgKey, borderKey, fgKey) = eval.Status switch
+        {
+            CaseSlaStatus.Overdue => ("SlaOverdueBgBrush", "SlaOverdueBorderBrush", "SlaOverdueTextBrush"),
+            CaseSlaStatus.DueSoon => ("SlaDueSoonBgBrush", "SlaDueSoonBorderBrush", "SlaDueSoonTextBrush"),
+            _ => ("SlaOnTrackBgBrush", "SlaOnTrackBorderBrush", "SlaOnTrackTextBrush")
+        };
+
+        if (TryFindResource(bgKey) is System.Windows.Media.Brush bg) SlaHeaderBadgeBorder.Background = bg;
+        if (TryFindResource(borderKey) is System.Windows.Media.Brush border) SlaHeaderBadgeBorder.BorderBrush = border;
+        if (TryFindResource(fgKey) is System.Windows.Media.Brush fg) SlaHeaderBadgeTextBlock.Foreground = fg;
+
+        SlaHeaderBadgeTextBlock.Text = eval.BadgeText;
+        SlaHeaderBadgeBorder.ToolTip = eval.DetailText;
+        SlaHeaderBadgeBorder.Visibility = Visibility.Visible;
     }
 
     private async Task LoadRelatedCasesForCurrentAsync(Case caseEntity)
@@ -795,6 +841,13 @@ public partial class CaseDetailWindow : Window
         {
             CaseNumberHeaderBanner.Visibility = Visibility.Collapsed;
         }
+        if (SlaHeaderBadgeBorder != null)
+        {
+            SlaHeaderBadgeBorder.Visibility = Visibility.Collapsed;
+        }
+        CaseActionsPanel?.ClearState(
+            "احفظ الشكوى أولاً لإضافة إجراءات زمنية",
+            "يمكنك تسجيل الإجراءات الزمنية للشكوى فور حفظها.");
         _originalSubscriberNumber = null;
         _originalPhone = null;
         _originalReceivedDate = null;
@@ -1292,7 +1345,8 @@ public partial class CaseDetailWindow : Window
                 _wordTemplateService,
                 _caseDossierExportService,
                 _currentUserSession,
-                _timeProvider)
+                _timeProvider,
+                _caseActionService)
             {
                 Owner = this
             };
@@ -2792,6 +2846,18 @@ public partial class CaseDetailWindow : Window
                 }
 
                 CustomerNameTextBox.Focus();
+            }
+            else if (_currentCase != null && _currentCase.Id > 0)
+            {
+                UpdateActionButtonsForMode();
+                if (isNewCase)
+                {
+                    await CaseActionsPanel.LoadForCaseAsync(_currentCase);
+                }
+                else
+                {
+                    CaseActionsPanel.SetLegacyActionsTaken(_currentCase.ActionsTaken);
+                }
             }
 
             return true;

@@ -18,6 +18,7 @@ public class AppDbContext : DbContext
     public DbSet<Case> Cases { get; set; }
     public DbSet<Correspondence> Correspondences { get; set; }
     public DbSet<Attachment> Attachments { get; set; }
+    public DbSet<CaseAction> CaseActions { get; set; }
     public DbSet<AuditLog> AuditLogs { get; set; }
     public DbSet<SequenceCounter> SequenceCounters { get; set; }
 
@@ -162,6 +163,43 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<Attachment>()
             .HasQueryFilter(a => !a.Case!.IsDeleted);
+
+        modelBuilder.Entity<CaseAction>()
+            .Property(ca => ca.ActionType)
+            .IsRequired()
+            .HasMaxLength(CaseAction.MaxActionTypeLength)
+            .HasDefaultValue(CaseActionTypes.Default);
+
+        modelBuilder.Entity<CaseAction>()
+            .Property(ca => ca.Notes)
+            .IsRequired()
+            .HasMaxLength(CaseAction.MaxNotesLength);
+
+        modelBuilder.Entity<CaseAction>()
+            .Property(ca => ca.IsDeleted)
+            .IsRequired()
+            .HasDefaultValue(false);
+
+        modelBuilder.Entity<CaseAction>()
+            .HasOne(ca => ca.Case)
+            .WithMany(c => c.CaseActions)
+            .HasForeignKey(ca => ca.CaseId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<CaseAction>()
+            .HasOne(ca => ca.PerformedBy)
+            .WithMany()
+            .HasForeignKey(ca => ca.PerformedByEmployeeId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<CaseAction>()
+            .HasQueryFilter(ca => !ca.IsDeleted && !ca.Case!.IsDeleted);
+
+        modelBuilder.Entity<CaseAction>()
+            .HasIndex(ca => new { ca.CaseId, ca.IsDeleted, ca.ActionDate });
+
+        modelBuilder.Entity<CaseAction>()
+            .HasIndex(ca => ca.PerformedByEmployeeId);
 
         modelBuilder.Entity<SequenceCounter>()
             .HasKey(sc => sc.SequenceKey);

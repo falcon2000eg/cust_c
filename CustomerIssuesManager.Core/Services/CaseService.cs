@@ -276,7 +276,7 @@ namespace CustomerIssuesManager.Core.Services
         {
             var categories = await context.IssueCategories
                 .AsNoTracking()
-                .Select(c => new { c.Id, c.CategoryName, c.ColorCode })
+                .Select(c => new { c.Id, c.CategoryName, c.ColorCode, c.SlaTargetDays })
                 .ToDictionaryAsync(c => c.Id, cancellationToken);
 
             var employees = await context.Employees
@@ -334,6 +334,7 @@ namespace CustomerIssuesManager.Core.Services
                         CategoryId = r.CategoryId,
                         CategoryName = cat?.CategoryName ?? string.Empty,
                         CategoryColorCode = cat?.ColorCode,
+                        CategorySlaTargetDays = cat?.SlaTargetDays,
                         Status = r.Status,
                         Priority = CasePriorities.Normalize(r.Priority),
                         ReceivedDate = r.ReceivedDate,
@@ -382,6 +383,7 @@ namespace CustomerIssuesManager.Core.Services
                 {
                     item.CategoryName = cat.CategoryName;
                     item.CategoryColorCode = cat.ColorCode;
+                    item.CategorySlaTargetDays = cat.SlaTargetDays;
                 }
 
                 if (item.ResponsibleEmployeeId.HasValue &&
@@ -1381,6 +1383,7 @@ namespace CustomerIssuesManager.Core.Services
                 Description = cat.Description,
                 ColorCode = NormalizeCategoryColorCode(cat.ColorCode),
                 IsActive = cat.IsActive,
+                SlaTargetDays = cat.SlaTargetDays,
                 CaseCount = counts.TryGetValue(cat.Id, out var count) ? count : 0
             }).ToList();
         }
@@ -1415,7 +1418,8 @@ namespace CustomerIssuesManager.Core.Services
                 category.CategoryName,
                 category.Description,
                 category.ColorCode,
-                category.IsActive
+                category.IsActive,
+                category.SlaTargetDays
             }, ReadableAuditJsonOptions);
         }
 
@@ -1445,7 +1449,8 @@ namespace CustomerIssuesManager.Core.Services
             string categoryName,
             string? description = null,
             string? colorCode = null,
-            int? actorId = null)
+            int? actorId = null,
+            int? slaTargetDays = null)
         {
             _currentUserSession?.EnsureAdmin();
 
@@ -1453,6 +1458,12 @@ namespace CustomerIssuesManager.Core.Services
             if (string.IsNullOrWhiteSpace(trimmedName))
             {
                 throw new ArgumentException("يرجى إدخال اسم التصنيف.", nameof(categoryName));
+            }
+
+            var (slaValid, slaError) = CaseSlaHelper.ValidateSlaTargetDays(slaTargetDays);
+            if (!slaValid)
+            {
+                throw new ArgumentException(slaError, nameof(slaTargetDays));
             }
 
             var normalizedDescription = NormalizeOptionalText(description);
@@ -1485,7 +1496,8 @@ namespace CustomerIssuesManager.Core.Services
                         CategoryName = trimmedName,
                         Description = normalizedDescription,
                         ColorCode = normalizedColor,
-                        IsActive = true
+                        IsActive = true,
+                        SlaTargetDays = slaTargetDays
                     };
 
                     context.IssueCategories.Add(category);
@@ -1538,7 +1550,8 @@ namespace CustomerIssuesManager.Core.Services
             string? description,
             string? colorCode,
             bool isActive,
-            int? actorId = null)
+            int? actorId = null,
+            int? slaTargetDays = null)
         {
             _currentUserSession?.EnsureAdmin();
 
@@ -1546,6 +1559,12 @@ namespace CustomerIssuesManager.Core.Services
             if (string.IsNullOrWhiteSpace(trimmedName))
             {
                 throw new ArgumentException("يرجى إدخال اسم التصنيف.", nameof(categoryName));
+            }
+
+            var (slaValid, slaError) = CaseSlaHelper.ValidateSlaTargetDays(slaTargetDays);
+            if (!slaValid)
+            {
+                throw new ArgumentException(slaError, nameof(slaTargetDays));
             }
 
             var normalizedDescription = NormalizeOptionalText(description);
@@ -1592,12 +1611,14 @@ namespace CustomerIssuesManager.Core.Services
                     var metadataChanged =
                         !string.Equals(existing.CategoryName, trimmedName, StringComparison.Ordinal) ||
                         !string.Equals(existing.Description, normalizedDescription, StringComparison.Ordinal) ||
-                        !string.Equals(existing.ColorCode, normalizedColor, StringComparison.OrdinalIgnoreCase);
+                        !string.Equals(existing.ColorCode, normalizedColor, StringComparison.OrdinalIgnoreCase) ||
+                        existing.SlaTargetDays != slaTargetDays;
 
                     existing.CategoryName = trimmedName;
                     existing.Description = normalizedDescription;
                     existing.ColorCode = normalizedColor;
                     existing.IsActive = isActive;
+                    existing.SlaTargetDays = slaTargetDays;
 
                     var newSnapshot = SerializeCategoryAuditSnapshot(existing);
                     var actor = await ResolveAuditActorAsync(context, actorId ?? _currentUserSession?.CurrentUserId);

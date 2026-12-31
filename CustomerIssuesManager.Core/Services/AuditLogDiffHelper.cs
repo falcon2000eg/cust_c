@@ -149,6 +149,13 @@ public static class AuditLogDiffHelper
         // Category fields
         ["ColorCode"] = "كود اللون",
         ["IsActive"] = "نشط",
+        ["SlaTargetDays"] = "مدة الاستجابة المستهدفة (أيام SLA)",
+
+        // Timeline Action fields
+        ["ActionDate"] = "تاريخ الإجراء",
+        ["ActionType"] = "نوع الإجراء",
+        ["PerformedByEmployeeId"] = "رقم الموظف المنفذ",
+        ["PerformedByName"] = "الموظف المنفذ",
 
         // Employee & Auth fields
         ["EmployeeId"] = "رقم الموظف",
