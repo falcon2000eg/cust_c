@@ -371,12 +371,19 @@ namespace CustomerIssuesManager
             return false;
         }
 
-        private void SetCasesListSelectionSilently(Case? item)
+        private void SetCasesListSelectionSilently(object? item)
         {
             _suppressSelectionChanged = true;
             try
             {
-                CasesListBox.SelectedItem = item;
+                if (item is Case fullCase)
+                {
+                    CasesListBox.SelectedItem = CasesListBox.Items.OfType<CaseListItem>().FirstOrDefault(c => c.Id == fullCase.Id);
+                }
+                else
+                {
+                    CasesListBox.SelectedItem = item;
+                }
             }
             finally
             {
@@ -724,9 +731,9 @@ namespace CustomerIssuesManager
             try
             {
                 int idx = _editorViewModel.SelectedCaseIndex;
-                if (idx > 0 && idx - 1 < _listFilterViewModel.AllCases.Count)
+                if (idx > 0 && idx - 1 < _listFilterViewModel.AllCaseItems.Count)
                 {
-                    await SwitchToCaseAsync(_listFilterViewModel.AllCases[idx - 1].Id);
+                    await SwitchToCaseAsync(_listFilterViewModel.AllCaseItems[idx - 1].Id);
                 }
             }
             catch (Exception ex)
@@ -740,9 +747,9 @@ namespace CustomerIssuesManager
             try
             {
                 int idx = _editorViewModel.SelectedCaseIndex;
-                if (idx >= 0 && idx < _listFilterViewModel.AllCases.Count - 1)
+                if (idx >= 0 && idx < _listFilterViewModel.AllCaseItems.Count - 1)
                 {
-                    await SwitchToCaseAsync(_listFilterViewModel.AllCases[idx + 1].Id);
+                    await SwitchToCaseAsync(_listFilterViewModel.AllCaseItems[idx + 1].Id);
                 }
             }
             catch (Exception ex)
@@ -1033,11 +1040,7 @@ namespace CustomerIssuesManager
                 var updatedCase = await _editorViewModel.GetFreshCaseByIdAsync(_editorViewModel.SelectedCase.Id);
                 if (updatedCase != null)
                 {
-                    var index = _listFilterViewModel.AllCases.FindIndex(c => c.Id == updatedCase.Id);
-                    if (index >= 0)
-                    {
-                        _listFilterViewModel.AllCases[index].Category = updatedCase.Category;
-                    }
+                    _listFilterViewModel.ReplaceOrInsertCaseItem(updatedCase);
                     _editorViewModel.SelectedCase.Category = updatedCase.Category;
                 }
             }
@@ -1281,13 +1284,14 @@ namespace CustomerIssuesManager
         {
             try
             {
-                var cases = await _listFilterViewModel.LoadAllCasesAsync();
+                var items = await _listFilterViewModel.LoadCaseListItemsAsync();
+                var sqlCounts = await _listFilterViewModel.LoadQuickFilterChipCountsAsync();
                 await Dispatcher.InvokeAsync(() =>
                 {
                     RefreshResponsibleEmployeeFilterOptions();
-                    UpdateQuickFilterChipCounts();
+                    ApplyQuickFilterChipCounts(sqlCounts);
                     UpdateCasesList();
-                    _notificationService.ShowSuccess("تم تحميل البيانات بنجاح", $"تم تحميل {cases.Count} شكوى بنجاح");
+                    _notificationService.ShowSuccess("تم تحميل البيانات بنجاح", $"تم تحميل {items.Count} شكوى بنجاح");
                 });
             }
             catch (Exception ex)
@@ -1344,7 +1348,7 @@ namespace CustomerIssuesManager
             }
 
             var previousSelection = GetComboBoxSelectedText(ResponsibleEmployeeFilterComboBox);
-            var filterOptions = _listFilterViewModel.BuildResponsibleEmployeeFilterOptions();
+            var filterOptions = _listFilterViewModel.BuildResponsibleEmployeeFilterOptionsFromItems();
 
             _isUpdatingFilters = true;
             try
@@ -1420,12 +1424,17 @@ namespace CustomerIssuesManager
 
         private void UpdateQuickFilterChipCounts()
         {
+            var counts = _listFilterViewModel.ComputeQuickFilterChipCounts();
+            ApplyQuickFilterChipCounts(counts);
+        }
+
+        private void ApplyQuickFilterChipCounts(QuickFilterChipCounts counts)
+        {
             if (ChipActiveButton == null || ChipUrgentButton == null || ChipCurrentMonthButton == null || ChipAllButton == null)
             {
                 return;
             }
 
-            var counts = _listFilterViewModel.ComputeQuickFilterChipCounts();
             ChipActiveButton.Content = $"النشطة ({counts.ActiveCount})";
             ChipUrgentButton.Content = $"عاجلة ({counts.UrgentCount})";
             ChipCurrentMonthButton.Content = $"الشهر الحالي ({counts.CurrentMonthCount})";
@@ -1464,8 +1473,8 @@ namespace CustomerIssuesManager
 
             SyncViewModelFromSidebarControls();
             int? targetSelectedId = _editorViewModel.SelectedCase?.Id
-                ?? (CasesListBox.SelectedItem is Case selected ? selected.Id : null);
-            var orderedSource = _listFilterViewModel.GetOrderedSourceCases();
+                ?? (CasesListBox.SelectedItem is CaseListItem selected ? selected.Id : null);
+            var orderedSource = _listFilterViewModel.GetOrderedSourceCaseItems();
 
             _suppressSelectionChanged = true;
             try
@@ -1474,7 +1483,7 @@ namespace CustomerIssuesManager
                 CasesListBox.ItemsSource = orderedSource;
 
                 ICollectionView? view = CollectionViewSource.GetDefaultView(CasesListBox.ItemsSource);
-                if (_listFilterViewModel.AdvancedSearchResults != null)
+                if (_listFilterViewModel.AdvancedSearchCaseItems != null)
                 {
                     ApplyCasesGrouping(view);
                     UpdateSearchResultsSummary(CasesListBox.Items.Count);
@@ -1490,7 +1499,7 @@ namespace CustomerIssuesManager
 
                 if (targetSelectedId.HasValue)
                 {
-                    CasesListBox.SelectedItem = CasesListBox.Items.OfType<Case>().FirstOrDefault(c => c.Id == targetSelectedId.Value);
+                    CasesListBox.SelectedItem = CasesListBox.Items.OfType<CaseListItem>().FirstOrDefault(c => c.Id == targetSelectedId.Value);
                 }
                 else
                 {
@@ -1581,8 +1590,8 @@ namespace CustomerIssuesManager
                     return;
                 }
 
-                _listFilterViewModel.ReplaceOrInsertCase(freshCase);
-                int indexInAll = _listFilterViewModel.AllCases.FindIndex(c => c.Id == freshCase.Id);
+                _listFilterViewModel.ReplaceOrInsertCaseItem(freshCase);
+                int indexInAll = _listFilterViewModel.AllCaseItems.FindIndex(c => c.Id == freshCase.Id);
                 _editorViewModel.SetSelectedCase(freshCase, indexInAll);
 
                 LoadCaseDetails(freshCase, reloadRelatedCollections: false);
@@ -1624,8 +1633,8 @@ namespace CustomerIssuesManager
                         _editorViewModel.IsLoadingCase = false;
                     }
 
-                    var listMatch = CasesListBox.Items.OfType<Case>().FirstOrDefault(c => c.Id == currentCase.Id);
-                    SetCasesListSelectionSilently(listMatch ?? currentCase);
+                    var listMatch = CasesListBox.Items.OfType<CaseListItem>().FirstOrDefault(c => c.Id == currentCase.Id);
+                    SetCasesListSelectionSilently(listMatch);
                 });
             }
             catch (Exception ex)
@@ -1923,8 +1932,8 @@ namespace CustomerIssuesManager
 
                     if (updatedCase != null)
                     {
-                        _listFilterViewModel.ReplaceOrInsertCase(updatedCase);
-                        int idx = _listFilterViewModel.AllCases.FindIndex(c => c.Id == updatedCase.Id);
+                        _listFilterViewModel.ReplaceOrInsertCaseItem(updatedCase);
+                        int idx = _listFilterViewModel.AllCaseItems.FindIndex(c => c.Id == updatedCase.Id);
                         _editorViewModel.SetSelectedCase(updatedCase, idx);
                         LoadCaseDetails(updatedCase, reloadRelatedCollections: false);
                         BindCaseChildGrids(updatedCase);
@@ -2024,29 +2033,38 @@ namespace CustomerIssuesManager
             try
             {
                 int? targetSelectId = selectCaseId ?? _editorViewModel.SelectedCase?.Id;
-                List<Case> freshCases = new();
+                List<CaseListItem> freshItems = new();
+                QuickFilterChipCounts? sqlCounts = null;
 
                 await _loadingService.ExecuteWithLoadingAsync(async () =>
                 {
                     await LoadCategoriesAsync();
                     await LoadYearsAsync();
                     await LoadEmployeesAsync();
-                    freshCases = (await _caseService.GetAllCasesAsync()).ToList();
+                    freshItems = await _caseService.GetCaseListItemsAsync(includeSummaryDetails: false);
+                    sqlCounts = await _listFilterViewModel.LoadQuickFilterChipCountsAsync();
                     await LoadPendingCorrespondencesCountAsync();
                 }, "جاري تحديث البيانات...");
 
                 SyncViewModelFromSidebarControls();
-                _listFilterViewModel.RefreshCasesAfterReload(freshCases, selectCaseId, clearAdvancedSearch);
+                _listFilterViewModel.RefreshCaseItemsAfterReload(freshItems, selectCaseId, clearAdvancedSearch);
 
                 RefreshResponsibleEmployeeFilterOptions();
-                UpdateQuickFilterChipCounts();
+                if (sqlCounts != null)
+                {
+                    ApplyQuickFilterChipCounts(sqlCounts);
+                }
+                else
+                {
+                    UpdateQuickFilterChipCounts();
+                }
                 UpdateCasesList();
 
-                if (targetSelectId.HasValue && _listFilterViewModel.AllCases.Any(c => c.Id == targetSelectId.Value))
+                if (targetSelectId.HasValue && _listFilterViewModel.AllCaseItems.Any(c => c.Id == targetSelectId.Value))
                 {
                     await SelectCaseAsync(targetSelectId.Value);
                 }
-                else if (_editorViewModel.SelectedCase != null && !_listFilterViewModel.AllCases.Any(c => c.Id == _editorViewModel.SelectedCase.Id))
+                else if (_editorViewModel.SelectedCase != null && !_listFilterViewModel.AllCaseItems.Any(c => c.Id == _editorViewModel.SelectedCase.Id))
                 {
                     _editorViewModel.ClearSelection();
                     ClearCaseDisplay();
@@ -2232,9 +2250,9 @@ namespace CustomerIssuesManager
                         }
 
                         SyncViewModelFromSidebarControls();
-                        _listFilterViewModel.ReplaceOrInsertCase(updatedCase, resortLists: true);
+                        _listFilterViewModel.ReplaceOrInsertCaseItem(updatedCase, resortLists: true);
 
-                        int idx = _listFilterViewModel.AllCases.FindIndex(c => c.Id == updatedCase.Id);
+                        int idx = _listFilterViewModel.AllCaseItems.FindIndex(c => c.Id == updatedCase.Id);
                         _editorViewModel.SetSelectedCase(updatedCase, idx);
                         savedSuccessfully = true;
 
@@ -2850,7 +2868,7 @@ namespace CustomerIssuesManager
 
             OnSidebarFilterChanged();
 
-            var displayed = GetCurrentlyDisplayedCases();
+            var displayed = GetCurrentlyDisplayedCaseItems();
             if (displayed.Count == 1)
             {
                 try
@@ -2974,7 +2992,7 @@ namespace CustomerIssuesManager
                 }
 
                 view.Filter = _listFilterViewModel.HasCollectionFilterPredicate()
-                    ? item => item is Case caseItem && _listFilterViewModel.MatchesCurrentFilters(caseItem)
+                    ? _listFilterViewModel.BuildCompiledCollectionFilterPredicate()
                     : null;
             }
 
@@ -3073,7 +3091,7 @@ namespace CustomerIssuesManager
         {
             if (_suppressSelectionChanged || _isRestoringDatabase) return;
 
-            if (CasesListBox.SelectedItem is Case selectedCase)
+            if (CasesListBox.SelectedItem is CaseListItem selectedCase)
             {
                 try
                 {
@@ -4037,17 +4055,20 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            if (_listFilterViewModel.AllCases.All(c => c.Id != caseId))
+            if (_listFilterViewModel.AllCaseItems.All(c => c.Id != caseId))
             {
-                var freshCases = (await _caseService.GetAllCasesAsync()).ToList();
+                var freshItems = await _caseService.GetCaseListItemsAsync(includeSummaryDetails: false);
+                var sqlCounts = await _listFilterViewModel.LoadQuickFilterChipCountsAsync();
                 SyncViewModelFromSidebarControls();
-                _listFilterViewModel.AllCases = CaseListFilterViewModel.SortCaseList(freshCases, _listFilterViewModel.SortBy);
+                _listFilterViewModel.AllCaseItems = _listFilterViewModel.IsMonthlyGroupingEnabled
+                    ? CaseListFilterViewModel.SortCaseListItemsForMonthlyGrouping(freshItems, _listFilterViewModel.SortBy)
+                    : CaseListFilterViewModel.SortCaseListItems(freshItems, _listFilterViewModel.SortBy);
                 RefreshResponsibleEmployeeFilterOptions();
-                UpdateQuickFilterChipCounts();
+                ApplyQuickFilterChipCounts(sqlCounts);
                 UpdateCasesList();
             }
 
-            if (_listFilterViewModel.AllCases.All(c => c.Id != caseId))
+            if (_listFilterViewModel.AllCaseItems.All(c => c.Id != caseId))
             {
                 WpfMessageBox.Show(
                     "الشكوى المرتبطة بهذه المراسلة غير موجودة حالياً في قاعدة البيانات.",
@@ -4057,7 +4078,7 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            bool isVisibleInSidebar = CasesListBox.Items.OfType<Case>().Any(c => c.Id == caseId);
+            bool isVisibleInSidebar = CasesListBox.Items.OfType<CaseListItem>().Any(c => c.Id == caseId);
             if (!isVisibleInSidebar)
             {
                 _quickSearchDebounceTimer.Stop();
@@ -4071,7 +4092,7 @@ namespace CustomerIssuesManager
             await SwitchToCaseAsync(caseId);
             if (_editorViewModel.SelectedCase?.Id != caseId) return;
 
-            if (CasesListBox.Items.OfType<Case>().FirstOrDefault(c => c.Id == caseId) is Case visibleCase)
+            if (CasesListBox.Items.OfType<CaseListItem>().FirstOrDefault(c => c.Id == caseId) is CaseListItem visibleCase)
             {
                 CasesListBox.ScrollIntoView(visibleCase);
             }
@@ -4136,19 +4157,27 @@ namespace CustomerIssuesManager
         // ============================================================
         // Export, PDF & Printing Handlers (via CaseExportPrintCoordinator)
         // ============================================================
-        private List<Case> GetCurrentlyDisplayedCases()
+        private List<CaseListItem> GetCurrentlyDisplayedCaseItems()
         {
             return CasesListBox == null
+                ? new List<CaseListItem>()
+                : CasesListBox.Items.OfType<CaseListItem>().ToList();
+        }
+
+        private async Task<List<Case>> LoadCurrentlyDisplayedFullCasesAsync(CancellationToken cancellationToken = default)
+        {
+            var ids = GetCurrentlyDisplayedCaseItems().Select(c => c.Id).ToList();
+            return ids.Count == 0
                 ? new List<Case>()
-                : CasesListBox.Items.OfType<Case>().ToList();
+                : await _caseService.GetCasesByIdsForExportAsync(ids, cancellationToken);
         }
 
         private void ExportButton_Click(object sender, RoutedEventArgs e)
         {
             try
             {
-                var filteredCases = GetCurrentlyDisplayedCases();
-                if (filteredCases.Count == 0)
+                var displayedIds = GetCurrentlyDisplayedCaseItems().Select(c => c.Id).ToList();
+                if (displayedIds.Count == 0)
                 {
                     _notificationService.ShowWarning("لا توجد شكاوى معروضة حالياً للتصدير");
                     return;
@@ -4175,14 +4204,25 @@ namespace CustomerIssuesManager
 
                 var progressDialog = new ExportProgressDialog(
                     target.ExportAsCsv ? "تصدير البيانات إلى CSV" : "تصدير البيانات إلى Excel (مؤشرات وتفاصيل)",
-                    (progress, token) => _exportPrintCoordinator.ExportCasesTabularAsync(
-                        filteredCases,
-                        target.ResolvedFilePath,
-                        target.ExportAsCsv,
-                        progress,
-                        token,
-                        reportTitle: "ملخص مؤشرات الشكاوى المعروضة",
-                        filterSummary: filterSummary))
+                    async (progress, token) =>
+                    {
+                        progress.Report(new ExportProgressInfo
+                        {
+                            ProcessedRows = 0,
+                            TotalRows = displayedIds.Count,
+                            StageMessage = "جاري قراءة تفاصيل الشكاوى للتصدير...",
+                            IsIndeterminate = true
+                        });
+                        var fullCases = await _caseService.GetCasesByIdsForExportAsync(displayedIds, token);
+                        return await _exportPrintCoordinator.ExportCasesTabularAsync(
+                            fullCases,
+                            target.ResolvedFilePath,
+                            target.ExportAsCsv,
+                            progress,
+                            token,
+                            reportTitle: "ملخص مؤشرات الشكاوى المعروضة",
+                            filterSummary: filterSummary);
+                    })
                 {
                     Owner = this
                 };
@@ -4212,7 +4252,7 @@ namespace CustomerIssuesManager
 
                 if (progressDialog.IsCompleted)
                 {
-                    _notificationService.ShowSuccess($"تم تصدير {filteredCases.Count} شكوى بنجاح إلى {target.ResolvedFilePath}");
+                    _notificationService.ShowSuccess($"تم تصدير {displayedIds.Count} شكوى بنجاح إلى {target.ResolvedFilePath}");
                 }
             }
             catch (Exception ex)
@@ -4285,8 +4325,8 @@ namespace CustomerIssuesManager
         {
             try
             {
-                var filteredCases = GetCurrentlyDisplayedCases();
-                if (filteredCases.Count == 0)
+                var displayedIds = GetCurrentlyDisplayedCaseItems().Select(c => c.Id).ToList();
+                if (displayedIds.Count == 0)
                 {
                     _notificationService.ShowWarning("لا توجد شكاوى معروضة حالياً لتصدير الملخص الإداري");
                     return;
@@ -4310,15 +4350,19 @@ namespace CustomerIssuesManager
 
                 var progressDialog = new ExportProgressDialog(
                     "تصدير الملخص الإداري بصيغة Word",
-                    (progress, token) => _exportPrintCoordinator.ExportManagementSummaryWordAsync(
-                        filteredCases,
-                        filePath,
-                        reportTitle: "الملخص الإداري للشكاوى المعروضة",
-                        filterSummary: filterSummary,
-                        statistics: null,
-                        progress: progress,
-                        cancellationToken: token,
-                        actorId: App.CurrentUser?.Id))
+                    async (progress, token) =>
+                    {
+                        var filteredCases = await _caseService.GetCasesByIdsForExportAsync(displayedIds, token);
+                        return await _exportPrintCoordinator.ExportManagementSummaryWordAsync(
+                            filteredCases,
+                            filePath,
+                            reportTitle: "الملخص الإداري للشكاوى المعروضة",
+                            filterSummary: filterSummary,
+                            statistics: null,
+                            progress: progress,
+                            cancellationToken: token,
+                            actorId: App.CurrentUser?.Id);
+                    })
                 {
                     Owner = this
                 };
@@ -4350,7 +4394,7 @@ namespace CustomerIssuesManager
                 {
                     _notificationService.ShowSuccess(
                         "تم تصدير الملخص الإداري Word بنجاح",
-                        $"تم تصدير {filteredCases.Count} شكوى إلى:\n{filePath}");
+                        $"تم تصدير {displayedIds.Count} شكوى إلى:\n{filePath}");
                 }
             }
             catch (Exception ex)
@@ -4560,8 +4604,8 @@ namespace CustomerIssuesManager
         {
             try
             {
-                var filteredCases = GetCurrentlyDisplayedCases();
-                if (filteredCases.Count == 0)
+                var displayedIds = GetCurrentlyDisplayedCaseItems().Select(c => c.Id).ToList();
+                if (displayedIds.Count == 0)
                 {
                     _notificationService.ShowWarning("لا توجد شكاوى معروضة حالياً لتصديرها إلى PDF");
                     return;
@@ -4588,6 +4632,7 @@ namespace CustomerIssuesManager
                     SetStatus("جاري إنشاء تقرير PDF...");
                     try
                     {
+                        var filteredCases = await _caseService.GetCasesByIdsForExportAsync(displayedIds);
                         await _exportPrintCoordinator.ExportFilteredCasesPdfAsync(
                             filteredCases,
                             filePath,
@@ -4761,11 +4806,11 @@ namespace CustomerIssuesManager
             return fullCase;
         }
 
-        private void PrintAllCasesButton_Click(object sender, RoutedEventArgs e)
+        private async void PrintAllCasesButton_Click(object sender, RoutedEventArgs e)
         {
             try
             {
-                var displayedCases = GetCurrentlyDisplayedCases();
+                var displayedCases = await LoadCurrentlyDisplayedFullCasesAsync();
                 if (displayedCases.Count == 0)
                 {
                     _notificationService.ShowWarning("لا توجد شكاوى معروضة حالياً للطباعة");
@@ -4789,7 +4834,7 @@ namespace CustomerIssuesManager
         // ============================================================
         private async void CaseCard_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
         {
-            if (sender is Border border && border.DataContext is Case caseItem)
+            if (sender is Border border && border.DataContext is CaseListItem caseItem)
             {
                 e.Handled = true;
                 try
@@ -4831,9 +4876,7 @@ namespace CustomerIssuesManager
                     await SwitchToCaseAsync(caseId);
                     if (_editorViewModel.SelectedCase?.Id != caseId) return;
 
-                    var selectedCase = (_listFilterViewModel.AdvancedSearchResults ?? _listFilterViewModel.AllCases)
-                        .FirstOrDefault(c => c.Id == caseId)
-                        ?? _listFilterViewModel.AllCases.FirstOrDefault(c => c.Id == caseId);
+                    var selectedCase = _editorViewModel.SelectedCase;
 
                     if (selectedCase != null)
                     {

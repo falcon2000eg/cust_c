@@ -10,6 +10,9 @@ namespace CustomerIssuesManager.Core.Services
     {
         Task<IEnumerable<Case>> GetAllCasesAsync();
         Task<IEnumerable<Case>> GetActiveCasesAsync();
+        Task<List<CaseListItem>> GetCaseListItemsAsync(bool includeSummaryDetails = false, CancellationToken cancellationToken = default);
+        Task<List<CaseListItem>> GetActiveCaseListItemsAsync(bool includeSummaryDetails = true, CancellationToken cancellationToken = default);
+        Task<List<Case>> GetCasesByIdsForExportAsync(IReadOnlyCollection<int> caseIds, CancellationToken cancellationToken = default);
         Task<Case> GetCaseByIdAsync(int caseId);
         Task<Case> CreateCaseAsync(Case newCase, int creatorId);
         Task UpdateCaseAsync(Case caseToUpdate, int modifierId);
@@ -85,6 +88,7 @@ namespace CustomerIssuesManager.Core.Services
             CancellationToken cancellationToken = default);
         Task<IEnumerable<Case>> GetCasesForExportAsync();
         Task<CaseStatistics> GetCaseStatisticsAsync();
+        Task<QuickFilterChipCountsSummary> GetQuickFilterChipCountsAsync(CancellationToken cancellationToken = default);
 
         // Standalone Subscriber Registry & Profile (Customers)
         Task<List<CustomerListItem>> GetCustomersAsync(string? searchTerm = null);

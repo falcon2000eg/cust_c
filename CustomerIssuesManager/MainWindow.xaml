@@ -882,11 +882,11 @@
                                                 <!-- Row 3: Compact Category / Status / Priority Badges + Responsible Employee -->
                                                 <WrapPanel Orientation="Horizontal"
                                                            Margin="0,4,0,0">
-                                                    <Border Background="{Binding Category.ColorCode, Converter={StaticResource ColorCodeToBrushConverter}}"
+                                                    <Border Background="{Binding CategoryColorCode, Converter={StaticResource ColorCodeToBrushConverter}}"
                                                             CornerRadius="9"
                                                             Padding="6,1.5"
                                                             Margin="0,1.5,4,1.5">
-                                                        <TextBlock Text="{Binding Category.CategoryName}"
+                                                        <TextBlock Text="{Binding CategoryName}"
                                                                    Style="{StaticResource CompactBadgeTextStyle}"/>
                                                     </Border>
 
@@ -914,14 +914,14 @@
                                                         <Style TargetType="TextBlock">
                                                             <Setter Property="Visibility" Value="Visible"/>
                                                             <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding ResponsibleEmployee}" Value="{x:Null}">
+                                                                <DataTrigger Binding="{Binding HasResponsibleEmployee}" Value="False">
                                                                     <Setter Property="Visibility" Value="Collapsed"/>
                                                                 </DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
                                                     </TextBlock.Style>
                                                     <Run Text="المسؤول: " FontWeight="SemiBold"/>
-                                                    <Run Text="{Binding ResponsibleEmployee.Name, Mode=OneWay}"/>
+                                                    <Run Text="{Binding ResponsibleEmployeeName, Mode=OneWay}"/>
                                                 </TextBlock>
                                             </StackPanel>
 

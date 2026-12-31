@@ -16,6 +16,12 @@ namespace CustomerIssuesManager.Core.Services;
 
 public class CaseExportService : ICaseExportService
 {
+    /// <summary>
+    /// Row-count threshold above which Excel exports switch from ClosedXML in-memory DOM
+    /// to O(1)-memory SAX streaming via <see cref="StreamingExcelExporter"/> (<c>OpenXmlWriter</c>).
+    /// </summary>
+    public const int StreamingExportThresholdRows = 10_000;
+
     private const int ExportProgressBatchSize = 250;
     private const int ExportFileStreamBufferSize = 65536;
     private const int MaxZebraStripingRows = 5000;
@@ -281,7 +287,9 @@ public class CaseExportService : ICaseExportService
                     NewLine = "\r\n"
                 })
                 {
-                    writer.WriteLine(string.Join(",", ExportHeaders.Select(FormatCsvField)));
+                    var lineBuilder = new StringBuilder(512);
+                    AppendCsvRow(lineBuilder, ExportHeaders);
+                    writer.WriteLine(lineBuilder.ToString());
 
                     for (int i = 0; i < totalRows; i++)
                     {
@@ -297,8 +305,9 @@ public class CaseExportService : ICaseExportService
                             });
                         }
 
-                        var row = MapCaseToExportRow(snapshotCases[i]);
-                        writer.WriteLine(string.Join(",", row.Select(FormatCsvField)));
+                        lineBuilder.Clear();
+                        AppendCaseCsvRow(lineBuilder, snapshotCases[i]);
+                        writer.WriteLine(lineBuilder.ToString());
                     }
 
                     cancellationToken.ThrowIfCancellationRequested();
@@ -367,17 +376,6 @@ public class CaseExportService : ICaseExportService
                 IsIndeterminate = totalRows == 0
             });
 
-            var rows = new List<string[]>(totalRows);
-            for (int i = 0; i < totalRows; i++)
-            {
-                if ((i % ExportProgressBatchSize) == 0)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                }
-
-                rows.Add(MapCaseToExportRow(snapshotCases[i]));
-            }
-
             var targetFullPath = Path.GetFullPath(filePath);
             var directory = Path.GetDirectoryName(targetFullPath);
             if (!string.IsNullOrEmpty(directory))
@@ -392,29 +390,56 @@ public class CaseExportService : ICaseExportService
 
             try
             {
-                using var workbook = new XLWorkbook();
-                var worksheet = workbook.Worksheets.Add("الحالات");
-                WriteCasesWorksheet(
-                    worksheet,
-                    ExportHeaders,
-                    rows,
-                    centeredColumns: new[] { 0, 2, 4, 5, 6, 7, 11, 12, 13, 18, 19, 20 },
-                    progress,
-                    cancellationToken);
-
-                cancellationToken.ThrowIfCancellationRequested();
-                progress?.Report(new ExportProgressInfo
+                if (totalRows > StreamingExportThresholdRows)
                 {
-                    ProcessedRows = totalRows,
-                    TotalRows = totalRows,
-                    StageMessage = "جاري حفظ وضغط ملف Excel...",
-                    IsIndeterminate = true
-                });
-
-                using (var fs = new FileStream(tempFilePath, FileMode.Create, FileAccess.Write, FileShare.None, ExportFileStreamBufferSize))
+                    using (var fs = new FileStream(tempFilePath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, ExportFileStreamBufferSize))
+                    {
+                        StreamingExcelExporter.WriteStandardCasesWorkbook(
+                            fs,
+                            snapshotCases,
+                            ExportHeaders,
+                            progress,
+                            cancellationToken);
+                        fs.Flush(flushToDisk: true);
+                    }
+                }
+                else
                 {
-                    workbook.SaveAs(fs);
-                    fs.Flush(flushToDisk: true);
+                    var rows = new List<string[]>(totalRows);
+                    for (int i = 0; i < totalRows; i++)
+                    {
+                        if ((i % ExportProgressBatchSize) == 0)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                        }
+
+                        rows.Add(MapCaseToExportRow(snapshotCases[i]));
+                    }
+
+                    using var workbook = new XLWorkbook();
+                    var worksheet = workbook.Worksheets.Add("الحالات");
+                    WriteCasesWorksheet(
+                        worksheet,
+                        ExportHeaders,
+                        rows,
+                        centeredColumns: new[] { 0, 2, 4, 5, 6, 7, 11, 12, 13, 18, 19, 20 },
+                        progress,
+                        cancellationToken);
+
+                    cancellationToken.ThrowIfCancellationRequested();
+                    progress?.Report(new ExportProgressInfo
+                    {
+                        ProcessedRows = totalRows,
+                        TotalRows = totalRows,
+                        StageMessage = "جاري حفظ وضغط ملف Excel...",
+                        IsIndeterminate = true
+                    });
+
+                    using (var fs = new FileStream(tempFilePath, FileMode.Create, FileAccess.Write, FileShare.None, ExportFileStreamBufferSize))
+                    {
+                        workbook.SaveAs(fs);
+                        fs.Flush(flushToDisk: true);
+                    }
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
@@ -475,17 +500,6 @@ public class CaseExportService : ICaseExportService
                 IsIndeterminate = totalRows == 0
             });
 
-            var rows = new List<string[]>(totalRows);
-            for (int i = 0; i < totalRows; i++)
-            {
-                if ((i % ExportProgressBatchSize) == 0)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                }
-
-                rows.Add(MapCaseToKpiExportRow(snapshotCases[i]));
-            }
-
             var targetFullPath = Path.GetFullPath(resolvedFilePath);
             var directory = Path.GetDirectoryName(targetFullPath);
             if (!string.IsNullOrEmpty(directory))
@@ -500,44 +514,75 @@ public class CaseExportService : ICaseExportService
 
             try
             {
-                using var workbook = new XLWorkbook();
-
-                // Sheet 1: Executive KPI Summary (RTL + Live Excel Formulas)
-                var kpiSheet = workbook.Worksheets.Add(KpiSummarySheetName);
-
-                // Sheet 2: Formatted 21-Column Details Sheet (RTL + AutoFilter + Frozen Header + WrapText + Formula Injection Protection)
-                var detailsSheet = workbook.Worksheets.Add(KpiDetailsSheetName);
-                WriteCasesWorksheet(
-                    detailsSheet,
-                    KpiDetailsHeaders,
-                    rows,
-                    centeredColumns: new[] { 0, 2, 4, 5, 6, 7, 11, 12, 13, 18, 19, 20 },
-                    progress,
-                    cancellationToken,
-                    wrappedColumns: new[] { 14, 15, 16, 17 });
-
-                WriteKpiSummaryWorksheet(
-                    kpiSheet,
-                    snapshotCases,
-                    totalRows,
-                    reportTitle,
-                    filterSummary,
-                    generatedAt,
-                    referenceToday);
-
-                cancellationToken.ThrowIfCancellationRequested();
-                progress?.Report(new ExportProgressInfo
+                if (totalRows > StreamingExportThresholdRows)
                 {
-                    ProcessedRows = totalRows,
-                    TotalRows = totalRows,
-                    StageMessage = "جاري حفظ وضغط مصنف Excel...",
-                    IsIndeterminate = true
-                });
-
-                using (var fs = new FileStream(tempFilePath, FileMode.Create, FileAccess.Write, FileShare.None, ExportFileStreamBufferSize))
+                    using (var fs = new FileStream(tempFilePath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, ExportFileStreamBufferSize))
+                    {
+                        StreamingExcelExporter.WriteKpiCasesWorkbook(
+                            fs,
+                            snapshotCases,
+                            KpiDetailsHeaders,
+                            reportTitle,
+                            filterSummary,
+                            generatedAt,
+                            referenceToday,
+                            progress,
+                            cancellationToken);
+                        fs.Flush(flushToDisk: true);
+                    }
+                }
+                else
                 {
-                    workbook.SaveAs(fs);
-                    fs.Flush(flushToDisk: true);
+                    var rows = new List<string[]>(totalRows);
+                    for (int i = 0; i < totalRows; i++)
+                    {
+                        if ((i % ExportProgressBatchSize) == 0)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                        }
+
+                        rows.Add(MapCaseToKpiExportRow(snapshotCases[i]));
+                    }
+
+                    using var workbook = new XLWorkbook();
+
+                    // Sheet 1: Executive KPI Summary (RTL + Live Excel Formulas)
+                    var kpiSheet = workbook.Worksheets.Add(KpiSummarySheetName);
+
+                    // Sheet 2: Formatted 21-Column Details Sheet (RTL + AutoFilter + Frozen Header + WrapText + Formula Injection Protection)
+                    var detailsSheet = workbook.Worksheets.Add(KpiDetailsSheetName);
+                    WriteCasesWorksheet(
+                        detailsSheet,
+                        KpiDetailsHeaders,
+                        rows,
+                        centeredColumns: new[] { 0, 2, 4, 5, 6, 7, 11, 12, 13, 18, 19, 20 },
+                        progress,
+                        cancellationToken,
+                        wrappedColumns: new[] { 14, 15, 16, 17 });
+
+                    WriteKpiSummaryWorksheet(
+                        kpiSheet,
+                        snapshotCases,
+                        totalRows,
+                        reportTitle,
+                        filterSummary,
+                        generatedAt,
+                        referenceToday);
+
+                    cancellationToken.ThrowIfCancellationRequested();
+                    progress?.Report(new ExportProgressInfo
+                    {
+                        ProcessedRows = totalRows,
+                        TotalRows = totalRows,
+                        StageMessage = "جاري حفظ وضغط مصنف Excel...",
+                        IsIndeterminate = true
+                    });
+
+                    using (var fs = new FileStream(tempFilePath, FileMode.Create, FileAccess.Write, FileShare.None, ExportFileStreamBufferSize))
+                    {
+                        workbook.SaveAs(fs);
+                        fs.Flush(flushToDisk: true);
+                    }
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
@@ -1229,20 +1274,83 @@ public class CaseExportService : ICaseExportService
             FormatExportDecimal(caseItem.DebtAmount)
         };
 
-    private static string FormatCsvField(string? rawValue)
+    private static void AppendCsvField(StringBuilder sb, string? rawValue, bool isFirst)
     {
+        if (!isFirst)
+        {
+            sb.Append(',');
+        }
+
         var value = rawValue ?? string.Empty;
-        if (StartsWithFormulaTrigger(value))
+        bool prefixQuote = StartsWithFormulaTrigger(value);
+        bool needsWrapping = value.IndexOfAny(CsvEscapeChars) >= 0;
+
+        if (!needsWrapping)
         {
-            value = "'" + value;
+            if (prefixQuote)
+            {
+                sb.Append('\'');
+            }
+
+            sb.Append(value);
+            return;
         }
 
-        if (value.IndexOfAny(new[] { ',', '"', '\r', '\n' }) >= 0)
+        sb.Append('"');
+        if (prefixQuote)
         {
-            return "\"" + value.Replace("\"", "\"\"") + "\"";
+            sb.Append('\'');
         }
 
-        return value;
+        for (int i = 0; i < value.Length; i++)
+        {
+            char ch = value[i];
+            if (ch == '"')
+            {
+                sb.Append("\"\"");
+            }
+            else
+            {
+                sb.Append(ch);
+            }
+        }
+
+        sb.Append('"');
+    }
+
+    private static readonly char[] CsvEscapeChars = { ',', '"', '\r', '\n' };
+
+    private static void AppendCsvRow(StringBuilder sb, IReadOnlyList<string> fields)
+    {
+        for (int i = 0; i < fields.Count; i++)
+        {
+            AppendCsvField(sb, fields[i], i == 0);
+        }
+    }
+
+    private static void AppendCaseCsvRow(StringBuilder sb, Case caseItem)
+    {
+        AppendCsvField(sb, caseItem.CaseNumber?.Trim(), isFirst: true);
+        AppendCsvField(sb, caseItem.CustomerName, isFirst: false);
+        AppendCsvField(sb, SubscriberNumberFormatter.FormatForDisplay(caseItem.SubscriberNumber), isFirst: false);
+        AppendCsvField(sb, caseItem.Category?.CategoryName, isFirst: false);
+        AppendCsvField(sb, caseItem.Status, isFirst: false);
+        AppendCsvField(sb, CasePriorities.Normalize(caseItem.Priority), isFirst: false);
+        AppendCsvField(sb, FormatExportDate(caseItem.CreatedDate), isFirst: false);
+        AppendCsvField(sb, FormatExportDate(caseItem.ModifiedDate), isFirst: false);
+        AppendCsvField(sb, caseItem.CreatedBy?.Name, isFirst: false);
+        AppendCsvField(sb, caseItem.ModifiedBy?.Name, isFirst: false);
+        AppendCsvField(sb, caseItem.ResponsibleEmployee?.Name, isFirst: false);
+        AppendCsvField(sb, caseItem.Phone, isFirst: false);
+        AppendCsvField(sb, FormatExportDate(caseItem.ReceivedDate), isFirst: false);
+        AppendCsvField(sb, FormatExportDate(caseItem.SolvedDate), isFirst: false);
+        AppendCsvField(sb, caseItem.Title?.Trim(), isFirst: false);
+        AppendCsvField(sb, caseItem.Address?.Trim(), isFirst: false);
+        AppendCsvField(sb, caseItem.ProblemDescription?.Trim(), isFirst: false);
+        AppendCsvField(sb, caseItem.ActionsTaken?.Trim(), isFirst: false);
+        AppendCsvField(sb, FormatExportDecimal(caseItem.LastMeterReading), isFirst: false);
+        AppendCsvField(sb, FormatExportDate(caseItem.LastReadingDate), isFirst: false);
+        AppendCsvField(sb, FormatExportDecimal(caseItem.DebtAmount), isFirst: false);
     }
 
     private static void ApplyFallbackColumnWidths(

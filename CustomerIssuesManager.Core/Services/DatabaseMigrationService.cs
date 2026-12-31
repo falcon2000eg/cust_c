@@ -17,6 +17,7 @@ public class DatabaseMigrationService : IDatabaseMigrationService
     public const string AddEnhancedCategoriesMigrationId = "20250720162632_AddEnhancedCategories";
     public const string SyncExistingSchemaMigrationSuffix = "_SyncExistingSchema";
     public const string EfCoreProductVersion = "10.0.16";
+    public const int SearchBackfillBatchSize = 1_000;
 
     private readonly IBackupService _backupService;
     private readonly IDbContextFactory<AppDbContext>? _contextFactory;
@@ -133,6 +134,13 @@ public class DatabaseMigrationService : IDatabaseMigrationService
         var pendingMigrations = (await context.Database.GetPendingMigrationsAsync(cancellationToken)).ToList();
         await context.Database.MigrateAsync(cancellationToken);
 
+        // Run batched idempotent backfill when migrations were applied (e.g., upgrading to Migration #18)
+        // so normal already-up-to-date startups incur 0 ms of table-scan overhead.
+        if (pendingMigrations.Count > 0 || needsLegacyBootstrap)
+        {
+            await BackfillNormalizedSearchColumnsIfNeededAsync(context, cancellationToken);
+        }
+
         return new DatabaseMigrationResult
         {
             WasLegacyBootstrapped = needsLegacyBootstrap,
@@ -140,6 +148,294 @@ public class DatabaseMigrationService : IDatabaseMigrationService
             BackupFilePath = backupFilePath,
             AppliedMigrations = pendingMigrations
         };
+    }
+
+    internal static async Task<int> BackfillNormalizedSearchColumnsIfNeededAsync(
+        AppDbContext context,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        var connection = context.Database.GetDbConnection();
+        bool openedHere = connection.State != System.Data.ConnectionState.Open;
+        if (openedHere)
+        {
+            await connection.OpenAsync(cancellationToken);
+        }
+
+        try
+        {
+            if (connection is not SqliteConnection sqliteConnection)
+            {
+                return 0;
+            }
+
+            int totalUpdated = 0;
+
+            if (await ColumnExistsAsync(sqliteConnection, "Cases", "NormalizedSearchText", cancellationToken) &&
+                await ColumnExistsAsync(sqliteConnection, "Cases", "NormalizedSubscriberDigits", cancellationToken))
+            {
+                totalUpdated += await BackfillCasesNormalizedSearchAsync(sqliteConnection, cancellationToken);
+            }
+
+            if (await ColumnExistsAsync(sqliteConnection, "Correspondences", "NormalizedSearchText", cancellationToken))
+            {
+                totalUpdated += await BackfillCorrespondencesNormalizedSearchAsync(sqliteConnection, cancellationToken);
+            }
+
+            if (await ColumnExistsAsync(sqliteConnection, "Attachments", "NormalizedSearchText", cancellationToken))
+            {
+                totalUpdated += await BackfillAttachmentsNormalizedSearchAsync(sqliteConnection, cancellationToken);
+            }
+
+            return totalUpdated;
+        }
+        finally
+        {
+            if (openedHere)
+            {
+                await connection.CloseAsync();
+            }
+        }
+    }
+
+    private static async Task<int> BackfillCasesNormalizedSearchAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        int updated = 0;
+        int lastId = 0;
+
+        while (true)
+        {
+            var batch = new List<(int Id, string NormSearch, string NormSubDigits)>(SearchBackfillBatchSize);
+
+            await using (var selectCmd = connection.CreateCommand())
+            {
+                selectCmd.CommandText =
+                    """
+                    SELECT "Id", "CaseNumber", "CustomerName", "Title", "SubscriberNumber",
+                           "Phone", "Address", "ProblemDescription", "ActionsTaken"
+                    FROM "Cases"
+                    WHERE "Id" > $lastId
+                      AND ("NormalizedSearchText" IS NULL OR "NormalizedSubscriberDigits" IS NULL)
+                    ORDER BY "Id"
+                    LIMIT $limit;
+                    """;
+                selectCmd.Parameters.AddWithValue("$lastId", lastId);
+                selectCmd.Parameters.AddWithValue("$limit", SearchBackfillBatchSize);
+
+                await using var reader = await selectCmd.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    int id = reader.GetInt32(0);
+                    string? caseNumber = reader.IsDBNull(1) ? null : reader.GetString(1);
+                    string? customerName = reader.IsDBNull(2) ? null : reader.GetString(2);
+                    string? title = reader.IsDBNull(3) ? null : reader.GetString(3);
+                    string? subscriberNumber = reader.IsDBNull(4) ? null : reader.GetString(4);
+                    string? phone = reader.IsDBNull(5) ? null : reader.GetString(5);
+                    string? address = reader.IsDBNull(6) ? null : reader.GetString(6);
+                    string? problemDescription = reader.IsDBNull(7) ? null : reader.GetString(7);
+                    string? actionsTaken = reader.IsDBNull(8) ? null : reader.GetString(8);
+
+                    batch.Add((
+                        id,
+                        SearchNormalizationHelper.BuildCaseNormalizedSearchText(
+                            caseNumber, customerName, title, subscriberNumber, phone, address, problemDescription, actionsTaken),
+                        SearchNormalizationHelper.BuildNormalizedSubscriberDigits(subscriberNumber)));
+                    lastId = id;
+                }
+            }
+
+            if (batch.Count == 0)
+            {
+                break;
+            }
+
+            await using var tx = await connection.BeginTransactionAsync(cancellationToken);
+            await using var updateCmd = connection.CreateCommand();
+            updateCmd.Transaction = (SqliteTransaction)tx;
+            updateCmd.CommandText =
+                """
+                UPDATE "Cases"
+                SET "NormalizedSearchText" = $normSearch,
+                    "NormalizedSubscriberDigits" = $normSubDigits
+                WHERE "Id" = $id;
+                """;
+            var pNormSearch = updateCmd.Parameters.Add("$normSearch", SqliteType.Text);
+            var pNormSub = updateCmd.Parameters.Add("$normSubDigits", SqliteType.Text);
+            var pId = updateCmd.Parameters.Add("$id", SqliteType.Integer);
+
+            foreach (var row in batch)
+            {
+                pNormSearch.Value = row.NormSearch;
+                pNormSub.Value = row.NormSubDigits;
+                pId.Value = row.Id;
+                await updateCmd.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            await tx.CommitAsync(cancellationToken);
+            updated += batch.Count;
+
+            if (batch.Count < SearchBackfillBatchSize)
+            {
+                break;
+            }
+        }
+
+        return updated;
+    }
+
+    private static async Task<int> BackfillCorrespondencesNormalizedSearchAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        int updated = 0;
+        int lastId = 0;
+
+        while (true)
+        {
+            var batch = new List<(int Id, string NormSearch)>(SearchBackfillBatchSize);
+
+            await using (var selectCmd = connection.CreateCommand())
+            {
+                selectCmd.CommandText =
+                    """
+                    SELECT "Id", "MessageContent", "ManualReferenceNumber", "Subject", "Receiver", "ResponseContent"
+                    FROM "Correspondences"
+                    WHERE "Id" > $lastId
+                      AND "NormalizedSearchText" IS NULL
+                    ORDER BY "Id"
+                    LIMIT $limit;
+                    """;
+                selectCmd.Parameters.AddWithValue("$lastId", lastId);
+                selectCmd.Parameters.AddWithValue("$limit", SearchBackfillBatchSize);
+
+                await using var reader = await selectCmd.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    int id = reader.GetInt32(0);
+                    string? messageContent = reader.IsDBNull(1) ? null : reader.GetString(1);
+                    string? manualRef = reader.IsDBNull(2) ? null : reader.GetString(2);
+                    string? subject = reader.IsDBNull(3) ? null : reader.GetString(3);
+                    string? receiver = reader.IsDBNull(4) ? null : reader.GetString(4);
+                    string? responseContent = reader.IsDBNull(5) ? null : reader.GetString(5);
+
+                    batch.Add((
+                        id,
+                        SearchNormalizationHelper.BuildCorrespondenceNormalizedSearchText(
+                            messageContent, manualRef, subject, receiver, responseContent)));
+                    lastId = id;
+                }
+            }
+
+            if (batch.Count == 0)
+            {
+                break;
+            }
+
+            await using var tx = await connection.BeginTransactionAsync(cancellationToken);
+            await using var updateCmd = connection.CreateCommand();
+            updateCmd.Transaction = (SqliteTransaction)tx;
+            updateCmd.CommandText =
+                """
+                UPDATE "Correspondences"
+                SET "NormalizedSearchText" = $normSearch
+                WHERE "Id" = $id;
+                """;
+            var pNormSearch = updateCmd.Parameters.Add("$normSearch", SqliteType.Text);
+            var pId = updateCmd.Parameters.Add("$id", SqliteType.Integer);
+
+            foreach (var row in batch)
+            {
+                pNormSearch.Value = row.NormSearch;
+                pId.Value = row.Id;
+                await updateCmd.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            await tx.CommitAsync(cancellationToken);
+            updated += batch.Count;
+
+            if (batch.Count < SearchBackfillBatchSize)
+            {
+                break;
+            }
+        }
+
+        return updated;
+    }
+
+    private static async Task<int> BackfillAttachmentsNormalizedSearchAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        int updated = 0;
+        int lastId = 0;
+
+        while (true)
+        {
+            var batch = new List<(int Id, string NormSearch)>(SearchBackfillBatchSize);
+
+            await using (var selectCmd = connection.CreateCommand())
+            {
+                selectCmd.CommandText =
+                    """
+                    SELECT "Id", "Description", "FileName"
+                    FROM "Attachments"
+                    WHERE "Id" > $lastId
+                      AND "NormalizedSearchText" IS NULL
+                    ORDER BY "Id"
+                    LIMIT $limit;
+                    """;
+                selectCmd.Parameters.AddWithValue("$lastId", lastId);
+                selectCmd.Parameters.AddWithValue("$limit", SearchBackfillBatchSize);
+
+                await using var reader = await selectCmd.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    int id = reader.GetInt32(0);
+                    string? description = reader.IsDBNull(1) ? null : reader.GetString(1);
+                    string? fileName = reader.IsDBNull(2) ? null : reader.GetString(2);
+
+                    batch.Add((id, SearchNormalizationHelper.BuildAttachmentNormalizedSearchText(description, fileName)));
+                    lastId = id;
+                }
+            }
+
+            if (batch.Count == 0)
+            {
+                break;
+            }
+
+            await using var tx = await connection.BeginTransactionAsync(cancellationToken);
+            await using var updateCmd = connection.CreateCommand();
+            updateCmd.Transaction = (SqliteTransaction)tx;
+            updateCmd.CommandText =
+                """
+                UPDATE "Attachments"
+                SET "NormalizedSearchText" = $normSearch
+                WHERE "Id" = $id;
+                """;
+            var pNormSearch = updateCmd.Parameters.Add("$normSearch", SqliteType.Text);
+            var pId = updateCmd.Parameters.Add("$id", SqliteType.Integer);
+
+            foreach (var row in batch)
+            {
+                pNormSearch.Value = row.NormSearch;
+                pId.Value = row.Id;
+                await updateCmd.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            await tx.CommitAsync(cancellationToken);
+            updated += batch.Count;
+
+            if (batch.Count < SearchBackfillBatchSize)
+            {
+                break;
+            }
+        }
+
+        return updated;
     }
 
     private static string ResolveSyncExistingSchemaMigrationId(AppDbContext context)

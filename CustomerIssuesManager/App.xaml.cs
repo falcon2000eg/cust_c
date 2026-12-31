@@ -647,11 +647,8 @@ public partial class App : WpfApplication
             }
 
             splash.SetStatus("جاهز لبدء التشغيل...");
-            await Task.Delay(1200);
 
-            splash.Close();
-
-            await ShowAuthFlowAsync();
+            await ShowAuthFlowAsync(splash);
             loggingService.LogInformation("Application started successfully");
         }
         catch (Exception ex)
@@ -676,14 +673,27 @@ public partial class App : WpfApplication
         }
     }
 
-    public async Task<bool> ShowAuthFlowAsync()
+    public async Task<bool> ShowAuthFlowAsync(SplashScreen? splashToClose = null)
     {
         this.ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
         var authService = _serviceProvider.GetRequiredService<IAuthService>();
-        if (!await authService.HasActiveAdminAsync())
+        bool hasActiveAdmin;
+        try
+        {
+            hasActiveAdmin = await authService.HasActiveAdminAsync();
+        }
+        catch
+        {
+            splashToClose?.Close();
+            throw;
+        }
+
+        if (!hasActiveAdmin)
         {
             var setupDialog = _serviceProvider.GetRequiredService<InitialAdminSetupDialog>();
+            splashToClose?.Close();
+            splashToClose = null;
             var setupResult = setupDialog.ShowDialog();
             if (setupResult != true)
             {
@@ -695,6 +705,7 @@ public partial class App : WpfApplication
 
         var loginWindow = _serviceProvider.GetRequiredService<LoginWindow>();
         loginWindow.Show();
+        splashToClose?.Close();
         this.ShutdownMode = ShutdownMode.OnLastWindowClose;
         return true;
     }

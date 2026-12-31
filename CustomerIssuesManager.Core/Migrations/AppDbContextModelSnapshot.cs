@@ -43,6 +43,9 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Property<string>("FileType")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("NormalizedSearchText")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("UploadDate")
                         .HasColumnType("TEXT");
 
@@ -158,6 +161,13 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Property<DateTime?>("ModifiedDate")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("NormalizedSearchText")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedSubscriberDigits")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Phone")
                         .HasColumnType("TEXT");
 
@@ -219,6 +229,8 @@ namespace CustomerIssuesManager.Core.Migrations
 
                     b.HasIndex("ModifiedById");
 
+                    b.HasIndex("NormalizedSubscriberDigits");
+
                     b.HasIndex("Phone");
 
                     b.HasIndex("Priority");
@@ -232,6 +244,8 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.HasIndex("Status");
 
                     b.HasIndex("SubscriberNumber");
+
+                    b.HasIndex("IsDeleted", "Status", "CreatedDate");
 
                     b.ToTable("Cases");
                 });
@@ -277,6 +291,9 @@ namespace CustomerIssuesManager.Core.Migrations
 
                     b.Property<string>("MessageContent")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedSearchText")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Receiver")

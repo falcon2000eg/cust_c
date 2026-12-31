@@ -78,6 +78,9 @@ public sealed class CaseListFilterViewModel : ViewModelBase
 
     private List<Case> _allCases = new();
     private List<Case>? _advancedSearchResults;
+    private List<CaseListItem> _allCaseItems = new();
+    private List<CaseListItem>? _advancedSearchCaseItems;
+    private QuickFilterChipCounts? _cachedSqlChipCounts;
     private List<IssueCategory> _allCategories = new();
     private List<IssueCategory> _activeCategories = new();
     private List<Employee> _allEmployees = new();
@@ -128,6 +131,28 @@ public sealed class CaseListFilterViewModel : ViewModelBase
         set
         {
             _advancedSearchResults = value;
+            _advancedSearchCaseItems = value?.Select(c => CaseListItem.FromCase(c)).ToList();
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(AdvancedSearchCaseItems));
+        }
+    }
+
+    public List<CaseListItem> AllCaseItems
+    {
+        get => _allCaseItems;
+        set
+        {
+            _allCaseItems = value ?? new List<CaseListItem>();
+            OnPropertyChanged();
+        }
+    }
+
+    public List<CaseListItem>? AdvancedSearchCaseItems
+    {
+        get => _advancedSearchCaseItems;
+        set
+        {
+            _advancedSearchCaseItems = value;
             OnPropertyChanged();
         }
     }
@@ -219,10 +244,15 @@ public sealed class CaseListFilterViewModel : ViewModelBase
     {
         _allCases = new List<Case>();
         _advancedSearchResults = null;
+        _allCaseItems = new List<CaseListItem>();
+        _advancedSearchCaseItems = null;
+        _cachedSqlChipCounts = null;
         _activeQuickFilterChip = QuickFilterChipMode.All;
         _searchText = string.Empty;
         OnPropertyChanged(nameof(AllCases));
         OnPropertyChanged(nameof(AdvancedSearchResults));
+        OnPropertyChanged(nameof(AllCaseItems));
+        OnPropertyChanged(nameof(AdvancedSearchCaseItems));
         OnPropertyChanged(nameof(ActiveQuickFilterChip));
         OnPropertyChanged(nameof(SearchText));
     }
@@ -271,6 +301,113 @@ public sealed class CaseListFilterViewModel : ViewModelBase
         _allCases = cases;
         OnPropertyChanged(nameof(AllCases));
         return _allCases;
+    }
+
+    public async Task<List<CaseListItem>> LoadCaseListItemsAsync()
+    {
+        var items = await _caseService.GetCaseListItemsAsync(includeSummaryDetails: false);
+        _allCaseItems = items;
+        OnPropertyChanged(nameof(AllCaseItems));
+        return _allCaseItems;
+    }
+
+    public async Task<QuickFilterChipCounts> LoadQuickFilterChipCountsAsync()
+    {
+        var sqlCounts = await _caseService.GetQuickFilterChipCountsAsync();
+        var mapped = new QuickFilterChipCounts(
+            sqlCounts.TotalCount,
+            sqlCounts.ActiveCount,
+            sqlCounts.UrgentCount,
+            sqlCounts.CurrentMonthCount);
+        _cachedSqlChipCounts = mapped;
+        return mapped;
+    }
+
+    public void RefreshCaseItemsAfterReload(List<CaseListItem> freshItems, int? selectCaseId, bool clearAdvancedSearch)
+    {
+        _allCaseItems = IsMonthlyGroupingEnabled
+            ? SortCaseListItemsForMonthlyGrouping(freshItems, SortBy)
+            : SortCaseListItems(freshItems, SortBy);
+
+        if (clearAdvancedSearch)
+        {
+            _advancedSearchResults = null;
+            _advancedSearchCaseItems = null;
+        }
+        else if (_advancedSearchCaseItems != null)
+        {
+            var freshById = _allCaseItems.ToDictionary(c => c.Id);
+            var refreshedResults = new List<CaseListItem>(_advancedSearchCaseItems.Count + 1);
+            var seenIds = new HashSet<int>();
+
+            foreach (var oldItem in _advancedSearchCaseItems)
+            {
+                if (freshById.TryGetValue(oldItem.Id, out var updated) && seenIds.Add(updated.Id))
+                {
+                    refreshedResults.Add(updated);
+                }
+            }
+
+            if (selectCaseId.HasValue &&
+                freshById.TryGetValue(selectCaseId.Value, out var newlyCreated) &&
+                seenIds.Add(newlyCreated.Id))
+            {
+                refreshedResults.Insert(0, newlyCreated);
+            }
+
+            _advancedSearchCaseItems = IsMonthlyGroupingEnabled
+                ? SortCaseListItemsForMonthlyGrouping(refreshedResults, SortBy)
+                : SortCaseListItems(refreshedResults, SortBy);
+        }
+
+        OnPropertyChanged(nameof(AllCaseItems));
+        OnPropertyChanged(nameof(AdvancedSearchCaseItems));
+    }
+
+    public IReadOnlyList<string> BuildResponsibleEmployeeFilterOptionsFromItems()
+    {
+        return EmployeePickerOption.BuildFilterOptions(_activeEmployees, _allCaseItems);
+    }
+
+    public void ReplaceOrInsertCaseItem(Case updatedCase, bool resortLists = false)
+    {
+        ArgumentNullException.ThrowIfNull(updatedCase);
+        var updatedItem = CaseListItem.FromCase(updatedCase);
+        ReplaceOrInsertCaseItemInList(_allCaseItems, updatedItem);
+        if (resortLists)
+        {
+            _allCaseItems = IsMonthlyGroupingEnabled
+                ? SortCaseListItemsForMonthlyGrouping(_allCaseItems, SortBy)
+                : SortCaseListItems(_allCaseItems, SortBy);
+        }
+
+        if (_advancedSearchCaseItems != null)
+        {
+            var advIdx = _advancedSearchCaseItems.FindIndex(c => c.Id == updatedItem.Id);
+            if (advIdx >= 0)
+            {
+                _advancedSearchCaseItems[advIdx] = updatedItem;
+                if (resortLists)
+                {
+                    _advancedSearchCaseItems = IsMonthlyGroupingEnabled
+                        ? SortCaseListItemsForMonthlyGrouping(_advancedSearchCaseItems, SortBy)
+                        : SortCaseListItems(_advancedSearchCaseItems, SortBy);
+                }
+            }
+        }
+    }
+
+    public static void ReplaceOrInsertCaseItemInList(List<CaseListItem> list, CaseListItem updatedItem)
+    {
+        var idx = list.FindIndex(c => c.Id == updatedItem.Id);
+        if (idx >= 0)
+        {
+            list[idx] = updatedItem;
+        }
+        else
+        {
+            list.Insert(0, updatedItem);
+        }
     }
 
     public async Task<List<Correspondence>> SearchCorrespondencesByYearlyNumberAsync(string yearlyNumber)
@@ -367,19 +504,63 @@ public sealed class CaseListFilterViewModel : ViewModelBase
         {
             _allCases = SortCaseList(_allCases, SortBy);
         }
+
+        if (_advancedSearchCaseItems != null)
+        {
+            _advancedSearchCaseItems = IsMonthlyGroupingEnabled
+                ? SortCaseListItemsForMonthlyGrouping(_advancedSearchCaseItems, SortBy)
+                : SortCaseListItems(_advancedSearchCaseItems, SortBy);
+        }
+        else if (_allCaseItems.Count > 0)
+        {
+            _allCaseItems = IsMonthlyGroupingEnabled
+                ? SortCaseListItemsForMonthlyGrouping(_allCaseItems, SortBy)
+                : SortCaseListItems(_allCaseItems, SortBy);
+        }
     }
 
     public QuickFilterChipCounts ComputeQuickFilterChipCounts()
     {
+        if (_allCases.Count == 0 && _allCaseItems.Count > 0)
+        {
+            return ComputeQuickFilterChipCountsFromItems();
+        }
+
+        if (_allCases.Count == 0 && _cachedSqlChipCounts != null)
+        {
+            return _cachedSqlChipCounts;
+        }
+
         var now = _timeProvider.GetLocalNow().DateTime;
         int totalCount = _allCases.Count;
-        int activeCount = _allCases.Count(c => CaseStatuses.IsActive(c.Status));
-        int urgentCount = _allCases.Count(c =>
-            string.Equals(CasePriorities.Normalize(c.Priority), CasePriorities.Urgent, StringComparison.Ordinal));
-        int currentMonthCount = _allCases.Count(c =>
-            c.CreatedDate.HasValue &&
-            c.CreatedDate.Value.Year == now.Year &&
-            c.CreatedDate.Value.Month == now.Month);
+        int activeCount = 0;
+        int urgentCount = 0;
+        int currentMonthCount = 0;
+        for (int i = 0; i < totalCount; i++)
+        {
+            var c = _allCases[i];
+            if (CaseStatuses.IsActive(c.Status)) activeCount++;
+            if (string.Equals(CasePriorities.Normalize(c.Priority), CasePriorities.Urgent, StringComparison.Ordinal)) urgentCount++;
+            if (c.CreatedDate.HasValue && c.CreatedDate.Value.Year == now.Year && c.CreatedDate.Value.Month == now.Month) currentMonthCount++;
+        }
+
+        return new QuickFilterChipCounts(totalCount, activeCount, urgentCount, currentMonthCount);
+    }
+
+    public QuickFilterChipCounts ComputeQuickFilterChipCountsFromItems()
+    {
+        var now = _timeProvider.GetLocalNow().DateTime;
+        int totalCount = _allCaseItems.Count;
+        int activeCount = 0;
+        int urgentCount = 0;
+        int currentMonthCount = 0;
+        for (int i = 0; i < totalCount; i++)
+        {
+            var c = _allCaseItems[i];
+            if (CaseStatuses.IsActive(c.Status)) activeCount++;
+            if (string.Equals(CasePriorities.Normalize(c.Priority), CasePriorities.Urgent, StringComparison.Ordinal)) urgentCount++;
+            if (c.CreatedDate.HasValue && c.CreatedDate.Value.Year == now.Year && c.CreatedDate.Value.Month == now.Month) currentMonthCount++;
+        }
 
         return new QuickFilterChipCounts(totalCount, activeCount, urgentCount, currentMonthCount);
     }
@@ -392,6 +573,7 @@ public sealed class CaseListFilterViewModel : ViewModelBase
 
         var previousMode = _activeQuickFilterChip;
         _advancedSearchResults = null;
+        _advancedSearchCaseItems = null;
         _activeQuickFilterChip = nextMode;
 
         if (nextMode == QuickFilterChipMode.All)
@@ -487,6 +669,7 @@ public sealed class CaseListFilterViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(filter);
 
         _advancedSearchResults = null;
+        _advancedSearchCaseItems = null;
         _activeQuickFilterChip = filter.ActiveOnly
             ? QuickFilterChipMode.Active
             : QuickFilterChipMode.All;
@@ -543,6 +726,7 @@ public sealed class CaseListFilterViewModel : ViewModelBase
         ResponsibleEmployeeFilter = CaseFilterHelper.AllSentinel;
         ActiveQuickFilterChip = QuickFilterChipMode.All;
         AdvancedSearchResults = null;
+        AdvancedSearchCaseItems = null;
     }
 
     public string GetQuickSearchPlaceholder()
@@ -594,6 +778,7 @@ public sealed class CaseListFilterViewModel : ViewModelBase
     public bool HasAnyActiveFilter()
     {
         return _advancedSearchResults != null ||
+               _advancedSearchCaseItems != null ||
                _activeQuickFilterChip != QuickFilterChipMode.All ||
                IncludeFullText ||
                CaseFilterHelper.HasActiveFilter(
@@ -624,33 +809,14 @@ public sealed class CaseListFilterViewModel : ViewModelBase
     public bool MatchesCurrentFilters(Case caseItem)
     {
         ArgumentNullException.ThrowIfNull(caseItem);
-
         var currentDate = _timeProvider.GetLocalNow().DateTime;
-        var today = currentDate.Date;
+        var compiled = BuildCompiledSearchContext(currentDate.Date);
+        return MatchesCurrentFiltersCompiled(caseItem, compiled, currentDate);
+    }
 
-        if (_activeQuickFilterChip == QuickFilterChipMode.Active &&
-            CaseStatuses.IsTerminal(caseItem.Status))
-        {
-            return false;
-        }
-
-        if (_activeQuickFilterChip == QuickFilterChipMode.Urgent &&
-            !string.Equals(CasePriorities.Normalize(caseItem.Priority), CasePriorities.Urgent, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        if (_activeQuickFilterChip == QuickFilterChipMode.CurrentMonth)
-        {
-            var eff = CaseAgingHelper.GetEffectiveCaseDate(caseItem);
-            if (!eff.HasValue || eff.Value.Year != currentDate.Year || eff.Value.Month != currentDate.Month)
-            {
-                return false;
-            }
-        }
-
-        return CaseFilterHelper.MatchesFilter(
-            caseItem,
+    public CaseFilterHelper.CompiledSearchContext BuildCompiledSearchContext(DateTime? today = null)
+    {
+        return CaseFilterHelper.CompileFilter(
             SearchText?.Trim() ?? string.Empty,
             SearchType,
             YearFilter,
@@ -661,7 +827,81 @@ public sealed class CaseListFilterViewModel : ViewModelBase
             MonthFilter,
             AgingFilter,
             IncludeFullText,
-            today);
+            today ?? _timeProvider.GetLocalNow().DateTime.Date);
+    }
+
+    public Predicate<object> BuildCompiledCollectionFilterPredicate()
+    {
+        var currentDate = _timeProvider.GetLocalNow().DateTime;
+        var compiled = BuildCompiledSearchContext(currentDate.Date);
+        var activeChip = _activeQuickFilterChip;
+
+        return item => item switch
+        {
+            CaseListItem listItem => MatchesCurrentFiltersCompiled(listItem, compiled, currentDate, activeChip),
+            Case caseItem => MatchesCurrentFiltersCompiled(caseItem, compiled, currentDate, activeChip),
+            _ => false
+        };
+    }
+
+    private bool MatchesCurrentFiltersCompiled(
+        Case caseItem,
+        CaseFilterHelper.CompiledSearchContext compiled,
+        DateTime currentDate,
+        QuickFilterChipMode? chipOverride = null)
+    {
+        var chip = chipOverride ?? _activeQuickFilterChip;
+        if (chip == QuickFilterChipMode.Active && CaseStatuses.IsTerminal(caseItem.Status))
+        {
+            return false;
+        }
+
+        if (chip == QuickFilterChipMode.Urgent &&
+            !string.Equals(CasePriorities.Normalize(caseItem.Priority), CasePriorities.Urgent, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (chip == QuickFilterChipMode.CurrentMonth)
+        {
+            var eff = CaseAgingHelper.GetEffectiveCaseDate(caseItem);
+            if (!eff.HasValue || eff.Value.Year != currentDate.Year || eff.Value.Month != currentDate.Month)
+            {
+                return false;
+            }
+        }
+
+        return CaseFilterHelper.MatchesCompiledFilter(caseItem, compiled);
+    }
+
+    private bool MatchesCurrentFiltersCompiled(
+        CaseListItem item,
+        CaseFilterHelper.CompiledSearchContext compiled,
+        DateTime currentDate,
+        QuickFilterChipMode? chipOverride = null)
+    {
+        var chip = chipOverride ?? _activeQuickFilterChip;
+        if (chip == QuickFilterChipMode.Active && CaseStatuses.IsTerminal(item.Status))
+        {
+            return false;
+        }
+
+        if (chip == QuickFilterChipMode.Urgent &&
+            !string.Equals(CasePriorities.Normalize(item.Priority), CasePriorities.Urgent, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (chip == QuickFilterChipMode.CurrentMonth)
+        {
+            var eff = CaseAgingHelper.GetEffectiveCaseDate(item.ReceivedDate, item.CreatedDate);
+            if (!eff.HasValue || eff.Value.Year != currentDate.Year || eff.Value.Month != currentDate.Month)
+            {
+                return false;
+            }
+        }
+
+        return CaseFilterHelper.MatchesCompiledFilter(item, compiled);
     }
 
     public List<Case> GetOrderedSourceCases()
@@ -672,15 +912,67 @@ public sealed class CaseListFilterViewModel : ViewModelBase
             : sourceList.ToList();
     }
 
+    public List<CaseListItem> GetOrderedSourceCaseItems()
+    {
+        var sourceList = _advancedSearchCaseItems ?? _allCaseItems;
+        return IsMonthlyGroupingEnabled
+            ? SortCaseListItemsForMonthlyGrouping(sourceList, SortBy)
+            : SortCaseListItems(sourceList, SortBy);
+    }
+
     public List<Case> GetFilteredAndOrderedCases()
     {
-        var ordered = GetOrderedSourceCases();
+        var sourceList = _advancedSearchResults ?? _allCases;
         if (_advancedSearchResults != null || !HasCollectionFilterPredicate())
         {
-            return ordered;
+            return IsMonthlyGroupingEnabled
+                ? SortCaseListForMonthlyGrouping(sourceList, SortBy)
+                : sourceList.ToList();
         }
 
-        return ordered.Where(MatchesCurrentFilters).ToList();
+        // Filter FIRST with a single pre-compiled context, then sort only the matched subset!
+        var currentDate = _timeProvider.GetLocalNow().DateTime;
+        var compiled = BuildCompiledSearchContext(currentDate.Date);
+        var filtered = new List<Case>();
+        for (int i = 0; i < sourceList.Count; i++)
+        {
+            var item = sourceList[i];
+            if (MatchesCurrentFiltersCompiled(item, compiled, currentDate))
+            {
+                filtered.Add(item);
+            }
+        }
+
+        return IsMonthlyGroupingEnabled
+            ? SortCaseListForMonthlyGrouping(filtered, SortBy)
+            : SortCaseList(filtered, SortBy);
+    }
+
+    public List<CaseListItem> GetFilteredAndOrderedCaseItems()
+    {
+        var sourceList = _advancedSearchCaseItems ?? _allCaseItems;
+        if (_advancedSearchCaseItems != null || !HasCollectionFilterPredicate())
+        {
+            return IsMonthlyGroupingEnabled
+                ? SortCaseListItemsForMonthlyGrouping(sourceList, SortBy)
+                : SortCaseListItems(sourceList, SortBy);
+        }
+
+        var currentDate = _timeProvider.GetLocalNow().DateTime;
+        var compiled = BuildCompiledSearchContext(currentDate.Date);
+        var filtered = new List<CaseListItem>();
+        for (int i = 0; i < sourceList.Count; i++)
+        {
+            var item = sourceList[i];
+            if (MatchesCurrentFiltersCompiled(item, compiled, currentDate))
+            {
+                filtered.Add(item);
+            }
+        }
+
+        return IsMonthlyGroupingEnabled
+            ? SortCaseListItemsForMonthlyGrouping(filtered, SortBy)
+            : SortCaseListItems(filtered, SortBy);
     }
 
     public CaseEmptyStateInfo BuildEmptyState(int displayedCount)
@@ -690,7 +982,7 @@ public sealed class CaseListFilterViewModel : ViewModelBase
             return new CaseEmptyStateInfo(false, string.Empty, string.Empty);
         }
 
-        if (_allCases.Count == 0 && _advancedSearchResults == null)
+        if (_allCases.Count == 0 && _allCaseItems.Count == 0 && _advancedSearchResults == null && _advancedSearchCaseItems == null)
         {
             return new CaseEmptyStateInfo(
                 true,
@@ -706,14 +998,14 @@ public sealed class CaseListFilterViewModel : ViewModelBase
 
     public string BuildSearchResultsSummary(int displayedCount)
     {
-        return _advancedSearchResults != null
+        return (_advancedSearchResults != null || _advancedSearchCaseItems != null)
             ? $"نتائج البحث المتقدم: {displayedCount} شكوى"
             : $"تم العثور على {displayedCount} نتيجة";
     }
 
     public string BuildActiveFilterSummaryForPdf()
     {
-        if (_advancedSearchResults != null)
+        if (_advancedSearchResults != null || _advancedSearchCaseItems != null)
         {
             return "نتائج البحث المتقدم";
         }
@@ -808,6 +1100,49 @@ public sealed class CaseListFilterViewModel : ViewModelBase
                 .ThenByDescending(c => c.CreatedDate)
                 .ToList(),
             "التصنيف" => grouped.ThenBy(c => c.Category?.CategoryName).ToList(),
+            _ => grouped.ThenByDescending(c => c.CreatedDate).ThenByDescending(c => c.Id).ToList()
+        };
+    }
+
+    public static List<CaseListItem> SortCaseListItems(IEnumerable<CaseListItem> source, string? sortBy)
+    {
+        return sortBy switch
+        {
+            "تاريخ الإنشاء (الأحدث)" => source.OrderByDescending(c => c.CreatedDate).ThenByDescending(c => c.Id).ToList(),
+            "تاريخ الإنشاء (الأقدم)" => source.OrderBy(c => c.CreatedDate).ThenBy(c => c.Id).ToList(),
+            "رقم الشكوى" => source.OrderByDescending(c => c.CaseNumber ?? string.Empty, StringComparer.Ordinal).ThenByDescending(c => c.Id).ToList(),
+            "اسم العميل" => source.OrderBy(c => c.CustomerName).ToList(),
+            "رقم المشترك" => source.OrderBy(c => c.SubscriberNumber ?? "").ToList(),
+            "حالة الشكوى" or "حالة المشكلة" => source.OrderBy(c => c.Status).ToList(),
+            "الأولوية" => source.OrderBy(c => CasePriorities.GetSortOrder(c.Priority)).ThenByDescending(c => c.CreatedDate).ToList(),
+            "الموظف المسؤول" => source
+                .OrderBy(c => string.IsNullOrWhiteSpace(c.ResponsibleEmployeeName) ? 1 : 0)
+                .ThenBy(c => c.ResponsibleEmployeeName ?? string.Empty)
+                .ThenByDescending(c => c.CreatedDate)
+                .ToList(),
+            "التصنيف" => source.OrderBy(c => c.CategoryName).ToList(),
+            _ => source.OrderByDescending(c => c.CreatedDate).ThenByDescending(c => c.Id).ToList()
+        };
+    }
+
+    public static List<CaseListItem> SortCaseListItemsForMonthlyGrouping(IEnumerable<CaseListItem> source, string? sortBy)
+    {
+        var grouped = source.OrderByDescending(c => CaseNumberHelper.GetMonthGroupKey(c.CreatedDate), StringComparer.Ordinal);
+        return sortBy switch
+        {
+            "تاريخ الإنشاء (الأحدث)" => grouped.ThenByDescending(c => c.CreatedDate).ThenByDescending(c => c.Id).ToList(),
+            "تاريخ الإنشاء (الأقدم)" => grouped.ThenBy(c => c.CreatedDate).ThenBy(c => c.Id).ToList(),
+            "رقم الشكوى" => grouped.ThenByDescending(c => c.CaseNumber ?? string.Empty, StringComparer.Ordinal).ThenByDescending(c => c.Id).ToList(),
+            "اسم العميل" => grouped.ThenBy(c => c.CustomerName).ToList(),
+            "رقم المشترك" => grouped.ThenBy(c => c.SubscriberNumber ?? "").ToList(),
+            "حالة الشكوى" or "حالة المشكلة" => grouped.ThenBy(c => c.Status).ToList(),
+            "الأولوية" => grouped.ThenBy(c => CasePriorities.GetSortOrder(c.Priority)).ThenByDescending(c => c.CreatedDate).ToList(),
+            "الموظف المسؤول" => grouped
+                .ThenBy(c => string.IsNullOrWhiteSpace(c.ResponsibleEmployeeName) ? 1 : 0)
+                .ThenBy(c => c.ResponsibleEmployeeName ?? string.Empty)
+                .ThenByDescending(c => c.CreatedDate)
+                .ToList(),
+            "التصنيف" => grouped.ThenBy(c => c.CategoryName).ToList(),
             _ => grouped.ThenByDescending(c => c.CreatedDate).ThenByDescending(c => c.Id).ToList()
         };
     }

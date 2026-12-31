@@ -83,4 +83,9 @@ public class Correspondence
     public int? DeletedById { get; set; }
     [ForeignKey("DeletedById")]
     public virtual Employee? DeletedBy { get; set; }
+
+    /// <summary>
+    /// Pre-normalized Arabic + digits search key maintained automatically for fast SQLite correspondence search.
+    /// </summary>
+    public string? NormalizedSearchText { get; set; }
 }
