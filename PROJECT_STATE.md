@@ -1,92 +1,91 @@
-# PROJECT_STATE.md — CustomerIssuesManager (`cust_c`)
+# PROJECT_STATE.md — Single Source of Truth (`cust_c`)
 
 **Last Updated:** 2026-12-31  
-**Active Branch:** `main` (clean, post-Sprint 27C merge & `v1.0.0` release)  
-**Current Milestone:** **`v1.0.0` Released** — Ready for `v1.1` Track (Sprint 28+)  
-**Build & Test Baseline:** `dotnet build CustomerIssuesManager.sln -c Release` → **0 errors, 0 warnings** | `dotnet test CustomerIssuesManager.sln -c Release` → **328/328 passing** (verified 2 consecutive runs, zero `%LocalAppData%\CustomerIssuesManager\` side effects)
+**Baseline Release:** `v1.0.0` (Tag `d46dfdd`, Live on GitHub — Immutable Historical Baseline)  
+**Active Phase:** **Stage 0 — Post-`v1.0.0` Governance, Documentation, License & Repo Hygiene**  
+**Active Branch:** `chore/post-v1-governance`  
+**Stack:** `.NET 10 (LTS)` (`net10.0-windows`) / WPF / `EF Core 10` (`10.0.16`) / `SQLite`  
+**License:** Transitioning to **Apache License, Version 2.0** (`LICENSE` + `NOTICE`) post-`v1.0.0` *(historical tag `v1.0.0` remains unchanged)*
 
 ---
 
-## 1. Workspace & Environment
+## 1. Verified `v1.0.0` Baseline Metrics
 
-- **Solution Path:** `C:\Projects\cust_c\CustomerIssuesManager.sln`
-- **Projects (all `net10.0-windows`, `v1.0.0`):**
-  - `CustomerIssuesManager` (WPF Desktop UI, `ApplicationIcon`: `Assets\app.ico`)
-  - `CustomerIssuesManager.Core` (Models, EF Core 10, SQLite, Services, Migrations)
-  - `CustomerIssuesManager.Core.Tests` (xUnit test suite with `TestPathIsolationInitializer`)
-- **Read-Only Legacy Reference:** `C:\Projects\cust_test5\` (protected with `attrib +R`, git remote removed — **NEVER** edit or commit)
-- **Local Tooling:** `.NET SDK 10.0.405` (and `11.0.101`), `dotnet-ef 10.0.16`, `Inno Setup 6.7.3` (`ISCC.exe` with `Languages\Arabic.isl`)
-- **CI Workflow:** `.github/workflows/dotnet-desktop.yml` (`dotnet-version: 10.0.x`)
-- **Development Workflow:** Antigravity IDE (`Neon High`, `Request Review` mode) + strict sequential merge discipline (`main` must stay green before starting the next sprint)
-
----
-
-## 2. Technology Stack & Approved Packages
-
-- **Runtime & Framework:** `.NET 10 (LTS)` (`net10.0-windows`), WPF
-- **Data Access:** `EF Core 10.0.16` (`Microsoft.EntityFrameworkCore.Sqlite`, `Microsoft.EntityFrameworkCore.Design`, `Microsoft.Data.Sqlite 10.0.16`)
-- **DI:** `Microsoft.Extensions.DependencyInjection` & `Abstractions` (`10.0.16`)
-- **Documents & Exports:**
-  - `ClosedXML` (`0.105.1`, MIT) — Excel `.xlsx` export (21 columns, formula-injection guard)
-  - `CsvHelper` (`30.0.1`) — CSV export
-  - `QuestPDF` (`2026.9.2`, Community License) — RTL Arabic PDF reports using bundled Cairo TTF fonts (`Assets\Fonts\Cairo-Regular.ttf`, `Cairo-Bold.ttf`, `OFL.txt`)
-  - Native WPF `FlowDocument` + `PrintDialog` — RTL Arabic printing
-- **Testing (Test Project Only):** `Microsoft.NET.Test.Sdk` (`17.11.1`), `xunit` (`2.9.2`), `xunit.runner.visualstudio` (`2.8.2`)
-
----
-
-## 3. Database, Migrations & Runtime Storage Architecture
-
-- **Total EF Core Migrations:** **16** (all verified under EF Core 10; `dotnet ef migrations has-pending-model-changes` reports zero diffs)
-- **Startup Lifecycle:** `DatabaseMigrationService` performs mandatory pre-migration backup (`SqliteConnection.BackupDatabase`) before `MigrateAsync()`.
-- **ProductVersion Policy:**
-  - `DatabaseMigrationService.EfCoreProductVersion` = `"10.0.16"` (used for EF Core 10 runtime history rows).
-  - Existing 16 migration files (`Migrations/*.cs`, `*.Designer.cs`) and `AppDbContextModelSnapshot.cs` remain **strictly untouched** (`"8.0.0"` historical metadata preserved).
-  - Never edit existing migrations; every future schema change must be a new EF Core migration with nullable columns or safe defaults.
-- **Storage Modes (`DatabasePathResolver` — Single Source of Truth):**
-  - **Standard Mode (Default):** Data Root = `%LocalAppData%\CustomerIssuesManager\` (`CustomerIssues.db`, `Attachments\`, `Backups\`, `Logs\`, `settings.json`). Safe to run from read-only install folders (`C:\Program Files\CustomerIssuesManager\`).
-  - **Portable Mode:** Enabled when `portable.mode` exists next to `CustomerIssuesManager.exe` → Data Root = `AppContext.BaseDirectory`.
-  - **Bundled Read-Only Assets:** Cairo TTF fonts always resolve from `AppContext.BaseDirectory\Assets\Fonts\`.
-  - **First-Run Legacy Migration (`LegacyDataMigrationService`):** In Standard Mode, performs a non-destructive, WAL-safe, read-only-source-safe 2-stage copy from `AppContext.BaseDirectory` → `%LocalAppData%\CustomerIssuesManager\` with mandatory `PRAGMA integrity_check == "ok"`, path normalization for legacy default entries in `settings.json`, strict idempotency, and **never** auto-deletes original legacy files.
-  - **Test Isolation:** `TestPathIsolationInitializer` + `AsyncLocal` `DatabasePathResolver.UseTestPathOverrides(...)` guarantee zero touches to real `%LocalAppData%\CustomerIssuesManager\`.
-
----
-
-## 4. Packaging & `v1.0.0` Release Artifacts
-
-- **Version Metadata:** `Version=1.0.0`, `AssemblyVersion=1.0.0.0`, `FileVersion=1.0.0.0`, `InformationalVersion=1.0.0` (`IncludeSourceRevisionInInformationalVersion=false`), multi-resolution `CustomerIssuesManager\Assets\app.ico` (`16`, `32`, `48`, `256`).
-- **Publish Format:** `win-x64` Self-Contained Folder (`--self-contained true`, `PublishSingleFile=false`) via `packaging/build-release.ps1` with fail-fast sanity checks (`CustomerIssuesManager.exe`, Cairo fonts, `e_sqlite3.dll`, `questpdf_skia.dll`, `questpdf_qpdf.dll`, and zero `.db*`/`.pdb`/`settings.json`/`portable.mode`/runtime dirs).
-- **Installer (`packaging/installer.iss`, UTF-8 BOM):**
-  - Permanent fixed `AppId`: `{{A7F3C91E-4B28-4D6A-9E12-8C5F1B3D7A04}}` (**NEVER** change across future versions).
-  - Arabic (`Arabic.isl`) + English (`Default.isl`), `CloseApplications=yes`, excludes `portable.mode`, and **never** deletes `%LocalAppData%\CustomerIssuesManager\` on upgrade or uninstall.
-- **Distribution Outputs (local ignored `artifacts/` & GitHub Release `v1.0.0`):**
-  - `CustomerIssuesManager-v1.0.0-win-x64-Setup.exe`
-  - `CustomerIssuesManager-v1.0.0-win-x64-portable.zip` (includes root `portable.mode`)
+- **Build Verification:** `dotnet build CustomerIssuesManager.sln -c Release` → **0 errors, 0 warnings**
+- **Automated Test Suite:** `dotnet test CustomerIssuesManager.sln -c Release` → **328/328 passing** (isolated from `%LocalAppData%\CustomerIssuesManager\` via `TestPathIsolationInitializer`)
+- **Database Schema:** **16** EF Core migrations (zero pending model changes under EF Core 10.0.16)
+- **Published `v1.0.0` Release Artifacts (GitHub Release `v1.0.0`):**
+  - `CustomerIssuesManager-v1.0.0-win-x64-Setup.exe` (Inno Setup 6, Arabic + English, fixed `AppId={{A7F3C91E-4B28-4D6A-9E12-8C5F1B3D7A04}}`)
+  - `CustomerIssuesManager-v1.0.0-win-x64-portable.zip` (self-contained `win-x64` folder + root `portable.mode`)
   - `SHA256SUMS.txt`
-- **Release Docs:** `CHANGELOG.md` and `RELEASE_GUIDE.md` at repo root.
+- **Post-`v1.0.0` Review Reference Baseline:**
+  - Comprehensive code & operational audit: **60 findings** (**2 P0**, **20 P1**, **25 P2**, **13 P3**)
+  - Visual & UX inspection: **122 screenshots** audit + `cust_c-ui-review.md`
+  - Unified execution roadmap & `T1–T31` acceptance matrix documented in [`MASTER_IMPROVEMENT_PLAN.md`](MASTER_IMPROVEMENT_PLAN.md)
 
 ---
 
-## 5. Locked Architectural & Repository Rules
+## 2. Active Phase & Immediate Next Gate
 
-- **UI Language:** Clear Egyptian Arabic for all user-facing strings, dialogs, and notifications (RTL layout).
-- **SubscriberNumber Convention:** Canonical 7 two-digit groups joined by slashes (`01/09/15/15/01/01/00`, 14 digits) stored in one column via `SubscriberNumberFormatter`. Never invent meanings/labels for the 7 groups; legacy non-conforming rows open verbatim and remain saveable if unmodified; duplicates trigger a non-blocking Egyptian Arabic warning.
-- **SQLite Safety:** Always use SQLite Backup API (`SqliteConnection.BackupDatabase`) and `SqliteConnection.ClearAllPools()` where required; preserve `AuditLogs.CaseId` nullable with `DeleteBehavior.SetNull`.
-- **Git Hygiene:** NEVER stage or commit `*.db`, `*.db-wal`, `*.db-shm`, `Backups/`, `Attachments/`, `Logs/`, `settings.json`, `portable.mode`, `artifacts/`, or stray log files. Do NOT touch `.github/workflows/` unless explicitly authorized for a specific sprint.
-
----
-
-## 6. Completed Release History (Merged into `main`)
-
-- **Phases 0–4 & Sprints 1–24:** Core CRUD, `SubscriberNumber`, managed attachments + ZIP backups, correspondence editing/reply fields/pending replies, backup/restore, Excel/CSV/PDF/FlowDocument printing, priority, responsible employee, PBKDF2 auth & RBAC, performance indexes, `DbContextLease` concurrency hardening, case numbering & monthly view, productivity pack, CI & P0 dialog-hang fixes.
-- **Sprint 25 (`feature/recycle-bin-and-sequence-safety`) — Merged:** Migration #15 (`AddSoftDeleteAndSequenceCounters`), soft-delete global query filters + `RecycleBinWindow`, atomic `SequenceCounters`, backup restore previews + `Archived_Restore_*` archiving. (306/306 tests)
-- **Sprint 26 (`feature/customers-search-and-exports`) — Merged:** Migration #16 (`AddCustomersRegistryAndReplyTracking`), `CustomersWindow` & `SubscriberProfileWindow`, case aging filters & expanded search, correspondence expected-reply tracking, dashboard drill-downs, non-blocking cancellable 21-column exports. (313/313 tests)
-- **Sprint 27A (`chore/upgrade-net10-ef10`) — Merged:** Isolated upgrade to `.NET 10 (LTS)` + `EF Core 10.0.16`, CI `10.0.x`, `EfCoreProductVersion` alignment + upgrade-gate tests. (314/314 tests)
-- **Sprint 27B (`feature/appdata-and-portable-mode`) — Merged:** `%LocalAppData%\CustomerIssuesManager\` default storage, `portable.mode` support, WAL-safe non-destructive `LegacyDataMigrationService`, read-only install safety (`SingleInstanceGuard`, `StartupEnvironmentValidator`, crash loggers), Settings/Diagnostics storage panels, and assembly-level test isolation. (323/323 tests)
-- **Sprint 27C (`release/v1.0.0-packaging`) — Merged & Tagged `v1.0.0`:** v1.0.0 metadata, multi-resolution `Assets\app.ico`, `packaging/build-release.ps1`, `packaging/installer.iss`, Portable ZIP + Setup EXE + `SHA256SUMS.txt`, `CHANGELOG.md`, `RELEASE_GUIDE.md`, and packaging verification tests. (**328/328 tests**)
+- **Current Stage:** **Stage 0** (`chore/post-v1-governance`) — Documentation, governance rules (`AGENTS.md`), ADRs (`docs/decisions/`), `Apache-2.0` + `NOTICE` transition, `README.md` rewrite, CI audit, and repo hygiene (`appsettings.json` and obsolete root UX draft removal). Zero C#/XAML behavior changes.
+- **Next Stages:**
+  - **Stage 1 (`v1.0.1`):** Sprint 28A (`fix/backup-safety-and-lockout`) + Sprint 28B (`fix/ui-terminology-and-usability`) + `T1–T31` & In-Place Upgrade release gate.
+  - **Stage 2 (`docs/user-guide-v1.0.1`):** Arabic User Guide (`.md`, `.docx`, `.pdf`, 10–12 pages) + updated `README.md` screenshots.
+  - **Stage 3 (`v1.1`):** Zero-behavior-change architectural refactoring (`Sprint 29A` + `Sprint 29B`).
+  - **Stage 4 (`v1.2`):** Editable Word/Excel outputs (`Sprint 30A`), daily UX & maintenance tools (`Sprint 30B`), and benchmark-first performance optimization (`Sprint 30C`).
+  - **Stage 5 (`v1.3+`):** Timeline/SLA (`Sprint 31`), Bulk Actions & controlled Excel Import (`Sprint 32`), Monthly Management Reports & optional gas-utility extensions (`Sprint 33+`).
 
 ---
 
-## 7. Next Track (`v1.1` Roadmap — Sprint 28+)
+## 3. Pending Manual Windows Checks (Required Before `v1.0.1`)
 
-- Continue feature & polish roadmap tracked in `MASTER_IMPROVEMENT_PLAN.md` (strict sequential feature branches off `main`, preserving the fixed Inno Setup `AppId`, `v1.0.0` `%LocalAppData%` / `portable.mode` contract, and zero regressions across the 328+ test suite).
+The following live Windows runtime checks cannot be automated in headless xUnit tests and **must be executed manually on Windows before releasing `v1.0.1`**:
+
+1. **(a) Non-Admin Employee Full Lifecycle:**
+   - Run the installed app under a standard (non-Administrator) Windows user account from a read-only install directory (`C:\Program Files\CustomerIssuesManager\`).
+   - Verify end-to-end employee flow: login, create/edit complaint, search/filter, attach/open/delete files, add/edit correspondences, export Excel/PDF, and backup creation using `%LocalAppData%\CustomerIssuesManager\`.
+2. **(b) Attachment Delete & Recycle-Bin Confirmation Dialogs:**
+   - Verify modal behavior, proper `Owner` window attachment (cannot get buried behind main/detail windows), clean dismissal (`Esc`, `X`, Cancel button), and zero double-execution on rapid Enter or double-click.
+3. **(c) Corrupted/Read-Only DB Startup & Windowless Release Launch:**
+   - Test startup against an intentionally corrupted SQLite file and against a read-only DB/folder to confirm graceful Arabic error handling without unhandled crashes.
+   - Launch the Release `CustomerIssuesManager.exe` directly from Explorer and verify it starts cleanly with **no background Console window**.
+
+---
+
+## 4. Workspace, Stack & Approved Packages
+
+- **Solution:** `C:\Projects\cust_c\CustomerIssuesManager.sln`
+- **Projects (all `net10.0-windows`):**
+  - `CustomerIssuesManager` (WPF UI, `ApplicationIcon`: `Assets\app.ico`, PerMonitorV2 `app.manifest`)
+  - `CustomerIssuesManager.Core` (Domain models, EF Core 10, SQLite, services, migrations)
+  - `CustomerIssuesManager.Core.Tests` (xUnit test suite)
+- **Read-Only Legacy Reference:** `C:\Projects\cust_test5\` (strictly read-only)
+- **Approved Installed Packages:**
+  - `Microsoft.EntityFrameworkCore.Sqlite` / `.Design` (`10.0.16`, MIT)
+  - `Microsoft.Extensions.DependencyInjection` / `.Abstractions` (`10.0.16`, MIT)
+  - `ClosedXML` (`0.105.1`, MIT) — Excel `.xlsx` export
+  - `CsvHelper` (`30.0.1`, Apache-2.0 / MS-PL) — CSV parsing in tests / CSV utilities
+  - `QuestPDF` (`2026.9.2`, Community License) — RTL Arabic PDF archiving with bundled Cairo TTF fonts (`Assets\Fonts\Cairo-Regular.ttf`, `Cairo-Bold.ttf`, `OFL.txt`)
+  - `Microsoft.NET.Test.Sdk` (`17.11.1`), `xunit` (`2.9.2`), `xunit.runner.visualstudio` (`2.8.2`) *(test project only)*
+- **Pre-Approved Planned Package (Stage 4 / Sprint 30A):**
+  - `DocumentFormat.OpenXml` (MIT, Apache-2.0 compatible) — editable RTL Arabic `.docx` outputs & templates
+- **CI Workflow:** `.github/workflows/dotnet-desktop.yml` (`windows-latest`, `dotnet-version: 10.0.x`; audit & Required Check plan documented in [`docs/decisions/ci-policy.md`](docs/decisions/ci-policy.md))
+
+---
+
+## 5. Runtime Storage & Packaging Contract
+
+- **Standard Mode (Default):** `%LocalAppData%\CustomerIssuesManager\` (`CustomerIssues.db`, `Attachments\`, `Backups\`, `Logs\`, `settings.json`). Safe under read-only `Program Files`.
+- **Portable Mode:** Triggered by `portable.mode` beside `CustomerIssuesManager.exe` → Data Root = `AppContext.BaseDirectory`.
+- **Legacy First-Run Migration (`LegacyDataMigrationService`):** Non-destructive, WAL-safe, read-only-source-safe copy from `AppContext.BaseDirectory` → `%LocalAppData%\CustomerIssuesManager\` verified by `PRAGMA integrity_check == "ok"`.
+- **Packaging Pipeline:** `packaging/build-release.ps1` (`win-x64` Self-Contained Folder, `PublishSingleFile=false`, sanity checks) + `packaging/installer.iss` (fixed `AppId`, preserves `%LocalAppData%` on upgrade/uninstall).
+
+---
+
+## 6. Governance & Architecture Decision Records
+
+- Rules & Conventions: [`AGENTS.md`](AGENTS.md)
+- Unified Post-`v1.0.0` Roadmap & `T1–T31` Matrix: [`MASTER_IMPROVEMENT_PLAN.md`](MASTER_IMPROVEMENT_PLAN.md)
+- Product ADRs (`ADR-01` – `ADR-07`): [`docs/decisions/product-decisions.md`](docs/decisions/product-decisions.md)
+- Backup & Retention Policy Spec: [`docs/decisions/backup-policy.md`](docs/decisions/backup-policy.md)
+- CI Audit & Branch Protection Policy: [`docs/decisions/ci-policy.md`](docs/decisions/ci-policy.md)

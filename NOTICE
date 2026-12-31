@@ -1,0 +1,47 @@
+Customer Issues Manager (cust_c)
+Copyright 2026 Mostafa Esmail
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Historical License Scope Note:
+  The Apache License, Version 2.0 applies to commits and releases created
+  after Tag v1.0.0 (commit d46dfdd). Tag v1.0.0 remains an immutable
+  historical baseline under its original MIT License terms.
+
+===============================================================================
+Third-Party Components & Attribution Notices
+===============================================================================
+
+1. .NET Runtime, WPF, Entity Framework Core & Microsoft.Extensions.*
+   - Copyright (c) .NET Foundation and Contributors
+   - License: MIT License
+
+2. ClosedXML (Excel .xlsx export)
+   - Copyright (c) ClosedXML Contributors
+   - License: MIT License
+
+3. DocumentFormat.OpenXml (Planned — Stage 4 / Sprint 30A for editable .docx)
+   - Copyright (c) Microsoft Corporation / .NET Foundation
+   - License: MIT License (Apache-2.0 compatible)
+
+4. CsvHelper (CSV utilities & export verification tests)
+   - Copyright (c) Josh Close
+   - License: Dual-licensed under MS-PL and Apache License, Version 2.0
+
+5. Cairo Arabic Font Family (Bundled Assets/Fonts/Cairo-Regular.ttf,
+   Cairo-Bold.ttf; full license text in Assets/Fonts/OFL.txt)
+   - Copyright 2009 The Cairo Project Authors (https://github.com/Gue3bara/Cairo)
+   - License: SIL Open Font License, Version 1.1 (OFL-1.1)
+
+6. QuestPDF (PDF archiving output)
+   - Copyright (c) Marcin Ziabek and QuestPDF Contributors
+   - License: QuestPDF Community License
+   - COMMERCIAL COMPLIANCE CAVEAT:
+     This application configures QuestPDF under the QuestPDF Community License
+     (QuestPDF.Settings.License = LicenseType.Community), which is permitted
+     for individuals, non-profit organizations, and companies/organizations
+     below QuestPDF's Community License annual gross revenue threshold
+     (currently USD 1M per QuestPDF's published license terms). Organizations
+     exceeding that threshold or distributing under commercial terms outside
+     the Community License scope MUST obtain an appropriate commercial
+     QuestPDF license or disable/replace PDF generation before deployment.
