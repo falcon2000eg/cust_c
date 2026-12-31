@@ -242,6 +242,28 @@
                     </StackPanel>
 
                     <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button x:Name="ExportManagementSummaryWordButton"
+                                Click="ExportManagementSummaryWord_Click"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                AutomationProperties.Name="تصدير الملخص الإداري بصيغة Word"
+                                ToolTip="تصدير ملخص إداري قابل للتعديل بصيغة Word (.docx) يشمل مؤشرات الأداء وقائمة الشكاوى"
+                                Margin="0,2,8,2">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconWordGeometry}" Margin="0,0,6,0"/>
+                                <TextBlock Text="ملخص إداري Word" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ExportKpiExcelButton"
+                                Click="ExportKpiExcel_Click"
+                                Style="{StaticResource SuccessButtonStyle}"
+                                AutomationProperties.Name="تصدير مصنف Excel بالمؤشرات والتفاصيل"
+                                ToolTip="تصدير مصنف Excel (.xlsx) يحتوي على ورقة ملخص المؤشرات وورقة تفاصيل الشكاوى"
+                                Margin="0,2,8,2">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconExcelGeometry}" Margin="0,0,6,0"/>
+                                <TextBlock Text="تصدير Excel (مؤشرات)" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="PrintStatisticsButton"
                                 Content="🖨 طباعة الإحصائيات"
                                 Click="PrintStatistics_Click"

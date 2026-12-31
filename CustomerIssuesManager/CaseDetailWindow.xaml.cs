@@ -1,5 +1,6 @@
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
+using CustomerIssuesManager.Services;
 using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
@@ -39,6 +40,12 @@ public partial class CaseDetailWindow : Window
     private readonly IEmployeeService _employeeService;
     private readonly IFileManagerService _fileManagerService;
     private readonly ISettingsService? _settingsService;
+    private readonly IWordExportService? _wordExportService;
+    private readonly IWordTemplateService? _wordTemplateService;
+    private readonly ICaseDossierExportService? _caseDossierExportService;
+    private readonly ICurrentUserSession? _currentUserSession;
+    private readonly TimeProvider _timeProvider;
+    private readonly NotificationService _notificationService;
     private readonly List<DraftAttachmentItem> _draftAttachments = new();
     private List<IssueCategory> _allCategories = new();
     private List<IssueCategory> _activeCategories = new();
@@ -70,14 +77,26 @@ public partial class CaseDetailWindow : Window
         IEmployeeService employeeService,
         IFileManagerService fileManagerService,
         Case? caseToEdit = null,
-        ISettingsService? settingsService = null)
+        ISettingsService? settingsService = null,
+        IWordExportService? wordExportService = null,
+        IWordTemplateService? wordTemplateService = null,
+        ICaseDossierExportService? caseDossierExportService = null,
+        ICurrentUserSession? currentUserSession = null,
+        TimeProvider? timeProvider = null)
     {
         InitializeComponent();
         _caseService = caseService;
         _employeeService = employeeService;
         _fileManagerService = fileManagerService;
         _currentCase = caseToEdit;
-        _settingsService = settingsService ?? (System.Windows.Application.Current as App)?.Services.GetService<ISettingsService>();
+        var appServices = (System.Windows.Application.Current as App)?.Services;
+        _settingsService = settingsService ?? appServices?.GetService<ISettingsService>();
+        _wordExportService = wordExportService ?? appServices?.GetService<IWordExportService>();
+        _wordTemplateService = wordTemplateService ?? appServices?.GetService<IWordTemplateService>();
+        _caseDossierExportService = caseDossierExportService ?? appServices?.GetService<ICaseDossierExportService>();
+        _currentUserSession = currentUserSession ?? appServices?.GetService<ICurrentUserSession>();
+        _timeProvider = timeProvider ?? appServices?.GetService<TimeProvider>() ?? TimeProvider.System;
+        _notificationService = new NotificationService(this);
 
         SubscriberNumberInputHelper.Attach(
             SubscriberNumberTextBox,
@@ -887,6 +906,27 @@ public partial class CaseDetailWindow : Window
                 ? "فتح مجلد مرفقات هذه الشكوى على الجهاز"
                 : "احفظ الشكوى أولاً لفتح مجلد مرفقاتها";
         }
+        if (ExportCaseWordButton != null)
+        {
+            ExportCaseWordButton.IsEnabled = hasSavedCase;
+            ExportCaseWordButton.ToolTip = hasSavedCase
+                ? "تصدير بطاقة الشكوى بصيغة Word (.docx) قابلة للتعديل"
+                : "احفظ الشكوى أولاً لتصدير بطاقتها بصيغة Word";
+        }
+        if (GenerateCaseLetterButton != null)
+        {
+            GenerateCaseLetterButton.IsEnabled = hasSavedCase;
+            GenerateCaseLetterButton.ToolTip = hasSavedCase
+                ? "إنشاء خطاب Word من قالب مع خيار التسجيل التلقائي في المراسلات"
+                : "احفظ الشكوى أولاً لإنشاء خطاب من قالب";
+        }
+        if (ExportCaseDossierButton != null)
+        {
+            ExportCaseDossierButton.IsEnabled = hasSavedCase;
+            ExportCaseDossierButton.ToolTip = hasSavedCase
+                ? "تصدير ملف الشكوى الشامل (بطاقة Word + المراسلات + المرفقات) في حزمة ZIP"
+                : "احفظ الشكوى أولاً لتصدير ملفها الشامل";
+        }
         if (BackupAttachmentsZipButton != null)
         {
             BackupAttachmentsZipButton.IsEnabled = hasSavedCase;
@@ -1694,6 +1734,214 @@ public partial class CaseDetailWindow : Window
         }
 
         AuditLogEmptyStatePanel.Visibility = Visibility.Visible;
+    }
+
+    private async void ExportCaseWordButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentCase == null || _currentCase.Id <= 0 || _wordExportService == null)
+        {
+            return;
+        }
+
+        try
+        {
+            Case fullCase;
+            using (BusyScope.Enter(ExportCaseWordButton))
+            {
+                fullCase = await _caseService.GetCaseByIdAsync(_currentCase.Id) ?? _currentCase;
+            }
+
+            var now = _timeProvider.GetLocalNow().DateTime;
+            var safeNum = CaseDossierExportService.SanitizeFileNameSegment(CaseNumberHelper.GetDisplayNumber(fullCase, fullCase.Id.ToString()));
+            var saveFileDialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "حفظ بطاقة الشكوى بصيغة Word",
+                Filter = "مستند Word (*.docx)|*.docx",
+                DefaultExt = ".docx",
+                AddExtension = true,
+                FileName = $"بطاقة_شكوى_{safeNum}_{now:yyyyMMdd_HHmmss}.docx"
+            };
+
+            if (saveFileDialog.ShowDialog(this) != true)
+            {
+                return;
+            }
+
+            var filePath = saveFileDialog.FileName;
+            if (!string.Equals(Path.GetExtension(filePath), ".docx", StringComparison.OrdinalIgnoreCase))
+            {
+                filePath += ".docx";
+            }
+
+            using (BusyScope.Enter(ExportCaseWordButton))
+            {
+                await _wordExportService.ExportCaseCardToWordAsync(fullCase, filePath);
+                await _caseService.LogSystemAuditAsync(
+                    actionType: "تصدير بيانات",
+                    actionDescription: $"تم تصدير بطاقة الشكوى رقم {CaseNumberHelper.GetDisplayNumber(fullCase)} بصيغة Word",
+                    newValues: new { ExportType = "WordCard", FileName = Path.GetFileName(filePath) },
+                    caseId: fullCase.Id,
+                    actorId: _currentUserSession?.CurrentUserId ?? App.CurrentUser?.Id);
+            }
+
+            _notificationService.ShowSuccess(
+                "تم تصدير بطاقة الشكوى بصيغة Word بنجاح",
+                $"تم حفظ الملف في:\n{filePath}");
+        }
+        catch (IOException)
+        {
+            _notificationService.ShowError(
+                "تعذر حفظ ملف Word",
+                "الملف مفتوح حالياً في برنامج آخر (مثل Microsoft Word). يرجى إغلاقه والمحاولة مرة أخرى.",
+                "أغلق الملف أو اختر اسماً مختلفاً");
+        }
+        catch (Exception ex)
+        {
+            _notificationService.ShowFileError("تصدير بطاقة الشكوى بصيغة Word", ex);
+        }
+    }
+
+    private async void GenerateCaseLetterButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentCase == null || _currentCase.Id <= 0 || _wordTemplateService == null)
+        {
+            return;
+        }
+
+        try
+        {
+            Case fullCase;
+            using (BusyScope.Enter(GenerateCaseLetterButton))
+            {
+                fullCase = await _caseService.GetCaseByIdAsync(_currentCase.Id) ?? _currentCase;
+            }
+
+            var session = _currentUserSession ?? (System.Windows.Application.Current as App)?.Services.GetService<ICurrentUserSession>() ?? new CurrentUserSession();
+            var dialog = new GenerateWordLetterDialog(_wordTemplateService, _employeeService, session, _timeProvider)
+            {
+                Owner = this
+            };
+            dialog.SetComplaintContext(fullCase);
+
+            if (dialog.ShowDialog() == true && dialog.GenerationResult != null)
+            {
+                var res = dialog.GenerationResult;
+                if (dialog.HasDataChanges)
+                {
+                    HasChildChanges = true;
+                    await ReloadSavedChildCollectionsAsync();
+                }
+
+                var msg = $"تم حفظ الخطاب في:\n{res.OutputFilePath}";
+                if (res.LoggedCorrespondence != null)
+                {
+                    msg += $"\nتم تسجيل المراسلة رقم {res.LoggedCorrespondence.YearlySequenceNumber}";
+                }
+                if (res.AddedAttachment != null)
+                {
+                    msg += $"\nتم إرفاق الملف بالشكوى: {res.AddedAttachment.FileName}";
+                }
+
+                _notificationService.ShowSuccess("تم إنشاء خطاب Word بنجاح", msg);
+            }
+        }
+        catch (Exception ex)
+        {
+            _notificationService.ShowFileError("إنشاء خطاب Word من قالب", ex);
+        }
+    }
+
+    private async void ExportCaseDossierButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentCase == null || _currentCase.Id <= 0 || _caseDossierExportService == null)
+        {
+            return;
+        }
+
+        try
+        {
+            Case fullCase;
+            using (BusyScope.Enter(ExportCaseDossierButton))
+            {
+                fullCase = await _caseService.GetCaseByIdAsync(_currentCase.Id) ?? _currentCase;
+            }
+
+            var now = _timeProvider.GetLocalNow().DateTime;
+            var safeNum = CaseDossierExportService.SanitizeFileNameSegment(CaseNumberHelper.GetDisplayNumber(fullCase, fullCase.Id.ToString()));
+            var saveFileDialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "حفظ ملف الشكوى الشامل (ZIP)",
+                Filter = "حزمة ملف الشكوى المضغوطة (*.zip)|*.zip",
+                DefaultExt = ".zip",
+                AddExtension = true,
+                FileName = $"ملف_الشكوى_الشامل_{safeNum}_{now:yyyyMMdd_HHmmss}.zip"
+            };
+
+            if (saveFileDialog.ShowDialog(this) != true)
+            {
+                return;
+            }
+
+            var filePath = saveFileDialog.FileName;
+            if (!string.Equals(Path.GetExtension(filePath), ".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                filePath += ".zip";
+            }
+
+            CaseDossierExportResult? dossierResult = null;
+            var progressDialog = new ExportProgressDialog(
+                "تصدير ملف الشكوى الشامل (ZIP)",
+                async (progress, token) =>
+                {
+                    dossierResult = await _caseDossierExportService.ExportCaseDossierToZipAsync(fullCase, filePath, progress, token);
+                    return dossierResult.ZipFilePath;
+                })
+            {
+                Owner = this
+            };
+
+            progressDialog.ShowDialog();
+
+            if (progressDialog.WasCancelled)
+            {
+                _notificationService.ShowWarning("تم إلغاء تصدير ملف الشكوى الشامل ولم يتم حفظ أي ملف.");
+                return;
+            }
+
+            if (progressDialog.ExportException != null)
+            {
+                if (progressDialog.ExportException is IOException)
+                {
+                    _notificationService.ShowError(
+                        "تعذر حفظ حزمة ملف الشكوى",
+                        "الملف مفتوح حالياً في برنامج آخر، يرجى إغلاقه أو اختيار اسم مختلف ثم المحاولة مرة أخرى.",
+                        "أغلق الملف ثم أعد المحاولة");
+                    return;
+                }
+
+                _notificationService.ShowFileError("تصدير ملف الشكوى الشامل", progressDialog.ExportException);
+                return;
+            }
+
+            if (progressDialog.IsCompleted && dossierResult != null)
+            {
+                if (dossierResult.HasWarnings)
+                {
+                    _notificationService.ShowWarning(
+                        $"تم تصدير ملف الشكوى الشامل مع تنبيه: تعذر تضمين {dossierResult.MissingOrUnreadableAttachments.Count + dossierResult.SkippedBlockedFiles.Count} ملف (راجع ملخص_حزمة_الشكوى.txt).");
+                }
+                else
+                {
+                    _notificationService.ShowSuccess(
+                        "تم تصدير ملف الشكوى الشامل بنجاح",
+                        $"تم حفظ الحزمة ({dossierResult.ExportedAttachmentsCount} مرفق و{dossierResult.CorrespondencesCount} مراسلة) في:\n{dossierResult.ZipFilePath}");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _notificationService.ShowFileError("تصدير ملف الشكوى الشامل", ex);
+        }
     }
 
     private void OpenCaseFolderButton_Click(object sender, RoutedEventArgs e)

@@ -190,6 +190,22 @@ public partial class App : WpfApplication
                 provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<IPdfReportService>(provider =>
             new PdfReportService(provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IWordExportService>(provider =>
+            new WordExportService(provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IWordTemplateService>(provider =>
+            new WordTemplateService(
+                provider.GetRequiredService<ICaseService>(),
+                provider.GetRequiredService<ICorrespondenceService>(),
+                provider.GetRequiredService<IFileManagerService>(),
+                provider.GetRequiredService<ICurrentUserSession>(),
+                provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<ICaseDossierExportService>(provider =>
+            new CaseDossierExportService(
+                provider.GetRequiredService<ICaseService>(),
+                provider.GetRequiredService<IWordExportService>(),
+                provider.GetRequiredService<IFileManagerService>(),
+                provider.GetRequiredService<ICurrentUserSession>(),
+                provider.GetRequiredService<TimeProvider>()));
 
         // Register MainWindow ViewModels & Coordinators (single unambiguous public constructors)
         services.AddTransient<CaseListFilterViewModel>();
@@ -246,6 +262,7 @@ public partial class App : WpfApplication
         services.AddTransient<AdvancedSearchWindow>();
         services.AddTransient<PendingCorrespondencesWindow>();
         services.AddTransient<CorrespondenceDialog>();
+        services.AddTransient<GenerateWordLetterDialog>();
         services.AddTransient<SplashScreen>();
         services.AddTransient<DiagnosticWindow>();
     }

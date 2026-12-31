@@ -21,6 +21,13 @@ public interface ICaseExportService
         string filePath,
         IProgress<ExportProgressInfo>? progress = null,
         CancellationToken cancellationToken = default);
+    Task<string> ExportCasesWorkbookWithKpiAsync(
+        IEnumerable<Case> cases,
+        string filePath,
+        string? reportTitle = null,
+        string? filterSummary = null,
+        IProgress<ExportProgressInfo>? progress = null,
+        CancellationToken cancellationToken = default);
     Task<string> ExportAgingReportToExcelAsync(
         CaseStatistics statistics,
         IEnumerable<Case> activeCases,

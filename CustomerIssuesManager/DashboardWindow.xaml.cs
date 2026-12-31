@@ -24,6 +24,7 @@ namespace CustomerIssuesManager
         private readonly ICaseExportService _caseExportService;
         private readonly ICorrespondenceService _correspondenceService;
         private readonly IPdfReportService _pdfReportService;
+        private readonly IWordExportService _wordExportService;
         private readonly IPrintService _printService;
         private readonly IServiceProvider _serviceProvider;
         private readonly ICurrentUserSession? _currentUserSession;
@@ -39,6 +40,7 @@ namespace CustomerIssuesManager
             ICaseExportService caseExportService,
             ICorrespondenceService correspondenceService,
             IPdfReportService pdfReportService,
+            IWordExportService wordExportService,
             IPrintService printService,
             IServiceProvider serviceProvider)
         {
@@ -50,6 +52,7 @@ namespace CustomerIssuesManager
                 _caseExportService = caseExportService;
                 _correspondenceService = correspondenceService;
                 _pdfReportService = pdfReportService;
+                _wordExportService = wordExportService;
                 _printService = printService;
                 _serviceProvider = serviceProvider;
                 _currentUserSession = serviceProvider.GetService<ICurrentUserSession>();
@@ -1240,6 +1243,179 @@ namespace CustomerIssuesManager
                     "خطأ في الطباعة",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
+            }
+        }
+
+        private async void ExportManagementSummaryWord_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                CaseStatistics? stats;
+                List<Case> allCases;
+                using (BusyScope.Enter(ExportManagementSummaryWordButton))
+                {
+                    stats = await EnsureStatisticsLoadedAsync();
+                    allCases = (await _caseService.GetAllCasesAsync()).ToList();
+                }
+
+                var saveFileDialog = new Microsoft.Win32.SaveFileDialog
+                {
+                    Title = "حفظ الملخص الإداري للشكاوى بصيغة Word",
+                    Filter = "مستند Word (*.docx)|*.docx",
+                    DefaultExt = ".docx",
+                    AddExtension = true,
+                    FileName = $"ملخص_إداري_لوحة_التحكم_{DateTime.Now:yyyyMMdd_HHmmss}.docx"
+                };
+
+                if (saveFileDialog.ShowDialog(this) != true)
+                {
+                    return;
+                }
+
+                var filePath = saveFileDialog.FileName;
+                if (!string.Equals(Path.GetExtension(filePath), ".docx", StringComparison.OrdinalIgnoreCase))
+                {
+                    filePath += ".docx";
+                }
+
+                var progressDialog = new ExportProgressDialog(
+                    "تصدير الملخص الإداري بصيغة Word",
+                    (progress, token) => _wordExportService.ExportManagementSummaryToWordAsync(
+                        allCases,
+                        filePath,
+                        reportTitle: "الملخص الإداري العام للشكاوى",
+                        filterSummary: "جميع الشكاوى المسجلة في النظام",
+                        statistics: stats,
+                        progress: progress,
+                        cancellationToken: token))
+                {
+                    Owner = this
+                };
+
+                progressDialog.ShowDialog();
+
+                if (progressDialog.WasCancelled)
+                {
+                    _notificationService?.ShowWarning("تم إلغاء تصدير الملخص الإداري ولم يتم حفظ أي ملف.");
+                    return;
+                }
+
+                if (progressDialog.ExportException != null)
+                {
+                    if (progressDialog.ExportException is IOException)
+                    {
+                        _notificationService?.ShowError(
+                            "تعذر حفظ ملف Word",
+                            "الملف مفتوح حالياً في برنامج آخر (مثل Microsoft Word). يرجى إغلاقه والمحاولة مرة أخرى.",
+                            "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
+                        return;
+                    }
+
+                    _notificationService?.ShowFileError("تصدير الملخص الإداري بصيغة Word", progressDialog.ExportException);
+                    return;
+                }
+
+                if (progressDialog.IsCompleted)
+                {
+                    await _caseService.LogSystemAuditAsync(
+                        actionType: "تصدير بيانات",
+                        actionDescription: $"تم تصدير الملخص الإداري العام ({allCases.Count} شكوى) بصيغة Word",
+                        newValues: new
+                        {
+                            ExportType = "WordManagementSummary",
+                            RowCount = allCases.Count,
+                            Scope = "لوحة التحكم",
+                            FileName = Path.GetFileName(filePath)
+                        },
+                        actorId: App.CurrentUser?.Id);
+
+                    _notificationService?.ShowSuccess(
+                        "تم تصدير الملخص الإداري Word بنجاح",
+                        $"تم حفظ الملخص الإداري في:\n{filePath}");
+                }
+            }
+            catch (Exception ex)
+            {
+                _notificationService?.ShowFileError("تصدير الملخص الإداري بصيغة Word", ex);
+            }
+        }
+
+        private async void ExportKpiExcel_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                List<Case> allCases;
+                using (BusyScope.Enter(ExportKpiExcelButton))
+                {
+                    allCases = (await _caseService.GetAllCasesAsync()).ToList();
+                }
+
+                var saveFileDialog = new Microsoft.Win32.SaveFileDialog
+                {
+                    Title = "تصدير مصنف Excel بالمؤشرات وتفاصيل الشكاوى",
+                    Filter = "ملف Excel (*.xlsx)|*.xlsx",
+                    DefaultExt = ".xlsx",
+                    AddExtension = true,
+                    FileName = $"تقرير_الشكاوى_والمؤشرات_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx"
+                };
+
+                if (saveFileDialog.ShowDialog(this) != true)
+                {
+                    return;
+                }
+
+                var filePath = saveFileDialog.FileName;
+                if (!string.Equals(Path.GetExtension(filePath), ".xlsx", StringComparison.OrdinalIgnoreCase))
+                {
+                    filePath += ".xlsx";
+                }
+
+                var progressDialog = new ExportProgressDialog(
+                    "تصدير مصنف Excel (ملخص المؤشرات والتفاصيل)",
+                    (progress, token) => _caseExportService.ExportCasesWorkbookWithKpiAsync(
+                        allCases,
+                        filePath,
+                        reportTitle: "ملخص مؤشرات الشكاوى العام",
+                        filterSummary: "جميع الشكاوى المسجلة في النظام",
+                        progress: progress,
+                        cancellationToken: token))
+                {
+                    Owner = this
+                };
+
+                progressDialog.ShowDialog();
+
+                if (progressDialog.WasCancelled)
+                {
+                    _notificationService?.ShowWarning("تم إلغاء عملية التصدير ولم يتم حفظ أي ملف.");
+                    return;
+                }
+
+                if (progressDialog.ExportException != null)
+                {
+                    if (progressDialog.ExportException is IOException)
+                    {
+                        _notificationService?.ShowError(
+                            "تعذر حفظ ملف Excel",
+                            "الملف مفتوح حالياً في برنامج آخر (مثل Excel). يرجى إغلاقه والمحاولة مرة أخرى.",
+                            "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
+                        return;
+                    }
+
+                    _notificationService?.ShowFileError("تصدير مصنف Excel", progressDialog.ExportException);
+                    return;
+                }
+
+                if (progressDialog.IsCompleted)
+                {
+                    _notificationService?.ShowSuccess(
+                        "تم تصدير مصنف Excel بنجاح",
+                        $"تم تصدير {allCases.Count} شكوى مع ملخص المؤشرات إلى:\n{filePath}");
+                }
+            }
+            catch (Exception ex)
+            {
+                _notificationService?.ShowFileError("تصدير مصنف Excel", ex);
             }
         }
 
