@@ -1,6 +1,7 @@
 <Window x:Class="CustomerIssuesManager.CorrespondenceDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:CustomerIssuesManager"
         Title="إضافة مراسلة جديدة"
         Width="600"
         MinWidth="480"
@@ -64,25 +65,33 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0">
-                        <Label Style="{StaticResource FieldLabelStyle}">
+                        <Label Target="{Binding ElementName=SentDatePicker}" Style="{StaticResource FieldLabelStyle}">
                             <TextBlock Text="تاريخ الإرسال: *" TextWrapping="Wrap"/>
                         </Label>
                         <DatePicker x:Name="SentDatePicker"
                                     Height="34"
+                                    TabIndex="0"
                                     VerticalContentAlignment="Center"
+                                    AutomationProperties.Name="تاريخ إرسال المراسلة"
                                     ToolTip="تاريخ إرسال المراسلة (يحدد سنة الترقيم السنوي تلقائياً)"
+                                    local:ValidationHelper.InlineErrorTarget="{Binding ElementName=SentDateErrorText}"
                                     SelectedDateChanged="SentDatePicker_SelectedDateChanged"/>
+                        <TextBlock x:Name="SentDateErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="2">
-                        <Label Style="{StaticResource FieldLabelStyle}">
+                        <Label Target="{Binding ElementName=AuthorEmployeeComboBox}" Style="{StaticResource FieldLabelStyle}">
                             <TextBlock Text="كاتب المراسلة: *" TextWrapping="Wrap"/>
                         </Label>
                         <ComboBox x:Name="AuthorEmployeeComboBox"
                                   Height="34"
+                                  TabIndex="1"
                                   VerticalContentAlignment="Center"
                                   DisplayMemberPath="DisplayName"
-                                  ToolTip="الموظف كاتب المراسلة"/>
+                                  AutomationProperties.Name="كاتب المراسلة"
+                                  ToolTip="الموظف كاتب المراسلة"
+                                  local:ValidationHelper.InlineErrorTarget="{Binding ElementName=AuthorEmployeeErrorText}"/>
+                        <TextBlock x:Name="AuthorEmployeeErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                     </StackPanel>
                 </Grid>
 
@@ -130,39 +139,49 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0">
-                        <Label Style="{StaticResource FieldLabelStyle}">
+                        <Label Target="{Binding ElementName=SenderTextBox}" Style="{StaticResource FieldLabelStyle}">
                             <TextBlock Text="المرسل: *" TextWrapping="Wrap"/>
                         </Label>
                         <TextBox x:Name="SenderTextBox"
                                  Text=""
                                  Height="34"
+                                 TabIndex="4"
                                  Padding="8,0"
-                                 VerticalContentAlignment="Center"/>
+                                 VerticalContentAlignment="Center"
+                                 AutomationProperties.Name="اسم المرسل"
+                                 local:ValidationHelper.InlineErrorTarget="{Binding ElementName=SenderErrorText}"/>
+                        <TextBlock x:Name="SenderErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="2">
-                        <Label Style="{StaticResource MutedFieldLabelStyle}">
+                        <Label Target="{Binding ElementName=ReceiverTextBox}" Style="{StaticResource MutedFieldLabelStyle}">
                             <TextBlock Text="المستلم (اختياري):" TextWrapping="Wrap"/>
                         </Label>
                         <TextBox x:Name="ReceiverTextBox"
                                  Text=""
                                  Height="34"
+                                 TabIndex="5"
                                  Padding="8,0"
-                                 VerticalContentAlignment="Center"/>
+                                 VerticalContentAlignment="Center"
+                                 AutomationProperties.Name="اسم المستلم"/>
                     </StackPanel>
                 </Grid>
 
                 <!-- Message Content -->
                 <StackPanel Margin="0,0,0,14">
-                    <Label Content="محتوى المراسلة: *" Style="{StaticResource FieldLabelStyle}"/>
+                    <Label Content="محتوى المراسلة: *" Target="{Binding ElementName=MessageContentTextBox}" Style="{StaticResource FieldLabelStyle}"/>
                     <TextBox x:Name="MessageContentTextBox"
                              Text=""
                              MinHeight="105"
+                             TabIndex="6"
                              Padding="8,6"
                              TextWrapping="Wrap"
                              AcceptsReturn="True"
                              VerticalScrollBarVisibility="Auto"
-                             VerticalContentAlignment="Top"/>
+                             VerticalContentAlignment="Top"
+                             AutomationProperties.Name="محتوى المراسلة"
+                             local:ValidationHelper.InlineErrorTarget="{Binding ElementName=MessageContentErrorText}"/>
+                    <TextBlock x:Name="MessageContentErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                 </StackPanel>
 
                 <!-- Optional Tracking & Reply Section -->
@@ -225,17 +244,23 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0">
-                        <Label Content="تاريخ الاستلام:" Style="{StaticResource MutedFieldLabelStyle}"/>
+                        <Label Content="تاريخ الاستلام:" Target="{Binding ElementName=DateReceivedPicker}" Style="{StaticResource MutedFieldLabelStyle}"/>
                         <DatePicker x:Name="DateReceivedPicker"
                                     Height="34"
-                                    VerticalContentAlignment="Center"/>
+                                    VerticalContentAlignment="Center"
+                                    AutomationProperties.Name="تاريخ استلام المراسلة"
+                                    local:ValidationHelper.InlineErrorTarget="{Binding ElementName=DateReceivedErrorText}"/>
+                        <TextBlock x:Name="DateReceivedErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="2">
-                        <Label Content="تاريخ الرد:" Style="{StaticResource MutedFieldLabelStyle}"/>
+                        <Label Content="تاريخ الرد:" Target="{Binding ElementName=ResponseDatePicker}" Style="{StaticResource MutedFieldLabelStyle}"/>
                         <DatePicker x:Name="ResponseDatePicker"
                                     Height="34"
-                                    VerticalContentAlignment="Center"/>
+                                    VerticalContentAlignment="Center"
+                                    AutomationProperties.Name="تاريخ الرد على المراسلة"
+                                    local:ValidationHelper.InlineErrorTarget="{Binding ElementName=ResponseDateErrorText}"/>
+                        <TextBlock x:Name="ResponseDateErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                     </StackPanel>
                 </Grid>
 

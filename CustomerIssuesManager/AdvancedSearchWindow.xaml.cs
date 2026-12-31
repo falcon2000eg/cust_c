@@ -167,7 +167,7 @@ namespace CustomerIssuesManager
             }
 
             ResultsDataGrid.ItemsSource = SearchResults.ToList();
-            ResultsStatusTextBlock.Text = $"تم العثور على {SearchResults.Count} مشكلة";
+            ResultsStatusTextBlock.Text = $"تم العثور على {SearchResults.Count} شكوى";
             ResultsEmptyStatePanel.Visibility = Visibility.Collapsed;
             ApplyResultsButton.IsEnabled = true;
         }
@@ -252,7 +252,7 @@ namespace CustomerIssuesManager
 
                 if (SearchResults.Count > 0)
                 {
-                    _notificationService.ShowNotification($"تم العثور على {SearchResults.Count} مشكلة", NotificationType.Success);
+                    _notificationService.ShowNotification($"تم العثور على {SearchResults.Count} شكوى", NotificationType.Success);
                 }
                 else
                 {

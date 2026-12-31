@@ -3,7 +3,10 @@ using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
@@ -150,13 +153,14 @@ namespace CustomerIssuesManager.Services
                 BorderBrush = new WpfSolidColorBrush(config.BorderColor),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(7),
-                Padding = new Thickness(12, 8, 12, 8),
-                MaxWidth = 370,
-                HorizontalAlignment = WpfHorizontalAlignment.Right,
+                Padding = new Thickness(12, 8, 10, 8),
+                MaxWidth = 420,
+                HorizontalAlignment = WpfHorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Bottom,
-                Margin = new Thickness(16, 0, 16, 42),
+                Margin = new Thickness(16, 0, 16, 58),
+                Focusable = false,
                 Cursor = System.Windows.Input.Cursors.Hand,
-                ToolTip = "اضغط لإخفاء التنبيه",
+                ToolTip = "اضغط لإخفاء الإشعار",
                 Effect = new DropShadowEffect
                 {
                     Color = WpfColor.FromArgb(90, 0, 0, 0),
@@ -165,11 +169,17 @@ namespace CustomerIssuesManager.Services
                     BlurRadius = 8
                 }
             };
+            KeyboardNavigation.SetIsTabStop(border, false);
+            AutomationProperties.SetName(border, $"{config.Title}: {message}");
+            AutomationProperties.SetLiveSetting(border, type == CoreNotificationType.Error
+                ? AutomationLiveSetting.Assertive
+                : AutomationLiveSetting.Polite);
             border.MouseLeftButtonUp += (_, _) => HideNotification();
 
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var iconText = new TextBlock
             {
@@ -205,9 +215,36 @@ namespace CustomerIssuesManager.Services
                 TextWrapping = TextWrapping.Wrap,
                 LineHeight = 16
             };
+            AutomationProperties.SetLiveSetting(_notificationText, type == CoreNotificationType.Error
+                ? AutomationLiveSetting.Assertive
+                : AutomationLiveSetting.Polite);
             contentPanel.Children.Add(_notificationText);
 
+            var closeButton = new System.Windows.Controls.Button
+            {
+                Content = "×",
+                Foreground = WpfBrushes.White,
+                Background = WpfBrushes.Transparent,
+                BorderThickness = new Thickness(0),
+                FontSize = 15,
+                FontWeight = FontWeights.Bold,
+                Padding = new Thickness(6, 0, 2, 0),
+                VerticalAlignment = VerticalAlignment.Top,
+                Focusable = false,
+                IsTabStop = false,
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = "إغلاق الإشعار"
+            };
+            AutomationProperties.SetName(closeButton, "إغلاق الإشعار");
+            closeButton.Click += (_, ev) =>
+            {
+                ev.Handled = true;
+                HideNotification();
+            };
+            Grid.SetColumn(closeButton, 2);
+
             grid.Children.Add(contentPanel);
+            grid.Children.Add(closeButton);
             border.Child = grid;
             _notificationBorder = border;
 
@@ -224,6 +261,11 @@ namespace CustomerIssuesManager.Services
             {
                 Panel.SetZIndex(border, 1100);
                 panel.Children.Add(border);
+            }
+
+            if (UIElementAutomationPeer.CreatePeerForElement(_notificationText) is AutomationPeer peer)
+            {
+                peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
             }
 
             AnimateIn(border);

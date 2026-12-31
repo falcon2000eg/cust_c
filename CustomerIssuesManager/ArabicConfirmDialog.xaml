@@ -70,6 +70,8 @@
                         MinWidth="105"
                         Padding="14,7"
                         Margin="0,2,8,2"
+                        TabIndex="0"
+                        AutomationProperties.Name="تأكيد الإجراء"
                         Click="PrimaryActionButton_Click"/>
 
                 <Button x:Name="SecondaryActionButton"
@@ -78,6 +80,8 @@
                         MinWidth="105"
                         Padding="14,7"
                         Margin="0,2,8,2"
+                        TabIndex="1"
+                        AutomationProperties.Name="إجراء بديل"
                         Visibility="Collapsed"
                         Click="SecondaryActionButton_Click"/>
 
@@ -87,6 +91,8 @@
                         MinWidth="90"
                         Padding="14,7"
                         Margin="0,2,0,2"
+                        TabIndex="2"
+                        AutomationProperties.Name="إلغاء وإغلاق نافذة التأكيد"
                         IsCancel="True"
                         Click="CancelActionButton_Click"/>
             </WrapPanel>

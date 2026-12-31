@@ -487,17 +487,20 @@ namespace CustomerIssuesManager
             var caseService = _serviceProvider?.GetService<ICaseService>();
             if (caseService == null)
             {
-                WpfMessageBox.Show("تعذر الوصول لخدمة المشاكل لتنفيذ الترحيل.", "خطأ", WpfMessageBoxButton.OK, WpfMessageBoxImage.Error);
+                WpfMessageBox.Show("تعذر الوصول لخدمة الشكاوى لتنفيذ الترحيل.", "خطأ", WpfMessageBoxButton.OK, WpfMessageBoxImage.Error);
                 return;
             }
 
-            var confirm = WpfMessageBox.Show(
-                "سيتم فحص جميع المرفقات القديمة المربوطة بمسارات خارجية ونسخ المتاح منها إلى مجلد مرفقات البرنامج بمسارات نسبية محمولة (مع الاحتفاظ بالملفات الأصلية بدون حذف).\n\nهل تريد البدء الآن؟",
+            var confirm = ArabicConfirmDialog.Confirm(
+                this,
                 "ترحيل المرفقات المربوطة القديمة",
-                WpfMessageBoxButton.YesNo,
-                WpfMessageBoxImage.Question);
+                "سيتم فحص جميع المرفقات القديمة المربوطة بمسارات خارجية ونسخ المتاح منها إلى مجلد مرفقات البرنامج بمسارات نسبية محمولة (مع الاحتفاظ بالملفات الأصلية دون حذف).\n\nهل تريد البدء الآن؟",
+                confirmButtonText: "نعم، بدء الترحيل",
+                cancelButtonText: "إلغاء",
+                tone: ArabicConfirmTone.Question,
+                isDestructive: false);
 
-            if (confirm != WpfMessageBoxResult.Yes)
+            if (!confirm)
                 return;
 
             LinkedAttachmentsMigrationResult? migrationResult = null;
@@ -1108,14 +1111,16 @@ namespace CustomerIssuesManager
                 "• ضغط قاعدة البيانات واستعادة المساحة (VACUUM): نعم\n\n" +
                 "قد تستغرق العملية عدة ثوانٍ أو دقائق حسب حجم قاعدة البيانات. يرجى عدم إغلاق البرنامج أثناء التنفيذ.";
 
-            var confirmResult = WpfMessageBox.Show(
-                confirmMessage,
+            var confirmedMaintenance = ArabicConfirmDialog.Confirm(
+                this,
                 "تأكيد صيانة قاعدة البيانات",
-                WpfMessageBoxButton.YesNo,
-                WpfMessageBoxImage.Question,
-                WpfMessageBoxResult.No);
+                confirmMessage,
+                confirmButtonText: "نعم، بدء الصيانة",
+                cancelButtonText: "إلغاء",
+                tone: ArabicConfirmTone.Warning,
+                isDestructive: false);
 
-            if (confirmResult != WpfMessageBoxResult.Yes)
+            if (!confirmedMaintenance)
             {
                 return;
             }
@@ -1285,15 +1290,18 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            var result = WpfMessageBox.Show(
+            var confirmedCleanup = ArabicConfirmDialog.Confirm(
+                this,
+                "تأكيد تنظيف النسخ القديمة",
                 $"هل أنت متأكد من تنظيف النسخ الاحتياطية القديمة والملفات التالفة؟\n\n" +
-                $"سيتم تطبيق إعدادات الاحتفاظ الحالية (الحد الأقصى: {_settingsService.GetBackupCount()} نسخة، فترة الاحتفاظ: {_settingsService.GetBackupRetention()} يوم) " +
+                $"سيتم تطبيق إعدادات الاحتفاظ الحالية (الحد الأقصى: {_settingsService.GetBackupCount()} نسخة، فترة الاحتفاظ اليومي: {_settingsService.GetBackupRetention()} يوماً) " +
                 $"مع الحفاظ الدائم على أحدث نسخة صالحة ونسخ الأمان (قبل التحديث/الاستعادة/الصيانة).",
-                "تأكيد التنظيف",
-                WpfMessageBoxButton.YesNo,
-                WpfMessageBoxImage.Question);
+                confirmButtonText: "نعم، تنظيف القديم",
+                cancelButtonText: "إلغاء",
+                tone: ArabicConfirmTone.Danger,
+                isDestructive: true);
 
-            if (result != WpfMessageBoxResult.Yes)
+            if (!confirmedCleanup)
             {
                 return;
             }
@@ -1488,14 +1496,17 @@ namespace CustomerIssuesManager
                     Directory.Exists(previousManagedAttachmentsPath) &&
                     Directory.EnumerateDirectories(previousManagedAttachmentsPath, "Case_*").Any())
                 {
-                    var moveChoice = WpfMessageBox.Show(
-                        $"تم تغيير مجلد المرفقات المخصص إلى:\n{targetManagedAttachmentsPath}\n\n" +
-                        "هل تريد نقل مجلدات المرفقات الحالية (Case_*) تلقائياً إلى المجلد الجديد الآن حتى تظل كل المرفقات تعمل بدون انقطاع؟",
+                    var moveConfirmed = ArabicConfirmDialog.Confirm(
+                        this,
                         "نقل المرفقات الحالية",
-                        WpfMessageBoxButton.YesNo,
-                        WpfMessageBoxImage.Question);
+                        $"تم تغيير مجلد المرفقات المخصص إلى:\n{targetManagedAttachmentsPath}\n\n" +
+                        "هل تريد نقل مجلدات المرفقات الحالية (Case_*) تلقائياً إلى المجلد الجديد الآن حتى تظل جميع المرفقات تعمل دون انقطاع؟",
+                        confirmButtonText: "نعم، نقل المرفقات",
+                        cancelButtonText: "لاحقاً",
+                        tone: ArabicConfirmTone.Question,
+                        isDestructive: false);
 
-                    if (moveChoice == WpfMessageBoxResult.Yes)
+                    if (moveConfirmed)
                     {
                         _isBackupOrRestoreInProgress = true;
                         SetActionButtonsEnabled(false);
@@ -1595,6 +1606,11 @@ namespace CustomerIssuesManager
 
         private void ResetSettings_Click(object sender, RoutedEventArgs e)
         {
+            if (_isBackupOrRestoreInProgress)
+            {
+                return;
+            }
+
             if (!IsCurrentUserAdmin())
             {
                 WpfMessageBox.Show(
@@ -1605,16 +1621,22 @@ namespace CustomerIssuesManager
                 return;
             }
 
+            _isBackupOrRestoreInProgress = true;
+            SetActionButtonsEnabled(false);
             try
             {
-                var result = WpfMessageBox.Show(
-                    "هل أنت متأكد إنك عايز ترجّع كل الإعدادات للقيم الافتراضية؟\n\nسيتم استعادة الإعدادات الافتراضية للنسخ الاحتياطي والمرفقات والإشعارات مع الحفاظ على مسار قاعدة البيانات النشط.",
-                    "تأكيد استعادة الإعدادات الافتراضية",
-                    WpfMessageBoxButton.YesNo,
-                    WpfMessageBoxImage.Question,
-                    WpfMessageBoxResult.No);
+                var confirmed = ArabicConfirmDialog.Confirm(
+                    this,
+                    "تأكيد إعادة تعيين الإعدادات الافتراضية",
+                    "هل أنت متأكد من إعادة تعيين إعدادات النظام إلى القيم الافتراضية؟\n\n" +
+                    "• الإعدادات التي ستُعاد للافتراضي: النسخ الاحتياطي التلقائي، سياسة الاحتفاظ اليومي والأسبوعي، مجلد النسخ الاحتياطي الثاني، مجلد المرفقات المخصص، وإعدادات الإشعارات.\n" +
+                    "• ضمان سلامة البيانات: لن يتم المساس بقاعدة البيانات أو النسخ الاحتياطية المحفوظة أو ملفات المرفقات إطلاقاً.",
+                    confirmButtonText: "نعم، إعادة التعيين",
+                    cancelButtonText: "إلغاء",
+                    tone: ArabicConfirmTone.Warning,
+                    isDestructive: true);
 
-                if (result == WpfMessageBoxResult.Yes)
+                if (confirmed)
                 {
                     _settingsService.ResetToDefaults();
                     LoadCurrentSettings();
@@ -1628,6 +1650,11 @@ namespace CustomerIssuesManager
                     "خطأ في الإعدادات",
                     WpfMessageBoxButton.OK,
                     WpfMessageBoxImage.Error);
+            }
+            finally
+            {
+                _isBackupOrRestoreInProgress = false;
+                SetActionButtonsEnabled(true);
             }
         }
 

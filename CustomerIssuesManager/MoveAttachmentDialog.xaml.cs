@@ -42,7 +42,7 @@ public partial class MoveAttachmentDialog : Window
         _attachment = attachment ?? throw new ArgumentNullException(nameof(attachment));
         _sourceCaseId = sourceCaseId;
         _sourceCaseCustomerName = string.IsNullOrWhiteSpace(sourceCaseCustomerName)
-            ? $"قضية #{sourceCaseId}"
+            ? $"شكوى #{sourceCaseId}"
             : sourceCaseCustomerName.Trim();
         _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
         _fileManagerService = fileManagerService ?? throw new ArgumentNullException(nameof(fileManagerService));
@@ -70,9 +70,9 @@ public partial class MoveAttachmentDialog : Window
             ? _attachment.FileName.Trim()
             : Path.GetFileName(_attachment.FilePath ?? string.Empty);
 
-        SourceCaseTextBlock.Text = $"قضية رقم {_sourceCaseId} — {_sourceCaseCustomerName}";
+        SourceCaseTextBlock.Text = $"شكوى رقم {_sourceCaseId} — {_sourceCaseCustomerName}";
         MoveModeHintTextBlock.Text = _isManagedFile
-            ? "ملف محفوظ داخل مجلد البرنامج — سيتم نقله فعلياً إلى مجلد القضية المستهدفة وتحديث سجله."
+            ? "ملف محفوظ داخل مجلد البرنامج — سيتم نقله فعلياً إلى مجلد الشكوى المستهدفة وتحديث سجله."
             : "رابط لملف خارجي — سيتم نقل الربط في قاعدة البيانات فقط دون نقل أو تعديل الملف الأصلي على الجهاز.";
 
         await LoadCandidateCasesAsync();
@@ -99,7 +99,7 @@ public partial class MoveAttachmentDialog : Window
         catch (Exception ex)
         {
             WpfMessageBox.Show(
-                $"تعذر تحميل قائمة القضايا المتاحة للنقل:\n{ex.Message}",
+                $"تعذر تحميل قائمة الشكاوى المتاحة للنقل:\n{ex.Message}",
                 "خطأ في التحميل",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
@@ -136,7 +136,7 @@ public partial class MoveAttachmentDialog : Window
 
     private void UpdateEmptyStateAndCount(int displayedCount, string rawQuery)
     {
-        CountTextBlock.Text = $"عرض {displayedCount} من إجمالي {_candidateCases.Count} قضية متاحة";
+        CountTextBlock.Text = $"عرض {displayedCount} من إجمالي {_candidateCases.Count} شكوى متاحة";
 
         if (displayedCount > 0)
         {
@@ -146,13 +146,13 @@ public partial class MoveAttachmentDialog : Window
 
         if (_candidateCases.Count == 0)
         {
-            EmptyStateTitleTextBlock.Text = "لا توجد قضايا أخرى لنقل المرفق إليها";
-            EmptyStateHintTextBlock.Text = "أضف قضية أخرى أولاً ثم أعد المحاولة.";
+            EmptyStateTitleTextBlock.Text = "لا توجد شكاوى أخرى لنقل المرفق إليها";
+            EmptyStateHintTextBlock.Text = "أضف شكوى أخرى أولاً ثم أعد المحاولة.";
         }
         else if (!string.IsNullOrWhiteSpace(rawQuery))
         {
-            EmptyStateTitleTextBlock.Text = "لا توجد قضايا مطابقة لنتيجة البحث";
-            EmptyStateHintTextBlock.Text = "جرّب البحث برقم القضية أو اسم العميل أو رقم المشترك، أو اضغط «مسح البحث».";
+            EmptyStateTitleTextBlock.Text = "لا توجد شكاوى مطابقة لنتيجة البحث";
+            EmptyStateHintTextBlock.Text = "جرّب البحث برقم الشكوى أو اسم العميل أو رقم المشترك، أو اضغط «مسح البحث».";
         }
 
         EmptyStatePanel.Visibility = Visibility.Visible;
@@ -207,7 +207,7 @@ public partial class MoveAttachmentDialog : Window
         if (TargetCasesDataGrid.SelectedItem is not Case targetCase)
         {
             WpfMessageBox.Show(
-                "يرجى اختيار القضية المستهدفة من القائمة أولاً.",
+                "يرجى اختيار الشكوى المستهدفة من القائمة أولاً.",
                 "تنبيه",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
@@ -219,26 +219,40 @@ public partial class MoveAttachmentDialog : Window
             : Path.GetFileName(_attachment.FilePath ?? string.Empty);
 
         string modeNote = _isManagedFile
-            ? "سيتم نقل الملف فعلياً إلى مجلد القضية المستهدفة وتحديث سجل التدقيق للقضيتين."
+            ? "سيتم نقل الملف فعلياً إلى مجلد الشكوى المستهدفة وتحديث سجل التدقيق للشكويين."
             : "هذا المرفق مرتبط بملف خارجي؛ سيتم نقل الربط فقط دون نقل أو تعديل الملف الأصلي على الجهاز.";
 
         var targetCaseDisplay = CaseNumberHelper.GetDisplayNumber(targetCase);
-        var confirmResult = WpfMessageBox.Show(
-            $"هل أنت متأكد من نقل المرفق '{fileName}'؟\n\n" +
-            $"من القضية رقم: {_sourceCaseId} ({_sourceCaseCustomerName})\n" +
-            $"إلى الشكوى رقم: {targetCaseDisplay} ({targetCase.CustomerName})\n\n" +
-            modeNote,
-            "تأكيد نقل المرفق",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
-
-        if (confirmResult != MessageBoxResult.Yes)
-        {
-            return;
-        }
-
         _isMoving = true;
         UpdateMoveButtonState();
+        bool confirmed;
+        try
+        {
+            confirmed = ArabicConfirmDialog.Confirm(
+                this,
+                "تأكيد نقل المرفق",
+                $"هل أنت متأكد من نقل المرفق '{fileName}'؟\n\n" +
+                $"من الشكوى رقم: {_sourceCaseId} ({_sourceCaseCustomerName})\n" +
+                $"إلى الشكوى رقم: {targetCaseDisplay} ({targetCase.CustomerName})\n\n" +
+                modeNote,
+                confirmButtonText: "نعم، نقل المرفق",
+                cancelButtonText: "إلغاء",
+                tone: ArabicConfirmTone.Question,
+                isDestructive: false);
+        }
+        catch
+        {
+            _isMoving = false;
+            UpdateMoveButtonState();
+            throw;
+        }
+
+        if (!confirmed)
+        {
+            _isMoving = false;
+            UpdateMoveButtonState();
+            return;
+        }
 
         string? errorTitle = null;
         string? errorMessage = null;
@@ -270,7 +284,7 @@ public partial class MoveAttachmentDialog : Window
         catch (Exception ex)
         {
             errorTitle = "تعذر نقل المرفق";
-            errorMessage = $"حصل خطأ أثناء نقل المرفق:\n{ex.Message}";
+            errorMessage = $"حدث خطأ أثناء نقل المرفق:\n{ex.Message}";
             errorIcon = MessageBoxImage.Error;
         }
         finally

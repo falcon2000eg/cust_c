@@ -69,12 +69,12 @@
                         Margin="0,0,0,14">
                     <StackPanel>
                         <TextBlock x:Name="CopyModeTitleTextBlock"
-                                   Text="✅ سيتم نسخ الملف لمجلد مرفقات المشكلة تلقائياً"
+                                   Text="✅ سيتم نسخ الملف إلى مجلد مرفقات الشكوى تلقائياً"
                                    FontWeight="Bold"
                                    FontSize="13"
                                    Foreground="{StaticResource SuccessBrush}"
                                    TextWrapping="Wrap"/>
-                        <TextBlock Text="يحفظ البرنامج نسخة مستقلة من الملف داخل مجلد المرفقات بمسار نسبي، عشان يفضل متاح دايماً حتى لو الملف الأصلي اتنقل أو اتمسح أو لو نقلت البرنامج لجهاز تاني."
+                        <TextBlock Text="يحفظ البرنامج نسخة مستقلة من الملف داخل مجلد المرفقات بمسار نسبي، ليبقى متاحاً دائماً حتى لو نُقل الملف الأصلي أو حُذف أو نُقل البرنامج إلى جهاز آخر."
                                    Style="{StaticResource MutedTextStyle}"
                                    TextWrapping="Wrap"
                                    Margin="0,6,0,0"/>

@@ -51,7 +51,7 @@ namespace CustomerIssuesManager
             Title = "تأكيد إضافة المرفقات";
             HeaderTitleTextBlock.Text = "📎 تأكيد إضافة المرفقات";
             HeaderSubtitleTextBlock.Text = "سيتم نسخ جميع الملفات المحددة بأمان داخل مجلد مرفقات البرنامج";
-            CopyModeTitleTextBlock.Text = "✅ سيتم نسخ جميع الملفات المحددة لمجلد المشكلة تلقائياً";
+            CopyModeTitleTextBlock.Text = "✅ سيتم نسخ جميع الملفات المحددة إلى مجلد مرفقات الشكوى تلقائياً";
             DescriptionLabelTextBlock.Text = "وصف موحّد للمرفقات (اختياري):";
 
             long totalBytes = 0;

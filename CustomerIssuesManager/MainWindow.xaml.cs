@@ -80,6 +80,8 @@ namespace CustomerIssuesManager
         private bool _hasUnsavedChanges;
         private bool _isSaving;
         private bool _isDeleting;
+        private bool _isDeletingAttachment;
+        private bool _isDeletingCorrespondence;
         private bool _isClosingInProgress;
         private bool _allowClose;
         private bool _shutdownAfterClose;
@@ -335,7 +337,7 @@ namespace CustomerIssuesManager
             var choice = ArabicConfirmDialog.ShowThreeChoice(
                 this,
                 "تغييرات غير محفوظة",
-                "في تعديلات مش محفوظة على المشكلة الحالية.\nعايز تحفظ التغييرات قبل الانتقال؟",
+                "توجد تعديلات غير محفوظة على الشكوى الحالية.\nهل ترغب في حفظ التغييرات قبل الانتقال؟",
                 primaryButtonText: "حفظ التغييرات",
                 secondaryButtonText: "تجاهل والانتقال",
                 cancelButtonText: "رجوع",
@@ -511,7 +513,7 @@ namespace CustomerIssuesManager
             var choice = ArabicConfirmDialog.ShowThreeChoice(
                 this,
                 "تغييرات غير محفوظة",
-                "في تعديلات مش محفوظة على المشكلة الحالية.\nعايز تحفظ التغييرات قبل تبديل المستخدم؟",
+                "توجد تعديلات غير محفوظة على الشكوى الحالية.\nهل ترغب في حفظ التغييرات قبل تبديل المستخدم؟",
                 primaryButtonText: "حفظ التغييرات",
                 secondaryButtonText: "تجاهل والتبديل",
                 cancelButtonText: "إلغاء",
@@ -684,7 +686,7 @@ namespace CustomerIssuesManager
             }
             catch (Exception ex)
             {
-                _notificationService.ShowError("خطأ في التنقل بين المشاكل", ex.Message);
+                _notificationService.ShowError("خطأ في التنقل بين الشكاوى", ex.Message);
             }
         }
 
@@ -700,7 +702,7 @@ namespace CustomerIssuesManager
             }
             catch (Exception ex)
             {
-                _notificationService.ShowError("خطأ في التنقل بين المشاكل", ex.Message);
+                _notificationService.ShowError("خطأ في التنقل بين الشكاوى", ex.Message);
             }
         }
 
@@ -764,7 +766,7 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            var countText = $"المشاكل: {count}";
+            var countText = $"الشكاوى: {count}";
             if (Dispatcher.CheckAccess())
             {
                 CasesCountLabel.Text = countText;
@@ -1109,7 +1111,7 @@ namespace CustomerIssuesManager
                     catch (Exception ex)
                     {
                         System.Diagnostics.Debug.WriteLine($"LoadStatusOptionsAsync: Error updating UI: {ex.Message}");
-                        _notificationService.ShowError("خطأ في تحميل خيارات حالة المشكلة", ex.Message);
+                        _notificationService.ShowError("خطأ في تحميل خيارات حالة الشكوى", ex.Message);
                     }
                 });
             }
@@ -1136,7 +1138,7 @@ namespace CustomerIssuesManager
                     catch (Exception uiEx)
                     {
                         System.Diagnostics.Debug.WriteLine($"LoadStatusOptionsAsync: Error setting fallback statuses: {uiEx.Message}");
-                        _notificationService.ShowError("خطأ في تحميل خيارات حالة المشكلة", uiEx.Message);
+                        _notificationService.ShowError("خطأ في تحميل خيارات حالة الشكوى", uiEx.Message);
                     }
                 });
             }
@@ -1149,7 +1151,7 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            ValidationHelper.ValidateRequiredComboBox(StatusComboBox, "حالة المشكلة");
+            ValidationHelper.ValidateRequiredComboBox(StatusComboBox, "حالة الشكوى");
             MarkUnsavedChanges();
         }
 
@@ -1264,7 +1266,7 @@ namespace CustomerIssuesManager
                         SortComboBox.Items.Add("رقم الشكوى");
                         SortComboBox.Items.Add("اسم العميل");
                         SortComboBox.Items.Add("رقم المشترك");
-                        SortComboBox.Items.Add("حالة المشكلة");
+                        SortComboBox.Items.Add("حالة الشكوى");
                         SortComboBox.Items.Add("الأولوية");
                         SortComboBox.Items.Add("الموظف المسؤول");
                         SortComboBox.Items.Add("التصنيف");
@@ -1294,11 +1296,11 @@ namespace CustomerIssuesManager
                     "الكل",
                     "رقم الشكوى",
                     "اسم العميل",
-                    "عنوان القضية",
+                    "موضوع الشكوى",
                     "رقم المشترك",
                     CaseFilterHelper.PhoneSearchType,
                     "التصنيف",
-                    "حالة المشكلة",
+                    "حالة الشكوى",
                     "الأولوية",
                     "الموظف المسؤول"
                 };
@@ -1316,6 +1318,8 @@ namespace CustomerIssuesManager
                             AgingFilterComboBox.ItemsSource = CaseAgingHelper.FilterOptions.ToList();
                             AgingFilterComboBox.SelectedIndex = 0;
                         }
+
+                        UpdateQuickSearchPlaceholder();
                     }
                     finally
                     {
@@ -1344,14 +1348,14 @@ namespace CustomerIssuesManager
                     RefreshResponsibleEmployeeFilterOptions();
                     UpdateQuickFilterChipCounts();
                     UpdateCasesList();
-                    _notificationService.ShowSuccess("تم تحميل البيانات بنجاح", $"تم تحميل {_allCases.Count} مشكلة بنجاح");
+                    _notificationService.ShowSuccess("تم تحميل البيانات بنجاح", $"تم تحميل {_allCases.Count} شكوى بنجاح");
                 });
             }
             catch (Exception ex)
             {
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    _notificationService.ShowDatabaseError("تحميل الحالات", ex);
+                    _notificationService.ShowDatabaseError("تحميل الشكاوى", ex);
                 });
             }
         }
@@ -1562,7 +1566,7 @@ namespace CustomerIssuesManager
                     ApplyCasesGrouping(view);
                     if (SearchResultsSummary != null)
                     {
-                        SearchResultsSummary.Text = $"نتائج البحث المتقدم: {CasesListBox.Items.Count} مشكلة";
+                        SearchResultsSummary.Text = $"نتائج البحث المتقدم: {CasesListBox.Items.Count} شكوى";
                     }
                     UpdateCasesEmptyState(CasesListBox.Items.Count);
                     UpdateFilterIndicators();
@@ -1620,12 +1624,12 @@ namespace CustomerIssuesManager
 
             if (_allCases.Count == 0 && _advancedSearchResults == null)
             {
-                CasesEmptyStateTitleTextBlock.Text = "لا توجد مشاكل مسجلة حالياً";
-                CasesEmptyStateHintTextBlock.Text = "اضغط على «➕ إضافة حالة جديدة» لتسجيل أول مشكلة في النظام.";
+                CasesEmptyStateTitleTextBlock.Text = "لا توجد شكاوى مسجلة حالياً";
+                CasesEmptyStateHintTextBlock.Text = "اضغط على «➕ إضافة شكوى جديدة» لتسجيل أول شكوى في النظام.";
             }
             else
             {
-                CasesEmptyStateTitleTextBlock.Text = "لا توجد مشاكل مطابقة للبحث أو الفلاتر الحالية";
+                CasesEmptyStateTitleTextBlock.Text = "لا توجد شكاوى مطابقة للبحث أو الفلاتر الحالية";
                 CasesEmptyStateHintTextBlock.Text = "جرّب تعديل كلمات البحث أو تغيير خيارات الفلترة.";
             }
 
@@ -1645,8 +1649,8 @@ namespace CustomerIssuesManager
                 else
                 {
                     AttachmentsEmptyStateTitleTextBlock.Text = hasCase
-                        ? "لا توجد مرفقات لهذه المشكلة حالياً"
-                        : "اختر مشكلة من القائمة لعرض مرفقاتها";
+                        ? "لا توجد مرفقات لهذه الشكوى حالياً"
+                        : "اختر شكوى من القائمة لعرض مرفقاتها";
                     AttachmentsEmptyStateHintTextBlock.Text = hasCase
                         ? "يمكنك إضافة ملفات من زر «📎 إضافة مرفق» بالأعلى أو سحبها وإفلاتها هنا مباشرة."
                         : string.Empty;
@@ -1663,8 +1667,8 @@ namespace CustomerIssuesManager
                 else
                 {
                     CorrespondencesEmptyStateTitleTextBlock.Text = hasCase
-                        ? "لا توجد مراسلات لهذه المشكلة حالياً"
-                        : "اختر مشكلة من القائمة لعرض مراسلاتها";
+                        ? "لا توجد مراسلات لهذه الشكوى حالياً"
+                        : "اختر شكوى من القائمة لعرض مراسلاتها";
                     CorrespondencesEmptyStateHintTextBlock.Text = hasCase
                         ? "يمكنك إضافة مراسلة جديدة برقم سنوي تلقائي من زر «✉ إضافة مراسلة» بالأعلى."
                         : string.Empty;
@@ -1681,8 +1685,8 @@ namespace CustomerIssuesManager
                 else
                 {
                     AuditLogEmptyStateTitleTextBlock.Text = hasCase
-                        ? "لا توجد حركات مسجلة في سجل التدقيق لهذه المشكلة"
-                        : "اختر مشكلة من القائمة لعرض سجل التدقيق";
+                        ? "لا توجد حركات مسجلة في سجل التدقيق لهذه الشكوى"
+                        : "اختر شكوى من القائمة لعرض سجل التدقيق";
                     AuditLogEmptyStateHintTextBlock.Text = string.Empty;
                     AuditLogEmptyStatePanel.Visibility = Visibility.Visible;
                 }
@@ -1761,7 +1765,7 @@ namespace CustomerIssuesManager
 
                 if (freshCase == null)
                 {
-                    _notificationService.ShowWarning("المشكلة المحددة لم تعد موجودة في قاعدة البيانات.");
+                    _notificationService.ShowWarning("الشكوى المحددة لم تعد موجودة في قاعدة البيانات.");
                     await RefreshCasesPreservingFiltersAsync(StatusReady);
                     return;
                 }
@@ -1845,7 +1849,7 @@ namespace CustomerIssuesManager
             }
             catch (Exception ex)
             {
-                _notificationService.ShowError("خطأ في تحميل بيانات المشكلة", ex.Message);
+                _notificationService.ShowError("خطأ في تحميل بيانات الشكوى", ex.Message);
             }
         }
 
@@ -2031,7 +2035,7 @@ namespace CustomerIssuesManager
                 ViewSubscriberProfileButton.IsEnabled = hasSubNumber;
                 ViewSubscriberProfileButton.ToolTip = hasSubNumber
                     ? "عرض ملف المشترك وسجل جميع شكاواه"
-                    : "اختر مشكلة تحتوي على رقم مشترك لعرض ملف المشترك وسجل شكاواه";
+                    : "اختر شكوى تحتوي على رقم مشترك لعرض ملف المشترك وسجل شكاواه";
             }
             if (PhoneTextBox != null) PhoneTextBox.IsEnabled = hasSavedCase;
             if (AddressTextBox != null) AddressTextBox.IsEnabled = hasSavedCase;
@@ -2051,22 +2055,22 @@ namespace CustomerIssuesManager
             {
                 SaveButton.IsEnabled = hasSavedCase;
                 SaveButton.ToolTip = hasSavedCase
-                    ? "حفظ التغييرات على المشكلة المحددة (Ctrl+S)"
-                    : "اختر مشكلة من القائمة أولاً لتعديلها وحفظ التغييرات";
+                    ? "حفظ التغييرات على الشكوى المحددة (Ctrl+S)"
+                    : "اختر شكوى من القائمة أولاً لتعديلها وحفظ التغييرات";
             }
             if (PrintButton != null)
             {
                 PrintButton.IsEnabled = hasSavedCase;
                 PrintButton.ToolTip = hasSavedCase
-                    ? "معاينة وطباعة تقرير المشكلة المحددة"
-                    : "اختر مشكلة من القائمة أولاً لطباعة تقريرها";
+                    ? "معاينة وطباعة تقرير الشكوى المحددة"
+                    : "اختر شكوى من القائمة أولاً لطباعة تقريرها";
             }
             if (ExportSingleCasePdfButton != null)
             {
                 ExportSingleCasePdfButton.IsEnabled = hasSavedCase;
                 ExportSingleCasePdfButton.ToolTip = hasSavedCase
-                    ? "تصدير تقرير المشكلة المحددة بصيغة PDF"
-                    : "اختر مشكلة من القائمة أولاً لتصدير تقريرها PDF";
+                    ? "تصدير تقرير الشكوى المحددة بصيغة PDF"
+                    : "اختر شكوى من القائمة أولاً لتصدير تقريرها PDF";
             }
             if (PrintCaseMenuItem != null) PrintCaseMenuItem.IsEnabled = hasSavedCase;
             if (ExportSingleCasePdfMenuItem != null) ExportSingleCasePdfMenuItem.IsEnabled = hasSavedCase;
@@ -2077,22 +2081,22 @@ namespace CustomerIssuesManager
             {
                 AttachButton.IsEnabled = hasSavedCase;
                 AttachButton.ToolTip = hasSavedCase
-                    ? "إرفاق ملف أو عدة ملفات بالمشكلة المحددة (أو اسحب الملفات وأفلتها بالأسفل)"
-                    : "اختر مشكلة من القائمة أولاً لإضافة مرفقات";
+                    ? "إرفاق ملف أو عدة ملفات بالشكوى المحددة (أو اسحب الملفات وأفلتها بالأسفل)"
+                    : "اختر شكوى من القائمة أولاً لإضافة مرفقات";
             }
             if (OpenCaseFolderButton != null)
             {
                 OpenCaseFolderButton.IsEnabled = hasSavedCase;
                 OpenCaseFolderButton.ToolTip = hasSavedCase
-                    ? "فتح مجلد مرفقات القضية المحددة على الجهاز"
-                    : "اختر مشكلة من القائمة أولاً لفتح مجلد مرفقاتها";
+                    ? "فتح مجلد مرفقات الشكوى المحددة على الجهاز"
+                    : "اختر شكوى من القائمة أولاً لفتح مجلد مرفقاتها";
             }
             if (BackupAttachmentsZipButton != null)
             {
                 BackupAttachmentsZipButton.IsEnabled = hasSavedCase;
                 BackupAttachmentsZipButton.ToolTip = hasSavedCase
-                    ? "حفظ جميع مرفقات هذه القضية في ملف مضغوط ZIP"
-                    : "اختر مشكلة من القائمة أولاً لعمل نسخة مضغوطة من مرفقاتها";
+                    ? "حفظ جميع مرفقات هذه الشكوى في ملف مضغوط ZIP"
+                    : "اختر شكوى من القائمة أولاً لعمل نسخة مضغوطة من مرفقاتها";
             }
             if (OpenAttachmentFileButton != null)
             {
@@ -2119,14 +2123,14 @@ namespace CustomerIssuesManager
             {
                 MoveAttachmentButton.IsEnabled = hasAttachmentSelection;
                 MoveAttachmentButton.ToolTip = hasAttachmentSelection
-                    ? "نقل المرفق المحدد إلى قضية أخرى مع تحديث سجل التدقيق"
-                    : "اختر مرفقاً من الجدول لنقله إلى قضية أخرى";
+                    ? "نقل المرفق المحدد إلى شكوى أخرى مع تحديث سجل التدقيق"
+                    : "اختر مرفقاً من الجدول لنقله إلى شكوى أخرى";
             }
             if (DeleteAttachmentButton != null)
             {
                 DeleteAttachmentButton.IsEnabled = hasAttachmentSelection;
                 DeleteAttachmentButton.ToolTip = hasAttachmentSelection
-                    ? "حذف المرفق المحدد من المشكلة"
+                    ? "حذف المرفق المحدد من الشكوى"
                     : "اختر مرفقاً من الجدول لحذفه";
             }
 
@@ -2136,7 +2140,7 @@ namespace CustomerIssuesManager
                 AddCorrespondenceButton.IsEnabled = hasSavedCase;
                 AddCorrespondenceButton.ToolTip = hasSavedCase
                     ? "إضافة مراسلة جديدة برقم سنوي تلقائي"
-                    : "اختر مشكلة من القائمة أولاً لإضافة مراسلة";
+                    : "اختر شكوى من القائمة أولاً لإضافة مراسلة";
             }
             if (EditCorrespondenceButton != null)
             {
@@ -2156,8 +2160,8 @@ namespace CustomerIssuesManager
             {
                 ExportCaseCorrespondencesPdfButton.IsEnabled = hasSavedCase;
                 ExportCaseCorrespondencesPdfButton.ToolTip = hasSavedCase
-                    ? "تصدير مراسلات هذه المشكلة بصيغة PDF"
-                    : "اختر مشكلة من القائمة أولاً لتصدير مراسلاتها PDF";
+                    ? "تصدير مراسلات هذه الشكوى بصيغة PDF"
+                    : "اختر شكوى من القائمة أولاً لتصدير مراسلاتها PDF";
             }
 
             // Audit log tab button
@@ -2255,7 +2259,7 @@ namespace CustomerIssuesManager
             {
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    _notificationService.ShowDatabaseError("تحميل بيانات المشكلة المرتبطة", ex);
+                    _notificationService.ShowDatabaseError("تحميل بيانات الشكوى المرتبطة", ex);
                 });
             }
             finally
@@ -2410,7 +2414,11 @@ namespace CustomerIssuesManager
             {
                 CaseNumberTextBox.Text = string.Empty;
             }
-            CustomerNameLabel.Text = "اختر مشكلة من القائمة";
+            if (FormValidationSummaryBanner != null)
+            {
+                FormValidationSummaryBanner.Visibility = Visibility.Collapsed;
+            }
+            CustomerNameLabel.Text = "اختر شكوى من القائمة";
             SolvedByLabel.Text = "";
             
             ClearCaseChildGrids();
@@ -2551,7 +2559,7 @@ namespace CustomerIssuesManager
 
             if (_selectedCase == null)
             {
-                _notificationService.ShowWarning("لا توجد مشكلة محددة للحفظ");
+                _notificationService.ShowWarning("لا توجد شكوى محددة للحفظ");
                 return false;
             }
 
@@ -2794,7 +2802,7 @@ namespace CustomerIssuesManager
                         if (reloadNow)
                         {
                             await RefreshCaseDataAsync();
-                            _notificationService.ShowInfo("تم تحديث بيانات المشكلة بأحدث نسخة من قاعدة البيانات.");
+                            _notificationService.ShowInfo("تم تحديث بيانات الشكوى بأحدث نسخة من قاعدة البيانات.");
                         }
                     }
                     catch (Exception ex)
@@ -2821,20 +2829,28 @@ namespace CustomerIssuesManager
         {
             var errors = new List<string>();
             bool isValid = true;
+            System.Windows.Controls.Control? firstInvalidControl = null;
+
+            void RecordInvalid(System.Windows.Controls.Control control, string message)
+            {
+                firstInvalidControl ??= control;
+                errors.Add(message);
+                isValid = false;
+            }
 
             // 1. Customer Name (required)
             if (!ValidationHelper.ValidateRequiredField(CustomerNameTextBox, "اسم العميل"))
             {
-                errors.Add("• اسم العميل مطلوب");
-                isValid = false;
+                RecordInvalid(CustomerNameTextBox, "• اسم العميل مطلوب");
             }
 
             // 2. Title (optional, max length)
             var candidateTitle = TitleTextBox.Text?.Trim();
             if (!string.IsNullOrEmpty(candidateTitle) && candidateTitle.Length > CaseService.MaxCaseTitleLength)
             {
-                errors.Add($"• عنوان القضية لا يمكن أن يزيد عن {CaseService.MaxCaseTitleLength} حرف");
-                isValid = false;
+                var titleError = $"موضوع الشكوى لا يمكن أن يزيد عن {CaseService.MaxCaseTitleLength} حرفاً";
+                ValidationHelper.SetFieldError(TitleTextBox, titleError);
+                RecordInvalid(TitleTextBox, $"• {titleError}");
             }
             else
             {
@@ -2852,8 +2868,7 @@ namespace CustomerIssuesManager
             }
             else if (!ValidationHelper.ValidateSubscriberNumber(SubscriberNumberTextBox, isRequired: false))
             {
-                errors.Add($"• رقم المشترك مش كامل أو غير صحيح (لازم يكون 14 رقم بالصيغة: {SubscriberNumberFormatter.ExampleFormat})");
-                isValid = false;
+                RecordInvalid(SubscriberNumberTextBox, $"• رقم المشترك غير مكتمل أو غير صحيح (يجب أن يتكون من 14 رقماً بالصيغة: {SubscriberNumberFormatter.ExampleFormat})");
             }
 
             // 4. Phone (optional; unchanged legacy preserved; otherwise 7-15 digits)
@@ -2863,34 +2878,29 @@ namespace CustomerIssuesManager
             }
             else if (!ValidationHelper.ValidatePhoneNumber(PhoneTextBox, isRequired: false))
             {
-                errors.Add("• رقم الهاتف غير صحيح (لازم يكون من 7 إلى 15 رقم بدون حروف)");
-                isValid = false;
+                RecordInvalid(PhoneTextBox, "• رقم الهاتف غير صحيح (يجب أن يتكون من 7 إلى 15 رقماً دون حروف)");
             }
 
             // 5. Problem Description (required)
-            if (!ValidationHelper.ValidateRequiredField(ProblemDescriptionTextBox, "وصف المشكلة"))
+            if (!ValidationHelper.ValidateRequiredField(ProblemDescriptionTextBox, "وصف الشكوى"))
             {
-                errors.Add("• وصف المشكلة مطلوب");
-                isValid = false;
+                RecordInvalid(ProblemDescriptionTextBox, "• وصف الشكوى مطلوب");
             }
 
             // 6. Category, Status, Priority (required)
-            if (!ValidationHelper.ValidateRequiredComboBox(CategoryComboBox, "تصنيف المشكلة"))
+            if (!ValidationHelper.ValidateRequiredComboBox(CategoryComboBox, "تصنيف الشكوى"))
             {
-                errors.Add("• تصنيف المشكلة مطلوب");
-                isValid = false;
+                RecordInvalid(CategoryComboBox, "• تصنيف الشكوى مطلوب");
             }
 
-            if (!ValidationHelper.ValidateRequiredComboBox(StatusComboBox, "حالة المشكلة"))
+            if (!ValidationHelper.ValidateRequiredComboBox(StatusComboBox, "حالة الشكوى"))
             {
-                errors.Add("• حالة المشكلة مطلوبة");
-                isValid = false;
+                RecordInvalid(StatusComboBox, "• حالة الشكوى مطلوبة");
             }
 
             if (!ValidationHelper.ValidateRequiredComboBox(PriorityComboBox, "الأولوية"))
             {
-                errors.Add("• أولوية المشكلة مطلوبة");
-                isValid = false;
+                RecordInvalid(PriorityComboBox, "• أولوية الشكوى مطلوبة");
             }
 
             // 7. Last Meter Reading (optional non-negative numeric)
@@ -2901,8 +2911,7 @@ namespace CustomerIssuesManager
             else if (!ValidationHelper.ValidateMeterReading(LastMeterReadingTextBox) ||
                      !ValidationHelper.TryParseNonNegativeDecimal(LastMeterReadingTextBox.Text, out _))
             {
-                errors.Add("• قيمة آخر قراءة للعداد غير صحيحة (يرجى إدخال رقم غير سالب)");
-                isValid = false;
+                RecordInvalid(LastMeterReadingTextBox, "• قيمة آخر قراءة للعداد غير صحيحة (يرجى إدخال رقم غير سالب)");
             }
 
             // 8. Debt Amount (optional non-negative numeric)
@@ -2913,8 +2922,7 @@ namespace CustomerIssuesManager
             else if (!ValidationHelper.ValidateDebtAmount(DebtAmountTextBox) ||
                      !ValidationHelper.TryParseNonNegativeDecimal(DebtAmountTextBox.Text, out _))
             {
-                errors.Add("• مبلغ المديونية غير صحيح (يرجى إدخال رقم موجب أو صفر)");
-                isValid = false;
+                RecordInvalid(DebtAmountTextBox, "• مبلغ المديونية غير صحيح (يرجى إدخال رقم غير سالب)");
             }
 
             // 9. Received Date (required & not future; preserve untouched legacy null/date)
@@ -2928,8 +2936,7 @@ namespace CustomerIssuesManager
                 _originalSelectedReceivedDate,
                 out var receivedDateError))
             {
-                errors.Add($"• {receivedDateError ?? "تاريخ الاستلام غير صالح"}");
-                isValid = false;
+                RecordInvalid(ReceivedDatePicker, $"• {receivedDateError ?? "تاريخ الاستلام غير صالح"}");
             }
 
             // 10. Last Reading Date (optional & not future; preserve untouched legacy date)
@@ -2939,14 +2946,28 @@ namespace CustomerIssuesManager
                 _originalSelectedLastReadingDate,
                 out var lastReadingDateError))
             {
-                errors.Add($"• {lastReadingDateError ?? "تاريخ آخر قراءة غير صالح"}");
-                isValid = false;
+                RecordInvalid(LastReadingDatePicker, $"• {lastReadingDateError ?? "تاريخ آخر قراءة غير صالح"}");
             }
 
-            // Show validation summary if there are errors
+            // Show inline validation banner & focus first invalid control (no blocking popup as sole cue)
             if (!isValid)
             {
-                ValidationHelper.ShowValidationSummary(errors);
+                if (CaseDetailsTabControl != null && CaseDetailsTabControl.Items.Count > 0)
+                {
+                    CaseDetailsTabControl.SelectedIndex = 0;
+                }
+
+                if (FormValidationSummaryBanner != null && FormValidationSummaryTextBlock != null)
+                {
+                    FormValidationSummaryTextBlock.Text = $"يرجى تصحيح الحقول المحددة بالأسفل ({errors.Count} خطأ) ثم إعادة المحاولة.";
+                    FormValidationSummaryBanner.Visibility = Visibility.Visible;
+                }
+
+                ValidationHelper.FocusFirstInvalidControl(firstInvalidControl);
+            }
+            else if (FormValidationSummaryBanner != null)
+            {
+                FormValidationSummaryBanner.Visibility = Visibility.Collapsed;
             }
 
             return isValid;
@@ -3004,7 +3025,7 @@ namespace CustomerIssuesManager
             ProblemDescriptionTextBox.TextChanged += (s, e) =>
             {
                 if (_isLoadingCase) return;
-                ValidationHelper.ValidateRequiredField(ProblemDescriptionTextBox, "وصف المشكلة");
+                ValidationHelper.ValidateRequiredField(ProblemDescriptionTextBox, "وصف الشكوى");
                 MarkUnsavedChanges();
             };
 
@@ -3140,9 +3161,9 @@ namespace CustomerIssuesManager
                 var targetCase = _selectedCase;
                 var confirmed = ArabicConfirmDialog.Confirm(
                     this,
-                    "تأكيد نقل المشكلة إلى سلة المحذوفات",
-                    $"هل تريد نقل المشكلة رقم '{CaseNumberHelper.GetDisplayNumber(targetCase)}' الخاصة بالعميل '{targetCase.CustomerName}' إلى سلة المحذوفات؟\n\n" +
-                    "• ستختفي المشكلة من القوائم النشطة والتقارير، مع الاحتفاظ بملفات مرفقاتها سليمة على الجهاز حتى يتم حذفها نهائياً.\n" +
+                    "تأكيد نقل الشكوى إلى سلة المحذوفات",
+                    $"هل تريد نقل الشكوى رقم '{CaseNumberHelper.GetDisplayNumber(targetCase)}' الخاصة بالعميل '{targetCase.CustomerName}' إلى سلة المحذوفات؟\n\n" +
+                    "• ستختفي الشكوى من القوائم النشطة والتقارير، مع الاحتفاظ بملفات مرفقاتها سليمة على الجهاز حتى يتم حذفها نهائياً.\n" +
                     "• يمكن لمدير النظام استرجاعها لاحقاً من سلة المحذوفات، ولن يُعاد استخدام رقم الشكوى أبداً.",
                     confirmButtonText: "نعم، نقل لسلة المحذوفات",
                     cancelButtonText: "إلغاء",
@@ -3169,14 +3190,14 @@ namespace CustomerIssuesManager
                             ClearCaseDisplay();
                             await RefreshCasesPreservingFiltersAsync(StatusDeleted);
                             await LoadPendingCorrespondencesCountAsync();
-                            _notificationService.ShowSuccess("تم نقل المشكلة إلى سلة المحذوفات بنجاح");
+                            _notificationService.ShowSuccess("تم نقل الشكوى إلى سلة المحذوفات بنجاح");
                         }
                         catch (Exception ex)
                         {
                             SetStatus(StatusReady);
-                            _notificationService.ShowDatabaseError("حذف المشكلة", ex);
+                            _notificationService.ShowDatabaseError("حذف الشكوى", ex);
                         }
-                    }, "جاري نقل المشكلة إلى سلة المحذوفات...");
+                    }, "جاري نقل الشكوى إلى سلة المحذوفات...");
                 }
             }
             finally
@@ -3682,8 +3703,39 @@ namespace CustomerIssuesManager
             ApplyCurrentFilters();
         }
 
+        private void UpdateQuickSearchPlaceholder()
+        {
+            if (QuickSearchPlaceholderTextBlock == null || QuickSearchBox == null)
+            {
+                return;
+            }
+
+            var hasText = !string.IsNullOrEmpty(QuickSearchBox.Text);
+            QuickSearchPlaceholderTextBlock.Visibility = hasText ? Visibility.Collapsed : Visibility.Visible;
+
+            var selectedType = GetComboBoxSelectedText(SearchTypeComboBox);
+            var includeFullText = FullTextSearchCheckBox?.IsChecked == true;
+
+            QuickSearchPlaceholderTextBlock.Text = selectedType switch
+            {
+                "رقم الشكوى" => "ابحث برقم الشكوى (مثال: 2026-01-0001)...",
+                "اسم العميل" => "ابحث باسم العميل...",
+                "موضوع الشكوى" or "عنوان القضية" => "ابحث في موضوع الشكوى...",
+                "رقم المشترك" => "ابحث برقم المشترك (بشرطات أو بدون)...",
+                CaseFilterHelper.PhoneSearchType => "ابحث برقم الهاتف...",
+                "التصنيف" => "ابحث باسم التصنيف...",
+                "حالة الشكوى" or "حالة المشكلة" => "ابحث بحالة الشكوى (جديدة، قيد التنفيذ...)...",
+                "الأولوية" => "ابحث بالأولوية (عاجلة، عالية، عادية، منخفضة)...",
+                "الموظف المسؤول" => "ابحث باسم الموظف المسؤول...",
+                _ when includeFullText => "ابحث أيضاً في وصف الشكوى والإجراءات وعنوان السكن...",
+                _ => "ابحث برقم الشكوى أو اسم العميل أو الموضوع أو رقم المشترك أو الهاتف..."
+            };
+        }
+
         private void QuickSearchBox_TextChanged(object sender, TextChangedEventArgs e)
         {
+            UpdateQuickSearchPlaceholder();
+
             if (_isUpdatingFilters || _isRestoringDatabase || _loadingService.IsLoading)
             {
                 _quickSearchDebounceTimer.Stop();
@@ -3732,7 +3784,7 @@ namespace CustomerIssuesManager
                 }
                 catch (Exception ex)
                 {
-                    _notificationService.ShowError("خطأ في فتح المشكلة", ex.Message);
+                    _notificationService.ShowError("خطأ في فتح الشكوى", ex.Message);
                 }
             }
             else if (displayed.Count > 1)
@@ -3788,6 +3840,7 @@ namespace CustomerIssuesManager
 
         private void FullTextSearchCheckBox_Changed(object sender, RoutedEventArgs e)
         {
+            UpdateQuickSearchPlaceholder();
             OnSidebarFilterChanged();
         }
 
@@ -4055,6 +4108,7 @@ namespace CustomerIssuesManager
 
         private void SearchTypeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            UpdateQuickSearchPlaceholder();
             OnSidebarFilterChanged();
         }
 
@@ -4122,7 +4176,7 @@ namespace CustomerIssuesManager
                 }
                 catch (Exception ex)
                 {
-                    _notificationService.ShowError("خطأ في تحميل بيانات المشكلة", ex.Message);
+                    _notificationService.ShowError("خطأ في تحميل بيانات الشكوى", ex.Message);
                 }
             }
         }
@@ -4136,7 +4190,7 @@ namespace CustomerIssuesManager
                 "رقم الشكوى" => source.OrderByDescending(c => c.CaseNumber ?? string.Empty, StringComparer.Ordinal).ThenByDescending(c => c.Id).ToList(),
                 "اسم العميل" => source.OrderBy(c => c.CustomerName).ToList(),
                 "رقم المشترك" => source.OrderBy(c => c.SubscriberNumber ?? "").ToList(),
-                "حالة المشكلة" => source.OrderBy(c => c.Status).ToList(),
+                "حالة الشكوى" or "حالة المشكلة" => source.OrderBy(c => c.Status).ToList(),
                 "الأولوية" => source.OrderBy(c => CasePriorities.GetSortOrder(c.Priority)).ThenByDescending(c => c.CreatedDate).ToList(),
                 "الموظف المسؤول" => source
                     .OrderBy(c => string.IsNullOrWhiteSpace(c.ResponsibleEmployee?.Name) ? 1 : 0)
@@ -4158,7 +4212,7 @@ namespace CustomerIssuesManager
                 "رقم الشكوى" => grouped.ThenByDescending(c => c.CaseNumber ?? string.Empty, StringComparer.Ordinal).ThenByDescending(c => c.Id).ToList(),
                 "اسم العميل" => grouped.ThenBy(c => c.CustomerName).ToList(),
                 "رقم المشترك" => grouped.ThenBy(c => c.SubscriberNumber ?? "").ToList(),
-                "حالة المشكلة" => grouped.ThenBy(c => c.Status).ToList(),
+                "حالة الشكوى" or "حالة المشكلة" => grouped.ThenBy(c => c.Status).ToList(),
                 "الأولوية" => grouped.ThenBy(c => CasePriorities.GetSortOrder(c.Priority)).ThenByDescending(c => c.CreatedDate).ToList(),
                 "الموظف المسؤول" => grouped
                     .ThenBy(c => string.IsNullOrWhiteSpace(c.ResponsibleEmployee?.Name) ? 1 : 0)
@@ -4207,7 +4261,7 @@ namespace CustomerIssuesManager
         {
             if (_selectedCase == null)
             {
-                _notificationService.ShowWarning("يرجى اختيار مشكلة للطباعة");
+                _notificationService.ShowWarning("يرجى اختيار شكوى للطباعة");
                 return;
             }
 
@@ -4220,7 +4274,7 @@ namespace CustomerIssuesManager
                 }
                 if (fullCase == null)
                 {
-                    _notificationService.ShowWarning("تعذر تحميل بيانات المشكلة المحددة للطباعة");
+                    _notificationService.ShowWarning("تعذر تحميل بيانات الشكوى المحددة للطباعة");
                     return;
                 }
 
@@ -4271,7 +4325,7 @@ namespace CustomerIssuesManager
 
             if (_selectedCase == null)
             {
-                _notificationService.ShowWarning("يرجى اختيار مشكلة لإضافة مرفق");
+                _notificationService.ShowWarning("يرجى اختيار شكوى لإضافة مرفق");
                 return;
             }
 
@@ -4327,7 +4381,7 @@ namespace CustomerIssuesManager
 
             if (_selectedCase == null)
             {
-                _notificationService.ShowWarning("يرجى اختيار مشكلة من القائمة أولاً قبل إفلات المرفقات");
+                _notificationService.ShowWarning("يرجى اختيار شكوى من القائمة أولاً قبل إفلات المرفقات");
                 return;
             }
 
@@ -4517,8 +4571,14 @@ namespace CustomerIssuesManager
 
         private async void DeleteAttachmentButton_Click(object sender, RoutedEventArgs e)
         {
+            if (_isDeletingAttachment)
+            {
+                return;
+            }
+
             if (AttachmentsDataGrid.SelectedItem is Attachment attachment)
             {
+                _isDeletingAttachment = true;
                 try
                 {
                     var fileManager = _serviceProvider.GetRequiredService<IFileManagerService>();
@@ -4526,7 +4586,7 @@ namespace CustomerIssuesManager
 
                     string confirmMessage = isManagedCopy
                         ? $"هل أنت متأكد من حذف المرفق '{attachment.FileName}'؟\nسيتم حذف السجل وحذف النسخة المحفوظة داخل مجلد مرفقات البرنامج."
-                        : $"هل أنت متأكد من حذف المرفق '{attachment.FileName}'؟\nسيتم حذف السجل من البرنامج فقط، والملف الأصلي هيفضل موجود في مكانه بدون حذف.";
+                        : $"هل أنت متأكد من حذف المرفق '{attachment.FileName}'؟\nسيتم حذف السجل من البرنامج فقط، وسيبقى الملف الأصلي في مكانه دون حذف.";
 
                     if (ArabicConfirmDialog.Confirm(
                         this,
@@ -4558,7 +4618,7 @@ namespace CustomerIssuesManager
                                     catch (Exception fileEx)
                                     {
                                         managedFileDeleteWarning =
-                                            $"تم حذف المرفق من سجل المشكلة، لكن تعذر مسح نسخة الملف من المجلد (ممكن يكون مفتوح في برنامج تاني).\n\nالتفاصيل: {fileEx.Message}";
+                                            $"تم حذف المرفق من سجل الشكوى، لكن تعذر حذف نسخة الملف من المجلد (قد يكون مفتوحاً في برنامج آخر).\n\nالتفاصيل: {fileEx.Message}";
                                     }
                                 }
 
@@ -4592,10 +4652,14 @@ namespace CustomerIssuesManager
                 catch (Exception ex)
                 {
                     WpfMessageBox.Show(
-                        $"حصل خطأ أثناء حذف المرفق:\n{ex.Message}",
+                        $"حدث خطأ أثناء حذف المرفق:\n{ex.Message}",
                         "خطأ في حذف المرفق",
                         MessageBoxButton.OK,
                         MessageBoxImage.Error);
+                }
+                finally
+                {
+                    _isDeletingAttachment = false;
                 }
             }
             else
@@ -4609,7 +4673,7 @@ namespace CustomerIssuesManager
             if (_selectedCase == null || _selectedCase.Id <= 0)
             {
                 WpfMessageBox.Show(
-                    "يرجى اختيار قضية محفوظة أولاً لفتح مجلد المرفقات الخاص بها.",
+                    "يرجى اختيار شكوى محفوظة أولاً لفتح مجلد المرفقات الخاص بها.",
                     "تنبيه",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
@@ -4622,8 +4686,8 @@ namespace CustomerIssuesManager
                 if (!fileManager.TryOpenCaseFolder(_selectedCase.Id, out var errorMessage))
                 {
                     WpfMessageBox.Show(
-                        errorMessage ?? "مجلد مرفقات القضية غير موجود حالياً على الجهاز.",
-                        "مجلد القضية غير موجود",
+                        errorMessage ?? "مجلد مرفقات الشكوى غير موجود حالياً على الجهاز.",
+                        "مجلد الشكوى غير موجود",
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning);
                 }
@@ -4631,7 +4695,7 @@ namespace CustomerIssuesManager
             catch (Exception ex)
             {
                 WpfMessageBox.Show(
-                    $"تعذر فتح مجلد القضية:\n{ex.Message}",
+                    $"تعذر فتح مجلد الشكوى:\n{ex.Message}",
                     "خطأ في فتح المجلد",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
@@ -4643,7 +4707,7 @@ namespace CustomerIssuesManager
             if (_selectedCase == null || _selectedCase.Id <= 0)
             {
                 WpfMessageBox.Show(
-                    "يرجى اختيار قضية محفوظة أولاً لنقل أحد مرفقاتها.",
+                    "يرجى اختيار شكوى محفوظة أولاً لنقل أحد مرفقاتها.",
                     "تنبيه",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
@@ -4653,7 +4717,7 @@ namespace CustomerIssuesManager
             if (AttachmentsDataGrid.SelectedItem is not Attachment attachment)
             {
                 WpfMessageBox.Show(
-                    "يرجى اختيار مرفق من الجدول أولاً لنقله إلى قضية أخرى.",
+                    "يرجى اختيار مرفق من الجدول أولاً لنقله إلى شكوى أخرى.",
                     "تنبيه",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
@@ -4689,10 +4753,10 @@ namespace CustomerIssuesManager
                     var targetCase = moveDialog.SelectedTargetCase;
                     await RefreshCaseDataAsync();
                     UpdateOpenCaseFolderButtonState();
-                    SetStatus($"تم نقل المرفق إلى القضية رقم {targetCase.Id}");
+                    SetStatus($"تم نقل المرفق إلى الشكوى رقم {targetCase.Id}");
                     _notificationService.ShowSuccess(
                         "تم نقل المرفق بنجاح",
-                        $"تم نقل المرفق '{attachment.FileName}' إلى القضية رقم {targetCase.Id} ({targetCase.CustomerName}).");
+                        $"تم نقل المرفق '{attachment.FileName}' إلى الشكوى رقم {targetCase.Id} ({targetCase.CustomerName}).");
                 }
             }
             catch (Exception ex)
@@ -4710,7 +4774,7 @@ namespace CustomerIssuesManager
             if (_selectedCase == null || _selectedCase.Id <= 0)
             {
                 WpfMessageBox.Show(
-                    "يرجى اختيار قضية محفوظة أولاً لعمل نسخة مضغوطة لمرفقاتها.",
+                    "يرجى اختيار شكوى محفوظة أولاً لعمل نسخة مضغوطة لمرفقاتها.",
                     "تنبيه",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
@@ -4803,10 +4867,10 @@ namespace CustomerIssuesManager
                     var targetCase = detailsWindow.MovedToCase;
                     await RefreshCaseDataAsync();
                     UpdateOpenCaseFolderButtonState();
-                    SetStatus($"تم نقل المرفق إلى القضية رقم {targetCase.Id}");
+                    SetStatus($"تم نقل المرفق إلى الشكوى رقم {targetCase.Id}");
                     _notificationService.ShowSuccess(
                         "تم نقل المرفق بنجاح",
-                        $"تم نقل المرفق '{attachment.FileName}' إلى القضية رقم {targetCase.Id} ({targetCase.CustomerName}).");
+                        $"تم نقل المرفق '{attachment.FileName}' إلى الشكوى رقم {targetCase.Id} ({targetCase.CustomerName}).");
                 }
             }
             catch (Exception ex)
@@ -4827,7 +4891,7 @@ namespace CustomerIssuesManager
         {
             if (_selectedCase == null)
             {
-                _notificationService.ShowWarning("يرجى اختيار مشكلة لإضافة مراسلة");
+                _notificationService.ShowWarning("يرجى اختيار شكوى لإضافة مراسلة");
                 return;
             }
 
@@ -4912,7 +4976,7 @@ namespace CustomerIssuesManager
                 if (showSelectionWarning)
                 {
                     WpfMessageBox.Show(
-                        "يرجى اختيار مشكلة أولاً قبل تعديل المراسلة.",
+                        "يرجى اختيار شكوى أولاً قبل تعديل المراسلة.",
                         "تنبيه",
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning);
@@ -5011,8 +5075,14 @@ namespace CustomerIssuesManager
 
         private async void DeleteCorrespondenceButton_Click(object sender, RoutedEventArgs e)
         {
+            if (_isDeletingCorrespondence)
+            {
+                return;
+            }
+
             if (CorrespondencesDataGrid.SelectedItem is Correspondence correspondence)
             {
+                _isDeletingCorrespondence = true;
                 try
                 {
                     if (ArabicConfirmDialog.Confirm(
@@ -5051,6 +5121,10 @@ namespace CustomerIssuesManager
                 {
                     _notificationService.ShowDatabaseError("حذف المراسلة", ex);
                 }
+                finally
+                {
+                    _isDeletingCorrespondence = false;
+                }
             }
             else
             {
@@ -5072,7 +5146,7 @@ namespace CustomerIssuesManager
             }
             catch (Exception ex)
             {
-                _notificationService.ShowError("فشل في فتح نافذة جميع المشاكل", ex.Message, "تأكد من أن النافذة متاحة وحاول مرة أخرى");
+                _notificationService.ShowError("فشل في فتح نافذة جميع الشكاوى", ex.Message, "تأكد من أن النافذة متاحة وحاول مرة أخرى");
             }
         }
 
@@ -5301,7 +5375,7 @@ namespace CustomerIssuesManager
                 var filteredCases = GetCurrentlyDisplayedCases();
                 if (filteredCases.Count == 0)
                 {
-                    _notificationService.ShowWarning("لا توجد مشاكل معروضة حالياً للتصدير");
+                    _notificationService.ShowWarning("لا توجد شكاوى معروضة حالياً للتصدير");
                     return;
                 }
 
@@ -5372,7 +5446,7 @@ namespace CustomerIssuesManager
 
                 if (progressDialog.IsCompleted)
                 {
-                    _notificationService.ShowSuccess($"تم تصدير {filteredCases.Count} مشكلة بنجاح إلى {filePath}");
+                    _notificationService.ShowSuccess($"تم تصدير {filteredCases.Count} شكوى بنجاح إلى {filePath}");
                 }
             }
             catch (Exception ex)
@@ -5440,10 +5514,10 @@ namespace CustomerIssuesManager
 
             if (_activeQuickFilterChip == QuickFilterChipMode.Active)
             {
-                parts.Add("النطاق السريع: المشاكل النشطة");
+                parts.Add("النطاق السريع: الشكاوى النشطة");
             }
 
-            return parts.Count > 0 ? string.Join(" | ", parts) : "جميع المشاكل";
+            return parts.Count > 0 ? string.Join(" | ", parts) : "جميع الشكاوى";
         }
 
         private static string EnsurePdfExtension(string filePath)
@@ -5457,7 +5531,7 @@ namespace CustomerIssuesManager
         {
             if (_selectedCase == null)
             {
-                _notificationService.ShowWarning("يرجى اختيار مشكلة أولاً لتصديرها بصيغة PDF");
+                _notificationService.ShowWarning("يرجى اختيار شكوى أولاً لتصديرها بصيغة PDF");
                 return;
             }
 
@@ -5479,7 +5553,7 @@ namespace CustomerIssuesManager
 
                 if (fullCase == null)
                 {
-                    _notificationService.ShowWarning("تعذر تحميل بيانات المشكلة المحددة لتصديرها إلى PDF");
+                    _notificationService.ShowWarning("تعذر تحميل بيانات الشكوى المحددة لتصديرها إلى PDF");
                     return;
                 }
 
@@ -5550,7 +5624,7 @@ namespace CustomerIssuesManager
                 var filteredCases = GetCurrentlyDisplayedCases();
                 if (filteredCases.Count == 0)
                 {
-                    _notificationService.ShowWarning("لا توجد مشاكل معروضة حالياً لتصديرها إلى PDF");
+                    _notificationService.ShowWarning("لا توجد شكاوى معروضة حالياً لتصديرها إلى PDF");
                     return;
                 }
 
@@ -5558,11 +5632,11 @@ namespace CustomerIssuesManager
 
                 var saveFileDialog = new Microsoft.Win32.SaveFileDialog
                 {
-                    Title = "حفظ تقرير ملخص المشاكل المفلترة بصيغة PDF",
+                    Title = "حفظ تقرير ملخص الشكاوى المفلترة بصيغة PDF",
                     Filter = "ملف PDF (*.pdf)|*.pdf",
                     DefaultExt = ".pdf",
                     AddExtension = true,
-                    FileName = $"تقرير_ملخص_المشاكل_{DateTime.Now:yyyyMMdd_HHmmss}"
+                    FileName = $"تقرير_ملخص_الشكاوى_{DateTime.Now:yyyyMMdd_HHmmss}"
                 };
 
                 if (saveFileDialog.ShowDialog(this) != true)
@@ -5581,28 +5655,28 @@ namespace CustomerIssuesManager
                         await pdfService.GenerateFilteredCasesSummaryReportAsync(
                             filteredCases,
                             filePath,
-                            reportTitle: "تقرير ملخص المشاكل المفلترة",
+                            reportTitle: "تقرير ملخص الشكاوى المفلترة",
                             filterSummary: filterSummary);
                         await _caseService.LogSystemAuditAsync(
                             actionType: "تصدير بيانات",
-                            actionDescription: $"تم تصدير ملخص المشاكل المعروضة ({filteredCases.Count} مشكلة) بصيغة PDF",
+                            actionDescription: $"تم تصدير ملخص الشكاوى المعروضة ({filteredCases.Count} شكوى) بصيغة PDF",
                             newValues: new
                             {
                                 ExportType = "PDF",
                                 RowCount = filteredCases.Count,
-                                Scope = string.IsNullOrWhiteSpace(filterSummary) ? "المشاكل المعروضة" : filterSummary,
+                                Scope = string.IsNullOrWhiteSpace(filterSummary) ? "الشكاوى المعروضة" : filterSummary,
                                 FileName = Path.GetFileName(filePath)
                             },
                             actorId: App.CurrentUser?.Id);
                         _notificationService.ShowSuccess(
                             "تم تصدير تقرير PDF بنجاح",
-                            $"تم تصدير {filteredCases.Count} مشكلة إلى:\n{filePath}");
+                            $"تم تصدير {filteredCases.Count} شكوى إلى:\n{filePath}");
                     }
                     finally
                     {
                         SetStatus(StatusReady);
                     }
-                }, "جاري إنشاء تقرير ملخص المشاكل بصيغة PDF...");
+                }, "جاري إنشاء تقرير ملخص الشكاوى بصيغة PDF...");
             }
             catch (IOException)
             {
@@ -5615,7 +5689,7 @@ namespace CustomerIssuesManager
             catch (Exception ex)
             {
                 SetStatus(StatusReady);
-                _notificationService.ShowFileError("تصدير ملخص المشاكل بصيغة PDF", ex);
+                _notificationService.ShowFileError("تصدير ملخص الشكاوى بصيغة PDF", ex);
             }
         }
 
@@ -5623,7 +5697,7 @@ namespace CustomerIssuesManager
         {
             if (_selectedCase == null)
             {
-                _notificationService.ShowWarning("يرجى اختيار مشكلة أولاً لتصدير مراسلاتها بصيغة PDF");
+                _notificationService.ShowWarning("يرجى اختيار شكوى أولاً لتصدير مراسلاتها بصيغة PDF");
                 return;
             }
 
@@ -5646,7 +5720,7 @@ namespace CustomerIssuesManager
                 var correspondences = fullCase?.Correspondences?.ToList() ?? new List<Correspondence>();
                 if (correspondences.Count == 0)
                 {
-                    _notificationService.ShowWarning("لا توجد مراسلات مسجلة لهذه المشكلة لتصديرها إلى PDF");
+                    _notificationService.ShowWarning("لا توجد مراسلات مسجلة لهذه الشكوى لتصديرها إلى PDF");
                     return;
                 }
 
@@ -5827,7 +5901,7 @@ namespace CustomerIssuesManager
                 var displayedCases = GetCurrentlyDisplayedCases();
                 if (displayedCases.Count == 0)
                 {
-                    _notificationService.ShowWarning("لا توجد مشاكل معروضة حالياً للطباعة");
+                    _notificationService.ShowWarning("لا توجد شكاوى معروضة حالياً للطباعة");
                     return;
                 }
 
@@ -5840,7 +5914,7 @@ namespace CustomerIssuesManager
             }
             catch (Exception ex)
             {
-                _notificationService.ShowError("فشل في طباعة قائمة المشاكل", ex.Message, "تأكد من إعدادات الطباعة وحاول مرة أخرى");
+                _notificationService.ShowError("فشل في طباعة قائمة الشكاوى", ex.Message, "تأكد من إعدادات الطباعة وحاول مرة أخرى");
             }
         }
 
@@ -5856,7 +5930,7 @@ namespace CustomerIssuesManager
                 }
                 catch (Exception ex)
                 {
-                    _notificationService.ShowError("خطأ في تحميل بيانات المشكلة", ex.Message);
+                    _notificationService.ShowError("خطأ في تحميل بيانات الشكوى", ex.Message);
                 }
             }
         }
@@ -5870,12 +5944,12 @@ namespace CustomerIssuesManager
                     await SwitchToCaseAsync(caseId);
                     if (_selectedCase?.Id == caseId)
                     {
-                        _notificationService.ShowInfo("تم عرض تفاصيل المشكلة");
+                        _notificationService.ShowInfo("تم عرض تفاصيل الشكوى");
                     }
                 }
                 catch (Exception ex)
                 {
-                    _notificationService.ShowError("خطأ في عرض تفاصيل المشكلة", ex.Message);
+                    _notificationService.ShowError("خطأ في عرض تفاصيل الشكوى", ex.Message);
                 }
             }
         }
@@ -5965,7 +6039,7 @@ namespace CustomerIssuesManager
                 var choice = ArabicConfirmDialog.ShowThreeChoice(
                     this,
                     "تغييرات غير محفوظة",
-                    "في تعديلات مش محفوظة على المشكلة الحالية.\nعايز تحفظ التغييرات قبل الإغلاق؟",
+                    "توجد تعديلات غير محفوظة على الشكوى الحالية.\nهل ترغب في حفظ التغييرات قبل الإغلاق؟",
                     primaryButtonText: "حفظ التغييرات",
                     secondaryButtonText: "تجاهل والإغلاق",
                     cancelButtonText: "رجوع",

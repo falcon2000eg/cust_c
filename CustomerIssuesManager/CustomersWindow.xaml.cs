@@ -212,9 +212,11 @@ public partial class CustomersWindow : Window
         FormHeaderTextBlock.Text = "➕ إضافة مشترك جديد";
         SaveCustomerButton.Content = "💾 حفظ المشترك";
         CustomerNameTextBox.Text = string.Empty;
+        ValidationHelper.ClearValidationError(CustomerNameTextBox);
         SubscriberNumberInputHelper.SetTextWithoutMasking(SubscriberNumberTextBox, string.Empty);
         ValidationHelper.ClearValidationError(SubscriberNumberTextBox);
         PhoneTextBox.Text = string.Empty;
+        ValidationHelper.ClearValidationError(PhoneTextBox);
         AddressTextBox.Text = string.Empty;
         NotesTextBox.Text = string.Empty;
         CustomersDataGrid.SelectedItem = null;
@@ -228,9 +230,11 @@ public partial class CustomersWindow : Window
         FormHeaderTextBlock.Text = "✏ تعديل بيانات المشترك";
         SaveCustomerButton.Content = "💾 حفظ التعديلات";
         CustomerNameTextBox.Text = item.CustomerName;
+        ValidationHelper.ClearValidationError(CustomerNameTextBox);
         SubscriberNumberInputHelper.SetTextWithoutMasking(SubscriberNumberTextBox, item.SubscriberNumber);
         ValidationHelper.ClearValidationError(SubscriberNumberTextBox);
         PhoneTextBox.Text = item.Phone ?? string.Empty;
+        ValidationHelper.ClearValidationError(PhoneTextBox);
         AddressTextBox.Text = item.Address ?? string.Empty;
         NotesTextBox.Text = item.Notes ?? string.Empty;
     }
@@ -311,42 +315,47 @@ public partial class CustomersWindow : Window
         }
 
         var name = CustomerNameTextBox.Text?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(name))
+        System.Windows.Controls.Control? firstInvalid = null;
+
+        if (!ValidationHelper.ValidateRequiredField(CustomerNameTextBox, "اسم المشترك"))
         {
-            WpfMessageBox.Show("يرجى إدخال اسم المشترك.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
-            CustomerNameTextBox.Focus();
-            return;
+            firstInvalid ??= CustomerNameTextBox;
         }
 
         var rawSub = SubscriberNumberTextBox.Text?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(rawSub))
-        {
-            WpfMessageBox.Show("يرجى إدخال رقم المشترك.", "بيانات ناقصة", MessageBoxButton.OK, MessageBoxImage.Warning);
-            SubscriberNumberTextBox.Focus();
-            return;
-        }
-
         bool isUnchangedLegacy = _editingCustomerId.HasValue &&
                                  SubscriberNumberInputHelper.IsUnchangedLegacyValue(SubscriberNumberTextBox, _editingOriginalSubscriberNumber);
 
-        string subToSave;
+        string subToSave = string.Empty;
         if (isUnchangedLegacy)
         {
+            ValidationHelper.ClearValidationError(SubscriberNumberTextBox);
             subToSave = _editingOriginalSubscriberNumber!;
+        }
+        else if (string.IsNullOrWhiteSpace(rawSub))
+        {
+            ValidationHelper.ValidateRequiredField(SubscriberNumberTextBox, "رقم المشترك");
+            firstInvalid ??= SubscriberNumberTextBox;
         }
         else if (SubscriberNumberFormatter.TryFormat(rawSub, out var canonical))
         {
+            ValidationHelper.ClearValidationError(SubscriberNumberTextBox);
             subToSave = canonical;
         }
         else
         {
             ValidationHelper.ValidateSubscriberNumber(SubscriberNumberTextBox, isRequired: true);
-            WpfMessageBox.Show(
-                $"رقم المشترك غير مكتمل أو غير صحيح. يجب أن يكون 14 رقماً بالصيغة:\n{SubscriberNumberFormatter.ExampleFormat}",
-                "رقم مشترك غير صالح",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
-            SubscriberNumberTextBox.Focus();
+            firstInvalid ??= SubscriberNumberTextBox;
+        }
+
+        if (!ValidationHelper.ValidatePhoneNumber(PhoneTextBox, isRequired: false))
+        {
+            firstInvalid ??= PhoneTextBox;
+        }
+
+        if (firstInvalid != null)
+        {
+            ValidationHelper.FocusFirstInvalidControl(firstInvalid);
             return;
         }
 
@@ -418,21 +427,12 @@ public partial class CustomersWindow : Window
             return;
         }
 
-        if (CustomersDataGrid.SelectedItem is not CustomerListItem selected)
+        if (_isSaving || _isLoading)
         {
             return;
         }
 
-        var confirmed = ArabicConfirmDialog.Confirm(
-            this,
-            "تأكيد حذف ملف المشترك",
-            $"هل أنت متأكد من حذف ملف المشترك «{selected.CustomerName}» ({SubscriberNumberFormatter.FormatForDisplay(selected.SubscriberNumber)}) من سجل المشتركين؟\n\nلن يتم حذف أي شكوى مرتبطة به (عدد الشكاوى: {selected.TotalCasesCount})، وستبقى جميع الشكاوى محفوظة كما هي.",
-            confirmButtonText: "نعم، حذف المشترك",
-            cancelButtonText: "إلغاء",
-            tone: ArabicConfirmTone.Danger,
-            isDestructive: true);
-
-        if (!confirmed)
+        if (CustomersDataGrid.SelectedItem is not CustomerListItem selected)
         {
             return;
         }
@@ -441,6 +441,20 @@ public partial class CustomersWindow : Window
         UpdateActionButtonsState();
         try
         {
+            var confirmed = ArabicConfirmDialog.Confirm(
+                this,
+                "تأكيد حذف ملف المشترك",
+                $"هل أنت متأكد من حذف ملف المشترك «{selected.CustomerName}» ({SubscriberNumberFormatter.FormatForDisplay(selected.SubscriberNumber)}) من سجل المشتركين؟\n\nلن يتم حذف أي شكوى مرتبطة به (عدد الشكاوى: {selected.TotalCasesCount})، وستبقى جميع الشكاوى محفوظة كما هي.",
+                confirmButtonText: "نعم، حذف المشترك",
+                cancelButtonText: "إلغاء",
+                tone: ArabicConfirmTone.Danger,
+                isDestructive: true);
+
+            if (!confirmed)
+            {
+                return;
+            }
+
             var currentUserId = _currentUserSession?.CurrentUserId ?? App.CurrentUser?.Id;
             using (BusyScope.Enter(DeleteCustomerButton, SaveCustomerButton, RefreshButton))
             {

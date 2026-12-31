@@ -113,7 +113,7 @@ namespace CustomerIssuesManager
             {
                 CurrentUserNameLabel.Text = user != null
                     ? $"👤 {user.Name}"
-                    : "نظام إدارة مشاكل العملاء";
+                    : "نظام إدارة شكاوى العملاء";
             }
 
             if (CurrentUserRoleBadgeTextBlock != null)
@@ -131,39 +131,39 @@ namespace CustomerIssuesManager
             }
 
             var adminVisibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
-            if (AdminActionsGroupBorder != null)
+            if (AdminMenuSeparator != null)
             {
-                AdminActionsGroupBorder.Visibility = adminVisibility;
+                AdminMenuSeparator.Visibility = adminVisibility;
             }
 
-            if (OpenEmployeesButton != null)
+            if (OpenEmployeesMenuItem != null)
             {
-                OpenEmployeesButton.Visibility = adminVisibility;
-                OpenEmployeesButton.IsEnabled = isAdmin;
+                OpenEmployeesMenuItem.Visibility = adminVisibility;
+                OpenEmployeesMenuItem.IsEnabled = isAdmin;
             }
 
-            if (OpenCategoriesButton != null)
+            if (OpenCategoriesMenuItem != null)
             {
-                OpenCategoriesButton.Visibility = adminVisibility;
-                OpenCategoriesButton.IsEnabled = isAdmin;
+                OpenCategoriesMenuItem.Visibility = adminVisibility;
+                OpenCategoriesMenuItem.IsEnabled = isAdmin;
             }
 
-            if (OpenAuditLogButton != null)
+            if (OpenAuditLogMenuItem != null)
             {
-                OpenAuditLogButton.Visibility = adminVisibility;
-                OpenAuditLogButton.IsEnabled = isAdmin;
+                OpenAuditLogMenuItem.Visibility = adminVisibility;
+                OpenAuditLogMenuItem.IsEnabled = isAdmin;
             }
 
-            if (OpenRecycleBinButton != null)
+            if (OpenRecycleBinMenuItem != null)
             {
-                OpenRecycleBinButton.Visibility = adminVisibility;
-                OpenRecycleBinButton.IsEnabled = isAdmin;
+                OpenRecycleBinMenuItem.Visibility = adminVisibility;
+                OpenRecycleBinMenuItem.IsEnabled = isAdmin;
             }
 
-            if (OpenSettingsButton != null)
+            if (OpenSettingsMenuItem != null)
             {
-                OpenSettingsButton.Visibility = adminVisibility;
-                OpenSettingsButton.IsEnabled = isAdmin;
+                OpenSettingsMenuItem.Visibility = adminVisibility;
+                OpenSettingsMenuItem.IsEnabled = isAdmin;
             }
 
             if (BackupWarningOpenSettingsButton != null)
@@ -385,14 +385,14 @@ namespace CustomerIssuesManager
                     catch (Exception ex)
                     {
                         System.Diagnostics.Debug.WriteLine($"Error updating ActiveCasesDataGrid: {ex.Message}");
-                        _notificationService?.ShowError($"خطأ في تحديث قائمة المشاكل النشطة: {ex.Message}");
+                        _notificationService?.ShowError($"خطأ في تحديث قائمة الشكاوى النشطة: {ex.Message}");
                     }
                 });
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"LoadActiveCases error: {ex.Message}");
-                _notificationService?.ShowError($"خطأ في تحميل المشاكل النشطة: {ex.Message}");
+                _notificationService?.ShowError($"خطأ في تحميل الشكاوى النشطة: {ex.Message}");
             }
         }
 
@@ -531,7 +531,7 @@ namespace CustomerIssuesManager
             }
             catch (Exception ex)
             {
-                _notificationService?.ShowNotification($"خطأ في فتح إدارة المشاكل: {ex.Message}", NotificationType.Error);
+                _notificationService?.ShowNotification($"خطأ في فتح إدارة الشكاوى: {ex.Message}", NotificationType.Error);
             }
             finally
             {
@@ -682,7 +682,7 @@ namespace CustomerIssuesManager
             OpenActiveCaseSubscriberProfileButton.IsEnabled = hasSubscriber;
             OpenActiveCaseSubscriberProfileButton.ToolTip = hasSubscriber
                 ? "عرض ملف المشترك وتاريخ جميع شكاواه"
-                : "اختر مشكلة تحتوي على رقم مشترك لعرض ملف المشترك وسجل شكاواه";
+                : "اختر شكوى تحتوي على رقم مشترك لعرض ملف المشترك وسجل شكاواه";
         }
 
         private async void OpenActiveCaseSubscriberProfile_Click(object sender, RoutedEventArgs e)
@@ -747,7 +747,7 @@ namespace CustomerIssuesManager
 
                 var saveFileDialog = new Microsoft.Win32.SaveFileDialog
                 {
-                    Title = "تصدير تقرير عمر الحالات النشطة (Excel)",
+                    Title = "تصدير تقرير عمر الشكاوى النشطة (Excel)",
                     Filter = "ملف Excel (*.xlsx)|*.xlsx",
                     DefaultExt = ".xlsx",
                     AddExtension = true,
@@ -766,7 +766,7 @@ namespace CustomerIssuesManager
                 }
 
                 var progressDialog = new ExportProgressDialog(
-                    "📊 تصدير تقرير عمر الحالات النشطة",
+                    "📊 تصدير تقرير عمر الشكاوى النشطة",
                     (progress, token) => _caseService.ExportAgingReportToExcelAsync(stats, activeCases, filePath, progress, token))
                 {
                     Owner = this
@@ -783,7 +783,7 @@ namespace CustomerIssuesManager
                 if (progressDialog.ExportException != null)
                 {
                     WpfMessageBox.Show(
-                        $"تعذر تصدير تقرير عمر الحالات:\n{progressDialog.ExportException.Message}",
+                        $"تعذر تصدير تقرير عمر الشكاوى:\n{progressDialog.ExportException.Message}",
                         "خطأ في التصدير",
                         MessageBoxButton.OK,
                         MessageBoxImage.Error);
@@ -792,13 +792,13 @@ namespace CustomerIssuesManager
 
                 if (progressDialog.IsCompleted)
                 {
-                    _notificationService?.ShowNotification($"تم تصدير تقرير عمر الحالات ({activeCases.Count} حالة نشطة) بنجاح", NotificationType.Success);
+                    _notificationService?.ShowNotification($"تم تصدير تقرير عمر الشكاوى ({activeCases.Count} شكوى نشطة) بنجاح", NotificationType.Success);
                 }
             }
             catch (Exception ex)
             {
                 WpfMessageBox.Show(
-                    $"تعذر تصدير تقرير عمر الحالات:\n{ex.Message}",
+                    $"تعذر تصدير تقرير عمر الشكاوى:\n{ex.Message}",
                     "خطأ في التصدير",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
@@ -852,8 +852,8 @@ namespace CustomerIssuesManager
                 if (fullCase == null)
                 {
                     WpfMessageBox.Show(
-                        "المشكلة دي مش موجودة حالياً في قاعدة البيانات، ممكن تكون اتحذفت.",
-                        "المشكلة غير موجودة",
+                        "هذه الشكوى غير موجودة حالياً في قاعدة البيانات، قد تكون حُذفت.",
+                        "الشكوى غير موجودة",
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning);
                     using (BusyScope.Enter(RefreshButton))
@@ -887,7 +887,7 @@ namespace CustomerIssuesManager
                         await LoadActiveCases();
                         await LoadPendingCorrespondencesCountAsync();
                     }
-                    _notificationService?.ShowNotification("تم تحديث بيانات لوحة التحكم بعد تعديل المشكلة", NotificationType.Success);
+                    _notificationService?.ShowNotification("تم تحديث بيانات لوحة التحكم بعد تعديل الشكوى", NotificationType.Success);
                 }
             }
             finally
@@ -1134,8 +1134,8 @@ namespace CustomerIssuesManager
                 if (fullCase == null)
                 {
                     WpfMessageBox.Show(
-                        "المشكلة دي مش موجودة حالياً في قاعدة البيانات، ممكن تكون اتحذفت.",
-                        "المشكلة غير موجودة",
+                        "هذه الشكوى غير موجودة حالياً في قاعدة البيانات، قد تكون حُذفت.",
+                        "الشكوى غير موجودة",
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning);
                     using (BusyScope.Enter(RefreshButton))
@@ -1163,14 +1163,14 @@ namespace CustomerIssuesManager
                         await LoadActiveCases();
                         await LoadPendingCorrespondencesCountAsync();
                     }
-                    _notificationService?.ShowNotification("تم تحديث بيانات لوحة التحكم بعد تعديل المشكلة", NotificationType.Success);
+                    _notificationService?.ShowNotification("تم تحديث بيانات لوحة التحكم بعد تعديل الشكوى", NotificationType.Success);
                 }
             }
             catch (Exception ex)
             {
                 WpfMessageBox.Show(
-                    $"حصل خطأ أثناء فتح تفاصيل المشكلة:\n{ex.Message}",
-                    "خطأ في فتح المشكلة",
+                    $"حدث خطأ أثناء فتح تفاصيل الشكوى:\n{ex.Message}",
+                    "خطأ في فتح الشكوى",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
             }
@@ -1308,7 +1308,7 @@ namespace CustomerIssuesManager
         {
             if (ActiveCasesDataGrid?.SelectedItem is not Case selectedCase)
             {
-                _notificationService?.ShowWarning("يرجى اختيار مشكلة من جدول المشاكل النشطة أولاً لتصديرها بصيغة PDF");
+                _notificationService?.ShowWarning("يرجى اختيار شكوى من جدول الشكاوى النشطة أولاً لتصديرها بصيغة PDF");
                 return;
             }
 
@@ -1322,11 +1322,11 @@ namespace CustomerIssuesManager
 
                 var saveFileDialog = new Microsoft.Win32.SaveFileDialog
                 {
-                    Title = "حفظ تقرير الحالة بصيغة PDF",
+                    Title = "حفظ تقرير الشكوى بصيغة PDF",
                     Filter = "ملف PDF (*.pdf)|*.pdf",
                     DefaultExt = ".pdf",
                     AddExtension = true,
-                    FileName = $"تقرير_حالة_{fullCase.Id}_{DateTime.Now:yyyyMMdd_HHmmss}"
+                    FileName = $"تقرير_شكوى_{fullCase.Id}_{DateTime.Now:yyyyMMdd_HHmmss}"
                 };
 
                 if (saveFileDialog.ShowDialog(this) != true)
@@ -1341,12 +1341,12 @@ namespace CustomerIssuesManager
                     await _pdfReportService.GenerateSingleCaseReportAsync(fullCase, filePath);
                     await _caseService.LogSystemAuditAsync(
                         actionType: "تصدير بيانات",
-                        actionDescription: $"تم تصدير تقرير الحالة رقم {CaseNumberHelper.GetDisplayNumber(fullCase)} بصيغة PDF",
+                        actionDescription: $"تم تصدير تقرير الشكوى رقم {CaseNumberHelper.GetDisplayNumber(fullCase)} بصيغة PDF",
                         newValues: new
                         {
                             ExportType = "PDF",
                             RowCount = 1,
-                            Scope = $"حالة واحدة ({CaseNumberHelper.GetDisplayNumber(fullCase)})",
+                            Scope = $"شكوى واحدة ({CaseNumberHelper.GetDisplayNumber(fullCase)})",
                             FileName = Path.GetFileName(filePath)
                         },
                         caseId: fullCase.Id,
@@ -1354,18 +1354,18 @@ namespace CustomerIssuesManager
                 }
                 _notificationService?.ShowSuccess(
                     "تم تصدير تقرير PDF بنجاح",
-                    $"تم حفظ تقرير الحالة رقم {fullCase.Id} في:\n{filePath}");
+                    $"تم حفظ تقرير الشكوى رقم {CaseNumberHelper.GetDisplayNumber(fullCase)} في:\n{filePath}");
             }
             catch (IOException)
             {
                 _notificationService?.ShowError(
                     "تعذر حفظ ملف PDF",
-                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، برجاء إغلاقه والمحاولة مرة أخرى.",
+                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، يرجى إغلاقه والمحاولة مرة أخرى.",
                     "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
             }
             catch (Exception ex)
             {
-                _notificationService?.ShowFileError("تصدير تقرير الحالة بصيغة PDF", ex);
+                _notificationService?.ShowFileError("تصدير تقرير الشكوى بصيغة PDF", ex);
             }
         }
 
@@ -1375,17 +1375,17 @@ namespace CustomerIssuesManager
             var displayedCases = ActiveCasesDataGrid?.Items.OfType<Case>().ToList() ?? new List<Case>();
             if (displayedCases.Count == 0)
             {
-                _notificationService?.ShowWarning("لا توجد مشاكل نشطة معروضة حالياً لتصديرها إلى PDF");
+                _notificationService?.ShowWarning("لا توجد شكاوى نشطة معروضة حالياً لتصديرها إلى PDF");
                 return;
             }
 
             var saveFileDialog = new Microsoft.Win32.SaveFileDialog
             {
-                Title = "حفظ تقرير المشاكل النشطة بصيغة PDF",
+                Title = "حفظ تقرير الشكاوى النشطة بصيغة PDF",
                 Filter = "ملف PDF (*.pdf)|*.pdf",
                 DefaultExt = ".pdf",
                 AddExtension = true,
-                FileName = $"تقرير_المشاكل_النشطة_{DateTime.Now:yyyyMMdd_HHmmss}"
+                FileName = $"تقرير_الشكاوى_النشطة_{DateTime.Now:yyyyMMdd_HHmmss}"
             };
 
             if (saveFileDialog.ShowDialog(this) != true)
@@ -1401,34 +1401,34 @@ namespace CustomerIssuesManager
                     await _pdfReportService.GenerateFilteredCasesSummaryReportAsync(
                         displayedCases,
                         filePath,
-                        reportTitle: "تقرير ملخص المشاكل النشطة",
-                        filterSummary: "المشاكل النشطة (غير محلولة وغير مغلقة)");
+                        reportTitle: "تقرير ملخص الشكاوى النشطة",
+                        filterSummary: "الشكاوى النشطة (غير محلولة وغير مغلقة)");
                     await _caseService.LogSystemAuditAsync(
                         actionType: "تصدير بيانات",
-                        actionDescription: $"تم تصدير تقرير المشاكل النشطة ({displayedCases.Count} مشكلة) بصيغة PDF",
+                        actionDescription: $"تم تصدير تقرير الشكاوى النشطة ({displayedCases.Count} شكوى) بصيغة PDF",
                         newValues: new
                         {
                             ExportType = "PDF",
                             RowCount = displayedCases.Count,
-                            Scope = "المشاكل النشطة",
+                            Scope = "الشكاوى النشطة",
                             FileName = Path.GetFileName(filePath)
                         },
                         actorId: App.CurrentUser?.Id);
                 }
                 _notificationService?.ShowSuccess(
                     "تم تصدير تقرير PDF بنجاح",
-                    $"تم تصدير {displayedCases.Count} مشكلة إلى:\n{filePath}");
+                    $"تم تصدير {displayedCases.Count} شكوى إلى:\n{filePath}");
             }
             catch (IOException)
             {
                 _notificationService?.ShowError(
                     "تعذر حفظ ملف PDF",
-                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، برجاء إغلاقه والمحاولة مرة أخرى.",
+                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، يرجى إغلاقه والمحاولة مرة أخرى.",
                     "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
             }
             catch (Exception ex)
             {
-                _notificationService?.ShowFileError("تصدير تقرير المشاكل النشطة بصيغة PDF", ex);
+                _notificationService?.ShowFileError("تصدير تقرير الشكاوى النشطة بصيغة PDF", ex);
             }
         }
 
@@ -1503,10 +1503,10 @@ namespace CustomerIssuesManager
         {
             var helpMessage = @"دليل استخدام النظام:
 
-            1. إدارة المشاكل: عرض وإدارة جميع مشاكل العملاء
-            2. البحث المتقدم: البحث في المشاكل بمعايير متعددة
+1. إدارة الشكاوى: عرض وإدارة جميع شكاوى العملاء
+2. البحث المتقدم: البحث في الشكاوى بمعايير متعددة
 3. إدارة الموظفين: إضافة وتعديل وحذف الموظفين
-4. الإعدادات: تكوين النظام والنسخ الاحتياطية
+4. الإعدادات: تكوين النظام والنسخ الاحتياطي
 
 للحصول على مساعدة إضافية، يرجى التواصل مع مدير النظام.";
 
@@ -1517,12 +1517,12 @@ namespace CustomerIssuesManager
         {
             var currentYear = DateTime.Now.Year.ToString(CultureInfo.InvariantCulture);
             var version = AppVersionHelper.GetDisplayVersion();
-            var aboutMessage = $@"نظام إدارة مشاكل العملاء
+            var aboutMessage = $@"نظام إدارة شكاوى العملاء
 الإصدار: {version}
 المطور: مصطفى اسماعيل
 التاريخ: {currentYear}
 
-هذا النظام مصمم لإدارة مشاكل العملاء وتتبعها بكفاءة.";
+هذا النظام مصمم لإدارة شكاوى العملاء وتتبعها بكفاءة.";
 
             WpfMessageBox.Show(aboutMessage, "حول النظام", MessageBoxButton.OK, MessageBoxImage.Information);
         }

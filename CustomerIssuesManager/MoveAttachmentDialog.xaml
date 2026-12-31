@@ -1,7 +1,7 @@
 <Window x:Class="CustomerIssuesManager.MoveAttachmentDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="نقل مرفق لقضية أخرى"
+        Title="نقل مرفق لشكوى أخرى"
         Width="780"
         Height="560"
         MinWidth="600"
@@ -24,8 +24,8 @@
         <!-- Header -->
         <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="18,12">
             <StackPanel>
-                <TextBlock Text="↪ نقل المرفق إلى قضية أخرى" Style="{StaticResource PageHeaderTextStyle}"/>
-                <TextBlock Text="اختر القضية المستهدفة من القائمة بالأسفل (يمكنك البحث برقم القضية أو اسم العميل أو رقم المشترك)"
+                <TextBlock Text="↪ نقل المرفق إلى شكوى أخرى" Style="{StaticResource PageHeaderTextStyle}"/>
+                <TextBlock Text="اختر الشكوى المستهدفة من القائمة بالأسفل (يمكنك البحث برقم الشكوى أو اسم العميل أو رقم المشترك)"
                            Style="{StaticResource HeaderSubtitleTextStyle}"
                            TextWrapping="Wrap"
                            Margin="0,3,0,0"/>
@@ -61,7 +61,7 @@
                            Margin="0,2"/>
 
                 <TextBlock Grid.Row="1" Grid.Column="0"
-                           Text="القضية الحالية:"
+                           Text="الشكوى الحالية:"
                            FontWeight="Bold"
                            Foreground="{StaticResource TextMutedBrush}"
                            Margin="0,2,8,2"/>
@@ -93,7 +93,7 @@
             </Grid.ColumnDefinitions>
 
             <TextBlock Grid.Column="0"
-                       Text="بحث في القضايا:"
+                       Text="بحث في الشكاوى:"
                        FontWeight="SemiBold"
                        Foreground="{StaticResource TextPrimaryBrush}"
                        VerticalAlignment="Center"
@@ -111,7 +111,7 @@
                     Style="{StaticResource SecondaryButtonStyle}"
                     Padding="12,6"
                     Margin="8,0,0,0"
-                    ToolTip="مسح نص البحث وعرض جميع القضايا المتاحة"
+                    ToolTip="مسح نص البحث وعرض جميع الشكاوى المتاحة"
                     Click="ClearSearchButton_Click"/>
         </Grid>
 
@@ -140,10 +140,10 @@
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16">
                     <TextBlock Text="🔎" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
                     <TextBlock x:Name="EmptyStateTitleTextBlock"
-                               Text="لا توجد قضايا متاحة للنقل"
+                               Text="لا توجد شكاوى متاحة للنقل"
                                Style="{StaticResource EmptyStateTitleStyle}"/>
                     <TextBlock x:Name="EmptyStateHintTextBlock"
-                               Text="جرّب تغيير نص البحث أو التأكد من وجود قضايا أخرى غير القضية الحالية."
+                               Text="جرّب تغيير نص البحث أو التأكد من وجود شكاوى أخرى غير الشكوى الحالية."
                                Style="{StaticResource EmptyStateHintStyle}"/>
                 </StackPanel>
             </Border>
@@ -163,7 +163,7 @@
 
                 <TextBlock Grid.Column="0"
                            x:Name="CountTextBlock"
-                           Text="جاري تحميل القضايا..."
+                           Text="جاري تحميل الشكاوى..."
                            Style="{StaticResource MutedTextStyle}"
                            FontWeight="SemiBold"
                            VerticalAlignment="Center"/>
@@ -176,7 +176,7 @@
                             IsEnabled="False"
                             MinWidth="120"
                             Margin="0,2,8,2"
-                            ToolTip="تأكيد نقل المرفق إلى القضية المحددة (Enter)"
+                            ToolTip="تأكيد نقل المرفق إلى الشكوى المحددة (Enter)"
                             Click="MoveButton_Click"/>
                     <Button x:Name="CancelButton"
                             Content="إلغاء"

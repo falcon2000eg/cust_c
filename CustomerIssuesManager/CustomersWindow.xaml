@@ -1,6 +1,7 @@
 <Window x:Class="CustomerIssuesManager.CustomersWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:CustomerIssuesManager"
         Title="سجل المشتركين"
         Width="1060"
         Height="640"
@@ -62,7 +63,8 @@
                 <TextBox Grid.Column="0"
                          x:Name="SearchTextBox"
                          Style="{StaticResource AppSearchBoxStyle}"
-                         ToolTip="ابحث باسم المشترك أو رقم المشترك (بشرطات أو بدون) أو رقم الهاتف أو العنوان أو الملاحظات"
+                         AutomationProperties.Name="بحث في سجل المشتركين"
+                         ToolTip="ابحث باسم المشترك أو رقم المشترك (بشرطات أو بدون) أو رقم الهاتف أو عنوان السكن أو الملاحظات"
                          TextChanged="SearchTextBox_TextChanged"/>
 
                 <Button Grid.Column="1"
@@ -99,15 +101,32 @@
                           Style="{StaticResource AppDataGridStyle}"
                           HorizontalScrollBarVisibility="Auto"
                           VerticalScrollBarVisibility="Auto"
+                          AutomationProperties.Name="جدول سجل المشتركين"
                           SelectionChanged="CustomersDataGrid_SelectionChanged"
                           MouseDoubleClick="CustomersDataGrid_MouseDoubleClick">
+                    <DataGrid.RowDetailsTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource AppRowDetailsBorderStyle}">
+                                <StackPanel>
+                                    <TextBlock Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,3">
+                                        <Run Text="عنوان السكن: " FontWeight="Bold"/>
+                                        <Run Text="{Binding Address, TargetNullValue='—'}"/>
+                                    </TextBlock>
+                                    <TextBlock Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" FontSize="12">
+                                        <Run Text="ملاحظات: " FontWeight="Bold"/>
+                                        <Run Text="{Binding Notes, TargetNullValue='—'}"/>
+                                    </TextBlock>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </DataGrid.RowDetailsTemplate>
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="اسم المشترك" Binding="{Binding CustomerName}" Width="1.25*" MinWidth="130"/>
-                        <DataGridTextColumn Header="رقم المشترك" Binding="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}" Width="152" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                        <DataGridTextColumn Header="رقم الهاتف" Binding="{Binding Phone, TargetNullValue='—'}" Width="112" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                        <DataGridTextColumn Header="إجمالي الشكاوى" Binding="{Binding TotalCasesCount}" Width="92" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                        <DataGridTextColumn Header="مفتوحة" Binding="{Binding OpenCasesCount}" Width="68" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                        <DataGridTextColumn Header="آخر شكوى" Binding="{Binding LastCaseDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="96" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="اسم المشترك" Binding="{Binding CustomerName}" Width="1.25*" MinWidth="140" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="رقم المشترك" Binding="{Binding SubscriberNumber, Converter={StaticResource SubscriberNumberDisplayConverter}}" Width="158" MinWidth="152" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="رقم الهاتف" Binding="{Binding Phone, TargetNullValue='—'}" Width="118" MinWidth="112" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="إجمالي الشكاوى" Binding="{Binding TotalCasesCount}" Width="98" MinWidth="92" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="مفتوحة" Binding="{Binding OpenCasesCount}" Width="78" MinWidth="72" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="آخر شكوى" Binding="{Binding LastCaseDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="106" MinWidth="102" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                     </DataGrid.Columns>
                 </DataGrid>
 
@@ -150,53 +169,68 @@
                                     Click="NewCustomerModeButton_Click"/>
                         </Grid>
 
-                        <Label Content="اسم المشترك: *" Style="{StaticResource FieldLabelStyle}"/>
-                        <TextBox x:Name="CustomerNameTextBox" Height="32" Padding="6,4" MaxLength="200" Margin="0,0,0,8"/>
+                        <Label Content="اسم المشترك: *" Target="{Binding ElementName=CustomerNameTextBox}" Style="{StaticResource FieldLabelStyle}"/>
+                        <TextBox x:Name="CustomerNameTextBox" Height="32" Padding="6,4" MaxLength="200" TabIndex="0" Margin="0,0,0,4" AutomationProperties.Name="اسم المشترك" local:ValidationHelper.InlineErrorTarget="{Binding ElementName=CustomerNameErrorText}"/>
+                        <TextBlock x:Name="CustomerNameErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
 
-                        <Label Content="رقم المشترك: *" Style="{StaticResource FieldLabelStyle}"/>
+                        <Label Content="رقم المشترك: *" Target="{Binding ElementName=SubscriberNumberTextBox}" Style="{StaticResource FieldLabelStyle}"/>
                         <TextBox x:Name="SubscriberNumberTextBox"
                                  Height="32"
                                  Padding="6,4"
                                  MaxLength="64"
+                                 TabIndex="1"
                                  FlowDirection="LeftToRight"
                                  TextAlignment="Right"
+                                 AutomationProperties.Name="رقم المشترك"
                                  ToolTip="الصيغة القياسية: 01/09/15/15/01/01/00"
-                                 Margin="0,0,0,8"/>
+                                 local:ValidationHelper.InlineErrorTarget="{Binding ElementName=SubscriberNumberErrorText}"
+                                 Margin="0,0,0,4"/>
+                        <TextBlock x:Name="SubscriberNumberErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
 
-                        <Label Content="رقم الهاتف:" Style="{StaticResource MutedFieldLabelStyle}"/>
+                        <Label Content="رقم الهاتف:" Target="{Binding ElementName=PhoneTextBox}" Style="{StaticResource MutedFieldLabelStyle}"/>
                         <TextBox x:Name="PhoneTextBox"
                                  Height="32"
                                  Padding="6,4"
                                  MaxLength="50"
+                                 TabIndex="2"
                                  FlowDirection="LeftToRight"
                                  TextAlignment="Right"
-                                 Margin="0,0,0,8"/>
+                                 AutomationProperties.Name="رقم هاتف المشترك"
+                                 local:ValidationHelper.InlineErrorTarget="{Binding ElementName=PhoneErrorText}"
+                                 Margin="0,0,0,4"/>
+                        <TextBlock x:Name="PhoneErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
 
-                        <Label Content="العنوان:" Style="{StaticResource MutedFieldLabelStyle}"/>
+                        <Label Content="عنوان السكن:" Target="{Binding ElementName=AddressTextBox}" Style="{StaticResource MutedFieldLabelStyle}"/>
                         <TextBox x:Name="AddressTextBox"
                                  Height="56"
                                  Padding="6,4"
                                  MaxLength="500"
+                                 TabIndex="3"
                                  TextWrapping="Wrap"
                                  AcceptsReturn="True"
                                  VerticalScrollBarVisibility="Auto"
+                                 AutomationProperties.Name="عنوان السكن للمشترك"
                                  Margin="0,0,0,8"/>
 
-                        <Label Content="ملاحظات:" Style="{StaticResource MutedFieldLabelStyle}"/>
+                        <Label Content="ملاحظات:" Target="{Binding ElementName=NotesTextBox}" Style="{StaticResource MutedFieldLabelStyle}"/>
                         <TextBox x:Name="NotesTextBox"
                                  Height="64"
                                  Padding="6,4"
                                  MaxLength="1000"
+                                 TabIndex="4"
                                  TextWrapping="Wrap"
                                  AcceptsReturn="True"
                                  VerticalScrollBarVisibility="Auto"
+                                 AutomationProperties.Name="ملاحظات المشترك"
                                  Margin="0,0,0,12"/>
 
                         <Button x:Name="SaveCustomerButton"
                                 Content="💾 حفظ المشترك"
                                 Style="{StaticResource SuccessButtonStyle}"
                                 Height="36"
+                                TabIndex="5"
                                 Margin="0,0,0,8"
+                                AutomationProperties.Name="حفظ بيانات المشترك"
                                 ToolTip="حفظ بيانات المشترك"
                                 Click="SaveCustomerButton_Click"/>
 

@@ -29,7 +29,7 @@ namespace CustomerIssuesManager
             _statisticsToPrint = null;
             _generatedAt = DateTime.Now;
             _reportTitle = string.IsNullOrWhiteSpace(caseToPrint.CustomerName)
-                ? $"تقرير مشكلة رقم {caseToPrint.Id}"
+                ? $"تقرير شكوى رقم {caseToPrint.Id}"
                 : $"تقرير حالة العميل: {caseToPrint.CustomerName}";
 
             PreviewSubtitleTextBlock.Text = _reportTitle;
@@ -46,9 +46,9 @@ namespace CustomerIssuesManager
             _casesToPrint = casesToPrint?.ToList() ?? new List<Case>();
             _statisticsToPrint = null;
             _generatedAt = DateTime.Now;
-            _reportTitle = string.IsNullOrWhiteSpace(reportTitle) ? "تقرير قائمة المشاكل" : reportTitle.Trim();
+            _reportTitle = string.IsNullOrWhiteSpace(reportTitle) ? "تقرير قائمة الشكاوى" : reportTitle.Trim();
 
-            PreviewSubtitleTextBlock.Text = $"{_reportTitle} — عدد المشاكل: {_casesToPrint.Count}";
+            PreviewSubtitleTextBlock.Text = $"{_reportTitle} — عدد الشكاوى: {_casesToPrint.Count}";
             LoadPrintPreview();
         }
 
@@ -64,7 +64,7 @@ namespace CustomerIssuesManager
             _generatedAt = DateTime.Now;
             _reportTitle = string.IsNullOrWhiteSpace(reportTitle) ? "تقرير إحصائيات لوحة التحكم" : reportTitle.Trim();
 
-            PreviewSubtitleTextBlock.Text = $"{_reportTitle} — إجمالي المشاكل: {_statisticsToPrint.TotalCases}";
+            PreviewSubtitleTextBlock.Text = $"{_reportTitle} — إجمالي الشكاوى: {_statisticsToPrint.TotalCases}";
             LoadPrintPreview();
         }
 

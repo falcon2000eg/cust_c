@@ -100,23 +100,23 @@
                 </Grid.RowDefinitions>
 
                 <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,10,0">
-                    <TextBlock Text="الاسم الأساسي:" Style="{StaticResource MutedTextStyle}" FontWeight="SemiBold"/>
-                    <TextBox x:Name="EditCustomerNameTextBox" Height="30" Padding="6,3" Margin="0,3,0,0" MaxLength="200"/>
+                    <Label Content="الاسم الأساسي:" Target="{Binding ElementName=EditCustomerNameTextBox}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                    <TextBox x:Name="EditCustomerNameTextBox" Height="30" Padding="6,3" TabIndex="0" AutomationProperties.Name="الاسم الأساسي للمشترك" MaxLength="200"/>
                 </StackPanel>
 
                 <StackPanel Grid.Row="0" Grid.Column="1" Margin="0,0,10,0">
-                    <TextBlock Text="رقم الهاتف:" Style="{StaticResource MutedTextStyle}" FontWeight="SemiBold"/>
-                    <TextBox x:Name="EditPhoneTextBox" Height="30" Padding="6,3" Margin="0,3,0,0" FlowDirection="LeftToRight" TextAlignment="Right" MaxLength="50"/>
+                    <Label Content="رقم الهاتف:" Target="{Binding ElementName=EditPhoneTextBox}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                    <TextBox x:Name="EditPhoneTextBox" Height="30" Padding="6,3" TabIndex="1" AutomationProperties.Name="رقم هاتف المشترك" FlowDirection="LeftToRight" TextAlignment="Right" MaxLength="50"/>
                 </StackPanel>
 
                 <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,10,0">
-                    <TextBlock Text="العنوان:" Style="{StaticResource MutedTextStyle}" FontWeight="SemiBold"/>
-                    <TextBox x:Name="EditAddressTextBox" Height="30" Padding="6,3" Margin="0,3,0,0" MaxLength="500"/>
+                    <Label Content="عنوان السكن:" Target="{Binding ElementName=EditAddressTextBox}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                    <TextBox x:Name="EditAddressTextBox" Height="30" Padding="6,3" TabIndex="2" AutomationProperties.Name="عنوان سكن المشترك" MaxLength="500"/>
                 </StackPanel>
 
                 <StackPanel Grid.Row="0" Grid.Column="3">
-                    <TextBlock Text="ملاحظات:" Style="{StaticResource MutedTextStyle}" FontWeight="SemiBold"/>
-                    <TextBox x:Name="EditNotesTextBox" Height="30" Padding="6,3" Margin="0,3,0,0" MaxLength="1000"/>
+                    <Label Content="ملاحظات:" Target="{Binding ElementName=EditNotesTextBox}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                    <TextBox x:Name="EditNotesTextBox" Height="30" Padding="6,3" TabIndex="3" AutomationProperties.Name="ملاحظات المشترك" MaxLength="1000"/>
                 </StackPanel>
 
                 <TextBlock Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="4"
@@ -128,59 +128,128 @@
             </Grid>
         </Border>
 
-        <!-- Summary KPI Cards -->
-        <Grid Grid.Row="2" Margin="14,10,14,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-
-            <Border Grid.Column="0" Style="{StaticResource AppStatCardStyle}" Margin="0,0,6,0" Padding="10,8">
-                <StackPanel>
-                    <TextBlock Text="إجمالي الشكاوى" Style="{StaticResource MutedTextStyle}" FontSize="12"/>
-                    <TextBlock x:Name="TotalCasesValueText" Text="0" FontSize="20" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}"/>
+        <!-- Summary KPI Cards (2-Line Stat Blocks: Prominent Number Above, Clear Wrapped Label Underneath — #72) -->
+        <UniformGrid Grid.Row="2" Rows="1" Columns="6" Margin="14,10,14,0">
+            <Border Style="{StaticResource AppStatCardStyle}" Margin="0,0,4,0" Padding="8,10">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock x:Name="TotalCasesValueText"
+                               Text="0"
+                               FontSize="22"
+                               FontWeight="Bold"
+                               Foreground="{StaticResource PrimaryBrush}"
+                               HorizontalAlignment="Center"
+                               TextAlignment="Center"/>
+                    <TextBlock Text="إجمالي الشكاوى"
+                               Style="{StaticResource MutedTextStyle}"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               TextAlignment="Center"
+                               HorizontalAlignment="Center"
+                               Margin="0,4,0,0"/>
                 </StackPanel>
             </Border>
 
-            <Border Grid.Column="1" Style="{StaticResource AppStatCardStyle}" Margin="3,0,3,0" Padding="10,8">
-                <StackPanel>
-                    <TextBlock Text="مفتوحة / نشطة" Style="{StaticResource MutedTextStyle}" FontSize="12"/>
-                    <TextBlock x:Name="OpenCasesValueText" Text="0" FontSize="20" FontWeight="Bold" Foreground="{StaticResource WarningBrush}"/>
+            <Border Style="{StaticResource AppStatCardStyle}" Margin="4,0,4,0" Padding="8,10">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock x:Name="OpenCasesValueText"
+                               Text="0"
+                               FontSize="22"
+                               FontWeight="Bold"
+                               Foreground="{StaticResource WarningBrush}"
+                               HorizontalAlignment="Center"
+                               TextAlignment="Center"/>
+                    <TextBlock Text="مفتوحة / نشطة"
+                               Style="{StaticResource MutedTextStyle}"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               TextAlignment="Center"
+                               HorizontalAlignment="Center"
+                               Margin="0,4,0,0"/>
                 </StackPanel>
             </Border>
 
-            <Border Grid.Column="2" Style="{StaticResource AppStatCardStyle}" Margin="3,0,3,0" Padding="10,8">
-                <StackPanel>
-                    <TextBlock Text="تم حلها / مغلقة" Style="{StaticResource MutedTextStyle}" FontSize="12"/>
-                    <TextBlock x:Name="ClosedSolvedValueText" Text="0" FontSize="20" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}"/>
+            <Border Style="{StaticResource AppStatCardStyle}" Margin="4,0,4,0" Padding="8,10">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock x:Name="ClosedSolvedValueText"
+                               Text="0"
+                               FontSize="22"
+                               FontWeight="Bold"
+                               Foreground="{StaticResource SuccessBrush}"
+                               HorizontalAlignment="Center"
+                               TextAlignment="Center"/>
+                    <TextBlock Text="تم حلها / مغلقة"
+                               Style="{StaticResource MutedTextStyle}"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               TextAlignment="Center"
+                               HorizontalAlignment="Center"
+                               Margin="0,4,0,0"/>
                 </StackPanel>
             </Border>
 
-            <Border Grid.Column="3" Style="{StaticResource AppStatCardStyle}" Margin="3,0,3,0" Padding="10,8">
-                <StackPanel>
-                    <TextBlock Text="متأخرة (+سنة)" Style="{StaticResource MutedTextStyle}" FontSize="12"/>
-                    <TextBlock x:Name="OverdueCasesValueText" Text="0" FontSize="20" FontWeight="Bold" Foreground="{StaticResource DangerBrush}"/>
+            <Border Style="{StaticResource AppStatCardStyle}" Margin="4,0,4,0" Padding="8,10">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock x:Name="OverdueCasesValueText"
+                               Text="0"
+                               FontSize="22"
+                               FontWeight="Bold"
+                               Foreground="{StaticResource DangerBrush}"
+                               HorizontalAlignment="Center"
+                               TextAlignment="Center"/>
+                    <TextBlock Text="متأخرة (+سنة)"
+                               Style="{StaticResource MutedTextStyle}"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               TextAlignment="Center"
+                               HorizontalAlignment="Center"
+                               Margin="0,4,0,0"/>
                 </StackPanel>
             </Border>
 
-            <Border Grid.Column="4" Style="{StaticResource AppStatCardStyle}" Margin="3,0,3,0" Padding="10,8">
-                <StackPanel>
-                    <TextBlock Text="المراسلات (بانتظار رد)" Style="{StaticResource MutedTextStyle}" FontSize="12"/>
-                    <TextBlock x:Name="CorrespondencesValueText" Text="0" FontSize="18" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}"/>
+            <Border Style="{StaticResource AppStatCardStyle}" Margin="4,0,4,0" Padding="8,10">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock x:Name="CorrespondencesValueText"
+                               Text="0"
+                               FontSize="20"
+                               FontWeight="Bold"
+                               Foreground="{StaticResource PrimaryBrush}"
+                               HorizontalAlignment="Center"
+                               TextAlignment="Center"/>
+                    <TextBlock Text="المراسلات (بانتظار رد)"
+                               Style="{StaticResource MutedTextStyle}"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               TextAlignment="Center"
+                               HorizontalAlignment="Center"
+                               Margin="0,4,0,0"/>
                 </StackPanel>
             </Border>
 
-            <Border Grid.Column="5" Style="{StaticResource AppStatCardStyle}" Margin="6,0,0,0" Padding="10,8">
-                <StackPanel>
-                    <TextBlock Text="المرفقات" Style="{StaticResource MutedTextStyle}" FontSize="12"/>
-                    <TextBlock x:Name="AttachmentsValueText" Text="0" FontSize="20" FontWeight="Bold" Foreground="{StaticResource SecondaryBrush}"/>
+            <Border Style="{StaticResource AppStatCardStyle}" Margin="4,0,0,0" Padding="8,10">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock x:Name="AttachmentsValueText"
+                               Text="0"
+                               FontSize="22"
+                               FontWeight="Bold"
+                               Foreground="{StaticResource SecondaryBrush}"
+                               HorizontalAlignment="Center"
+                               TextAlignment="Center"/>
+                    <TextBlock Text="المرفقات"
+                               Style="{StaticResource MutedTextStyle}"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               TextAlignment="Center"
+                               HorizontalAlignment="Center"
+                               Margin="0,4,0,0"/>
                 </StackPanel>
             </Border>
-        </Grid>
+        </UniformGrid>
 
         <!-- Linked Cases Timeline -->
         <Grid Grid.Row="3" Margin="14,10,14,10">
@@ -210,19 +279,38 @@
                           Style="{StaticResource AppDataGridStyle}"
                           HorizontalScrollBarVisibility="Auto"
                           VerticalScrollBarVisibility="Auto"
+                          AutomationProperties.Name="جدول شكاوى المشترك"
                           SelectionChanged="CasesTimelineDataGrid_SelectionChanged"
                           MouseDoubleClick="CasesTimelineDataGrid_MouseDoubleClick">
+                    <DataGrid.RowDetailsTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource AppRowDetailsBorderStyle}">
+                                <StackPanel>
+                                    <TextBlock Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,3">
+                                        <Run Text="موضوع الشكوى: " FontWeight="Bold"/>
+                                        <Run Text="{Binding Title, TargetNullValue='—'}"/>
+                                    </TextBlock>
+                                    <TextBlock Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" FontSize="12">
+                                        <Run Text="التصنيف: " FontWeight="Bold"/>
+                                        <Run Text="{Binding CategoryName, TargetNullValue='—'}"/>
+                                        <Run Text="   •   المسؤول: " FontWeight="Bold"/>
+                                        <Run Text="{Binding ResponsibleEmployeeName, TargetNullValue='غير محدد'}"/>
+                                    </TextBlock>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </DataGrid.RowDetailsTemplate>
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="رقم الشكوى" Binding="{Binding CaseNumber}" Width="112" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                        <DataGridTextColumn Header="تاريخ الشكوى" Binding="{Binding EffectiveDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="96" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                        <DataGridTextColumn Header="عمر الشكوى" Binding="{Binding AgeLabel}" Width="115"/>
-                        <DataGridTextColumn Header="الحالة" Binding="{Binding Status}" Width="86"/>
-                        <DataGridTextColumn Header="الأولوية" Binding="{Binding Priority}" Width="72"/>
-                        <DataGridTextColumn Header="التصنيف" Binding="{Binding CategoryName}" Width="115"/>
-                        <DataGridTextColumn Header="عنوان القضية" Binding="{Binding Title, TargetNullValue='—'}" Width="1.2*" MinWidth="130"/>
-                        <DataGridTextColumn Header="المسؤول" Binding="{Binding ResponsibleEmployeeName, TargetNullValue='غير محدد'}" Width="105"/>
-                        <DataGridTextColumn Header="المراسلات" Binding="{Binding CorrespondencesCount}" Width="76" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
-                        <DataGridTextColumn Header="المرفقات" Binding="{Binding AttachmentsCount}" Width="72" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="رقم الشكوى" Binding="{Binding CaseNumber}" Width="116" MinWidth="112" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="تاريخ الشكوى" Binding="{Binding EffectiveDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="106" MinWidth="102" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="عمر الشكوى" Binding="{Binding AgeLabel}" Width="118" MinWidth="112"/>
+                        <DataGridTextColumn Header="الحالة" Binding="{Binding Status}" Width="92" MinWidth="88"/>
+                        <DataGridTextColumn Header="الأولوية" Binding="{Binding Priority}" Width="78" MinWidth="74"/>
+                        <DataGridTextColumn Header="التصنيف" Binding="{Binding CategoryName}" Width="120" MinWidth="112" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="موضوع الشكوى" Binding="{Binding Title, TargetNullValue='—'}" Width="1.2*" MinWidth="150" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="المسؤول" Binding="{Binding ResponsibleEmployeeName, TargetNullValue='غير محدد'}" Width="115" MinWidth="108" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="المراسلات" Binding="{Binding CorrespondencesCount}" Width="82" MinWidth="78" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="المرفقات" Binding="{Binding AttachmentsCount}" Width="78" MinWidth="74" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                     </DataGrid.Columns>
                 </DataGrid>
 

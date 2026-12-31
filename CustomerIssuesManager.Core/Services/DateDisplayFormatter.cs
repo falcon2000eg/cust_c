@@ -63,5 +63,58 @@ namespace CustomerIssuesManager.Core.Services
                 ? value!.Value.ToString(DateTimeWithSecondsFormat, CultureInfo.InvariantCulture)
                 : emptyFallback;
         }
+
+        private static readonly string[] UiDateInputFormats =
+        {
+            "yyyy/MM/dd",
+            "yyyy/M/d",
+            "yyyy-MM-dd",
+            "yyyy-M-d"
+        };
+
+        /// <summary>
+        /// Parses a user-entered UI date strictly in canonical Gregorian year-first formats
+        /// (<c>yyyy/MM/dd</c>, <c>yyyy/M/d</c>, <c>yyyy-MM-dd</c>, <c>yyyy-M-d</c>) using
+        /// <see cref="CultureInfo.InvariantCulture"/> so day/month are never swapped under
+        /// <c>en-US</c> or <c>ar-SA</c> regional cultures. Supports Arabic-Indic/Persian digits.
+        /// </summary>
+        public static bool TryParseDisplayDate(string? input, out DateTime parsedDate)
+        {
+            parsedDate = default;
+            if (string.IsNullOrWhiteSpace(input))
+            {
+                return false;
+            }
+
+            var trimmed = input.Trim();
+            Span<char> buffer = trimmed.Length <= 64 ? stackalloc char[trimmed.Length] : new char[trimmed.Length];
+            for (int i = 0; i < trimmed.Length; i++)
+            {
+                char ch = trimmed[i];
+                if (SubscriberNumberFormatter.TryNormalizeDigit(ch, out char asciiDigit))
+                {
+                    buffer[i] = asciiDigit;
+                }
+                else
+                {
+                    buffer[i] = ch;
+                }
+            }
+
+            var normalized = new string(buffer);
+            if (DateTime.TryParseExact(
+                    normalized,
+                    UiDateInputFormats,
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.None,
+                    out var result) &&
+                IsValidDisplayDate(result))
+            {
+                parsedDate = result.Date;
+                return true;
+            }
+
+            return false;
+        }
     }
 }

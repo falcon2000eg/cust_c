@@ -175,7 +175,7 @@ public partial class CaseDetailWindow : Window
         var choice = ArabicConfirmDialog.ShowThreeChoice(
             this,
             "تعديلات غير محفوظة",
-            "في تعديلات مش محفوظة على المشكلة الحالية.\nعايز تحفظ التعديلات قبل إغلاق النافذة؟",
+            "توجد تعديلات غير محفوظة على الشكوى الحالية.\nهل ترغب في حفظ التعديلات قبل إغلاق النافذة؟",
             primaryButtonText: "حفظ التعديلات",
             secondaryButtonText: "تجاهل والإغلاق",
             cancelButtonText: "رجوع",
@@ -373,7 +373,7 @@ public partial class CaseDetailWindow : Window
         {
             if (!_isLoading)
             {
-                ValidationHelper.ValidateRequiredField(ProblemDescriptionTextBox, "وصف المشكلة");
+                ValidationHelper.ValidateRequiredField(ProblemDescriptionTextBox, "وصف الشكوى");
                 MarkDirty();
             }
         };
@@ -565,7 +565,7 @@ public partial class CaseDetailWindow : Window
             {
                 System.Diagnostics.Debug.WriteLine($"CaseDetailWindow: Error loading categories or employees: {ex.Message}");
                 WpfMessageBox.Show(
-                    $"حصل خطأ أثناء تحميل القوائم الأساسية:\n{ex.Message}",
+                    $"حدث خطأ أثناء تحميل القوائم الأساسية:\n{ex.Message}",
                     "خطأ في التحميل",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
@@ -574,13 +574,13 @@ public partial class CaseDetailWindow : Window
             if (_currentCase != null) // Edit mode
             {
                 var initialDisplayNum = CaseNumberHelper.GetDisplayNumber(_currentCase);
-                Title = $"تفاصيل المشكلة — {initialDisplayNum}";
+                Title = $"تفاصيل الشكوى — {initialDisplayNum}";
 
                 // Load full case details including logs & up-to-date RowVersion
                 var fullCase = await _caseService.GetCaseByIdAsync(_currentCase.Id);
                 if (fullCase == null)
                 {
-                    WpfMessageBox.Show("مش لاقيين تفاصيل المشكلة دي في قاعدة البيانات.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
+                    WpfMessageBox.Show("لم يتم العثور على تفاصيل هذه الشكوى في قاعدة البيانات.", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
                     _bypassCloseGuard = true;
                     Close();
                     return;
@@ -616,7 +616,7 @@ public partial class CaseDetailWindow : Window
         catch (Exception ex)
         {
             WpfMessageBox.Show(
-                $"حصل خطأ أثناء تحميل بيانات المشكلة:\n{ex.Message}",
+                $"حدث خطأ أثناء تحميل بيانات الشكوى:\n{ex.Message}",
                 "خطأ في التحميل",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
@@ -632,7 +632,7 @@ public partial class CaseDetailWindow : Window
         _currentCase = fullCase;
 
         var fullDisplayNum = CaseNumberHelper.GetDisplayNumber(_currentCase);
-        Title = $"تفاصيل المشكلة — {fullDisplayNum}";
+        Title = $"تفاصيل الشكوى — {fullDisplayNum}";
         if (CaseNumberBadgeTextBlock != null && CaseNumberHeaderBanner != null)
         {
             CaseNumberBadgeTextBlock.Text = fullDisplayNum;
@@ -693,8 +693,8 @@ public partial class CaseDetailWindow : Window
     {
         _currentCase = null;
         Title = CreatedCases.Count > 0
-            ? $"إضافة مشكلة جديدة (تم حفظ {CreatedCases.Count})"
-            : "إضافة مشكلة جديدة";
+            ? $"إضافة شكوى جديدة (تم حفظ {CreatedCases.Count})"
+            : "إضافة شكوى جديدة";
         if (CaseNumberHeaderBanner != null)
         {
             CaseNumberHeaderBanner.Visibility = Visibility.Collapsed;
@@ -748,7 +748,7 @@ public partial class CaseDetailWindow : Window
         var fresh = await _caseService.GetCaseByIdAsync(caseId);
         if (fresh == null)
         {
-            WpfMessageBox.Show("المشكلة دي اتحذفت من قاعدة البيانات.", "غير موجودة", MessageBoxButton.OK, MessageBoxImage.Warning);
+            WpfMessageBox.Show("تم حذف هذه الشكوى من قاعدة البيانات.", "غير موجودة", MessageBoxButton.OK, MessageBoxImage.Warning);
             _hasUnsavedChanges = false;
             _bypassCloseGuard = true;
             CloseSafely(false);
@@ -884,15 +884,15 @@ public partial class CaseDetailWindow : Window
         {
             OpenCaseFolderButton.IsEnabled = hasSavedCase;
             OpenCaseFolderButton.ToolTip = hasSavedCase
-                ? "فتح مجلد مرفقات هذه القضية على الجهاز"
-                : "احفظ المشكلة أولاً لفتح مجلد مرفقاتها";
+                ? "فتح مجلد مرفقات هذه الشكوى على الجهاز"
+                : "احفظ الشكوى أولاً لفتح مجلد مرفقاتها";
         }
         if (BackupAttachmentsZipButton != null)
         {
             BackupAttachmentsZipButton.IsEnabled = hasSavedCase;
             BackupAttachmentsZipButton.ToolTip = hasSavedCase
-                ? "حفظ جميع مرفقات هذه القضية في ملف مضغوط ZIP"
-                : "احفظ المشكلة أولاً لعمل نسخة مضغوطة من المرفقات";
+                ? "حفظ جميع مرفقات هذه الشكوى في ملف مضغوط ZIP"
+                : "احفظ الشكوى أولاً لعمل نسخة مضغوطة من المرفقات";
         }
         if (OpenAttachmentFileButton != null)
         {
@@ -912,7 +912,7 @@ public partial class CaseDetailWindow : Window
         {
             AttachmentDetailsButton.IsEnabled = hasSavedAttachmentSelection;
             AttachmentDetailsButton.ToolTip = !hasSavedCase
-                ? "تفاصيل المرفق متاحة بعد حفظ المشكلة"
+                ? "تفاصيل المرفق متاحة بعد حفظ الشكوى"
                 : hasSavedAttachmentSelection
                     ? "عرض بيانات ومسار المرفق المحدد"
                     : "اختر مرفقاً من الجدول لعرض تفاصيله";
@@ -928,7 +928,7 @@ public partial class CaseDetailWindow : Window
             RemoveAttachmentButton.ToolTip = !hasAttachmentSelection
                 ? "اختر مرفقاً من الجدول لحذفه أو إزالته"
                 : hasSavedCase
-                    ? "حذف المرفق المحدد من المشكلة"
+                    ? "حذف المرفق المحدد من الشكوى"
                     : "إزالة الملف المحدد من قائمة المرفقات المجهزة قبل الحفظ";
         }
         if (RemoveAttachmentContextMenuItem != null)
@@ -941,13 +941,13 @@ public partial class CaseDetailWindow : Window
             AddCorrespondenceButton.IsEnabled = hasSavedCase;
             AddCorrespondenceButton.ToolTip = hasSavedCase
                 ? "إضافة مراسلة جديدة برقم سنوي تلقائي"
-                : "احفظ المشكلة أولاً لإضافة مراسلات";
+                : "احفظ الشكوى أولاً لإضافة مراسلات";
         }
         if (EditCorrespondenceButton != null)
         {
             EditCorrespondenceButton.IsEnabled = hasCorrespondenceSelection;
             EditCorrespondenceButton.ToolTip = !hasSavedCase
-                ? "احفظ المشكلة أولاً لإدارة المراسلات"
+                ? "احفظ الشكوى أولاً لإدارة المراسلات"
                 : hasCorrespondenceSelection
                     ? "تعديل المراسلة المحددة أو تسجيل الرد"
                     : "اختر مراسلة من الجدول لتعديلها";
@@ -977,11 +977,11 @@ public partial class CaseDetailWindow : Window
         if (isNewCase)
         {
             AttachmentsEmptyStateTitleTextBlock.Text = "لا توجد مرفقات مجهزة بعد";
-            AttachmentsEmptyStateHintTextBlock.Text = "اضغط «📎 إضافة مرفق» أو اسحب الملفات وأفلتها هنا لتجهيزها وإضافتها تلقائياً مع حفظ المشكلة.";
+            AttachmentsEmptyStateHintTextBlock.Text = "اضغط «📎 إضافة مرفق» أو اسحب الملفات وأفلتها هنا لتجهيزها وإضافتها تلقائياً عند حفظ الشكوى.";
         }
         else
         {
-            AttachmentsEmptyStateTitleTextBlock.Text = "لا توجد مرفقات مسجلة لهذه المشكلة";
+            AttachmentsEmptyStateTitleTextBlock.Text = "لا توجد مرفقات مسجلة لهذه الشكوى";
             AttachmentsEmptyStateHintTextBlock.Text = "يمكنك إضافة ملفات من زر «📎 إضافة مرفق» بالأعلى أو سحبها وإفلاتها هنا مباشرة.";
         }
 
@@ -1026,7 +1026,7 @@ public partial class CaseDetailWindow : Window
         catch (Exception ex)
         {
             WpfMessageBox.Show(
-                $"حصل خطأ أثناء إضافة المرفقات:\n{ex.Message}",
+                $"حدث خطأ أثناء إضافة المرفقات:\n{ex.Message}",
                 "خطأ في إضافة المرفقات",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
@@ -1073,7 +1073,7 @@ public partial class CaseDetailWindow : Window
         catch (Exception ex)
         {
             WpfMessageBox.Show(
-                $"حصل خطأ أثناء معالجة الملفات المسحوبة:\n{ex.Message}",
+                $"حدث خطأ أثناء معالجة الملفات المسحوبة:\n{ex.Message}",
                 "خطأ في إضافة المرفقات",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
@@ -1090,7 +1090,7 @@ public partial class CaseDetailWindow : Window
         if (existingFiles.Count == 0)
         {
             WpfMessageBox.Show(
-                "الملفات اللي اخترتها مش موجودة أو مش ممكن الوصول ليها حالياً.",
+                "الملفات المختارة غير موجودة أو يتعذر الوصول إليها حالياً.",
                 "الملفات غير موجودة",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
@@ -1154,7 +1154,7 @@ public partial class CaseDetailWindow : Window
             if (skippedDirectories > 0)
             {
                 WpfMessageBox.Show(
-                    $"تم تجهيز {addedCount} ملف للإرفاق عند حفظ المشكلة، وتم تخطي {skippedDirectories} مجلد.",
+                    $"تم تجهيز {addedCount} ملف للإرفاق عند حفظ الشكوى، وتم تخطي {skippedDirectories} مجلد.",
                     "تم تجهيز المرفقات",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
@@ -1383,26 +1383,26 @@ public partial class CaseDetailWindow : Window
             return;
         }
 
-        bool isManagedCopy = _fileManagerService.IsManagedAttachmentPath(attachment.FilePath);
-        string confirmMessage = isManagedCopy
-            ? $"هل أنت متأكد من حذف المرفق '{attachment.FileName}'؟\nسيتم حذف السجل وحذف النسخة المحفوظة داخل مجلد مرفقات البرنامج."
-            : $"هل أنت متأكد من حذف المرفق '{attachment.FileName}'؟\nسيتم حذف السجل من البرنامج فقط، والملف الأصلي هيفضل موجود في مكانه بدون حذف.";
-
-        if (!ArabicConfirmDialog.Confirm(
-            this,
-            "تأكيد حذف المرفق",
-            confirmMessage,
-            confirmButtonText: "نعم، حذف المرفق",
-            cancelButtonText: "إلغاء",
-            tone: ArabicConfirmTone.Danger,
-            isDestructive: true))
-        {
-            return;
-        }
-
         _isProcessingChildAction = true;
         try
         {
+            bool isManagedCopy = _fileManagerService.IsManagedAttachmentPath(attachment.FilePath);
+            string confirmMessage = isManagedCopy
+                ? $"هل أنت متأكد من حذف المرفق '{attachment.FileName}'؟\nسيتم حذف السجل وحذف النسخة المحفوظة داخل مجلد مرفقات البرنامج."
+                : $"هل أنت متأكد من حذف المرفق '{attachment.FileName}'؟\nسيتم حذف السجل من البرنامج فقط، وسيبقى الملف الأصلي في مكانه دون حذف.";
+
+            if (!ArabicConfirmDialog.Confirm(
+                this,
+                "تأكيد حذف المرفق",
+                confirmMessage,
+                confirmButtonText: "نعم، حذف المرفق",
+                cancelButtonText: "إلغاء",
+                tone: ArabicConfirmTone.Danger,
+                isDestructive: true))
+            {
+                return;
+            }
+
             string? managedDeleteWarning = null;
             using (BusyScope.Enter(AddAttachmentButton, RemoveAttachmentButton, SaveButton))
             {
@@ -1415,7 +1415,7 @@ public partial class CaseDetailWindow : Window
                     }
                     catch (Exception fileEx)
                     {
-                        managedDeleteWarning = $"تم حذف المرفق من سجل المشكلة، لكن تعذر مسح نسخة الملف من المجلد.\n\nالتفاصيل: {fileEx.Message}";
+                        managedDeleteWarning = $"تم حذف المرفق من سجل الشكوى، لكن تعذر حذف نسخة الملف من المجلد.\n\nالتفاصيل: {fileEx.Message}";
                     }
                 }
 
@@ -1431,7 +1431,7 @@ public partial class CaseDetailWindow : Window
         catch (Exception ex)
         {
             WpfMessageBox.Show(
-                $"حصل خطأ أثناء حذف المرفق:\n{ex.Message}",
+                $"حدث خطأ أثناء حذف المرفق:\n{ex.Message}",
                 "خطأ في حذف المرفق",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
@@ -1447,7 +1447,7 @@ public partial class CaseDetailWindow : Window
         if (_currentCase == null || _currentCase.Id <= 0)
         {
             WpfMessageBox.Show(
-                "لا يمكن عمل نسخة مضغوطة لمرفقات قضية جديدة قبل حفظها أولاً.",
+                "لا يمكن عمل نسخة مضغوطة لمرفقات شكوى جديدة قبل حفظها أولاً.",
                 "تنبيه",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
@@ -1468,7 +1468,7 @@ public partial class CaseDetailWindow : Window
         catch (Exception ex)
         {
             WpfMessageBox.Show(
-                $"حصل خطأ أثناء عمل نسخة مضغوطة للمرفقات:\n{ex.Message}",
+                $"حدث خطأ أثناء عمل نسخة مضغوطة للمرفقات:\n{ex.Message}",
                 "خطأ في النسخ الاحتياطي للمرفقات",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
@@ -1535,7 +1535,7 @@ public partial class CaseDetailWindow : Window
         catch (Exception ex)
         {
             WpfMessageBox.Show(
-                $"حصل خطأ أثناء إضافة المراسلة:\n{ex.Message}",
+                $"حدث خطأ أثناء إضافة المراسلة:\n{ex.Message}",
                 "خطأ في إضافة المراسلة",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
@@ -1631,7 +1631,7 @@ public partial class CaseDetailWindow : Window
         catch (Exception ex)
         {
             WpfMessageBox.Show(
-                $"حصل خطأ أثناء تعديل المراسلة:\n{ex.Message}",
+                $"حدث خطأ أثناء تعديل المراسلة:\n{ex.Message}",
                 "خطأ في تعديل المراسلة",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
@@ -1658,11 +1658,11 @@ public partial class CaseDetailWindow : Window
         if (isNewCase)
         {
             CorrespondencesEmptyStateTitleTextBlock.Text = "لا توجد مراسلات بعد";
-            CorrespondencesEmptyStateHintTextBlock.Text = "احفظ المشكلة أولاً ثم أضف المراسلات.";
+            CorrespondencesEmptyStateHintTextBlock.Text = "احفظ الشكوى أولاً ثم أضف المراسلات.";
         }
         else
         {
-            CorrespondencesEmptyStateTitleTextBlock.Text = "لا توجد مراسلات مسجلة لهذه المشكلة";
+            CorrespondencesEmptyStateTitleTextBlock.Text = "لا توجد مراسلات مسجلة لهذه الشكوى";
             CorrespondencesEmptyStateHintTextBlock.Text = "يمكنك إضافة مراسلة جديدة من زر «✉ إضافة مراسلة» بالأعلى.";
         }
 
@@ -1685,12 +1685,12 @@ public partial class CaseDetailWindow : Window
         if (isNewCase)
         {
             AuditLogEmptyStateTitleTextBlock.Text = "لا يوجد سجل تدقيق بعد";
-            AuditLogEmptyStateHintTextBlock.Text = "هيتم تسجيل حركات التدقيق تلقائياً بمجرد حفظ المشكلة.";
+            AuditLogEmptyStateHintTextBlock.Text = "سيتم تسجيل حركات التدقيق تلقائياً بمجرد حفظ الشكوى.";
         }
         else
         {
-            AuditLogEmptyStateTitleTextBlock.Text = "لا توجد حركات مسجلة في سجل التدقيق لهذه المشكلة";
-            AuditLogEmptyStateHintTextBlock.Text = "أي تعديل جديد على المشكلة هيظهر هنا تلقائياً.";
+            AuditLogEmptyStateTitleTextBlock.Text = "لا توجد حركات مسجلة في سجل التدقيق لهذه الشكوى";
+            AuditLogEmptyStateHintTextBlock.Text = "سيظهر أي تعديل جديد على الشكوى هنا تلقائياً.";
         }
 
         AuditLogEmptyStatePanel.Visibility = Visibility.Visible;
@@ -1701,7 +1701,7 @@ public partial class CaseDetailWindow : Window
         if (_currentCase == null || _currentCase.Id <= 0)
         {
             WpfMessageBox.Show(
-                "لا يمكن فتح مجلد لقضية جديدة قبل حفظها أولاً.",
+                "لا يمكن فتح مجلد لشكوى جديدة قبل حفظها أولاً.",
                 "تنبيه",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
@@ -1711,8 +1711,8 @@ public partial class CaseDetailWindow : Window
         if (!_fileManagerService.TryOpenCaseFolder(_currentCase.Id, out var errorMessage))
         {
             WpfMessageBox.Show(
-                errorMessage ?? "مجلد مرفقات القضية غير موجود حالياً على الجهاز.",
-                "مجلد القضية غير موجود",
+                errorMessage ?? "مجلد مرفقات الشكوى غير موجود حالياً على الجهاز.",
+                "مجلد الشكوى غير موجود",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
         }
@@ -1801,7 +1801,7 @@ public partial class CaseDetailWindow : Window
         {
             if (string.IsNullOrWhiteSpace(draft.SourceFilePath) || !File.Exists(draft.SourceFilePath))
             {
-                failures.Add((draft.FileName, "الملف الأصلي غير موجود أو تم نقله قبل حفظ المشكلة."));
+                failures.Add((draft.FileName, "الملف الأصلي غير موجود أو تم نقله قبل حفظ الشكوى."));
                 continue;
             }
 
@@ -1885,7 +1885,9 @@ public partial class CaseDetailWindow : Window
             var candidateTitle = TitleTextBox.Text?.Trim();
             if (!string.IsNullOrEmpty(candidateTitle) && candidateTitle.Length > CaseService.MaxCaseTitleLength)
             {
-                RecordInvalid(TitleTextBox, $"• عنوان القضية لا يمكن أن يزيد عن {CaseService.MaxCaseTitleLength} حرف");
+                var titleErr = $"موضوع الشكوى لا يمكن أن يزيد عن {CaseService.MaxCaseTitleLength} حرفاً";
+                ValidationHelper.SetFieldError(TitleTextBox, titleErr);
+                RecordInvalid(TitleTextBox, $"• {titleErr}");
             }
             else
             {
@@ -1894,29 +1896,29 @@ public partial class CaseDetailWindow : Window
 
             // 2. Category (required)
             var selectedCategory = CategoryComboBox.SelectedItem as CategoryPickerOption;
-            if (!ValidationHelper.ValidateRequiredComboBox(CategoryComboBox, "التصنيف") || selectedCategory == null)
+            if (!ValidationHelper.ValidateRequiredComboBox(CategoryComboBox, "تصنيف الشكوى") || selectedCategory == null)
             {
-                RecordInvalid(CategoryComboBox, "• تصنيف المشكلة مطلوب");
+                RecordInvalid(CategoryComboBox, "• تصنيف الشكوى مطلوب");
             }
 
             // 3. Problem Description (required)
-            if (!ValidationHelper.ValidateRequiredField(ProblemDescriptionTextBox, "وصف المشكلة"))
+            if (!ValidationHelper.ValidateRequiredField(ProblemDescriptionTextBox, "وصف الشكوى"))
             {
-                RecordInvalid(ProblemDescriptionTextBox, "• وصف المشكلة مطلوب");
+                RecordInvalid(ProblemDescriptionTextBox, "• وصف الشكوى مطلوب");
             }
 
             // 4. Status (required & normalized)
             var rawStatus = StatusComboBox.SelectedItem as string;
-            if (!ValidationHelper.ValidateRequiredComboBox(StatusComboBox, "الحالة") || string.IsNullOrWhiteSpace(rawStatus))
+            if (!ValidationHelper.ValidateRequiredComboBox(StatusComboBox, "حالة الشكوى") || string.IsNullOrWhiteSpace(rawStatus))
             {
-                RecordInvalid(StatusComboBox, "• حالة المشكلة مطلوبة");
+                RecordInvalid(StatusComboBox, "• حالة الشكوى مطلوبة");
             }
 
             // 5. Priority (required & normalized)
             var rawPriority = PriorityComboBox.SelectedItem as string;
             if (!ValidationHelper.ValidateRequiredComboBox(PriorityComboBox, "الأولوية") || string.IsNullOrWhiteSpace(rawPriority))
             {
-                RecordInvalid(PriorityComboBox, "• أولوية المشكلة مطلوبة");
+                RecordInvalid(PriorityComboBox, "• أولوية الشكوى مطلوبة");
             }
 
             // 6. Received Date (required & not future; preserve untouched legacy null/date on edit)
@@ -1968,7 +1970,7 @@ public partial class CaseDetailWindow : Window
                 ValidationHelper.ValidateSubscriberNumber(SubscriberNumberTextBox, isRequired: false);
                 RecordInvalid(
                     SubscriberNumberTextBox,
-                    $"• رقم المشترك مش كامل أو غير صحيح (لازم يكون 14 رقم بالصيغة: {SubscriberNumberFormatter.ExampleFormat})");
+                    $"• رقم المشترك غير مكتمل أو غير صحيح (يجب أن يتكون من 14 رقماً بالصيغة: {SubscriberNumberFormatter.ExampleFormat})");
             }
 
             // 8. Phone (optional; preserve untouched legacy value on edit; otherwise validate via ValidationHelper)
@@ -1986,7 +1988,7 @@ public partial class CaseDetailWindow : Window
             else
             {
                 phoneToSave = null;
-                RecordInvalid(PhoneTextBox, "• رقم الهاتف غير صحيح (لازم يكون من 7 إلى 15 رقم بدون حروف)");
+                RecordInvalid(PhoneTextBox, "• رقم الهاتف غير صحيح (يجب أن يتكون من 7 إلى 15 رقماً دون حروف)");
             }
 
             // 9. Last Meter Reading (optional non-negative numeric via ValidationHelper)
@@ -2027,9 +2029,20 @@ public partial class CaseDetailWindow : Window
                 {
                     DetailTabControl.SelectedItem = DetailsTabItem;
                 }
-                ValidationHelper.ShowValidationSummary(errors);
-                firstInvalidControl?.Focus();
+
+                if (FormValidationSummaryBanner != null && FormValidationSummaryTextBlock != null)
+                {
+                    FormValidationSummaryTextBlock.Text = $"يرجى تصحيح الحقول المحددة بالأسفل ({errors.Count} خطأ) ثم إعادة المحاولة.";
+                    FormValidationSummaryBanner.Visibility = Visibility.Visible;
+                }
+
+                ValidationHelper.FocusFirstInvalidControl(firstInvalidControl);
                 return false;
+            }
+
+            if (FormValidationSummaryBanner != null)
+            {
+                FormValidationSummaryBanner.Visibility = Visibility.Collapsed;
             }
 
             // Non-blocking duplicate SubscriberNumber warning before creating/saving the case
@@ -2164,7 +2177,7 @@ public partial class CaseDetailWindow : Window
                 var displayNum = CaseNumberHelper.GetDisplayNumber(_currentCase);
                 int succeededCount = Math.Max(0, _draftAttachments.Count - draftAttachmentFailures.Count);
                 WpfMessageBox.Show(
-                    $"تم حفظ المشكلة بنجاح ({displayNum}).\n" +
+                    $"تم حفظ الشكوى بنجاح ({displayNum}).\n" +
                     $"تم إرفاق {succeededCount} من {_draftAttachments.Count} ملف، ولكن تعذر إرفاق {draftAttachmentFailures.Count} ملف:\n\n" +
                     $"{AttachmentQuickActionHelper.BuildFailureDetailsMessage(draftAttachmentFailures)}",
                     "تنبيه بخصوص المرفقات",
@@ -2212,7 +2225,7 @@ public partial class CaseDetailWindow : Window
         }
         catch (Exception ex)
         {
-            WpfMessageBox.Show($"حصل خطأ أثناء حفظ البيانات:\n{ex.Message}", "خطأ في الحفظ", MessageBoxButton.OK, MessageBoxImage.Error);
+            WpfMessageBox.Show($"حدث خطأ أثناء حفظ البيانات:\n{ex.Message}", "خطأ في الحفظ", MessageBoxButton.OK, MessageBoxImage.Error);
             return false;
         }
         finally

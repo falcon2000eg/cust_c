@@ -25,7 +25,7 @@ internal static class AttachmentZipBackupHelper
         if (caseId <= 0)
         {
             WpfMessageBox.Show(
-                "يرجى اختيار قضية محفوظة أولاً لعمل نسخة مضغوطة من مرفقاتها.",
+                "يرجى اختيار شكوى محفوظة أولاً لعمل نسخة مضغوطة من مرفقاتها.",
                 "تنبيه",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
@@ -35,7 +35,7 @@ internal static class AttachmentZipBackupHelper
         List<Attachment> attachments;
         try
         {
-            setStatus?.Invoke("جاري تجهيز مرفقات القضية...");
+            setStatus?.Invoke("جاري تجهيز مرفقات الشكوى...");
             using (BusyScope.Enter(controlsToDisable))
             {
                 var fullCase = await caseService.GetCaseByIdAsync(caseId);
@@ -46,7 +46,7 @@ internal static class AttachmentZipBackupHelper
         {
             setStatus?.Invoke("جاهز");
             WpfMessageBox.Show(
-                $"تعذر تحميل مرفقات القضية رقم {caseId}:\n{ex.Message}",
+                $"تعذر تحميل مرفقات الشكوى رقم {caseId}:\n{ex.Message}",
                 "خطأ في التحميل",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
@@ -57,7 +57,7 @@ internal static class AttachmentZipBackupHelper
         {
             setStatus?.Invoke("جاهز");
             WpfMessageBox.Show(
-                $"لا توجد مرفقات مسجلة للقضية رقم {caseId} لعمل نسخة مضغوطة (ZIP).",
+                $"لا توجد مرفقات مسجلة للشكوى رقم {caseId} لعمل نسخة مضغوطة (ZIP).",
                 "لا توجد مرفقات",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
@@ -66,7 +66,7 @@ internal static class AttachmentZipBackupHelper
 
         var saveDialog = new Microsoft.Win32.SaveFileDialog
         {
-            Title = "حفظ نسخة احتياطية لمرفقات القضية (ZIP)",
+            Title = "حفظ نسخة احتياطية لمرفقات الشكوى (ZIP)",
             Filter = "ملف مضغوط (*.zip)|*.zip",
             DefaultExt = ".zip",
             AddExtension = true,
@@ -85,7 +85,7 @@ internal static class AttachmentZipBackupHelper
 
         try
         {
-            setStatus?.Invoke("جاري ضغط مرفقات القضية...");
+            setStatus?.Invoke("جاري ضغط مرفقات الشكوى...");
             using (BusyScope.Enter(controlsToDisable))
             {
                 result = await fileManagerService.CreateCaseAttachmentsZipAsync(
@@ -103,7 +103,7 @@ internal static class AttachmentZipBackupHelper
         {
             setStatus?.Invoke("جاهز");
             WpfMessageBox.Show(
-                $"حصل خطأ أثناء إنشاء الملف المضغوط للمرفقات:\n{unexpectedError}",
+                $"حدث خطأ أثناء إنشاء الملف المضغوط للمرفقات:\n{unexpectedError}",
                 "خطأ في النسخ الاحتياطي للمرفقات",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
@@ -114,7 +114,7 @@ internal static class AttachmentZipBackupHelper
         {
             setStatus?.Invoke("جاهز");
             var failureBuilder = new StringBuilder();
-            failureBuilder.AppendLine(result?.ErrorMessage ?? "تعذر إنشاء الملف المضغوط لمرفقات القضية.");
+            failureBuilder.AppendLine(result?.ErrorMessage ?? "تعذر إنشاء الملف المضغوط لمرفقات الشكوى.");
 
             if (result?.MissingFiles.Count > 0)
             {
@@ -134,7 +134,7 @@ internal static class AttachmentZipBackupHelper
         setStatus?.Invoke($"تم حفظ {result.ArchivedCount} مرفق في ملف مضغوط بنجاح");
 
         var summaryBuilder = new StringBuilder();
-        summaryBuilder.AppendLine($"تم حفظ نسخة مضغوطة من مرفقات القضية رقم {caseId} بنجاح.");
+        summaryBuilder.AppendLine($"تم حفظ نسخة مضغوطة من مرفقات الشكوى رقم {caseId} بنجاح.");
         summaryBuilder.AppendLine($"عدد الملفات المضغوطة: {result.ArchivedCount} من أصل {result.TotalAttachments}");
         summaryBuilder.AppendLine($"حجم الملف المضغوط: {FileManagerService.FormatFileSizeBytes(result.ZipSizeBytes)}");
         summaryBuilder.AppendLine($"المسار: {result.ZipPath}");
@@ -149,13 +149,16 @@ internal static class AttachmentZipBackupHelper
         summaryBuilder.AppendLine();
         summaryBuilder.Append("هل تريد فتح المجلد الذي يحتوي على الملف المضغوط الآن؟");
 
-        var openFolderChoice = WpfMessageBox.Show(
-            summaryBuilder.ToString(),
+        var openFolder = ArabicConfirmDialog.Confirm(
+            owner,
             result.MissingFiles.Count > 0 ? "اكتمل النسخ مع تنبيهات" : "تم حفظ المرفقات بنجاح",
-            MessageBoxButton.YesNo,
-            result.MissingFiles.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+            summaryBuilder.ToString(),
+            confirmButtonText: "نعم، فتح المجلد",
+            cancelButtonText: "إغلاق",
+            tone: result.MissingFiles.Count > 0 ? ArabicConfirmTone.Warning : ArabicConfirmTone.Info,
+            isDestructive: false);
 
-        if (openFolderChoice == MessageBoxResult.Yes)
+        if (openFolder)
         {
             OpenContainingFolder(result.ZipPath);
         }

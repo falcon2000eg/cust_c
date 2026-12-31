@@ -3,7 +3,10 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using WpfApplication = System.Windows.Application;
@@ -27,9 +30,27 @@ namespace CustomerIssuesManager
         {
             public bool HasLocalToolTip { get; init; }
             public object? ToolTip { get; init; }
+            public bool ReplacedToolTip { get; init; }
         }
 
         private static readonly ConditionalWeakTable<WpfControl, SavedToolTipState> ActiveValidationStates = new();
+
+        /// <summary>
+        /// Optional inline error <see cref="TextBlock"/> placed directly beneath/beside a field.
+        /// Remains <see cref="Visibility.Collapsed"/> when valid so it never bloats form height.
+        /// </summary>
+        public static readonly DependencyProperty InlineErrorTargetProperty =
+            DependencyProperty.RegisterAttached(
+                "InlineErrorTarget",
+                typeof(TextBlock),
+                typeof(ValidationHelper),
+                new PropertyMetadata(null));
+
+        public static TextBlock? GetInlineErrorTarget(DependencyObject obj)
+            => obj.GetValue(InlineErrorTargetProperty) as TextBlock;
+
+        public static void SetInlineErrorTarget(DependencyObject obj, TextBlock? value)
+            => obj.SetValue(InlineErrorTargetProperty, value);
 
         private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
         {
@@ -49,7 +70,7 @@ namespace CustomerIssuesManager
         }
 
         /// <summary>
-        /// Validates a required text field and provides visual feedback
+        /// Validates a required text field and provides visual + inline feedback.
         /// </summary>
         public static bool ValidateRequiredField(WpfTextBox textBox, string fieldName)
         {
@@ -64,7 +85,7 @@ namespace CustomerIssuesManager
         }
 
         /// <summary>
-        /// Validates a required ComboBox field and provides visual feedback
+        /// Validates a required ComboBox field and provides visual + inline feedback.
         /// </summary>
         public static bool ValidateRequiredComboBox(WpfComboBox comboBox, string fieldName)
         {
@@ -79,7 +100,7 @@ namespace CustomerIssuesManager
         }
 
         /// <summary>
-        /// Validates a required DatePicker field and provides visual feedback
+        /// Validates a required DatePicker field and provides visual + inline feedback.
         /// </summary>
         public static bool ValidateRequiredDatePicker(WpfDatePicker datePicker, string fieldName)
         {
@@ -140,7 +161,7 @@ namespace CustomerIssuesManager
         }
 
         /// <summary>
-        /// Validates subscriber number format (7 two-digit groups joined by slashes)
+        /// Validates subscriber number format (7 two-digit groups joined by slashes).
         /// </summary>
         public static bool ValidateSubscriberNumber(WpfTextBox textBox, bool isRequired = true)
         {
@@ -160,7 +181,7 @@ namespace CustomerIssuesManager
 
             if (!SubscriberNumberFormatter.TryFormat(subscriberNumber, out _))
             {
-                SetValidationError(textBox, $"رقم المشترك لازم يكون 14 رقم بالصيغة {SubscriberNumberFormatter.ExampleFormat}");
+                SetValidationError(textBox, $"يجب أن يتكون رقم المشترك من 14 رقماً بالصيغة {SubscriberNumberFormatter.ExampleFormat}");
                 return false;
             }
 
@@ -169,7 +190,7 @@ namespace CustomerIssuesManager
         }
 
         /// <summary>
-        /// Validates phone number format (supports ASCII and Arabic digits with standard separators)
+        /// Validates phone number format (supports ASCII and Arabic digits with standard separators).
         /// </summary>
         public static bool ValidatePhoneNumber(WpfTextBox textBox, bool isRequired = false)
         {
@@ -201,13 +222,13 @@ namespace CustomerIssuesManager
                     continue;
                 }
 
-                SetValidationError(textBox, "رقم الهاتف لازم يحتوي على أرقام فقط (ويُسمح بـ + و - والمسافات)");
+                SetValidationError(textBox, "يجب أن يحتوي رقم الهاتف على أرقام فقط (ويُسمح بالرموز + و - والمسافات)");
                 return false;
             }
 
             if (digitCount < 7 || digitCount > 15)
             {
-                SetValidationError(textBox, "رقم الهاتف غير صحيح (لازم يكون من 7 إلى 15 رقم)");
+                SetValidationError(textBox, "رقم الهاتف غير صحيح (يجب أن يتكون من 7 إلى 15 رقماً)");
                 return false;
             }
 
@@ -225,7 +246,7 @@ namespace CustomerIssuesManager
         }
 
         /// <summary>
-        /// Validates debt amount format
+        /// Validates debt amount format.
         /// </summary>
         public static bool ValidateDebtAmount(WpfTextBox textBox)
         {
@@ -239,7 +260,7 @@ namespace CustomerIssuesManager
 
             if (!TryParseNonNegativeDecimal(debtAmount, out _))
             {
-                SetValidationError(textBox, "المديونية يجب أن تكون رقم موجب");
+                SetValidationError(textBox, "يجب أن تكون المديونية رقماً غير سالب");
                 return false;
             }
 
@@ -248,7 +269,7 @@ namespace CustomerIssuesManager
         }
 
         /// <summary>
-        /// Validates meter reading format
+        /// Validates meter reading format.
         /// </summary>
         public static bool ValidateMeterReading(WpfTextBox textBox)
         {
@@ -262,7 +283,7 @@ namespace CustomerIssuesManager
 
             if (!TryParseNonNegativeDecimal(meterReading, out _))
             {
-                SetValidationError(textBox, "قراءة العداد يجب أن تكون رقم غير سالب");
+                SetValidationError(textBox, "يجب أن تكون قراءة العداد رقماً غير سالب");
                 return false;
             }
 
@@ -271,10 +292,42 @@ namespace CustomerIssuesManager
         }
 
         /// <summary>
-        /// Sets WCAG-compliant validation error styling on a control while preserving its original ToolTip.
+        /// Public entry point for custom validation rules (e.g., max length, password match)
+        /// to surface consistent inline error text beneath the field.
+        /// </summary>
+        public static void SetFieldError(WpfControl control, string errorMessage)
+        {
+            if (control == null)
+            {
+                return;
+            }
+
+            SetValidationError(control, errorMessage);
+        }
+
+        /// <summary>
+        /// Brings the first invalid control into view and moves keyboard focus to it.
+        /// </summary>
+        public static void FocusFirstInvalidControl(WpfControl? control)
+        {
+            if (control == null)
+            {
+                return;
+            }
+
+            control.BringIntoView();
+            control.Focus();
+        }
+
+        /// <summary>
+        /// Sets high-contrast validation error styling and shows inline error text directly beneath the control
+        /// without overlapping ToolTips (#06).
         /// </summary>
         private static void SetValidationError(WpfControl control, string errorMessage)
         {
+            var inlineTarget = GetInlineErrorTarget(control);
+            bool shouldReplaceToolTip = inlineTarget == null;
+
             if (!ActiveValidationStates.TryGetValue(control, out _))
             {
                 object localToolTip = control.ReadLocalValue(FrameworkElement.ToolTipProperty);
@@ -282,14 +335,31 @@ namespace CustomerIssuesManager
                 ActiveValidationStates.Add(control, new SavedToolTipState
                 {
                     HasLocalToolTip = hasLocalToolTip,
-                    ToolTip = hasLocalToolTip ? localToolTip : null
+                    ToolTip = hasLocalToolTip ? localToolTip : null,
+                    ReplacedToolTip = shouldReplaceToolTip
                 });
             }
 
             control.BorderBrush = ResolveDangerBrush();
             control.BorderThickness = new Thickness(2);
             control.Background = ErrorBackgroundBrush;
-            control.ToolTip = errorMessage;
+            ToolTipService.SetPlacement(control, PlacementMode.Top);
+
+            if (inlineTarget != null)
+            {
+                inlineTarget.Text = errorMessage;
+                inlineTarget.Visibility = Visibility.Visible;
+                AutomationProperties.SetLiveSetting(inlineTarget, AutomationLiveSetting.Assertive);
+                if (UIElementAutomationPeer.FromElement(inlineTarget) is AutomationPeer peer)
+                {
+                    peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+                }
+            }
+            else
+            {
+                control.ToolTip = errorMessage;
+            }
+
             control.Effect = new DropShadowEffect
             {
                 Color = DangerGlowColor,
@@ -300,12 +370,23 @@ namespace CustomerIssuesManager
         }
 
         /// <summary>
-        /// Clears validation error styling from a control and restores its original style &amp; ToolTip.
-        /// No-op when the control is not currently in a validation error state.
+        /// Clears validation error styling and collapses any attached inline error TextBlock.
         /// </summary>
         public static void ClearValidationError(WpfControl control)
         {
-            if (control == null || !ActiveValidationStates.TryGetValue(control, out var savedState))
+            if (control == null)
+            {
+                return;
+            }
+
+            var inlineTarget = GetInlineErrorTarget(control);
+            if (inlineTarget != null)
+            {
+                inlineTarget.Text = string.Empty;
+                inlineTarget.Visibility = Visibility.Collapsed;
+            }
+
+            if (!ActiveValidationStates.TryGetValue(control, out var savedState))
             {
                 return;
             }
@@ -317,18 +398,21 @@ namespace CustomerIssuesManager
             control.ClearValue(WpfControl.BackgroundProperty);
             control.ClearValue(UIElement.EffectProperty);
 
-            if (savedState.HasLocalToolTip)
+            if (savedState.ReplacedToolTip)
             {
-                control.ToolTip = savedState.ToolTip;
-            }
-            else
-            {
-                control.ClearValue(FrameworkElement.ToolTipProperty);
+                if (savedState.HasLocalToolTip)
+                {
+                    control.ToolTip = savedState.ToolTip;
+                }
+                else
+                {
+                    control.ClearValue(FrameworkElement.ToolTipProperty);
+                }
             }
         }
 
         /// <summary>
-        /// Validates all required fields in a form
+        /// Validates all required fields in a form.
         /// </summary>
         public static bool ValidateAllRequiredFields(Dictionary<WpfControl, string> controls)
         {
@@ -361,7 +445,7 @@ namespace CustomerIssuesManager
         }
 
         /// <summary>
-        /// Shows a validation summary with all errors
+        /// Shows an optional validation summary dialog when explicitly requested.
         /// </summary>
         public static void ShowValidationSummary(List<string> errors)
         {

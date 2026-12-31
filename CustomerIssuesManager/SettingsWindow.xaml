@@ -2,8 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="إعدادات النظام"
-        Height="640" Width="780"
-        MinHeight="480" MinWidth="600"
+        Height="640" Width="820"
+        MinHeight="480" MinWidth="640"
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
@@ -18,587 +18,556 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="18,14">
+        <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="18,12">
             <StackPanel>
                 <TextBlock Text="⚙ إعدادات النظام" Style="{StaticResource PageHeaderTextStyle}"/>
-                <TextBlock Text="إدارة إعدادات قاعدة البيانات والمرفقات والنسخ الاحتياطية"
+                <TextBlock Text="إدارة التخزين، المرفقات، النسخ الاحتياطي، الصيانة، وتفضيلات الإشعارات"
                            Style="{StaticResource HeaderSubtitleTextStyle}"
                            TextWrapping="Wrap"
                            Margin="0,2,0,0"/>
             </StackPanel>
         </Border>
 
-        <!-- Main Content -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="18,14">
-            <StackPanel>
-                <!-- Import/Export Settings Section -->
-                <GroupBox Header="استيراد وتصدير الإعدادات"
-                          Margin="0,0,0,14"
-                          FontWeight="SemiBold"
-                          BorderBrush="{StaticResource PrimaryBrush}"
-                          BorderThickness="1.5">
-                    <StackPanel Margin="10">
-                        <TextBlock Text="يمكنك تصدير الإعدادات الحالية كملف JSON أو استيراد إعدادات محفوظة مسبقاً."
-                                   Style="{StaticResource MutedTextStyle}"
-                                   FontWeight="Normal"
-                                   Margin="0,0,0,10"
-                                   TextWrapping="Wrap"/>
+        <!-- Organized Settings Tabs -->
+        <TabControl x:Name="SettingsTabControl"
+                    Grid.Row="1"
+                    Margin="14,12,14,10"
+                    Background="{StaticResource SurfaceWhiteBrush}"
+                    AutomationProperties.Name="أقسام إعدادات النظام">
 
-                        <WrapPanel Orientation="Horizontal">
-                            <Button x:Name="ExportSettingsButton"
-                                    Content="📤 تصدير الإعدادات"
-                                    MinWidth="150"
-                                    Margin="0,2,10,2"
-                                    Style="{StaticResource SuccessButtonStyle}"
-                                    ToolTip="حفظ إعدادات النظام الحالية في ملف JSON"
-                                    Click="ExportSettings_Click"/>
+            <!-- Tab 1: Storage & Database -->
+            <TabItem Header="🗂 التخزين وقاعدة البيانات">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14,12">
+                    <StackPanel>
+                        <!-- Storage Mode & Active Data Paths -->
+                        <GroupBox Header="وضع التخزين ومسارات البيانات النشطة"
+                                  Margin="0,0,0,14"
+                                  FontWeight="SemiBold"
+                                  BorderBrush="{StaticResource AccentBrush}"
+                                  BorderThickness="1.5">
+                            <StackPanel Margin="10">
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Label Grid.Column="0"
+                                           Content="وضع التخزين النشط:"
+                                           Target="{Binding ElementName=StorageModeTextBox}"
+                                           Style="{StaticResource FieldLabelStyle}"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,10,0"/>
+                                    <TextBox x:Name="StorageModeTextBox"
+                                             Grid.Column="1"
+                                             IsReadOnly="True"
+                                             Background="{StaticResource SurfaceMainBrush}"
+                                             FontWeight="SemiBold"
+                                             Foreground="{StaticResource PrimaryBrush}"
+                                             Padding="8,5"
+                                             Margin="0,0,10,0"
+                                             AutomationProperties.Name="وضع التخزين النشط"
+                                             ToolTip="يحدد هل يتم حفظ البيانات في مجلد بيانات المستخدم (الوضع القياسي) أم بجانب ملف البرنامج (الوضع المحمول)"/>
+                                    <Button x:Name="OpenDataRootFolderButton"
+                                            Grid.Column="2"
+                                            Content="📂 فتح مجلد البيانات"
+                                            MinWidth="155"
+                                            Style="{StaticResource AccentButtonStyle}"
+                                            AutomationProperties.Name="فتح مجلد البيانات الرئيسي"
+                                            ToolTip="فتح مجلد البيانات الرئيسي النشط في مستكشف الملفات"
+                                            Click="OpenDataRootFolder_Click"/>
+                                </Grid>
 
-                            <Button x:Name="ImportSettingsButton"
-                                    Content="📥 استيراد الإعدادات"
-                                    MinWidth="150"
-                                    Margin="0,2,0,2"
-                                    Style="{StaticResource WarningButtonStyle}"
-                                    ToolTip="تحميل إعدادات النظام من ملف JSON محفوظ مسبقاً"
-                                    Click="ImportSettings_Click"/>
-                        </WrapPanel>
-                    </StackPanel>
-                </GroupBox>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="150"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
 
-                <!-- Storage Mode & Active Data Paths -->
-                <GroupBox Header="وضع التخزين ومسارات البيانات"
-                          Margin="0,0,0,14"
-                          FontWeight="SemiBold"
-                          BorderBrush="{StaticResource AccentBrush}"
-                          BorderThickness="1.5">
-                    <StackPanel Margin="10">
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0"
-                                       Text="وضع التخزين النشط:"
-                                       FontWeight="SemiBold"
-                                       Foreground="{StaticResource TextPrimaryBrush}"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,10,0"/>
-                            <TextBox x:Name="StorageModeTextBox"
-                                     Grid.Column="1"
-                                     IsReadOnly="True"
-                                     Background="{StaticResource SurfaceMainBrush}"
-                                     FontWeight="SemiBold"
-                                     Foreground="{StaticResource PrimaryBrush}"
-                                     Padding="8,5"
-                                     Margin="0,0,10,0"
-                                     ToolTip="يحدد هل يتم حفظ البيانات في مجلد بيانات المستخدم (الوضع القياسي) أم بجانب ملف البرنامج (الوضع المحمول)"/>
-                            <Button x:Name="OpenDataRootFolderButton"
-                                    Grid.Column="2"
-                                    Content="📂 فتح مجلد البيانات"
-                                    MinWidth="155"
-                                    Style="{StaticResource AccentButtonStyle}"
-                                    ToolTip="فتح مجلد البيانات الرئيسي النشط في مستكشف الملفات"
-                                    Click="OpenDataRootFolder_Click"/>
-                        </Grid>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="مجلد البيانات الرئيسي:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                                    <TextBox x:Name="DataRootPathTextBox" Grid.Row="0" Grid.Column="1" IsReadOnly="True" Background="{StaticResource SurfaceMainBrush}" FontWeight="Normal" FlowDirection="LeftToRight" Padding="8,4" Margin="0,0,0,6"/>
 
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="قاعدة البيانات:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                                    <TextBox x:Name="StorageDatabasePathTextBox" Grid.Row="1" Grid.Column="1" IsReadOnly="True" Background="{StaticResource SurfaceMainBrush}" FontWeight="Normal" FlowDirection="LeftToRight" Padding="8,4" Margin="0,0,0,6"/>
 
-                            <TextBlock Grid.Row="0" Grid.Column="0"
-                                       Text="مجلد البيانات الرئيسي:"
-                                       FontWeight="SemiBold"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,8,6"/>
-                            <TextBox x:Name="DataRootPathTextBox"
-                                     Grid.Row="0" Grid.Column="1"
-                                     IsReadOnly="True"
-                                     Background="{StaticResource SurfaceMainBrush}"
-                                     FontWeight="Normal"
-                                     FlowDirection="LeftToRight"
-                                     Padding="8,4"
-                                     Margin="0,0,0,6"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="مجلد المرفقات:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                                    <TextBox x:Name="StorageAttachmentsPathTextBox" Grid.Row="2" Grid.Column="1" IsReadOnly="True" Background="{StaticResource SurfaceMainBrush}" FontWeight="Normal" FlowDirection="LeftToRight" Padding="8,4" Margin="0,0,0,6"/>
 
-                            <TextBlock Grid.Row="1" Grid.Column="0"
-                                       Text="قاعدة البيانات:"
-                                       FontWeight="SemiBold"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,8,6"/>
-                            <TextBox x:Name="StorageDatabasePathTextBox"
-                                     Grid.Row="1" Grid.Column="1"
-                                     IsReadOnly="True"
-                                     Background="{StaticResource SurfaceMainBrush}"
-                                     FontWeight="Normal"
-                                     FlowDirection="LeftToRight"
-                                     Padding="8,4"
-                                     Margin="0,0,0,6"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="مجلد النسخ الاحتياطي:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                                    <TextBox x:Name="StorageBackupsPathTextBox" Grid.Row="3" Grid.Column="1" IsReadOnly="True" Background="{StaticResource SurfaceMainBrush}" FontWeight="Normal" FlowDirection="LeftToRight" Padding="8,4" Margin="0,0,0,6"/>
 
-                            <TextBlock Grid.Row="2" Grid.Column="0"
-                                       Text="مجلد المرفقات:"
-                                       FontWeight="SemiBold"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,8,6"/>
-                            <TextBox x:Name="StorageAttachmentsPathTextBox"
-                                     Grid.Row="2" Grid.Column="1"
-                                     IsReadOnly="True"
-                                     Background="{StaticResource SurfaceMainBrush}"
-                                     FontWeight="Normal"
-                                     FlowDirection="LeftToRight"
-                                     Padding="8,4"
-                                     Margin="0,0,0,6"/>
+                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="مجلد السجلات (Logs):" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBox x:Name="StorageLogsPathTextBox" Grid.Row="4" Grid.Column="1" IsReadOnly="True" Background="{StaticResource SurfaceMainBrush}" FontWeight="Normal" FlowDirection="LeftToRight" Padding="8,4"/>
+                                </Grid>
 
-                            <TextBlock Grid.Row="3" Grid.Column="0"
-                                       Text="مجلد النسخ الاحتياطي:"
-                                       FontWeight="SemiBold"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,8,6"/>
-                            <TextBox x:Name="StorageBackupsPathTextBox"
-                                     Grid.Row="3" Grid.Column="1"
-                                     IsReadOnly="True"
-                                     Background="{StaticResource SurfaceMainBrush}"
-                                     FontWeight="Normal"
-                                     FlowDirection="LeftToRight"
-                                     Padding="8,4"
-                                     Margin="0,0,0,6"/>
-
-                            <TextBlock Grid.Row="4" Grid.Column="0"
-                                       Text="مجلد السجلات (Logs):"
-                                       FontWeight="SemiBold"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,8,0"/>
-                            <TextBox x:Name="StorageLogsPathTextBox"
-                                     Grid.Row="4" Grid.Column="1"
-                                     IsReadOnly="True"
-                                     Background="{StaticResource SurfaceMainBrush}"
-                                     FontWeight="Normal"
-                                     FlowDirection="LeftToRight"
-                                     Padding="8,4"/>
-                        </Grid>
-
-                        <TextBlock Text="ملاحظة: لتشغيل البرنامج في الوضع المحمول (حفظ البيانات بجانب ملف التشغيل على فلاشة مثلاً)، أنشئ ملفاً فارغاً باسم portable.mode داخل مجلد البرنامج قبل التشغيل."
-                                   Style="{StaticResource MutedTextStyle}"
-                                   FontWeight="Normal"
-                                   Margin="0,8,0,0"
-                                   TextWrapping="Wrap"/>
-                    </StackPanel>
-                </GroupBox>
-
-                <!-- Database Settings -->
-                <GroupBox Header="إعدادات قاعدة البيانات"
-                          Margin="0,0,0,14"
-                          FontWeight="SemiBold"
-                          BorderBrush="{StaticResource PrimaryBrush}"
-                          BorderThickness="1.5">
-                    <StackPanel Margin="10">
-                        <TextBlock Text="مسار قاعدة البيانات النشطة (للقراءة فقط):"
-                                   FontWeight="SemiBold"
-                                   Foreground="{StaticResource TextPrimaryBrush}"
-                                   Margin="0,0,0,6"/>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="DatabasePathTextBox"
-                                     Grid.Column="0"
-                                     IsReadOnly="True"
-                                     Background="{StaticResource SurfaceMainBrush}"
-                                     FontWeight="Normal"
-                                     FlowDirection="LeftToRight"
-                                     Padding="8,5"
-                                     Margin="0,0,10,0"
-                                     ToolTip="المسار الفعلي لملف قاعدة البيانات النشط حالياً"/>
-                            <Button x:Name="OpenDatabaseFolderButton"
-                                    Grid.Column="1"
-                                    Content="📂 فتح مجلد قاعدة البيانات"
-                                    MinWidth="170"
-                                    Style="{StaticResource SecondaryButtonStyle}"
-                                    ToolTip="فتح المجلد الذي يحتوي على ملف قاعدة البيانات النشط في مستكشف الملفات"
-                                    Click="OpenDatabaseFolder_Click"/>
-                        </Grid>
-                        <TextBlock Text="ملاحظة: ده المسار الفعلي لقاعدة البيانات النشطة حالياً ولا يمكن تغييره أثناء تشغيل البرنامج. لاستعادة بيانات من ملف آخر، استخدم زر &quot;استعادة نسخة احتياطية&quot; بالأسفل."
-                                   Style="{StaticResource MutedTextStyle}"
-                                   FontWeight="Normal"
-                                   Margin="0,8,0,0"
-                                   TextWrapping="Wrap"/>
-                    </StackPanel>
-                </GroupBox>
-
-                <!-- Attachment Settings -->
-                <GroupBox Header="إعدادات المرفقات"
-                          Margin="0,0,0,14"
-                          FontWeight="SemiBold"
-                          BorderBrush="{StaticResource AccentBrush}"
-                          BorderThickness="1.5">
-                    <StackPanel Margin="10">
-                        <TextBlock Text="وضع حفظ المرفقات: النسخ التلقائي لمجلد البرنامج (بمسارات نسبية محمولة)."
-                                   FontWeight="SemiBold"
-                                   Foreground="{StaticResource SuccessBrush}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,0,0,4"/>
-                        <TextBlock Text="يتم نسخ كل مرفق جديد داخل مجلد مرفقات البرنامج وحفظ مساره نسبياً (Case_رقم/اسم_الملف) لضمان عمل المرفقات دائماً بعد نقل البرنامج أو استعادة النسخ الاحتياطية."
-                                   Style="{StaticResource MutedTextStyle}"
-                                   FontWeight="Normal"
-                                   TextWrapping="Wrap"
-                                   Margin="0,0,0,10"/>
-
-                        <TextBlock Text="مجلد حفظ المرفقات (اتركه فارغاً لاستخدام المجلد الافتراضي Attachments):"
-                                   FontWeight="SemiBold"
-                                   Foreground="{StaticResource TextPrimaryBrush}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,0,0,6"/>
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="CustomAttachmentsFolderTextBox"
-                                     Grid.Column="0"
-                                     IsReadOnly="True"
-                                     FontWeight="Normal"
-                                     FlowDirection="LeftToRight"
-                                     Padding="8,5"
-                                     Margin="0,0,8,0"/>
-                            <Button x:Name="SelectCustomFolderButton"
-                                    Grid.Column="1"
-                                    Content="اختيار مجلد"
-                                    MinWidth="105"
-                                    Margin="0,0,8,0"
-                                    Style="{StaticResource AccentButtonStyle}"
-                                    ToolTip="اختيار مجلد مخصص لحفظ نسخ المرفقات (سيتم عرض نقل الملفات الحالية عند الحفظ)"
-                                    Click="SelectCustomFolder_Click"/>
-                            <Button x:Name="ResetAttachmentsFolderButton"
-                                    Grid.Column="2"
-                                    Content="الافتراضي"
-                                    MinWidth="90"
-                                    Style="{StaticResource SecondaryButtonStyle}"
-                                    ToolTip="استخدام مجلد Attachments الافتراضي داخل مجلد البرنامج"
-                                    Click="ResetAttachmentsFolder_Click"/>
-                        </Grid>
-
-                        <WrapPanel Orientation="Horizontal">
-                            <Button x:Name="MigrateLinkedAttachmentsButton"
-                                    Content="📦 ترحيل المرفقات المربوطة القديمة لمجلد البرنامج"
-                                    MinWidth="260"
-                                    Margin="0,2,0,2"
-                                    Style="{StaticResource PrimaryButtonStyle}"
-                                    ToolTip="نسخ المرفقات القديمة المربوطة بمسارات خارجية إلى مجلد البرنامج وتحويل مساراتها لنسبية مع تقرير بأي ملف مفقود"
-                                    Click="MigrateLinkedAttachments_Click"/>
-                        </WrapPanel>
-                    </StackPanel>
-                </GroupBox>
-
-                <!-- Backup Settings -->
-                <GroupBox Header="إعدادات النسخ الاحتياطي"
-                          Margin="0,0,0,14"
-                          FontWeight="SemiBold"
-                          BorderBrush="{StaticResource WarningBrush}"
-                          BorderThickness="1.5">
-                    <StackPanel Margin="10">
-                        <Border x:Name="BackupHealthSummaryBorder"
-                                Style="{StaticResource AppSubtleCardStyle}"
-                                Margin="0,0,0,10">
-                            <TextBlock x:Name="BackupHealthSummaryTextBlock"
-                                       Text="جاري فحص حالة النسخ الاحتياطي..."
-                                       FontWeight="Normal"
-                                       Foreground="{StaticResource TextSecondaryBrush}"
-                                       TextWrapping="Wrap"/>
-                        </Border>
-
-                        <CheckBox x:Name="AutoBackupCheckBox"
-                                  Content="النسخ الاحتياطي التلقائي عند التشغيل والإغلاق (مع فحص سلامة تلقائي)"
-                                  FontWeight="Normal"
-                                  Margin="0,0,0,10"/>
-
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                                <TextBlock Text="الحد الأقصى للنسخ السريعة:"
-                                           FontWeight="SemiBold"
-                                           Margin="0,0,0,5"/>
-                                <TextBox x:Name="BackupCountTextBox"
-                                         FontWeight="Normal"
-                                         FlowDirection="LeftToRight"
-                                         TextAlignment="Right"
-                                         Padding="6,4"
-                                         Text="10"/>
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Margin="4,0,4,0">
-                                <TextBlock Text="الاحتفاظ اليومي (أيام):"
-                                           FontWeight="SemiBold"
-                                           Margin="0,0,0,5"/>
-                                <TextBox x:Name="BackupRetentionTextBox"
-                                         FontWeight="Normal"
-                                         FlowDirection="LeftToRight"
-                                         TextAlignment="Right"
-                                         Padding="6,4"
-                                         Text="30"/>
-                            </StackPanel>
-                            <StackPanel Grid.Column="2" Margin="8,0,0,0">
-                                <TextBlock Text="الاحتفاظ الأسبوعي (أسابيع):"
-                                           FontWeight="SemiBold"
-                                           Margin="0,0,0,5"/>
-                                <TextBox x:Name="WeeklyBackupRetentionTextBox"
-                                         FontWeight="Normal"
-                                         FlowDirection="LeftToRight"
-                                         TextAlignment="Right"
-                                         Padding="6,4"
-                                         Text="8"/>
-                            </StackPanel>
-                        </Grid>
-
-                        <TextBlock Text="مجلد نسخ احتياطي ثاني (اختياري — هارد خارجي أو مجلد شبكة):"
-                                   FontWeight="SemiBold"
-                                   Foreground="{StaticResource TextPrimaryBrush}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,0,0,6"/>
-                        <Grid Margin="0,0,0,12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="SecondaryBackupFolderTextBox"
-                                     Grid.Column="0"
-                                     IsReadOnly="True"
-                                     FontWeight="Normal"
-                                     FlowDirection="LeftToRight"
-                                     Padding="8,5"
-                                     Margin="0,0,8,0"/>
-                            <Button x:Name="SelectSecondaryBackupFolderButton"
-                                    Grid.Column="1"
-                                    Content="اختيار مجلد"
-                                    MinWidth="105"
-                                    Margin="0,0,8,0"
-                                    Style="{StaticResource SecondaryButtonStyle}"
-                                    ToolTip="اختيار مجلد ثاني على هارد خارجي أو شبكة لنسخ نسخة احتياطية إضافية تلقائياً"
-                                    Click="SelectSecondaryBackupFolder_Click"/>
-                            <Button x:Name="ClearSecondaryBackupFolderButton"
-                                    Grid.Column="2"
-                                    Content="مسح"
-                                    MinWidth="75"
-                                    Style="{StaticResource SecondaryButtonStyle}"
-                                    ToolTip="إلغاء مجلد النسخ الاحتياطي الثاني"
-                                    Click="ClearSecondaryBackupFolder_Click"/>
-                        </Grid>
-
-                        <WrapPanel Orientation="Horizontal">
-                            <Button x:Name="CreateFullBackupButton"
-                                    Content="🗜 نسخة كاملة تشمل المرفقات (ZIP)"
-                                    MinWidth="245"
-                                    Margin="0,2,10,4"
-                                    Style="{StaticResource PrimaryButtonStyle}"
-                                    ToolTip="إنشاء نسخة احتياطية كاملة تشمل قاعدة البيانات وجميع المرفقات المدارة مع تقدير الحجم وتقدم مباشر وبصمة أمان SHA-256"
-                                    Click="CreateFullBackup_Click"/>
-
-                            <Button x:Name="CreateBackupButton"
-                                    Content="💾 نسخة قاعدة البيانات (.db)"
-                                    MinWidth="195"
-                                    Margin="0,2,10,4"
-                                    Style="{StaticResource SecondaryButtonStyle}"
-                                    ToolTip="إنشاء نسخة احتياطية سريعة ومفحوصة لملف قاعدة البيانات فقط دون المرفقات"
-                                    Click="CreateBackup_Click"/>
-
-                            <Button x:Name="RestoreBackupButton"
-                                    Content="♻ استعادة نسخة احتياطية (.zip / .db)"
-                                    MinWidth="215"
-                                    Margin="0,2,10,4"
-                                    Style="{StaticResource WarningButtonStyle}"
-                                    ToolTip="استعادة نسخة كاملة تشمل المرفقات (ZIP) أو نسخة قاعدة البيانات (.db) مع إنشاء نسخة أمان تلقائياً"
-                                    Click="RestoreBackup_Click"/>
-
-                            <Button x:Name="VerifyBackupButton"
-                                    Content="🔍 فحص سلامة نسخة احتياطية"
-                                    MinWidth="185"
-                                    Margin="0,2,0,4"
-                                    Style="{StaticResource AccentButtonStyle}"
-                                    ToolTip="التحقق من سلامة أي ملف نسخة احتياطية (.zip أو .db) باستخدام PRAGMA integrity_check وبصمات SHA-256"
-                                    Click="VerifyBackup_Click"/>
-                        </WrapPanel>
-                    </StackPanel>
-                </GroupBox>
-
-                <!-- Database Maintenance (Admin-Only) -->
-                <GroupBox Header="🛠 صيانة قاعدة البيانات"
-                          Margin="0,0,0,14"
-                          FontWeight="SemiBold"
-                          BorderBrush="{StaticResource PrimaryBrush}"
-                          BorderThickness="1.5">
-                    <StackPanel Margin="10">
-                        <TextBlock Text="فحص وتنظيف سجلات التدقيق المتضخمة القديمة وضغط ملف قاعدة البيانات (VACUUM) لاستعادة المساحة المهدرة، مع تنظيف ملفات النسخ الاحتياطي التالفة أو اليتيمة."
-                                   Style="{StaticResource MutedTextStyle}"
-                                   FontWeight="Normal"
-                                   Margin="0,0,0,10"
-                                   TextWrapping="Wrap"/>
-
-                        <Border Style="{StaticResource AppSubtleCardStyle}" Margin="0,0,0,10">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-
-                                <TextBlock Grid.Row="0" Grid.Column="0"
-                                           Text="حجم قاعدة البيانات الحالي:"
-                                           FontWeight="SemiBold"
-                                           Foreground="{StaticResource TextPrimaryBrush}"
-                                           Margin="0,0,12,6"/>
-                                <TextBlock x:Name="MaintenanceDbSizeTextBlock"
-                                           Grid.Row="0" Grid.Column="1"
-                                           Text="جاري الفحص..."
+                                <TextBlock Text="ملاحظة: لتشغيل البرنامج في الوضع المحمول (حفظ البيانات بجانب ملف التشغيل على قرص خارجي)، أنشئ ملفاً فارغاً باسم portable.mode داخل مجلد البرنامج قبل التشغيل."
+                                           Style="{StaticResource MutedTextStyle}"
                                            FontWeight="Normal"
-                                           Foreground="{StaticResource TextSecondaryBrush}"
-                                           TextWrapping="Wrap"
-                                           Margin="0,0,0,6"/>
-
-                                <TextBlock Grid.Row="1" Grid.Column="0"
-                                           Text="سجلات التدقيق المتضخمة (&gt; 64 كيلوبايت):"
-                                           FontWeight="SemiBold"
-                                           Foreground="{StaticResource TextPrimaryBrush}"
-                                           Margin="0,0,12,6"/>
-                                <TextBlock x:Name="MaintenanceBloatedAuditTextBlock"
-                                           Grid.Row="1" Grid.Column="1"
-                                           Text="جاري الفحص..."
-                                           FontWeight="Normal"
-                                           Foreground="{StaticResource TextSecondaryBrush}"
-                                           TextWrapping="Wrap"
-                                           Margin="0,0,0,6"/>
-
-                                <TextBlock Grid.Row="2" Grid.Column="0"
-                                           Text="ملفات النسخ الاحتياطي التالفة/اليتيمة:"
-                                           FontWeight="SemiBold"
-                                           Foreground="{StaticResource TextPrimaryBrush}"
-                                           Margin="0,0,12,6"/>
-                                <TextBlock x:Name="MaintenanceBackupArtifactsTextBlock"
-                                           Grid.Row="2" Grid.Column="1"
-                                           Text="جاري الفحص..."
-                                           FontWeight="Normal"
-                                           Foreground="{StaticResource TextSecondaryBrush}"
-                                           TextWrapping="Wrap"
-                                           Margin="0,0,0,6"/>
-
-                                <TextBlock Grid.Row="3" Grid.Column="0"
-                                           Text="النسخ السليمة / المساحة المتاحة:"
-                                           FontWeight="SemiBold"
-                                           Foreground="{StaticResource TextPrimaryBrush}"
-                                           Margin="0,0,12,0"/>
-                                <TextBlock x:Name="MaintenanceDiskAndBackupsTextBlock"
-                                           Grid.Row="3" Grid.Column="1"
-                                           Text="جاري الفحص..."
-                                           FontWeight="Normal"
-                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                           Margin="0,8,0,0"
                                            TextWrapping="Wrap"/>
-                            </Grid>
-                        </Border>
+                            </StackPanel>
+                        </GroupBox>
 
-                        <CheckBox x:Name="SanitizeBloatedAuditLogsCheckBox"
-                                  IsChecked="True"
-                                  FontWeight="Normal"
-                                  Margin="0,0,0,6">
-                            <TextBlock Text="تنظيف سجلات التدقيق المتضخمة القديمة (أكبر من 64 كيلوبايت مع الحفاظ على سجل العملية)"
-                                       TextWrapping="Wrap"/>
-                        </CheckBox>
+                        <!-- Active Database Path -->
+                        <GroupBox Header="مسار قاعدة البيانات النشطة"
+                                  Margin="0,0,0,14"
+                                  FontWeight="SemiBold"
+                                  BorderBrush="{StaticResource PrimaryBrush}"
+                                  BorderThickness="1.5">
+                            <StackPanel Margin="10">
+                                <TextBlock Text="مسار قاعدة البيانات النشطة (للقراءة فقط):"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                           Margin="0,0,0,6"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="DatabasePathTextBox"
+                                             Grid.Column="0"
+                                             IsReadOnly="True"
+                                             Background="{StaticResource SurfaceMainBrush}"
+                                             FontWeight="Normal"
+                                             FlowDirection="LeftToRight"
+                                             Padding="8,5"
+                                             Margin="0,0,10,0"
+                                             AutomationProperties.Name="مسار قاعدة البيانات النشطة"
+                                             ToolTip="المسار الفعلي لملف قاعدة البيانات النشط حالياً"/>
+                                    <Button x:Name="OpenDatabaseFolderButton"
+                                            Grid.Column="1"
+                                            Content="📂 فتح مجلد قاعدة البيانات"
+                                            MinWidth="170"
+                                            Style="{StaticResource SecondaryButtonStyle}"
+                                            AutomationProperties.Name="فتح مجلد قاعدة البيانات"
+                                            ToolTip="فتح المجلد الذي يحتوي على ملف قاعدة البيانات النشط في مستكشف الملفات"
+                                            Click="OpenDatabaseFolder_Click"/>
+                                </Grid>
+                                <TextBlock Text="ملاحظة: هذا هو المسار الفعلي لقاعدة البيانات النشطة حالياً ولا يمكن تغييره أثناء تشغيل البرنامج. لاستعادة بيانات من نسخة أخرى، استخدم تبويب «النسخ الاحتياطي»."
+                                           Style="{StaticResource MutedTextStyle}"
+                                           FontWeight="Normal"
+                                           Margin="0,8,0,0"
+                                           TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </GroupBox>
 
-                        <CheckBox x:Name="PreMaintenanceBackupCheckBox"
-                                  IsChecked="True"
-                                  FontWeight="Normal"
-                                  Margin="0,0,0,10">
-                            <TextBlock Text="إنشاء نسخة احتياطية قبل الصيانة"
-                                       TextWrapping="Wrap"/>
-                        </CheckBox>
-
-                        <WrapPanel Orientation="Horizontal">
-                            <Button x:Name="RefreshMaintenanceStatsButton"
-                                    Content="🔄 تحديث الإحصائيات"
-                                    MinWidth="145"
-                                    Margin="0,2,10,4"
-                                    Style="{StaticResource SecondaryButtonStyle}"
-                                    ToolTip="إعادة فحص حجم قاعدة البيانات وسجلات التدقيق وملفات النسخ الاحتياطي"
-                                    Click="RefreshMaintenanceStats_Click"/>
-
-                            <Button x:Name="RunDatabaseMaintenanceButton"
-                                    Content="🧹 صيانة وضغط قاعدة البيانات (VACUUM)"
-                                    MinWidth="240"
-                                    Margin="0,2,10,4"
-                                    Style="{StaticResource PrimaryButtonStyle}"
-                                    ToolTip="تنظيف سجلات التدقيق المتضخمة وضغط ملف قاعدة البيانات لاستعادة المساحة"
-                                    Click="RunDatabaseMaintenance_Click"/>
-
-                            <Button x:Name="CleanupBackupArtifactsButton"
-                                    Content="🗑 تنظيف ملفات النسخ الاحتياطي التالفة/اليتيمة"
-                                    MinWidth="250"
-                                    Margin="0,2,0,4"
-                                    Style="{StaticResource WarningButtonStyle}"
-                                    ToolTip="حذف ملفات النسخ الفارغة (0 بايت) والملفات المؤقتة وملفات journal/wal اليتيمة"
-                                    Click="CleanupBackupArtifacts_Click"/>
-                        </WrapPanel>
+                        <!-- Storage Summary -->
+                        <GroupBox Header="معلومات التخزين"
+                                  Margin="0,0,0,4"
+                                  FontWeight="SemiBold"
+                                  BorderBrush="{StaticResource SecondaryBrush}"
+                                  BorderThickness="1.5">
+                            <StackPanel Margin="10">
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button x:Name="ShowStorageInfoButton"
+                                            Content="📊 عرض معلومات التخزين"
+                                            MinWidth="170"
+                                            Margin="0,2,10,2"
+                                            Style="{StaticResource SecondaryButtonStyle}"
+                                            AutomationProperties.Name="عرض معلومات التخزين"
+                                            ToolTip="عرض عدد وحجم الملفات المخزنة ومسار التخزين"
+                                            Click="ShowStorageInfo_Click"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </GroupBox>
                     </StackPanel>
-                </GroupBox>
+                </ScrollViewer>
+            </TabItem>
 
-                <!-- UI Settings -->
-                <GroupBox Header="إعدادات الإشعارات"
-                          Margin="0,0,0,14"
-                          FontWeight="SemiBold"
-                          BorderBrush="{StaticResource SuccessBrush}"
-                          BorderThickness="1.5">
-                    <StackPanel Margin="10">
-                        <CheckBox x:Name="ShowNotificationsCheckBox"
-                                  Content="إظهار الإشعارات داخل البرنامج"
-                                  FontWeight="Normal"
-                                  Margin="0,2,0,2"/>
+            <!-- Tab 2: Attachments -->
+            <TabItem Header="📎 المرفقات">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14,12">
+                    <StackPanel>
+                        <GroupBox Header="إعدادات حفظ المرفقات"
+                                  Margin="0,0,0,14"
+                                  FontWeight="SemiBold"
+                                  BorderBrush="{StaticResource AccentBrush}"
+                                  BorderThickness="1.5">
+                            <StackPanel Margin="10">
+                                <TextBlock Text="وضع حفظ المرفقات: النسخ التلقائي لمجلد البرنامج (بمسارات نسبية محمولة)."
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource SuccessBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,4"/>
+                                <TextBlock Text="يتم نسخ كل مرفق جديد داخل مجلد مرفقات البرنامج وحفظ مساره نسبياً (Case_رقم/اسم_الملف) لضمان عمل المرفقات دائماً بعد نقل البرنامج أو استعادة النسخ الاحتياطية."
+                                           Style="{StaticResource MutedTextStyle}"
+                                           FontWeight="Normal"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,12"/>
+
+                                <Label Content="مجلد حفظ المرفقات (اتركه فارغاً لاستخدام المجلد الافتراضي Attachments):"
+                                       Target="{Binding ElementName=CustomAttachmentsFolderTextBox}"
+                                       Style="{StaticResource FieldLabelStyle}"/>
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="CustomAttachmentsFolderTextBox"
+                                             Grid.Column="0"
+                                             IsReadOnly="True"
+                                             FontWeight="Normal"
+                                             FlowDirection="LeftToRight"
+                                             Padding="8,5"
+                                             Margin="0,0,8,0"
+                                             AutomationProperties.Name="مجلد حفظ المرفقات المخصص"/>
+                                    <Button x:Name="SelectCustomFolderButton"
+                                            Grid.Column="1"
+                                            Content="اختيار مجلد"
+                                            MinWidth="105"
+                                            Margin="0,0,8,0"
+                                            Style="{StaticResource AccentButtonStyle}"
+                                            AutomationProperties.Name="اختيار مجلد مخصص للمرفقات"
+                                            ToolTip="اختيار مجلد مخصص لحفظ نسخ المرفقات (سيتم عرض نقل الملفات الحالية عند الحفظ)"
+                                            Click="SelectCustomFolder_Click"/>
+                                    <Button x:Name="ResetAttachmentsFolderButton"
+                                            Grid.Column="2"
+                                            Content="الافتراضي"
+                                            MinWidth="90"
+                                            Style="{StaticResource SecondaryButtonStyle}"
+                                            AutomationProperties.Name="استعادة مجلد المرفقات الافتراضي"
+                                            ToolTip="استخدام مجلد Attachments الافتراضي داخل مجلد البرنامج"
+                                            Click="ResetAttachmentsFolder_Click"/>
+                                </Grid>
+
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button x:Name="MigrateLinkedAttachmentsButton"
+                                            Content="📦 ترحيل المرفقات المربوطة القديمة لمجلد البرنامج"
+                                            MinWidth="280"
+                                            Margin="0,2,0,2"
+                                            Style="{StaticResource PrimaryButtonStyle}"
+                                            AutomationProperties.Name="ترحيل المرفقات المربوطة القديمة"
+                                            ToolTip="نسخ المرفقات القديمة المربوطة بمسارات خارجية إلى مجلد البرنامج وتحويل مساراتها لنسبية مع تقرير بأي ملف مفقود"
+                                            Click="MigrateLinkedAttachments_Click"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </GroupBox>
                     </StackPanel>
-                </GroupBox>
+                </ScrollViewer>
+            </TabItem>
 
-                <!-- Storage Management -->
-                <GroupBox Header="إدارة التخزين"
-                          Margin="0,0,0,6"
-                          FontWeight="SemiBold"
-                          BorderBrush="{StaticResource SecondaryBrush}"
-                          BorderThickness="1.5">
-                    <StackPanel Margin="10">
-                        <WrapPanel Orientation="Horizontal">
-                            <Button x:Name="ShowStorageInfoButton"
-                                    Content="📊 معلومات التخزين"
-                                    MinWidth="150"
-                                    Margin="0,2,10,2"
-                                    Style="{StaticResource SecondaryButtonStyle}"
-                                    ToolTip="عرض عدد وحجم الملفات المخزنة ومسار التخزين"
-                                    Click="ShowStorageInfo_Click"/>
+            <!-- Tab 3: Backup & Restore -->
+            <TabItem Header="💾 النسخ الاحتياطي">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14,12">
+                    <StackPanel>
+                        <GroupBox Header="سياسة وإجراءات النسخ الاحتياطي"
+                                  Margin="0,0,0,14"
+                                  FontWeight="SemiBold"
+                                  BorderBrush="{StaticResource WarningBrush}"
+                                  BorderThickness="1.5">
+                            <StackPanel Margin="10">
+                                <Border x:Name="BackupHealthSummaryBorder"
+                                        Style="{StaticResource AppSubtleCardStyle}"
+                                        Margin="0,0,0,10">
+                                    <TextBlock x:Name="BackupHealthSummaryTextBlock"
+                                               Text="جاري فحص حالة النسخ الاحتياطي..."
+                                               FontWeight="Normal"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               TextWrapping="Wrap"/>
+                                </Border>
 
-                            <Button x:Name="CleanupFilesButton"
-                                    Content="🧹 تنظيف الملفات القديمة"
-                                    MinWidth="150"
-                                    Margin="0,2,0,2"
-                                    Style="{StaticResource DangerButtonStyle}"
-                                    ToolTip="حذف النسخ الاحتياطية القديمة حسب إعدادات الاحتفاظ"
-                                    Click="CleanupFiles_Click"/>
-                        </WrapPanel>
+                                <CheckBox x:Name="AutoBackupCheckBox"
+                                          Content="النسخ الاحتياطي التلقائي عند التشغيل والإغلاق (مع فحص سلامة تلقائي)"
+                                          FontWeight="Normal"
+                                          AutomationProperties.Name="تفعيل النسخ الاحتياطي التلقائي"
+                                          Margin="0,0,0,10"/>
+
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                        <Label Content="الحد الأقصى للنسخ السريعة:" Target="{Binding ElementName=BackupCountTextBox}" Style="{StaticResource FieldLabelStyle}"/>
+                                        <TextBox x:Name="BackupCountTextBox"
+                                                 FontWeight="Normal"
+                                                 FlowDirection="LeftToRight"
+                                                 TextAlignment="Right"
+                                                 Padding="6,4"
+                                                 AutomationProperties.Name="الحد الأقصى للنسخ السريعة"
+                                                 Text="10"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="4,0,4,0">
+                                        <Label Content="الاحتفاظ اليومي (أيام):" Target="{Binding ElementName=BackupRetentionTextBox}" Style="{StaticResource FieldLabelStyle}"/>
+                                        <TextBox x:Name="BackupRetentionTextBox"
+                                                 FontWeight="Normal"
+                                                 FlowDirection="LeftToRight"
+                                                 TextAlignment="Right"
+                                                 Padding="6,4"
+                                                 AutomationProperties.Name="فترة الاحتفاظ اليومي بالأيام"
+                                                 Text="30"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Margin="8,0,0,0">
+                                        <Label Content="الاحتفاظ الأسبوعي (أسابيع):" Target="{Binding ElementName=WeeklyBackupRetentionTextBox}" Style="{StaticResource FieldLabelStyle}"/>
+                                        <TextBox x:Name="WeeklyBackupRetentionTextBox"
+                                                 FontWeight="Normal"
+                                                 FlowDirection="LeftToRight"
+                                                 TextAlignment="Right"
+                                                 Padding="6,4"
+                                                 AutomationProperties.Name="فترة الاحتفاظ الأسبوعي بالأسابيع"
+                                                 Text="8"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Label Content="مجلد نسخ احتياطي ثاني (اختياري — قرص خارجي أو مجلد شبكة):"
+                                       Target="{Binding ElementName=SecondaryBackupFolderTextBox}"
+                                       Style="{StaticResource FieldLabelStyle}"/>
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="SecondaryBackupFolderTextBox"
+                                             Grid.Column="0"
+                                             IsReadOnly="True"
+                                             FontWeight="Normal"
+                                             FlowDirection="LeftToRight"
+                                             Padding="8,5"
+                                             Margin="0,0,8,0"
+                                             AutomationProperties.Name="مجلد النسخ الاحتياطي الثاني"/>
+                                    <Button x:Name="SelectSecondaryBackupFolderButton"
+                                            Grid.Column="1"
+                                            Content="اختيار مجلد"
+                                            MinWidth="105"
+                                            Margin="0,0,8,0"
+                                            Style="{StaticResource SecondaryButtonStyle}"
+                                            AutomationProperties.Name="اختيار مجلد نسخ احتياطي ثاني"
+                                            ToolTip="اختيار مجلد ثاني على قرص خارجي أو شبكة لنسخ نسخة احتياطية إضافية تلقائياً"
+                                            Click="SelectSecondaryBackupFolder_Click"/>
+                                    <Button x:Name="ClearSecondaryBackupFolderButton"
+                                            Grid.Column="2"
+                                            Content="مسح"
+                                            MinWidth="75"
+                                            Style="{StaticResource SecondaryButtonStyle}"
+                                            AutomationProperties.Name="مسح مجلد النسخ الاحتياطي الثاني"
+                                            ToolTip="إلغاء مجلد النسخ الاحتياطي الثاني"
+                                            Click="ClearSecondaryBackupFolder_Click"/>
+                                </Grid>
+
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button x:Name="CreateFullBackupButton"
+                                            Content="🗜 نسخة كاملة تشمل المرفقات (ZIP)"
+                                            MinWidth="245"
+                                            Margin="0,2,10,6"
+                                            Style="{StaticResource PrimaryButtonStyle}"
+                                            AutomationProperties.Name="إنشاء نسخة كاملة تشمل المرفقات"
+                                            ToolTip="إنشاء نسخة احتياطية كاملة تشمل قاعدة البيانات وجميع المرفقات المدارة مع تقدير الحجم وتقدم مباشر وبصمة أمان SHA-256"
+                                            Click="CreateFullBackup_Click"/>
+
+                                    <Button x:Name="CreateBackupButton"
+                                            Content="💾 نسخة قاعدة البيانات (.db)"
+                                            MinWidth="195"
+                                            Margin="0,2,10,6"
+                                            Style="{StaticResource SecondaryButtonStyle}"
+                                            AutomationProperties.Name="إنشاء نسخة قاعدة البيانات فقط"
+                                            ToolTip="إنشاء نسخة احتياطية سريعة ومفحوصة لملف قاعدة البيانات فقط دون المرفقات"
+                                            Click="CreateBackup_Click"/>
+
+                                    <Button x:Name="RestoreBackupButton"
+                                            Content="♻ استعادة نسخة احتياطية (.zip / .db)"
+                                            MinWidth="215"
+                                            Margin="0,2,10,6"
+                                            Style="{StaticResource WarningButtonStyle}"
+                                            AutomationProperties.Name="استعادة نسخة احتياطية"
+                                            ToolTip="استعادة نسخة كاملة تشمل المرفقات (ZIP) أو نسخة قاعدة البيانات (.db) مع إنشاء نسخة أمان تلقائياً"
+                                            Click="RestoreBackup_Click"/>
+
+                                    <Button x:Name="VerifyBackupButton"
+                                            Content="🔍 فحص سلامة نسخة احتياطية"
+                                            MinWidth="185"
+                                            Margin="0,2,0,6"
+                                            Style="{StaticResource AccentButtonStyle}"
+                                            AutomationProperties.Name="فحص سلامة نسخة احتياطية"
+                                            ToolTip="التحقق من سلامة أي ملف نسخة احتياطية (.zip أو .db) باستخدام فحص سلامة قاعدة البيانات وبصمات SHA-256"
+                                            Click="VerifyBackup_Click"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </GroupBox>
                     </StackPanel>
-                </GroupBox>
-            </StackPanel>
-        </ScrollViewer>
+                </ScrollViewer>
+            </TabItem>
 
-        <!-- Action Buttons (pinned outside ScrollViewer) -->
+            <!-- Tab 4: Maintenance, Notifications, Import/Export & Isolated Reset -->
+            <TabItem Header="🛠 الصيانة والمتقدمة">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14,12">
+                    <StackPanel>
+                        <!-- Database Maintenance -->
+                        <GroupBox Header="🛠 صيانة قاعدة البيانات"
+                                  Margin="0,0,0,14"
+                                  FontWeight="SemiBold"
+                                  BorderBrush="{StaticResource PrimaryBrush}"
+                                  BorderThickness="1.5">
+                            <StackPanel Margin="10">
+                                <TextBlock Text="فحص وتنظيف سجلات التدقيق المتضخمة القديمة وضغط ملف قاعدة البيانات (VACUUM) لاستعادة المساحة المهدرة، مع تنظيف ملفات النسخ الاحتياطي التالفة أو اليتيمة."
+                                           Style="{StaticResource MutedTextStyle}"
+                                           FontWeight="Normal"
+                                           Margin="0,0,0,10"
+                                           TextWrapping="Wrap"/>
+
+                                <Border Style="{StaticResource AppSubtleCardStyle}" Margin="0,0,0,10">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="حجم قاعدة البيانات الحالي:" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,12,6"/>
+                                        <TextBlock x:Name="MaintenanceDbSizeTextBlock" Grid.Row="0" Grid.Column="1" Text="جاري الفحص..." FontWeight="Normal" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="سجلات التدقيق المتضخمة (&gt; 64 كيلوبايت):" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,12,6"/>
+                                        <TextBlock x:Name="MaintenanceBloatedAuditTextBlock" Grid.Row="1" Grid.Column="1" Text="جاري الفحص..." FontWeight="Normal" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+
+                                        <TextBlock Grid.Row="2" Grid.Column="0" Text="ملفات النسخ الاحتياطي التالفة أو اليتيمة:" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,12,6"/>
+                                        <TextBlock x:Name="MaintenanceBackupArtifactsTextBlock" Grid.Row="2" Grid.Column="1" Text="جاري الفحص..." FontWeight="Normal" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+
+                                        <TextBlock Grid.Row="3" Grid.Column="0" Text="النسخ السليمة / المساحة المتاحة:" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,12,0"/>
+                                        <TextBlock x:Name="MaintenanceDiskAndBackupsTextBlock" Grid.Row="3" Grid.Column="1" Text="جاري الفحص..." FontWeight="Normal" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                                    </Grid>
+                                </Border>
+
+                                <CheckBox x:Name="SanitizeBloatedAuditLogsCheckBox" IsChecked="True" FontWeight="Normal" Margin="0,0,0,6">
+                                    <TextBlock Text="تنظيف سجلات التدقيق المتضخمة القديمة (أكبر من 64 كيلوبايت مع الحفاظ على سجل العملية)" TextWrapping="Wrap"/>
+                                </CheckBox>
+
+                                <CheckBox x:Name="PreMaintenanceBackupCheckBox" IsChecked="True" FontWeight="Normal" Margin="0,0,0,10">
+                                    <TextBlock Text="إنشاء نسخة احتياطية قبل الصيانة" TextWrapping="Wrap"/>
+                                </CheckBox>
+
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button x:Name="RefreshMaintenanceStatsButton"
+                                            Content="🔄 تحديث الإحصائيات"
+                                            MinWidth="145"
+                                            Margin="0,2,10,4"
+                                            Style="{StaticResource SecondaryButtonStyle}"
+                                            AutomationProperties.Name="تحديث إحصائيات صيانة قاعدة البيانات"
+                                            ToolTip="إعادة فحص حجم قاعدة البيانات وسجلات التدقيق وملفات النسخ الاحتياطي"
+                                            Click="RefreshMaintenanceStats_Click"/>
+
+                                    <Button x:Name="RunDatabaseMaintenanceButton"
+                                            Content="🧹 صيانة وضغط قاعدة البيانات (VACUUM)"
+                                            MinWidth="240"
+                                            Margin="0,2,10,4"
+                                            Style="{StaticResource PrimaryButtonStyle}"
+                                            AutomationProperties.Name="تشغيل صيانة وضغط قاعدة البيانات"
+                                            ToolTip="تنظيف سجلات التدقيق المتضخمة وضغط ملف قاعدة البيانات لاستعادة المساحة"
+                                            Click="RunDatabaseMaintenance_Click"/>
+
+                                    <Button x:Name="CleanupBackupArtifactsButton"
+                                            Content="🗑 تنظيف ملفات النسخ التالفة/اليتيمة"
+                                            MinWidth="230"
+                                            Margin="0,2,10,4"
+                                            Style="{StaticResource WarningButtonStyle}"
+                                            AutomationProperties.Name="تنظيف ملفات النسخ الاحتياطي التالفة واليتيمة"
+                                            ToolTip="حذف ملفات النسخ الفارغة (0 بايت) والملفات المؤقتة وملفات journal/wal اليتيمة"
+                                            Click="CleanupBackupArtifacts_Click"/>
+
+                                    <Button x:Name="CleanupFilesButton"
+                                            Content="🧹 تنظيف النسخ القديمة حسب السياسة"
+                                            MinWidth="220"
+                                            Margin="0,2,0,4"
+                                            Style="{StaticResource DangerButtonStyle}"
+                                            AutomationProperties.Name="تنظيف النسخ الاحتياطية القديمة"
+                                            ToolTip="حذف النسخ الاحتياطية القديمة حسب إعدادات الاحتفاظ مع الحفاظ على أحدث نسخة صالحة"
+                                            Click="CleanupFiles_Click"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </GroupBox>
+
+                        <!-- Notifications -->
+                        <GroupBox Header="إعدادات الإشعارات"
+                                  Margin="0,0,0,14"
+                                  FontWeight="SemiBold"
+                                  BorderBrush="{StaticResource SuccessBrush}"
+                                  BorderThickness="1.5">
+                            <StackPanel Margin="10">
+                                <CheckBox x:Name="ShowNotificationsCheckBox"
+                                          Content="إظهار إشعارات النجاح والمعلومات داخل البرنامج"
+                                          FontWeight="Normal"
+                                          AutomationProperties.Name="إظهار الإشعارات داخل البرنامج"
+                                          Margin="0,2,0,2"/>
+                            </StackPanel>
+                        </GroupBox>
+
+                        <!-- Import / Export Settings -->
+                        <GroupBox Header="استيراد وتصدير ملف الإعدادات"
+                                  Margin="0,0,0,14"
+                                  FontWeight="SemiBold"
+                                  BorderBrush="{StaticResource PrimaryBrush}"
+                                  BorderThickness="1.5">
+                            <StackPanel Margin="10">
+                                <TextBlock Text="يمكنك تصدير الإعدادات الحالية كملف JSON أو استيراد إعدادات محفوظة مسبقاً."
+                                           Style="{StaticResource MutedTextStyle}"
+                                           FontWeight="Normal"
+                                           Margin="0,0,0,10"
+                                           TextWrapping="Wrap"/>
+
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button x:Name="ExportSettingsButton"
+                                            Content="📤 تصدير الإعدادات"
+                                            MinWidth="150"
+                                            Margin="0,2,10,2"
+                                            Style="{StaticResource SuccessButtonStyle}"
+                                            AutomationProperties.Name="تصدير الإعدادات إلى JSON"
+                                            ToolTip="حفظ إعدادات النظام الحالية في ملف JSON"
+                                            Click="ExportSettings_Click"/>
+
+                                    <Button x:Name="ImportSettingsButton"
+                                            Content="📥 استيراد الإعدادات"
+                                            MinWidth="150"
+                                            Margin="0,2,0,2"
+                                            Style="{StaticResource WarningButtonStyle}"
+                                            AutomationProperties.Name="استيراد الإعدادات من JSON"
+                                            ToolTip="تحميل إعدادات النظام من ملف JSON محفوظ مسبقاً"
+                                            Click="ImportSettings_Click"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </GroupBox>
+
+                        <!-- Isolated Reset Section (Clearly Separated from Sticky Save/Close) -->
+                        <GroupBox Header="إعادة تعيين الإعدادات الافتراضية"
+                                  Margin="0,0,0,4"
+                                  FontWeight="SemiBold"
+                                  BorderBrush="{StaticResource WarningBrush}"
+                                  BorderThickness="1.5">
+                            <StackPanel Margin="10">
+                                <TextBlock Text="يعيد هذا الخيار تفضيلات البرنامج فقط (إعدادات النسخ الاحتياطي، فترات الاحتفاظ، مجلد المرفقات المخصص، والإشعارات) إلى قيمها الافتراضية دون أي مساس بقاعدة البيانات أو النسخ الاحتياطية أو المرفقات."
+                                           Style="{StaticResource MutedTextStyle}"
+                                           FontWeight="Normal"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,10"/>
+
+                                <Button x:Name="ResetSettingsButton"
+                                        Content="🔄 إعادة تعيين الإعدادات الافتراضية"
+                                        HorizontalAlignment="Left"
+                                        MinWidth="220"
+                                        Style="{StaticResource WarningButtonStyle}"
+                                        AutomationProperties.Name="إعادة تعيين الإعدادات إلى القيم الافتراضية"
+                                        ToolTip="استعادة القيم الافتراضية لتفضيلات النظام فقط دون المساس بقاعدة البيانات أو النسخ الاحتياطية أو المرفقات"
+                                        Click="ResetSettings_Click"/>
+                            </StackPanel>
+                        </GroupBox>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+
+        <!-- Sticky Footer: Save & Close ONLY (Reset moved safely into Advanced tab) -->
         <Border Grid.Row="2"
                 Background="{StaticResource SurfaceWhiteBrush}"
                 BorderBrush="{StaticResource BorderGridBrush}"
@@ -607,25 +576,19 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                 <Button x:Name="SaveSettingsButton"
                         Content="💾 حفظ الإعدادات"
-                        MinWidth="130"
-                        Margin="0,0,10,0"
+                        MinWidth="145"
+                        Margin="0,0,12,0"
                         Style="{StaticResource SuccessButtonStyle}"
+                        AutomationProperties.Name="حفظ إعدادات النظام"
                         ToolTip="حفظ جميع التعديلات على الإعدادات"
                         Click="SaveSettings_Click"/>
 
-                <Button x:Name="ResetSettingsButton"
-                        Content="🔄 إعادة تعيين"
-                        MinWidth="120"
-                        Margin="0,0,10,0"
-                        Style="{StaticResource DangerButtonStyle}"
-                        ToolTip="التراجع عن التعديلات وإعادة تحميل الإعدادات المحفوظة"
-                        Click="ResetSettings_Click"/>
-
                 <Button x:Name="CancelButton"
                         Content="إغلاق"
-                        MinWidth="110"
+                        MinWidth="115"
                         Style="{StaticResource SecondaryButtonStyle}"
                         IsCancel="True"
+                        AutomationProperties.Name="إغلاق نافذة الإعدادات"
                         ToolTip="إغلاق نافذة الإعدادات (Esc)"
                         Click="Cancel_Click"/>
             </StackPanel>

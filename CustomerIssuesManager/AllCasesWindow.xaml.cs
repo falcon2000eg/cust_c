@@ -98,7 +98,7 @@ namespace CustomerIssuesManager
             catch (Exception ex)
             {
                 WpfMessageBox.Show(
-                    $"خطأ في تحميل المشاكل:\n{ex.Message}",
+                    $"خطأ في تحميل الشكاوى:\n{ex.Message}",
                     "خطأ في التحميل",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
@@ -291,7 +291,7 @@ namespace CustomerIssuesManager
             OpenSubscriberProfileButton.IsEnabled = hasSubscriber;
             OpenSubscriberProfileButton.ToolTip = hasSubscriber
                 ? "عرض ملف المشترك وتاريخ جميع شكاواه"
-                : "اختر مشكلة تحتوي على رقم مشترك لعرض ملف المشترك وتاريخ شكاواه";
+                : "اختر شكوى تحتوي على رقم مشترك لعرض ملف المشترك وتاريخ شكاواه";
         }
 
         private void CasesDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -333,19 +333,19 @@ namespace CustomerIssuesManager
             int filteredCount = _filteredCases.Count;
             int totalCount = _allCases.Count;
 
-            CountTextBlock.Text = $"عرض {filteredCount} من إجمالي {totalCount} مشكلة";
+            CountTextBlock.Text = $"عرض {filteredCount} من إجمالي {totalCount} شكوى";
 
             if (filteredCount == 0)
             {
                 if (totalCount == 0)
                 {
-                    EmptyStateTitleTextBlock.Text = "لا توجد مشاكل مسجلة في النظام حالياً";
-                    EmptyStateHintTextBlock.Text = "ابدأ بإضافة مشكلة جديدة من الشاشة الرئيسية.";
+                    EmptyStateTitleTextBlock.Text = "لا توجد شكاوى مسجلة في النظام حالياً";
+                    EmptyStateHintTextBlock.Text = "ابدأ بإضافة شكوى جديدة من الشاشة الرئيسية.";
                 }
                 else
                 {
-                    EmptyStateTitleTextBlock.Text = "لا توجد مشاكل مطابقة للبحث أو الفلاتر الحالية";
-                    EmptyStateHintTextBlock.Text = "جرّب تعديل نص البحث أو اضغط على «مسح الفلاتر» لعرض كل المشاكل.";
+                    EmptyStateTitleTextBlock.Text = "لا توجد شكاوى مطابقة للبحث أو الفلاتر الحالية";
+                    EmptyStateHintTextBlock.Text = "جرّب تعديل نص البحث أو اضغط على «مسح الفلاتر» لعرض جميع الشكاوى.";
                 }
 
                 EmptyStatePanel.Visibility = Visibility.Visible;
@@ -415,8 +415,8 @@ namespace CustomerIssuesManager
                 if (fullCase == null)
                 {
                     WpfMessageBox.Show(
-                        "المشكلة دي مش موجودة حالياً في قاعدة البيانات، ممكن تكون اتحذفت.",
-                        "المشكلة غير موجودة",
+                        "هذه الشكوى غير موجودة حالياً في قاعدة البيانات، قد تكون حُذفت.",
+                        "الشكوى غير موجودة",
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning);
                     await ReloadAfterDatabaseRestoreAsync();
@@ -437,8 +437,8 @@ namespace CustomerIssuesManager
             catch (Exception ex)
             {
                 WpfMessageBox.Show(
-                    $"حصل خطأ أثناء فتح تفاصيل المشكلة:\n{ex.Message}",
-                    "خطأ في فتح المشكلة",
+                    $"حدث خطأ أثناء فتح تفاصيل الشكوى:\n{ex.Message}",
+                    "خطأ في فتح الشكوى",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
             }
@@ -454,7 +454,7 @@ namespace CustomerIssuesManager
             if (rowsToExport.Count == 0)
             {
                 WpfMessageBox.Show(
-                    "لا توجد مشاكل معروضة حالياً للتصدير. عدّل الفلاتر أو امسحها وحاول مرة أخرى.",
+                    "لا توجد شكاوى معروضة حالياً للتصدير. عدّل الفلاتر أو امسحها وحاول مرة أخرى.",
                     "لا توجد بيانات للتصدير",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
@@ -463,7 +463,7 @@ namespace CustomerIssuesManager
 
             var saveFileDialog = new Microsoft.Win32.SaveFileDialog
             {
-                Title = "تصدير المشاكل المعروضة",
+                Title = "تصدير الشكاوى المعروضة",
                 Filter = "ملف Excel (*.xlsx)|*.xlsx|ملف CSV (*.csv)|*.csv",
                 FilterIndex = 1,
                 DefaultExt = ".xlsx",
@@ -497,7 +497,7 @@ namespace CustomerIssuesManager
             try
             {
                 var progressDialog = new ExportProgressDialog(
-                    exportAsCsv ? "📊 تصدير المشاكل إلى CSV" : "📊 تصدير المشاكل إلى Excel",
+                    exportAsCsv ? "📊 تصدير الشكاوى إلى CSV" : "📊 تصدير الشكاوى إلى Excel",
                     (progress, token) => exportAsCsv
                         ? _caseService.ExportCasesToCsvAsync(rowsToExport, filePath, progress, token)
                         : _caseService.ExportCasesToExcelAsync(rowsToExport, filePath, progress, token))
@@ -540,7 +540,7 @@ namespace CustomerIssuesManager
                 if (progressDialog.IsCompleted)
                 {
                     WpfMessageBox.Show(
-                        $"تم تصدير {rowsToExport.Count} مشكلة بنجاح إلى:\n{filePath}",
+                        $"تم تصدير {rowsToExport.Count} شكوى بنجاح إلى:\n{filePath}",
                         "تم التصدير بنجاح",
                         MessageBoxButton.OK,
                         MessageBoxImage.Information);
@@ -549,7 +549,7 @@ namespace CustomerIssuesManager
             catch (Exception ex)
             {
                 WpfMessageBox.Show(
-                    $"حصل خطأ أثناء تصدير البيانات:\n{ex.Message}",
+                    $"حدث خطأ أثناء تصدير البيانات:\n{ex.Message}",
                     "خطأ في التصدير",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
@@ -562,7 +562,7 @@ namespace CustomerIssuesManager
             if (rowsToPrint.Count == 0)
             {
                 WpfMessageBox.Show(
-                    "لا توجد مشاكل معروضة حالياً للطباعة. عدّل الفلاتر أو امسحها وحاول مرة أخرى.",
+                    "لا توجد شكاوى معروضة حالياً للطباعة. عدّل الفلاتر أو امسحها وحاول مرة أخرى.",
                     "لا توجد بيانات للطباعة",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
@@ -571,7 +571,7 @@ namespace CustomerIssuesManager
 
             try
             {
-                var previewWindow = new PrintPreviewWindow(_printService, rowsToPrint, "تقرير قائمة المشاكل المعروضة")
+                var previewWindow = new PrintPreviewWindow(_printService, rowsToPrint, "تقرير قائمة الشكاوى المعروضة")
                 {
                     Owner = this
                 };

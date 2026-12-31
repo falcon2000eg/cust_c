@@ -124,11 +124,11 @@ public static class CaseFilterHelper
             {
                 "رقم الشكوى" => CaseNumberHelper.MatchesSearch(caseItem.CaseNumber, trimmedSearch),
                 "اسم العميل" => ArabicTextNormalizer.ContainsNormalized(customerName, trimmedSearch),
-                "عنوان القضية" => ArabicTextNormalizer.ContainsNormalized(caseTitle, trimmedSearch),
+                "موضوع الشكوى" or "عنوان القضية" => ArabicTextNormalizer.ContainsNormalized(caseTitle, trimmedSearch),
                 "رقم المشترك" => SubscriberNumberFormatter.MatchesSearch(caseItem.SubscriberNumber, trimmedSearch),
                 PhoneSearchType => MatchesPhone(caseItem.Phone, trimmedSearch),
                 "التصنيف" => ArabicTextNormalizer.ContainsNormalized(categoryName, trimmedSearch),
-                "حالة المشكلة" => ArabicTextNormalizer.ContainsNormalized(status, trimmedSearch),
+                "حالة الشكوى" or "حالة المشكلة" => ArabicTextNormalizer.ContainsNormalized(status, trimmedSearch),
                 "الأولوية" => ArabicTextNormalizer.ContainsNormalized(normalizedPriority, trimmedSearch),
                 "الموظف المسؤول" => ArabicTextNormalizer.ContainsNormalized(responsibleName, trimmedSearch),
                 _ => CaseNumberHelper.MatchesSearch(caseItem.CaseNumber, trimmedSearch) ||

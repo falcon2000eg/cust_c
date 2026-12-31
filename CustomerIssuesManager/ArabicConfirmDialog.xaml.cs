@@ -24,6 +24,8 @@ public enum ArabicConfirmTone
 
 public partial class ArabicConfirmDialog : Window
 {
+    private bool _decisionCommitted;
+
     public ArabicConfirmResult Result { get; private set; } = ArabicConfirmResult.Cancel;
 
     private ArabicConfirmDialog(
@@ -116,36 +118,53 @@ public partial class ArabicConfirmDialog : Window
         }
     }
 
+    private void CommitAndClose(ArabicConfirmResult result, bool dialogResult)
+    {
+        if (_decisionCommitted)
+        {
+            return;
+        }
+
+        _decisionCommitted = true;
+        PrimaryActionButton.IsEnabled = false;
+        SecondaryActionButton.IsEnabled = false;
+        CancelActionButton.IsEnabled = false;
+        Result = result;
+
+        try
+        {
+            DialogResult = dialogResult;
+        }
+        catch (InvalidOperationException)
+        {
+            // Non-modal fallback safety
+        }
+
+        Close();
+    }
+
     private void ArabicConfirmDialog_PreviewKeyDown(object sender, WpfKeyEventArgs e)
     {
         if (e.Key == Key.Escape)
         {
             e.Handled = true;
-            Result = ArabicConfirmResult.Cancel;
-            DialogResult = false;
-            Close();
+            CommitAndClose(ArabicConfirmResult.Cancel, dialogResult: false);
         }
     }
 
     private void PrimaryActionButton_Click(object sender, RoutedEventArgs e)
     {
-        Result = ArabicConfirmResult.Primary;
-        DialogResult = true;
-        Close();
+        CommitAndClose(ArabicConfirmResult.Primary, dialogResult: true);
     }
 
     private void SecondaryActionButton_Click(object sender, RoutedEventArgs e)
     {
-        Result = ArabicConfirmResult.Secondary;
-        DialogResult = true;
-        Close();
+        CommitAndClose(ArabicConfirmResult.Secondary, dialogResult: true);
     }
 
     private void CancelActionButton_Click(object sender, RoutedEventArgs e)
     {
-        Result = ArabicConfirmResult.Cancel;
-        DialogResult = false;
-        Close();
+        CommitAndClose(ArabicConfirmResult.Cancel, dialogResult: false);
     }
 
     private static Window? ResolveSafeOwner(Window? requestedOwner)

@@ -1,7 +1,7 @@
 <Window x:Class="CustomerIssuesManager.SplashScreen"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="نظام إدارة مشاكل العملاء"
+        Title="نظام إدارة شكاوى العملاء"
         Height="360" Width="560"
         WindowStyle="None"
         ResizeMode="NoResize"
@@ -17,12 +17,12 @@
             Padding="28">
         <Grid>
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                <TextBlock Text="نظام إدارة مشاكل العملاء"
+                <TextBlock Text="نظام إدارة شكاوى العملاء"
                            FontSize="24"
                            FontWeight="Bold"
                            Foreground="{StaticResource HeaderTextBrush}"
                            HorizontalAlignment="Center"/>
-                <TextBlock Text="نظام متكامل لمتابعة وحل شكاوى ومشاكل العملاء"
+                <TextBlock Text="نظام متكامل لمتابعة وحل شكاوى العملاء"
                            FontSize="13.5"
                            Foreground="{StaticResource HeaderSubtleTextBrush}"
                            HorizontalAlignment="Center"

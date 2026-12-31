@@ -2,19 +2,19 @@
 
 **Last Updated:** 2026-12-31  
 **Baseline Release:** `v1.0.0` (Tag `d46dfdd`, Live on GitHub — Immutable Historical Baseline)  
-**Active Phase:** **Stage 0 — Post-`v1.0.0` Governance, Documentation, License & Repo Hygiene**  
-**Active Branch:** `chore/post-v1-governance`  
+**Active Phase:** **Stage 1 (`v1.0.1` Release Gate Ready) — Sprint 28A & Sprint 28B Complete**  
+**Active Branch:** `fix/ui-terminology-and-usability`  
 **Stack:** `.NET 10 (LTS)` (`net10.0-windows`) / WPF / `EF Core 10` (`10.0.16`) / `SQLite`  
-**License:** Transitioning to **Apache License, Version 2.0** (`LICENSE` + `NOTICE`) post-`v1.0.0` *(historical tag `v1.0.0` remains unchanged)*
+**License:** **Apache License, Version 2.0** (`LICENSE` + `NOTICE`) post-`v1.0.0` *(historical tag `v1.0.0` remains unchanged)*
 
 ---
 
-## 1. Verified `v1.0.0` Baseline Metrics
+## 1. Current Verified Metrics (`v1.0.1` Pre-Release — Post-Sprint 28A & 28B)
 
 - **Build Verification:** `dotnet build CustomerIssuesManager.sln -c Release` → **0 errors, 0 warnings**
-- **Automated Test Suite:** `dotnet test CustomerIssuesManager.sln -c Release` → **328/328 passing** (isolated from `%LocalAppData%\CustomerIssuesManager\` via `TestPathIsolationInitializer`)
-- **Database Schema:** **16** EF Core migrations (zero pending model changes under EF Core 10.0.16)
-- **Published `v1.0.0` Release Artifacts (GitHub Release `v1.0.0`):**
+- **Automated Test Suite:** `dotnet test CustomerIssuesManager.sln -c Release` → **357/357 passing** (`328` `v1.0.0` baseline + `11` Sprint 28A + `18` Sprint 28B, verified twice cleanly, isolated from `%LocalAppData%\CustomerIssuesManager\` via `TestPathIsolationInitializer`)
+- **Database Schema:** **17** EF Core migrations (`16` `v1.0.0` baseline + `AddPersistentLoginLockout` in Sprint 28A; zero pending model changes under EF Core 10.0.16; zero schema changes in Sprint 28B)
+- **Immutable `v1.0.0` Release Artifacts (GitHub Release `v1.0.0`):**
   - `CustomerIssuesManager-v1.0.0-win-x64-Setup.exe` (Inno Setup 6, Arabic + English, fixed `AppId={{A7F3C91E-4B28-4D6A-9E12-8C5F1B3D7A04}}`)
   - `CustomerIssuesManager-v1.0.0-win-x64-portable.zip` (self-contained `win-x64` folder + root `portable.mode`)
   - `SHA256SUMS.txt`
@@ -27,9 +27,12 @@
 
 ## 2. Active Phase & Immediate Next Gate
 
-- **Current Stage:** **Stage 0** (`chore/post-v1-governance`) — Documentation, governance rules (`AGENTS.md`), ADRs (`docs/decisions/`), `Apache-2.0` + `NOTICE` transition, `README.md` rewrite, CI audit, and repo hygiene (`appsettings.json` and obsolete root UX draft removal). Zero C#/XAML behavior changes.
-- **Next Stages:**
-  - **Stage 1 (`v1.0.1`):** Sprint 28A (`fix/backup-safety-and-lockout`) + Sprint 28B (`fix/ui-terminology-and-usability`) + `T1–T31` & In-Place Upgrade release gate.
+- **Completed Stages:**
+  - **Stage 0 (`chore/post-v1-governance`, merged to `main`):** Governance (`AGENTS.md`), ADRs (`docs/decisions/`), `Apache-2.0` + `NOTICE`, `README.md`, repo hygiene.
+  - **Stage 1 — Sprint 28A (`90fadae` on `main`):** Atomic verified DB-only & Full ZIP backups, 30-day/8-week retention + 6-hour startup skip, graceful shutdown without 15s cutoff, secondary external backup path + 7-day reminder, `Logs/` 30/60-day rotation, and persistent SQLite login lockout (`17` migrations).
+  - **Stage 1 — Sprint 28B (`fix/ui-terminology-and-usability`):** Locked «شكوى / شكاوى / موضوع الشكوى / عنوان السكن» terminology unification, localized Arabic `DatePicker` (`اختر تاريخاً` + invariant `yyyy/MM/dd`), `WCAG AA` title removal, English `Yes/No` replacement, DataGrid `MinWidth`/horizontal scroll/`RowDetails`, 2-line `SubscriberProfileWindow` KPI stat blocks, inline validation + focus-first-invalid + non-overlapping tooltips, compact `DashboardWindow` «المزيد» header, top `MainWindow` Quick Search with truthful placeholder, 2-column `CaseDetailWindow`, tabbed `SettingsWindow` with separated Reset, semantic button colors, modal single-shot/re-entrancy guards, and non-blocking accessible toasts.
+- **Immediate Gate (`v1.0.1` Release Gate):** Both **Sprint 28A** and **Sprint 28B** automated gates are green and ready for `v1.0.1` manual Windows UI/DPI (`1024×768` & `1366×768` at `125%/150%`), `T1–T31`, and In-Place Upgrade verification before tagging `v1.0.1`.
+- **Upcoming Stages:**
   - **Stage 2 (`docs/user-guide-v1.0.1`):** Arabic User Guide (`.md`, `.docx`, `.pdf`, 10–12 pages) + updated `README.md` screenshots.
   - **Stage 3 (`v1.1`):** Zero-behavior-change architectural refactoring (`Sprint 29A` + `Sprint 29B`).
   - **Stage 4 (`v1.2`):** Editable Word/Excel outputs (`Sprint 30A`), daily UX & maintenance tools (`Sprint 30B`), and benchmark-first performance optimization (`Sprint 30C`).
