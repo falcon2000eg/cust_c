@@ -14,7 +14,9 @@ Backups/
 .vscode/
 
 # Ignore publish artifacts and generated files
+artifacts/
 publish/
+portable.mode
 *.deps.json
 *.runtimeconfig.json
 *.pdb

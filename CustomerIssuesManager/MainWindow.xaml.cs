@@ -3473,7 +3473,7 @@ namespace CustomerIssuesManager
 • نسخ احتياطي واستعادة آمنة لقاعدة البيانات
 
 تم التطوير باستخدام:
-• .NET 8.0 / WPF
+• .NET 10.0 / WPF
 • Entity Framework Core & SQLite";
 
             WpfMessageBox.Show(aboutText, "حول النظام", MessageBoxButton.OK, MessageBoxImage.Information);
