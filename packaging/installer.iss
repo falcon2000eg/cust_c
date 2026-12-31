@@ -1,4 +1,4 @@
-﻿; =============================================================================
+; =============================================================================
 ; Inno Setup 6 Installer Script — Customer Issues Manager
 ; =============================================================================
 ; CRITICAL UPGRADE NOTE:
@@ -15,7 +15,7 @@
 ; =============================================================================
 
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "1.0.1"
 #endif
 
 #ifndef SourceDir
@@ -69,8 +69,10 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 ; Exclude portable.mode so installed copies ALWAYS run in Standard Mode (%LocalAppData%\CustomerIssuesManager\)
-; Also defensively exclude any runtime data or debug symbols.
-Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "portable.mode,*.pdb,*.db,*.db-wal,*.db-shm,settings.json,Logs\*,Backups\*,Attachments\*"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Also defensively exclude any runtime data or debug symbols, and bundle LICENSE + NOTICE explicitly from repo root.
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "portable.mode,LICENSE,NOTICE,*.pdb,*.db,*.db-wal,*.db-shm,settings.json,Logs\*,Backups\*,Attachments\*"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppNameArabic}"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"

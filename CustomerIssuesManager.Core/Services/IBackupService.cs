@@ -43,7 +43,7 @@ public sealed class BackupManifest
 {
     public int FormatVersion { get; init; } = 1;
     public DateTime CreatedAtUtc { get; init; } = DateTime.UtcNow;
-    public string AppVersion { get; init; } = "1.0.0";
+    public string AppVersion { get; init; } = BackupService.GetCurrentAppVersion();
     public string DatabaseFileName { get; init; } = "CustomerIssues.db";
     public string DatabaseEntryName { get; init; } = "database/CustomerIssues.db";
     public string DatabaseSha256 { get; init; } = string.Empty;

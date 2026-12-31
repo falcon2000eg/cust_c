@@ -9,6 +9,7 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -28,6 +29,34 @@ public class BackupService : IBackupService
     public const int StaleBackupWarningDays = 2;
     public const int ExternalBackupReminderDays = 7;
     public static readonly TimeSpan StartupBackupSkipWindow = TimeSpan.FromHours(6);
+
+    internal static string GetCurrentAppVersion()
+    {
+        var assembly = typeof(BackupService).Assembly;
+
+        var infoVersion = assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+            ?.InformationalVersion;
+
+        if (!string.IsNullOrWhiteSpace(infoVersion))
+        {
+            var plusIndex = infoVersion.IndexOf('+');
+            var cleanVersion = (plusIndex >= 0 ? infoVersion[..plusIndex] : infoVersion).Trim();
+            if (!string.IsNullOrEmpty(cleanVersion))
+            {
+                return cleanVersion;
+            }
+        }
+
+        var assemblyVersion = assembly.GetName().Version;
+        if (assemblyVersion != null)
+        {
+            int build = assemblyVersion.Build >= 0 ? assemblyVersion.Build : 0;
+            return $"{assemblyVersion.Major}.{assemblyVersion.Minor}.{build}";
+        }
+
+        return "1.0.1";
+    }
 
     private const int DefaultMaxBackupsToKeep = 10;
     private const int MinimumSqliteFileSizeBytes = 100;
@@ -855,7 +884,7 @@ public class BackupService : IBackupService
                 {
                     FormatVersion = CurrentManifestFormatVersion,
                     CreatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime,
-                    AppVersion = "1.0.0",
+                    AppVersion = GetCurrentAppVersion(),
                     DatabaseFileName = dbFileName,
                     DatabaseEntryName = dbEntryName,
                     DatabaseSha256 = dbSha256,

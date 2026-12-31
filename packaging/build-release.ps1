@@ -1,4 +1,4 @@
-﻿#Requires -Version 5.1
+#Requires -Version 5.1
 <#
 .SYNOPSIS
     Reproducible release packaging pipeline for Customer Issues Manager (win-x64 self-contained).
@@ -14,7 +14,7 @@
 param(
     [Parameter()]
     [ValidatePattern('^\d+\.\d+\.\d+$')]
-    [string]$Version = "1.0.0",
+    [string]$Version = "1.0.1",
 
     [Parameter()]
     [switch]$SkipTests,
@@ -80,6 +80,8 @@ $repoRoot = (Resolve-Path (Split-Path -Parent $PSScriptRoot)).Path
 $solutionPath = Join-Path $repoRoot "CustomerIssuesManager.sln"
 $appProjectPath = Join-Path $repoRoot "CustomerIssuesManager\CustomerIssuesManager.csproj"
 $installerScriptPath = Join-Path $repoRoot "packaging\installer.iss"
+$licenseSourcePath = Join-Path $repoRoot "LICENSE"
+$noticeSourcePath = Join-Path $repoRoot "NOTICE"
 $artifactsDir = Join-Path $repoRoot "artifacts"
 $publishDir = Join-Path $artifactsDir "publish\win-x64"
 $portableZipName = "CustomerIssuesManager-v$Version-win-x64-portable.zip"
@@ -139,6 +141,17 @@ if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish failed with exit code $LASTEXITCODE. Release packaging aborted."
 }
 
+# Copy Apache-2.0 LICENSE and NOTICE into publish output so both Portable ZIP and Installer include them
+foreach ($legalDoc in @(
+    @{ Name = "LICENSE"; Source = $licenseSourcePath },
+    @{ Name = "NOTICE"; Source = $noticeSourcePath }
+)) {
+    if (-not (Test-Path -LiteralPath $legalDoc.Source -PathType Leaf)) {
+        throw "Required legal file not found in repository root: $($legalDoc.Source)"
+    }
+    Copy-Item -LiteralPath $legalDoc.Source -Destination (Join-Path $publishDir $legalDoc.Name) -Force
+}
+
 # 3. Publish Output Sanity Checks
 Write-Step "3/6 Running Publish Output Sanity Checks"
 $failures = New-Object System.Collections.Generic.List[string]
@@ -158,7 +171,27 @@ if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) {
     }
 }
 
-# 3b. Bundled Arabic Cairo TTF fonts
+# 3b. Bundled Apache-2.0 LICENSE & NOTICE files
+$publishedLicensePath = Join-Path $publishDir "LICENSE"
+if (-not (Test-Path -LiteralPath $publishedLicensePath -PathType Leaf)) {
+    $failures.Add("Missing required license file in publish output: LICENSE")
+} else {
+    $licenseText = Get-Content -LiteralPath $publishedLicensePath -Raw
+    if ($licenseText -notmatch "Apache License" -or $licenseText -notmatch "Version 2\.0") {
+        $failures.Add("Published LICENSE file does not appear to be Apache License, Version 2.0.")
+    } else {
+        Write-Host "  [OK] Apache-2.0 LICENSE present in publish output" -ForegroundColor Green
+    }
+}
+
+$publishedNoticePath = Join-Path $publishDir "NOTICE"
+if (-not (Test-Path -LiteralPath $publishedNoticePath -PathType Leaf)) {
+    $failures.Add("Missing required attribution notice file in publish output: NOTICE")
+} else {
+    Write-Host "  [OK] NOTICE present in publish output" -ForegroundColor Green
+}
+
+# 3c. Bundled Arabic Cairo TTF fonts
 $requiredFontFiles = @(
     "Assets\Fonts\Cairo-Regular.ttf",
     "Assets\Fonts\Cairo-Bold.ttf",
@@ -261,6 +294,37 @@ try {
 if (-not (Test-Path -LiteralPath $portableZipPath -PathType Leaf)) {
     throw "Failed to create Portable ZIP bundle: $portableZipPath"
 }
+
+# Post-ZIP sanity verification: require portable.mode, LICENSE, NOTICE and ZERO forbidden files
+$zipFailures = New-Object System.Collections.Generic.List[string]
+$verifyArchive = [System.IO.Compression.ZipFile]::OpenRead($portableZipPath)
+try {
+    $entryNames = @($verifyArchive.Entries | ForEach-Object { $_.FullName -replace '\\', '/' })
+    foreach ($requiredEntry in @("portable.mode", "LICENSE", "NOTICE")) {
+        if (-not ($entryNames | Where-Object { $_ -ieq $requiredEntry })) {
+            $zipFailures.Add("Portable ZIP missing required root entry: $requiredEntry")
+        }
+    }
+
+    foreach ($entryName in $entryNames) {
+        if ($entryName -match '(^|/)(Logs|Backups|Attachments)(/|$)' -or
+            $entryName -match '(^|/)settings\.json$' -or
+            $entryName -match '\.(db|db-wal|db-shm|pdb)$') {
+            $zipFailures.Add("Forbidden entry found inside Portable ZIP: $entryName")
+        }
+    }
+} finally {
+    $verifyArchive.Dispose()
+}
+
+if ($zipFailures.Count -gt 0) {
+    foreach ($zf in $zipFailures) {
+        Write-Host "  [FAIL] $zf" -ForegroundColor Red
+    }
+    throw "Portable ZIP sanity checks failed ($($zipFailures.Count) issue(s)). Release packaging aborted."
+}
+Write-Host "  [OK] Portable ZIP verified (portable.mode, LICENSE, NOTICE present; zero forbidden files)." -ForegroundColor Green
+
 $zipSizeMB = [Math]::Round((Get-Item -LiteralPath $portableZipPath).Length / 1MB, 2)
 Write-Host "  [OK] Created $portableZipPath ($zipSizeMB MB)" -ForegroundColor Green
 
