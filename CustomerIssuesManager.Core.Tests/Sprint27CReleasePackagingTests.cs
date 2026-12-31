@@ -28,21 +28,21 @@ public class Sprint27CReleasePackagingTests
     }
 
     [Fact]
-    public void CoreAssembly_ShouldHaveConsistentV100VersionMetadata()
+    public void CoreAssembly_ShouldHaveConsistentReleaseVersionMetadata()
     {
         var coreAssembly = typeof(DatabasePathResolver).Assembly;
 
         var assemblyVersion = coreAssembly.GetName().Version;
         Assert.NotNull(assemblyVersion);
-        Assert.Equal(new Version(1, 0, 0, 0), assemblyVersion);
+        Assert.Equal(new Version(1, 0, 1, 0), assemblyVersion);
 
         var fileVersionAttr = coreAssembly.GetCustomAttribute<AssemblyFileVersionAttribute>();
         Assert.NotNull(fileVersionAttr);
-        Assert.Equal("1.0.0.0", fileVersionAttr!.Version);
+        Assert.Equal("1.0.1.0", fileVersionAttr!.Version);
 
         var infoVersionAttr = coreAssembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>();
         Assert.NotNull(infoVersionAttr);
-        Assert.Equal("1.0.0", infoVersionAttr!.InformationalVersion);
+        Assert.Equal("1.0.1", infoVersionAttr!.InformationalVersion);
 
         var productAttr = coreAssembly.GetCustomAttribute<AssemblyProductAttribute>();
         Assert.NotNull(productAttr);

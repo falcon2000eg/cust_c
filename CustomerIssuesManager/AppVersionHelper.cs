@@ -29,6 +29,6 @@ internal static class AppVersionHelper
             return $"{assemblyVersion.Major}.{assemblyVersion.Minor}.{build}";
         }
 
-        return "1.0.0";
+        return "1.0.1";
     }
 }
