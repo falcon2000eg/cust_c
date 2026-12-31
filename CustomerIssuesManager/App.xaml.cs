@@ -64,7 +64,24 @@ public partial class App : WpfApplication
         TaskScheduler.UnobservedTaskException += TaskScheduler_UnobservedTaskException;
         AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
 
+        // Initialize QuestPDF Community License (personal use)
+        QuestPDF.Settings.License = LicenseType.Community;
+
         IServiceCollection services = new ServiceCollection();
+        ConfigureServices(services);
+
+        _serviceProvider = services.BuildServiceProvider(new ServiceProviderOptions
+        {
+            ValidateScopes = true,
+            ValidateOnBuild = true
+        });
+        _currentUserSession = _serviceProvider.GetRequiredService<ICurrentUserSession>();
+        _currentUserSession.SessionChanged += CurrentUserSession_SessionChanged;
+    }
+
+    internal static void ConfigureServices(IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
 
         // Register Core Security, Time & Session Singletons first
         services.AddSingleton(TimeProvider.System);
@@ -89,9 +106,6 @@ public partial class App : WpfApplication
             DatabasePathResolver.EnsureDatabaseDirectoryExists(databasePath);
             options.UseSqlite(DatabasePathResolver.BuildConnectionString(databasePath));
         });
-
-        // Initialize QuestPDF Community License (personal use)
-        QuestPDF.Settings.License = LicenseType.Community;
 
         // Register File Manager as Singleton before Case/RecycleBin services so they receive it via DI
         services.AddSingleton<IFileManagerService>(provider =>
@@ -230,14 +244,6 @@ public partial class App : WpfApplication
         services.AddTransient<CorrespondenceDialog>();
         services.AddTransient<SplashScreen>();
         services.AddTransient<DiagnosticWindow>();
-
-        _serviceProvider = services.BuildServiceProvider(new ServiceProviderOptions
-        {
-            ValidateScopes = true,
-            ValidateOnBuild = true
-        });
-        _currentUserSession = _serviceProvider.GetRequiredService<ICurrentUserSession>();
-        _currentUserSession.SessionChanged += CurrentUserSession_SessionChanged;
     }
 
     private void CurrentUserSession_SessionChanged(object? sender, EventArgs e)

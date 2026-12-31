@@ -7,7 +7,6 @@ using System.Windows;
 using System.Windows.Controls;
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
-using Microsoft.Extensions.DependencyInjection;
 using WpfMessageBox = System.Windows.MessageBox;
 
 namespace CustomerIssuesManager
@@ -43,7 +42,6 @@ namespace CustomerIssuesManager
         private int _yearlyNumberRequestVersion;
         private int? _lastPreviewYear;
 
-        [ActivatorUtilitiesConstructor]
         public CorrespondenceDialog(ICorrespondenceService correspondenceService, IEmployeeService employeeService)
             : this(
                 correspondenceService != null
@@ -53,7 +51,7 @@ namespace CustomerIssuesManager
         {
         }
 
-        public CorrespondenceDialog(ICaseService caseService, IEmployeeService employeeService)
+        internal CorrespondenceDialog(ICaseService caseService, IEmployeeService employeeService)
             : this(
                 caseService != null
                     ? caseService.GetNextYearlySequenceNumberAsync
