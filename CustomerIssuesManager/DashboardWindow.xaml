@@ -169,6 +169,12 @@
                                       Header="🏷 إدارة التصنيفات"
                                       Foreground="{StaticResource TextPrimaryBrush}"
                                       Click="OpenCategoriesManagement_Click"/>
+                            <MenuItem x:Name="OpenLookupsMenuItem"
+                                      Header="إدارة القوائم المرجعية"
+                                      Foreground="{StaticResource TextPrimaryBrush}"
+                                      Click="OpenLookupsManagement_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconLookupsGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
                             <MenuItem x:Name="OpenAuditLogMenuItem"
                                       Header="📜 سجل التدقيق العام"
                                       Foreground="{StaticResource TextPrimaryBrush}"

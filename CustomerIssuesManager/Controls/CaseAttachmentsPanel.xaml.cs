@@ -13,6 +13,11 @@ public partial class CaseAttachmentsPanel : System.Windows.Controls.UserControl
 {
     public CaseAttachmentsPanel()
     {
+        if (StaTestResourceContext.Current is { } testResources)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
         InitializeComponent();
     }
 

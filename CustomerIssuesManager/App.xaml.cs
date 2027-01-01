@@ -253,6 +253,12 @@ public partial class App : WpfApplication
                 provider.GetRequiredService<ICurrentUserSession>(),
                 provider.GetService<ILoggingService>(),
                 provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<ILookupManagementService>(provider =>
+            new LookupManagementService(
+                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+                provider.GetRequiredService<ICurrentUserSession>(),
+                provider.GetService<ILoggingService>(),
+                provider.GetRequiredService<TimeProvider>()));
 
         // Register MainWindow ViewModels & Coordinators (single unambiguous public constructors)
         services.AddTransient<CaseListFilterViewModel>();
@@ -279,6 +285,7 @@ public partial class App : WpfApplication
         services.AddTransient<AllCasesWindow>();
         services.AddTransient<ManageEmployeesWindow>();
         services.AddTransient<ManageCategoriesWindow>();
+        services.AddTransient<ManageLookupsWindow>();
         services.AddTransient<AuditLogWindow>();
         services.AddTransient<RecycleBinWindow>(provider =>
             new RecycleBinWindow(
@@ -1302,6 +1309,16 @@ public partial class App : WpfApplication
                         await categoriesWindow.ReloadAfterDatabaseRestoreAsync();
                     }
                     break;
+                case ManageLookupsWindow lookupsWindow:
+                    if (!isAdmin)
+                    {
+                        await Dispatcher.InvokeAsync(() => lookupsWindow.Close());
+                    }
+                    else
+                    {
+                        await lookupsWindow.ReloadAfterDatabaseRestoreAsync();
+                    }
+                    break;
                 case AuditLogWindow auditLogWindow:
                     if (!isAdmin)
                     {
@@ -1380,6 +1397,25 @@ public partial class App : WpfApplication
                     break;
                 case DashboardWindow dashboardWindow:
                     await dashboardWindow.RefreshAfterCategoryChangesAsync();
+                    break;
+            }
+        }
+    }
+
+    public async Task RefreshLookupsAcrossOpenWindowsAsync()
+    {
+        var openWindows = await Dispatcher.InvokeAsync(() =>
+            WpfApplication.Current?.Windows.OfType<Window>().ToList() ?? new List<Window>());
+
+        foreach (var window in openWindows)
+        {
+            switch (window)
+            {
+                case MainWindow mainWindow:
+                    await mainWindow.RefreshLookupsAsync();
+                    break;
+                case CaseDetailWindow detailWindow:
+                    await detailWindow.RefreshLookupsAsync();
                     break;
             }
         }

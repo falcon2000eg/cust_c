@@ -926,7 +926,7 @@ public sealed class Sprint33MonthlyManagementReportsTests : IDisposable
         var factory = new TestDbContextFactory(dbPath);
         using (var ctx = factory.CreateDbContext())
         {
-            Assert.Equal(19, ctx.Database.GetMigrations().Count());
+            Assert.Equal(20, ctx.Database.GetMigrations().Count());
             ctx.Database.Migrate();
             Assert.False(ctx.Database.HasPendingModelChanges());
         }

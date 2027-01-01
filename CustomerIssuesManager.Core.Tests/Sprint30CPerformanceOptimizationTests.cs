@@ -184,9 +184,10 @@ public sealed class Sprint30CPerformanceOptimizationTests : IDisposable
             Assert.False(result.WasLegacyBootstrapped);
             Assert.True(result.BackupCreated);
             Assert.True(File.Exists(result.BackupFilePath));
-            Assert.Equal(2, result.AppliedMigrations.Count);
+            Assert.Equal(3, result.AppliedMigrations.Count);
             Assert.EndsWith("_AddNormalizedSearchColumnsAndIndexes", result.AppliedMigrations[0], StringComparison.Ordinal);
             Assert.EndsWith("_AddCaseActionsAndCategorySla", result.AppliedMigrations[1], StringComparison.Ordinal);
+            Assert.EndsWith("_AddV2LookupsAndCaseSubscriberMeterFields", result.AppliedMigrations[2], StringComparison.Ordinal);
             Assert.False(migrateCtx.Database.HasPendingModelChanges());
         }
 

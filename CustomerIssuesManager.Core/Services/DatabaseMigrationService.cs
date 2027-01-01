@@ -205,6 +205,7 @@ public class DatabaseMigrationService : IDatabaseMigrationService
     {
         int updated = 0;
         int lastId = 0;
+        bool hasMeterNumber = await ColumnExistsAsync(connection, "Cases", "MeterNumber", cancellationToken);
 
         while (true)
         {
@@ -212,16 +213,25 @@ public class DatabaseMigrationService : IDatabaseMigrationService
 
             await using (var selectCmd = connection.CreateCommand())
             {
-                selectCmd.CommandText =
-                    """
-                    SELECT "Id", "CaseNumber", "CustomerName", "Title", "SubscriberNumber",
-                           "Phone", "Address", "ProblemDescription", "ActionsTaken"
-                    FROM "Cases"
-                    WHERE "Id" > $lastId
-                      AND ("NormalizedSearchText" IS NULL OR "NormalizedSubscriberDigits" IS NULL)
-                    ORDER BY "Id"
-                    LIMIT $limit;
-                    """;
+                selectCmd.CommandText = hasMeterNumber
+                    ? """
+                      SELECT "Id", "CaseNumber", "CustomerName", "Title", "SubscriberNumber",
+                             "Phone", "Address", "ProblemDescription", "ActionsTaken", "MeterNumber"
+                      FROM "Cases"
+                      WHERE "Id" > $lastId
+                        AND ("NormalizedSearchText" IS NULL OR "NormalizedSubscriberDigits" IS NULL)
+                      ORDER BY "Id"
+                      LIMIT $limit;
+                      """
+                    : """
+                      SELECT "Id", "CaseNumber", "CustomerName", "Title", "SubscriberNumber",
+                             "Phone", "Address", "ProblemDescription", "ActionsTaken"
+                      FROM "Cases"
+                      WHERE "Id" > $lastId
+                        AND ("NormalizedSearchText" IS NULL OR "NormalizedSubscriberDigits" IS NULL)
+                      ORDER BY "Id"
+                      LIMIT $limit;
+                      """;
                 selectCmd.Parameters.AddWithValue("$lastId", lastId);
                 selectCmd.Parameters.AddWithValue("$limit", SearchBackfillBatchSize);
 
@@ -237,11 +247,12 @@ public class DatabaseMigrationService : IDatabaseMigrationService
                     string? address = reader.IsDBNull(6) ? null : reader.GetString(6);
                     string? problemDescription = reader.IsDBNull(7) ? null : reader.GetString(7);
                     string? actionsTaken = reader.IsDBNull(8) ? null : reader.GetString(8);
+                    string? meterNumber = hasMeterNumber && !reader.IsDBNull(9) ? reader.GetString(9) : null;
 
                     batch.Add((
                         id,
                         SearchNormalizationHelper.BuildCaseNormalizedSearchText(
-                            caseNumber, customerName, title, subscriberNumber, phone, address, problemDescription, actionsTaken),
+                            caseNumber, customerName, title, subscriberNumber, phone, address, problemDescription, actionsTaken, meterNumber),
                         SearchNormalizationHelper.BuildNormalizedSubscriberDigits(subscriberNumber)));
                     lastId = id;
                 }

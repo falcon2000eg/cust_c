@@ -68,6 +68,31 @@ public class Case
     public string? Phone { get; set; }
     public string? Address { get; set; }
 
+    /// <summary>
+    /// نوع المشترك (1 = منزلي، 2 = تجاري، null = غير محدد).
+    /// </summary>
+    public int? SubscriberType { get; set; }
+
+    /// <summary>
+    /// معرّف النشاط التجاري (مطلوب فقط عندما يكون نوع المشترك «تجاري»).
+    /// </summary>
+    public int? BusinessActivityId { get; set; }
+    [ForeignKey("BusinessActivityId")]
+    public virtual BusinessActivity? BusinessActivity { get; set; }
+
+    /// <summary>
+    /// رقم العداد (اختياري، حتى 64 حرفاً).
+    /// </summary>
+    [MaxLength(64)]
+    public string? MeterNumber { get; set; }
+
+    /// <summary>
+    /// معرّف كود العداد من القائمة المرجعية (اختياري).
+    /// </summary>
+    public int? MeterCodeId { get; set; }
+    [ForeignKey("MeterCodeId")]
+    public virtual MeterCode? MeterCode { get; set; }
+
     [Required]
     public int CategoryId { get; set; }
     [ForeignKey("CategoryId")]

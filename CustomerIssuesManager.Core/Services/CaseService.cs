@@ -16,6 +16,7 @@ namespace CustomerIssuesManager.Core.Services
     public class CaseService : ICaseService
     {
         public const int MaxCaseTitleLength = 200;
+        public const int MaxMeterNumberLength = 64;
         public const int MaxManualReferenceNumberLength = 100;
         private const int MaxCustomerNameLength = 200;
         private const int MaxSubscriberNumberLength = 64;
@@ -297,6 +298,7 @@ namespace CustomerIssuesManager.Core.Services
                         c.SubscriberNumber,
                         c.CustomerId,
                         c.Phone,
+                        c.MeterNumber,
                         c.CategoryId,
                         c.Status,
                         c.Priority,
@@ -331,6 +333,7 @@ namespace CustomerIssuesManager.Core.Services
                         SubscriberNumber = r.SubscriberNumber,
                         CustomerId = r.CustomerId,
                         Phone = r.Phone,
+                        MeterNumber = r.MeterNumber,
                         CategoryId = r.CategoryId,
                         CategoryName = cat?.CategoryName ?? string.Empty,
                         CategoryColorCode = cat?.ColorCode,
@@ -363,6 +366,7 @@ namespace CustomerIssuesManager.Core.Services
                     SubscriberNumber = c.SubscriberNumber,
                     CustomerId = c.CustomerId,
                     Phone = c.Phone,
+                    MeterNumber = c.MeterNumber,
                     CategoryId = c.CategoryId,
                     Status = c.Status,
                     Priority = c.Priority,
@@ -418,7 +422,8 @@ namespace CustomerIssuesManager.Core.Services
                             c.Phone,
                             c.Address,
                             c.ProblemDescription,
-                            c.ActionsTaken
+                            c.ActionsTaken,
+                            c.MeterNumber
                         })
                         .ToListAsync(cancellationToken);
 
@@ -434,7 +439,8 @@ namespace CustomerIssuesManager.Core.Services
                                 row.Phone,
                                 row.Address,
                                 row.ProblemDescription,
-                                row.ActionsTaken);
+                                row.ActionsTaken,
+                                row.MeterNumber);
                             target.NormalizedSubscriberDigits ??=
                                 SearchNormalizationHelper.BuildNormalizedSubscriberDigits(row.SubscriberNumber);
                         }
@@ -452,6 +458,8 @@ namespace CustomerIssuesManager.Core.Services
                 .AsNoTracking()
                 .AsSplitQuery()
                 .Include(c => c.Category)
+                .Include(c => c.BusinessActivity)
+                .Include(c => c.MeterCode)
                 .Include(c => c.CreatedBy)
                 .Include(c => c.ModifiedBy)
                 .Include(c => c.SolvedBy)
@@ -484,7 +492,28 @@ namespace CustomerIssuesManager.Core.Services
                 throw new ArgumentException(lastReadingDateCheck.ErrorMessage, nameof(newCase));
             }
 
-            var normalizedTitle = NormalizeOptionalTextWithMaxLength(newCase.Title, MaxCaseTitleLength, "عنوان القضية");
+            var normalizedTitle = NormalizeOptionalTextWithMaxLength(newCase.Title, MaxCaseTitleLength, "موضوع الشكوى");
+            var normalizedMeterNumber = NormalizeOptionalTextWithMaxLength(newCase.MeterNumber, MaxMeterNumberLength, "رقم العداد");
+            if (!SubscriberTypes.IsValid(newCase.SubscriberType))
+            {
+                throw new ArgumentException("نوع المشترك غير صالح. القيم المعتمدة: غير محدد، منزلي، تجاري.", nameof(newCase));
+            }
+
+            int? normalizedBusinessActivityId = SubscriberTypes.IsCommercial(newCase.SubscriberType)
+                ? newCase.BusinessActivityId
+                : null;
+            if (SubscriberTypes.IsCommercial(newCase.SubscriberType) &&
+                (!normalizedBusinessActivityId.HasValue || normalizedBusinessActivityId.Value <= 0))
+            {
+                throw new ArgumentException("النشاط التجاري مطلوب عند اختيار نوع المشترك «تجاري».", nameof(newCase));
+            }
+
+            int? normalizedMeterCodeId = newCase.MeterCodeId;
+            if (normalizedMeterCodeId.HasValue && normalizedMeterCodeId.Value <= 0)
+            {
+                throw new ArgumentException("كود العداد المحدد غير صالح.", nameof(newCase));
+            }
+
             var normalizedPriority = CasePriorities.Normalize(newCase.Priority);
             var suppliedSolvedDate = newCase.SolvedDate;
             var suppliedSolvedById = newCase.SolvedById;
@@ -511,6 +540,26 @@ namespace CustomerIssuesManager.Core.Services
                     var category = await context.IssueCategories.FindAsync(newCase.CategoryId);
                     if (category == null)
                         throw new ArgumentException($"Category with ID {newCase.CategoryId} not found", nameof(newCase));
+
+                    BusinessActivity? businessActivity = null;
+                    if (normalizedBusinessActivityId.HasValue)
+                    {
+                        businessActivity = await context.BusinessActivities.FindAsync(normalizedBusinessActivityId.Value);
+                        if (businessActivity == null)
+                            throw new ArgumentException("النشاط التجاري المحدد غير موجود.", nameof(newCase));
+                        if (!businessActivity.IsActive)
+                            throw new InvalidOperationException("النشاط التجاري المحدد غير نشط حالياً. يرجى اختيار نشاط تجاري نشط.");
+                    }
+
+                    MeterCode? meterCode = null;
+                    if (normalizedMeterCodeId.HasValue)
+                    {
+                        meterCode = await context.MeterCodes.FindAsync(normalizedMeterCodeId.Value);
+                        if (meterCode == null)
+                            throw new ArgumentException("كود العداد المحدد غير موجود.", nameof(newCase));
+                        if (!meterCode.IsActive)
+                            throw new InvalidOperationException("كود العداد المحدد غير نشط حالياً. يرجى اختيار كود عداد نشط.");
+                    }
 
                     Employee? responsibleEmployee = null;
                     if (newCase.ResponsibleEmployeeId.HasValue)
@@ -558,6 +607,11 @@ namespace CustomerIssuesManager.Core.Services
                         newCase.DeletedById = null;
                         newCase.DeletedBy = null;
                         newCase.Title = normalizedTitle;
+                        newCase.BusinessActivityId = normalizedBusinessActivityId;
+                        newCase.BusinessActivity = businessActivity;
+                        newCase.MeterNumber = normalizedMeterNumber;
+                        newCase.MeterCodeId = normalizedMeterCodeId;
+                        newCase.MeterCode = meterCode;
                         newCase.Priority = normalizedPriority;
                         newCase.CreatedById = creatorId;
                         newCase.CreatedBy = creator;
@@ -722,6 +776,56 @@ namespace CustomerIssuesManager.Core.Services
             if (category == null)
                 throw new ArgumentException($"Category with ID {caseToUpdate.CategoryId} not found", nameof(caseToUpdate));
 
+            if (!SubscriberTypes.IsValid(caseToUpdate.SubscriberType))
+            {
+                throw new ArgumentException("نوع المشترك غير صالح. القيم المعتمدة: غير محدد، منزلي، تجاري.", nameof(caseToUpdate));
+            }
+
+            var normalizedMeterNumber = NormalizeOptionalTextWithMaxLength(caseToUpdate.MeterNumber, MaxMeterNumberLength, "رقم العداد");
+
+            int? normalizedBusinessActivityId = SubscriberTypes.IsCommercial(caseToUpdate.SubscriberType)
+                ? caseToUpdate.BusinessActivityId
+                : null;
+            if (SubscriberTypes.IsCommercial(caseToUpdate.SubscriberType) &&
+                (!normalizedBusinessActivityId.HasValue || normalizedBusinessActivityId.Value <= 0))
+            {
+                throw new ArgumentException("النشاط التجاري مطلوب عند اختيار نوع المشترك «تجاري».", nameof(caseToUpdate));
+            }
+
+            BusinessActivity? newBusinessActivity = null;
+            if (normalizedBusinessActivityId.HasValue)
+            {
+                newBusinessActivity = await context.BusinessActivities.FindAsync(normalizedBusinessActivityId.Value);
+                if (newBusinessActivity == null)
+                    throw new ArgumentException("النشاط التجاري المحدد غير موجود.", nameof(caseToUpdate));
+
+                bool isChangedBusinessActivity = normalizedBusinessActivityId != originalCase.BusinessActivityId;
+                if (isChangedBusinessActivity && !newBusinessActivity.IsActive)
+                {
+                    throw new InvalidOperationException("النشاط التجاري المحدد غير نشط حالياً. يرجى اختيار نشاط تجاري نشط.");
+                }
+            }
+
+            int? normalizedMeterCodeId = caseToUpdate.MeterCodeId;
+            if (normalizedMeterCodeId.HasValue && normalizedMeterCodeId.Value <= 0)
+            {
+                throw new ArgumentException("كود العداد المحدد غير صالح.", nameof(caseToUpdate));
+            }
+
+            MeterCode? newMeterCode = null;
+            if (normalizedMeterCodeId.HasValue)
+            {
+                newMeterCode = await context.MeterCodes.FindAsync(normalizedMeterCodeId.Value);
+                if (newMeterCode == null)
+                    throw new ArgumentException("كود العداد المحدد غير موجود.", nameof(caseToUpdate));
+
+                bool isChangedMeterCode = normalizedMeterCodeId != originalCase.MeterCodeId;
+                if (isChangedMeterCode && !newMeterCode.IsActive)
+                {
+                    throw new InvalidOperationException("كود العداد المحدد غير نشط حالياً. يرجى اختيار كود عداد نشط.");
+                }
+            }
+
             Employee? newResponsibleEmployee = null;
             if (caseToUpdate.ResponsibleEmployeeId.HasValue)
             {
@@ -814,6 +918,12 @@ namespace CustomerIssuesManager.Core.Services
             existing.CustomerId = resolvedUpdatedCustomerId;
             existing.Phone = caseToUpdate.Phone;
             existing.Address = caseToUpdate.Address;
+            existing.SubscriberType = caseToUpdate.SubscriberType;
+            existing.BusinessActivityId = normalizedBusinessActivityId;
+            existing.BusinessActivity = newBusinessActivity;
+            existing.MeterNumber = normalizedMeterNumber;
+            existing.MeterCodeId = normalizedMeterCodeId;
+            existing.MeterCode = newMeterCode;
             existing.CategoryId = category.Id;
             existing.Category = category;
             existing.Status = caseToUpdate.Status;
@@ -928,6 +1038,12 @@ namespace CustomerIssuesManager.Core.Services
             caseToUpdate.CaseNumber = originalCase.CaseNumber;
             caseToUpdate.CustomerId = existing.CustomerId;
             caseToUpdate.Title = normalizedTitle;
+            caseToUpdate.SubscriberType = existing.SubscriberType;
+            caseToUpdate.BusinessActivityId = existing.BusinessActivityId;
+            caseToUpdate.BusinessActivity = newBusinessActivity;
+            caseToUpdate.MeterNumber = existing.MeterNumber;
+            caseToUpdate.MeterCodeId = existing.MeterCodeId;
+            caseToUpdate.MeterCode = newMeterCode;
             caseToUpdate.CreatedDate = originalCase.CreatedDate;
             caseToUpdate.CreatedById = originalCase.CreatedById;
             caseToUpdate.Priority = normalizedNewPriority;
@@ -2666,6 +2782,7 @@ namespace CustomerIssuesManager.Core.Services
 
                 var normalizedPhone = CaseFilterHelper.NormalizePhoneForSearch(rawSearchValue);
                 var normalizedSubDigits = SearchNormalizationHelper.BuildNormalizedSubscriberDigits(rawSearchValue);
+                var normalizedMeterToken = SearchNormalizationHelper.BuildNormalizedMeterToken(rawSearchValue);
                 var caseNumberPatterns = SearchNormalizationHelper.BuildCaseNumberSqlPatterns(rawSearchValue);
                 string? cn0 = caseNumberPatterns.Count > 0 ? caseNumberPatterns[0] : null;
                 string? cn1 = caseNumberPatterns.Count > 1 ? caseNumberPatterns[1] : null;
@@ -2674,6 +2791,7 @@ namespace CustomerIssuesManager.Core.Services
                 bool hasResp = matchedResponsibleIds.Count > 0;
                 bool hasPhone = !string.IsNullOrEmpty(normalizedPhone);
                 bool hasSub = !string.IsNullOrEmpty(normalizedSubDigits);
+                bool hasMeter = !string.IsNullOrEmpty(normalizedMeterToken);
 
                 // Single native SQLite query: Cases normalized search OR Correspondences EXISTS semi-join OR Attachments EXISTS semi-join
                 var sqlMatches = await query
@@ -2682,6 +2800,7 @@ namespace CustomerIssuesManager.Core.Services
                         c.NormalizedSearchText.Contains(normSearch) ||
                         (hasSub && c.NormalizedSubscriberDigits != null && c.NormalizedSubscriberDigits.Contains(normalizedSubDigits)) ||
                         (hasPhone && c.NormalizedSearchText.Contains(normalizedPhone)) ||
+                        (hasMeter && c.NormalizedSearchText.Contains(normalizedMeterToken)) ||
                         (cn0 != null && c.CaseNumber != null && c.CaseNumber.Contains(cn0)) ||
                         (cn1 != null && c.CaseNumber != null && c.CaseNumber.Contains(cn1)) ||
                         (cn2 != null && c.CaseNumber != null && c.CaseNumber.Contains(cn2)) ||
@@ -2711,6 +2830,7 @@ namespace CustomerIssuesManager.Core.Services
                         ArabicTextNormalizer.ContainsPreNormalized(c.Title, normSearch) ||
                         SubscriberNumberFormatter.MatchesSearch(c.SubscriberNumber, rawSearchValue) ||
                         CaseFilterHelper.MatchesPhonePreNormalized(c.Phone, normalizedPhone) ||
+                        SearchNormalizationHelper.MatchesMeterNumberPreNormalized(c.MeterNumber, normSearch, normalizedMeterToken) ||
                         ArabicTextNormalizer.ContainsPreNormalized(c.Address, normSearch) ||
                         ArabicTextNormalizer.ContainsPreNormalized(c.ProblemDescription, normSearch) ||
                         ArabicTextNormalizer.ContainsPreNormalized(c.ActionsTaken, normSearch) ||

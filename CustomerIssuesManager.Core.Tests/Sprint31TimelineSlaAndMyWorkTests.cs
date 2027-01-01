@@ -234,10 +234,11 @@ public sealed class Sprint31TimelineSlaAndMyWorkTests : IDisposable
             Assert.False(result.WasLegacyBootstrapped);
             Assert.True(result.BackupCreated);
             Assert.True(File.Exists(result.BackupFilePath));
-            var applied = Assert.Single(result.AppliedMigrations);
-            Assert.EndsWith("_AddCaseActionsAndCategorySla", applied, StringComparison.Ordinal);
+            Assert.Equal(2, result.AppliedMigrations.Count);
+            Assert.EndsWith("_AddCaseActionsAndCategorySla", result.AppliedMigrations[0], StringComparison.Ordinal);
+            Assert.EndsWith("_AddV2LookupsAndCaseSubscriberMeterFields", result.AppliedMigrations[1], StringComparison.Ordinal);
             Assert.False(migrateCtx.Database.HasPendingModelChanges());
-            Assert.Equal(19, (await migrateCtx.Database.GetAppliedMigrationsAsync()).Count());
+            Assert.Equal(20, (await migrateCtx.Database.GetAppliedMigrationsAsync()).Count());
         }
 
         // Step 4: Verify exact pre/post row counts, ProductVersion, integrity_check, FK check, verbatim ActionsTaken
