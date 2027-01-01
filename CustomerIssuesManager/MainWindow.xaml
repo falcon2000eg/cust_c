@@ -314,6 +314,9 @@
                             <MenuItem x:Name="MonthlyReportMenuItem" Header="التقرير الإداري الشهري..." Foreground="{StaticResource TextPrimaryBrush}" Click="MonthlyReportMenuItem_Click">
                                 <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconMonthlyReportGeometry}"/></MenuItem.Icon>
                             </MenuItem>
+                            <MenuItem x:Name="FlexibleReportBuilderMenuItem" Header="منشئ تقارير Excel المرن..." Foreground="{StaticResource TextPrimaryBrush}" Click="FlexibleReportBuilderMenuItem_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconFlexibleReportGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
                             <Separator/>
                             <MenuItem x:Name="ExportSingleCasePdfMenuItem" Header="تصدير الشكوى PDF" Foreground="{StaticResource TextPrimaryBrush}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="اختر شكوى من القائمة أولاً لتصديرها PDF" Click="ExportSingleCasePdf_Click">
                                 <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconPdfGeometry}"/></MenuItem.Icon>

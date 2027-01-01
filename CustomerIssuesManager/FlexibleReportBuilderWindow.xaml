@@ -1,0 +1,577 @@
+<Window x:Class="CustomerIssuesManager.FlexibleReportBuilderWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:CustomerIssuesManager"
+        Title="منشئ تقارير Excel المرنة"
+        Width="1240"
+        Height="760"
+        MinWidth="960"
+        MinHeight="600"
+        WindowStartupLocation="CenterOwner"
+        FlowDirection="RightToLeft"
+        Background="{StaticResource SurfaceMainBrush}"
+        FontFamily="{StaticResource AppFontFamily}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header Banner -->
+        <Border Grid.Row="0"
+                Background="{StaticResource HeaderBrush}"
+                Padding="16,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="{StaticResource SuccessBrush}"
+                            CornerRadius="8"
+                            Width="36"
+                            Height="36"
+                            Margin="0,0,12,0">
+                        <Path Style="{StaticResource AppIconPathStyle}"
+                              Width="18"
+                              Height="18"
+                              Fill="{StaticResource HeaderTextBrush}"
+                              Data="{StaticResource IconFlexibleReportGeometry}"/>
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="منشئ تقارير Excel المرنة"
+                                   Style="{StaticResource PageHeaderTextStyle}"/>
+                        <TextBlock Text="اختر الأعمدة وترتيبها، حدّد معايير التصفية المهيكلة، عاين النتائج، ثم صدّر مصنف Excel (.xlsx)"
+                                   Style="{StaticResource HeaderSubtitleTextStyle}"
+                                   Margin="0,2,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="CloseWindowButton"
+                            Style="{StaticResource CompactDarkHeaderButtonStyle}"
+                            Click="CloseWindowButton_Click"
+                            AutomationProperties.Name="إغلاق منشئ تقارير Excel المرنة"
+                            ToolTip="إغلاق النافذة (Esc)">
+                        <TextBlock Text="إغلاق" VerticalAlignment="Center"/>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 3-Zone Workspace -->
+        <Grid Grid.Row="1" Margin="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="340" MinWidth="290" MaxWidth="460"/>
+                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- RIGHT PANE (Column 0 in RTL): Field Picker, Column Order & Linked Child Sheets -->
+            <Grid Grid.Column="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="1.35*" MinHeight="200"/>
+                    <RowDefinition Height="8"/>
+                    <RowDefinition Height="1*" MinHeight="170"/>
+                    <RowDefinition Height="8"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Field Picker Card -->
+                <Border Grid.Row="0" Style="{StaticResource AppCardStyle}" Padding="10">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                                <Button x:Name="SelectDefaultFieldsButton"
+                                        Style="{StaticResource PrimaryButtonStyle}"
+                                        Padding="8,4"
+                                        Margin="0,0,6,0"
+                                        Click="SelectDefaultFieldsButton_Click"
+                                        AutomationProperties.Name="تحديد الأعمدة الافتراضية"
+                                        ToolTip="استعادة مجموعة الأعمدة الافتراضية الموصى بها">
+                                    <TextBlock Text="تحديد الافتراضي"
+                                               FontSize="{StaticResource FontSizeCaption}"/>
+                                </Button>
+                                <Button x:Name="ClearSelectedFieldsButton"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Padding="8,4"
+                                        Click="ClearSelectedFieldsButton_Click"
+                                        AutomationProperties.Name="مسح تحديد جميع الأعمدة"
+                                        ToolTip="إلغاء تحديد جميع الحقول المختارة">
+                                    <TextBlock Text="مسح التحديد"
+                                               FontSize="{StaticResource FontSizeCaption}"/>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Text="الحقول المتاحة"
+                                       Style="{StaticResource CardTitleTextStyle}"
+                                       VerticalAlignment="Center"/>
+                        </DockPanel>
+
+                        <ScrollViewer Grid.Row="1"
+                                      VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel x:Name="FieldGroupsPanel"/>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+
+                <!-- Ordered Selected Columns Card -->
+                <Border Grid.Row="2" Style="{StaticResource AppCardStyle}" Padding="10">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                            <Border DockPanel.Dock="Left"
+                                    Background="{StaticResource SurfaceSelectedBrush}"
+                                    BorderBrush="{StaticResource PrimaryBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="8,2">
+                                <TextBlock x:Name="SelectedColumnsCountTextBlock"
+                                           Text="0 عمود"
+                                           FontSize="{StaticResource FontSizeCaption}"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource PrimaryBrush}"/>
+                            </Border>
+                            <TextBlock Text="ترتيب الأعمدة في ملف Excel"
+                                       Style="{StaticResource CardTitleTextStyle}"
+                                       VerticalAlignment="Center"/>
+                        </DockPanel>
+
+                        <ListBox x:Name="SelectedColumnsListBox"
+                                 Grid.Row="1"
+                                 DisplayMemberPath="ArabicHeader"
+                                 SelectionMode="Single"
+                                 BorderBrush="{StaticResource BorderSubtleBrush}"
+                                 BorderThickness="1"
+                                 FontSize="{StaticResource FontSizeBodyCompact}"
+                                 AutomationProperties.Name="قائمة الأعمدة المحددة بترتيب التصدير"
+                                 SelectionChanged="SelectedColumnsListBox_SelectionChanged"/>
+
+                        <WrapPanel Grid.Row="2"
+                                   Orientation="Horizontal"
+                                   Margin="0,8,0,0"
+                                   HorizontalAlignment="Left">
+                            <Button x:Name="MoveColumnUpButton"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Padding="10,4"
+                                    Margin="0,0,6,0"
+                                    IsEnabled="False"
+                                    Click="MoveColumnUpButton_Click"
+                                    AutomationProperties.Name="تحريك العمود المحدد لأعلى"
+                                    ToolTip="تقديم العمود المحدد خطوة للأعلى في الترتيب">
+                                <TextBlock Text="أعلى"
+                                           FontSize="{StaticResource FontSizeCaption}"/>
+                            </Button>
+                            <Button x:Name="MoveColumnDownButton"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Padding="10,4"
+                                    Margin="0,0,6,0"
+                                    IsEnabled="False"
+                                    Click="MoveColumnDownButton_Click"
+                                    AutomationProperties.Name="تحريك العمود المحدد لأسفل"
+                                    ToolTip="تأخير العمود المحدد خطوة للأسفل في الترتيب">
+                                <TextBlock Text="أسفل"
+                                           FontSize="{StaticResource FontSizeCaption}"/>
+                            </Button>
+                            <Button x:Name="RemoveSelectedColumnButton"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Padding="10,4"
+                                    IsEnabled="False"
+                                    Click="RemoveSelectedColumnButton_Click"
+                                    AutomationProperties.Name="إزالة العمود المحدد من التقرير"
+                                    ToolTip="إزالة العمود المحدد من قائمة التصدير">
+                                <TextBlock Text="إزالة"
+                                           FontSize="{StaticResource FontSizeCaption}"/>
+                            </Button>
+                        </WrapPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Linked 1:N Child Sheets Card -->
+                <Border Grid.Row="4" Style="{StaticResource AppCardStyle}" Padding="10">
+                    <StackPanel>
+                        <TextBlock Text="الأوراق المرتبطة في المصنف"
+                                   Style="{StaticResource CardTitleTextStyle}"
+                                   Margin="0,0,0,6"/>
+                        <CheckBox x:Name="IncludeMeterFaultsSheetCheckBox"
+                                  Content="تضمين ورقة أعطال العدادات (مربوطة برقم الشكوى)"
+                                  FontSize="{StaticResource FontSizeCaption}"
+                                  Foreground="{StaticResource TextPrimaryBrush}"
+                                  Margin="0,2,0,4"
+                                  AutomationProperties.Name="تضمين ورقة أعطال العدادات المربوطة برقم الشكوى"/>
+                        <CheckBox x:Name="IncludeCaseActionsSheetCheckBox"
+                                  Content="تضمين ورقة السجل الزمني للإجراءات (مربوطة برقم الشكوى)"
+                                  FontSize="{StaticResource FontSizeCaption}"
+                                  Foreground="{StaticResource TextPrimaryBrush}"
+                                  Margin="0,2,0,0"
+                                  AutomationProperties.Name="تضمين ورقة السجل الزمني للإجراءات المربوطة برقم الشكوى"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Vertical Splitter -->
+            <GridSplitter Grid.Column="1"
+                          Style="{StaticResource AppVerticalGridSplitterStyle}"
+                          ResizeDirection="Columns"
+                          ResizeBehavior="PreviousAndNext"/>
+
+            <!-- LEFT PANE (Column 2 in RTL): Filter Builder + Live Preview & Export -->
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="8"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- TOP-LEFT: Structured Filter Builder -->
+                <Border Grid.Row="0" Style="{StaticResource AppCardStyle}" Padding="10">
+                    <Expander x:Name="FiltersExpander"
+                              IsExpanded="True"
+                              FontSize="{StaticResource FontSizeCardTitle}"
+                              Foreground="{StaticResource TextPrimaryBrush}">
+                        <Expander.Header>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource AppCompactIconPathStyle}"
+                                      Fill="{StaticResource PrimaryBrush}"
+                                      Data="{StaticResource IconSearchGeometry}"
+                                      Margin="0,0,6,0"/>
+                                <TextBlock Text="معايير التصفية"
+                                           Style="{StaticResource CardTitleTextStyle}"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Expander.Header>
+
+                        <StackPanel Margin="0,8,0,0">
+                            <!-- Row 1: Structured Dropdowns & Dates -->
+                            <WrapPanel Orientation="Horizontal">
+                                <StackPanel Margin="0,0,10,6" Width="130">
+                                    <Label Content="حقل التاريخ:"
+                                           Target="{Binding ElementName=DateFieldComboBox}"
+                                           Style="{StaticResource CompactFieldLabelStyle}"/>
+                                    <ComboBox x:Name="DateFieldComboBox"
+                                              Height="30"
+                                              FontSize="{StaticResource FontSizeCaption}"
+                                              VerticalContentAlignment="Center"
+                                              AutomationProperties.Name="اختيار حقل التاريخ للتصفية"/>
+                                </StackPanel>
+
+                                <StackPanel Margin="0,0,10,6" Width="135">
+                                    <Label Content="من تاريخ:"
+                                           Target="{Binding ElementName=FromDatePicker}"
+                                           Style="{StaticResource CompactFieldLabelStyle}"/>
+                                    <DatePicker x:Name="FromDatePicker"
+                                                Height="30"
+                                                FontSize="{StaticResource FontSizeCaption}"
+                                                VerticalContentAlignment="Center"
+                                                local:DatePickerArabicBehavior.IsEnabled="True"
+                                                AutomationProperties.Name="تاريخ بداية التصفية"/>
+                                </StackPanel>
+
+                                <StackPanel Margin="0,0,10,6" Width="135">
+                                    <Label Content="إلى تاريخ:"
+                                           Target="{Binding ElementName=ToDatePicker}"
+                                           Style="{StaticResource CompactFieldLabelStyle}"/>
+                                    <DatePicker x:Name="ToDatePicker"
+                                                Height="30"
+                                                FontSize="{StaticResource FontSizeCaption}"
+                                                VerticalContentAlignment="Center"
+                                                local:DatePickerArabicBehavior.IsEnabled="True"
+                                                AutomationProperties.Name="تاريخ نهاية التصفية"/>
+                                </StackPanel>
+
+                                <StackPanel Margin="0,0,10,6" Width="130">
+                                    <Label Content="حالة الشكوى:"
+                                           Target="{Binding ElementName=StatusFilterComboBox}"
+                                           Style="{StaticResource CompactFieldLabelStyle}"/>
+                                    <ComboBox x:Name="StatusFilterComboBox"
+                                              Height="30"
+                                              FontSize="{StaticResource FontSizeCaption}"
+                                              VerticalContentAlignment="Center"
+                                              AutomationProperties.Name="تصفية حسب حالة الشكوى"/>
+                                </StackPanel>
+
+                                <StackPanel Margin="0,0,10,6" Width="115">
+                                    <Label Content="الأولوية:"
+                                           Target="{Binding ElementName=PriorityFilterComboBox}"
+                                           Style="{StaticResource CompactFieldLabelStyle}"/>
+                                    <ComboBox x:Name="PriorityFilterComboBox"
+                                              Height="30"
+                                              FontSize="{StaticResource FontSizeCaption}"
+                                              VerticalContentAlignment="Center"
+                                              AutomationProperties.Name="تصفية حسب الأولوية"/>
+                                </StackPanel>
+
+                                <StackPanel Margin="0,0,10,6" Width="155">
+                                    <Label Content="تصنيف الشكوى:"
+                                           Target="{Binding ElementName=CategoryFilterComboBox}"
+                                           Style="{StaticResource CompactFieldLabelStyle}"/>
+                                    <ComboBox x:Name="CategoryFilterComboBox"
+                                              Height="30"
+                                              FontSize="{StaticResource FontSizeCaption}"
+                                              DisplayMemberPath="DisplayName"
+                                              VerticalContentAlignment="Center"
+                                              AutomationProperties.Name="تصفية حسب تصنيف الشكوى"/>
+                                </StackPanel>
+
+                                <StackPanel Margin="0,0,10,6" Width="155">
+                                    <Label Content="الموظف المسؤول:"
+                                           Target="{Binding ElementName=ResponsibleEmployeeFilterComboBox}"
+                                           Style="{StaticResource CompactFieldLabelStyle}"/>
+                                    <ComboBox x:Name="ResponsibleEmployeeFilterComboBox"
+                                              Height="30"
+                                              FontSize="{StaticResource FontSizeCaption}"
+                                              DisplayMemberPath="DisplayName"
+                                              VerticalContentAlignment="Center"
+                                              AutomationProperties.Name="تصفية حسب الموظف المسؤول"/>
+                                </StackPanel>
+
+                                <StackPanel Margin="0,0,10,6" Width="120">
+                                    <Label Content="نوع المشترك:"
+                                           Target="{Binding ElementName=SubscriberTypeFilterComboBox}"
+                                           Style="{StaticResource CompactFieldLabelStyle}"/>
+                                    <ComboBox x:Name="SubscriberTypeFilterComboBox"
+                                              Height="30"
+                                              FontSize="{StaticResource FontSizeCaption}"
+                                              DisplayMemberPath="DisplayName"
+                                              VerticalContentAlignment="Center"
+                                              AutomationProperties.Name="تصفية حسب نوع المشترك"/>
+                                </StackPanel>
+
+                                <StackPanel Margin="0,0,10,6" Width="150">
+                                    <Label Content="النشاط التجاري:"
+                                           Target="{Binding ElementName=BusinessActivityFilterComboBox}"
+                                           Style="{StaticResource CompactFieldLabelStyle}"/>
+                                    <ComboBox x:Name="BusinessActivityFilterComboBox"
+                                              Height="30"
+                                              FontSize="{StaticResource FontSizeCaption}"
+                                              DisplayMemberPath="DisplayName"
+                                              VerticalContentAlignment="Center"
+                                              AutomationProperties.Name="تصفية حسب النشاط التجاري"/>
+                                </StackPanel>
+
+                                <StackPanel Margin="0,0,10,6" Width="140">
+                                    <Label Content="كود العداد:"
+                                           Target="{Binding ElementName=MeterCodeFilterComboBox}"
+                                           Style="{StaticResource CompactFieldLabelStyle}"/>
+                                    <ComboBox x:Name="MeterCodeFilterComboBox"
+                                              Height="30"
+                                              FontSize="{StaticResource FontSizeCaption}"
+                                              DisplayMemberPath="DisplayName"
+                                              VerticalContentAlignment="Center"
+                                              AutomationProperties.Name="تصفية حسب كود العداد"/>
+                                </StackPanel>
+
+                                <StackPanel Margin="0,0,10,6" Width="165">
+                                    <Label Content="اتجاه فرق القراءة:"
+                                           Target="{Binding ElementName=ReadingErrorDirectionComboBox}"
+                                           Style="{StaticResource CompactFieldLabelStyle}"/>
+                                    <ComboBox x:Name="ReadingErrorDirectionComboBox"
+                                              Height="30"
+                                              FontSize="{StaticResource FontSizeCaption}"
+                                              DisplayMemberPath="DisplayName"
+                                              VerticalContentAlignment="Center"
+                                              AutomationProperties.Name="تصفية حسب اتجاه فرق القراءة"/>
+                                </StackPanel>
+
+                                <StackPanel Margin="0,0,10,6" Width="210">
+                                    <Label Content="بحث نصي (عميل / مشترك / عداد):"
+                                           Target="{Binding ElementName=SearchTextBox}"
+                                           Style="{StaticResource CompactFieldLabelStyle}"/>
+                                    <TextBox x:Name="SearchTextBox"
+                                             Height="30"
+                                             Padding="8,4"
+                                             FontSize="{StaticResource FontSizeCaption}"
+                                             VerticalContentAlignment="Center"
+                                             AutomationProperties.Name="بحث نصي باسم العميل أو رقم المشترك أو رقم العداد أو رقم الشكوى"
+                                             ToolTip="ابحث باسم العميل أو رقم المشترك أو رقم العداد أو رقم الشكوى"/>
+                                </StackPanel>
+                            </WrapPanel>
+
+                            <!-- Row 2: Technical Presence Toggles & Filter Actions -->
+                            <Grid Margin="0,4,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <CheckBox x:Name="HasMeterFaultCheckBox"
+                                              Content="بها عطل عداد"
+                                              FontSize="{StaticResource FontSizeCaption}"
+                                              Foreground="{StaticResource TextPrimaryBrush}"
+                                              Margin="0,2,14,2"/>
+                                    <CheckBox x:Name="HasOngoingMeterFaultCheckBox"
+                                              Content="بها عطل مستمر"
+                                              FontSize="{StaticResource FontSizeCaption}"
+                                              Foreground="{StaticResource TextPrimaryBrush}"
+                                              Margin="0,2,14,2"/>
+                                    <CheckBox x:Name="HasReadingErrorCheckBox"
+                                              Content="بها خطأ قراءة"
+                                              FontSize="{StaticResource FontSizeCaption}"
+                                              Foreground="{StaticResource TextPrimaryBrush}"
+                                              Margin="0,2,14,2"/>
+                                    <CheckBox x:Name="HasTamperingCheckBox"
+                                              Content="بها عبث بالعداد"
+                                              FontSize="{StaticResource FontSizeCaption}"
+                                              Foreground="{StaticResource TextPrimaryBrush}"
+                                              Margin="0,2,14,2"/>
+                                    <CheckBox x:Name="HasTransferCheckBox"
+                                              Content="بها نقل رقم مشترك"
+                                              FontSize="{StaticResource FontSizeCaption}"
+                                              Foreground="{StaticResource TextPrimaryBrush}"
+                                              Margin="0,2,14,2"/>
+                                </WrapPanel>
+
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="ClearFiltersButton"
+                                            Style="{StaticResource SecondaryButtonStyle}"
+                                            Padding="10,5"
+                                            Click="ClearFiltersButton_Click"
+                                            AutomationProperties.Name="مسح جميع معايير التصفية"
+                                            ToolTip="إعادة تعيين جميع الفلاتر إلى الوضع الافتراضي">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}"
+                                                  Fill="{StaticResource HeaderTextBrush}"
+                                                  Data="{StaticResource IconClearFilterGeometry}"
+                                                  Margin="0,0,6,0"/>
+                                            <TextBlock Text="مسح الفلاتر"
+                                                       FontSize="{StaticResource FontSizeCaption}"
+                                                       VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+
+                            <TextBlock x:Name="FilterValidationTextBlock"
+                                       Style="{StaticResource InlineValidationErrorTextStyle}"
+                                       Visibility="Collapsed"
+                                       Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Expander>
+                </Border>
+
+                <!-- BOTTOM-LEFT: Bounded Live Preview & Export Bar -->
+                <Border Grid.Row="2" Style="{StaticResource AppCardStyle}" Padding="10">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Preview Summary & Action Toolbar -->
+                        <Grid Grid.Row="0" Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0"
+                                    Background="{StaticResource SurfaceCardBrush}"
+                                    BorderBrush="{StaticResource BorderSubtleBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="10,6"
+                                    Margin="0,0,10,0"
+                                    VerticalAlignment="Center">
+                                <TextBlock x:Name="PreviewSummaryTextBlock"
+                                           Text="جاهز للمعاينة — اضغط «معاينة النتائج» لعرض أول 200 صف مطابق."
+                                           Style="{StaticResource CompactBodyTextStyle}"
+                                           FontWeight="SemiBold"
+                                           TextWrapping="Wrap"/>
+                            </Border>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="PreviewButton"
+                                        Style="{StaticResource PrimaryButtonStyle}"
+                                        Margin="0,0,8,0"
+                                        Click="PreviewButton_Click"
+                                        AutomationProperties.Name="معاينة نتائج التقرير المرن"
+                                        ToolTip="عرض معاينة حية لأول 200 شكوى مطابقة بالترتيب المحدد للأعمدة">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Style="{StaticResource AppIconPathStyle}"
+                                              Fill="{StaticResource HeaderTextBrush}"
+                                              Data="{StaticResource IconViewGeometry}"
+                                              Margin="0,0,6,0"/>
+                                        <TextBlock Text="معاينة النتائج" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+
+                                <Button x:Name="ExportExcelButton"
+                                        Style="{StaticResource SuccessButtonStyle}"
+                                        Click="ExportExcelButton_Click"
+                                        AutomationProperties.Name="تصدير التقرير المرن إلى ملف Excel"
+                                        ToolTip="حفظ التقرير المرن بصيغة Excel (.xlsx) بكامل الشكاوى المطابقة والأوراق المرتبطة">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Style="{StaticResource AppIconPathStyle}"
+                                              Fill="{StaticResource HeaderTextBrush}"
+                                              Data="{StaticResource IconExcelGeometry}"
+                                              Margin="0,0,6,0"/>
+                                        <TextBlock Text="تصدير إلى Excel (.xlsx)" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Preview DataGrid + Overlays -->
+                        <Grid Grid.Row="1">
+                            <DataGrid x:Name="PreviewDataGrid"
+                                      Style="{StaticResource AppDataGridStyle}"
+                                      AutoGenerateColumns="False"
+                                      IsReadOnly="True"
+                                      CanUserAddRows="False"
+                                      CanUserDeleteRows="False"
+                                      CanUserReorderColumns="False"
+                                      CanUserSortColumns="False"
+                                      HorizontalScrollBarVisibility="Auto"
+                                      VerticalScrollBarVisibility="Auto"
+                                      AutomationProperties.Name="جدول معاينة نتائج التقرير المرن"/>
+
+                            <!-- Empty State Overlay -->
+                            <Border x:Name="EmptyStateOverlay"
+                                    Style="{StaticResource EmptyStateOverlayStyle}"
+                                    Visibility="Visible">
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Path Style="{StaticResource AppEmptyStateIconPathStyle}"
+                                          Data="{StaticResource IconEmptyListGeometry}"
+                                          Margin="0,0,0,10"/>
+                                    <TextBlock x:Name="EmptyStateTitleTextBlock"
+                                               Text="لا توجد بيانات معروضة حالياً"
+                                               Style="{StaticResource EmptyStateTitleStyle}"/>
+                                    <TextBlock x:Name="EmptyStateHintTextBlock"
+                                               Text="اختر الحقول ومعايير التصفية ثم اضغط «معاينة النتائج» أو «تصدير إلى Excel (.xlsx)»."
+                                               Style="{StaticResource EmptyStateHintStyle}"
+                                               Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Loading Overlay -->
+                            <Border x:Name="LoadingOverlay"
+                                    Background="#CCFFFFFF"
+                                    Visibility="Collapsed">
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <ProgressBar IsIndeterminate="True" Width="220" Height="6" Margin="0,0,0,10"/>
+                                    <TextBlock Text="جاري تجهيز معاينة التقرير..."
+                                               Style="{StaticResource CompactBodyTextStyle}"
+                                               FontWeight="SemiBold"
+                                               HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

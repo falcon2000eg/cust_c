@@ -70,6 +70,17 @@
                             <TextBlock Text="تصدير Excel / CSV" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
+                    <Button x:Name="FlexibleReportBuilderButton"
+                            Style="{StaticResource AccentButtonStyle}"
+                            AutomationProperties.Name="منشئ تقارير Excel المرنة"
+                            ToolTip="فتح منشئ تقارير Excel المرنة لاختيار الأعمدة والترتيب والفلاتر والأوراق المرتبطة"
+                            Margin="0,2,8,2"
+                            Click="FlexibleReportBuilderButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconFlexibleReportGeometry}" Margin="0,0,6,0"/>
+                            <TextBlock Text="منشئ تقارير Excel المرن..." VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="ExportWordSummaryButton"
                             Style="{StaticResource PrimaryButtonStyle}"
                             AutomationProperties.Name="تصدير الملخص الإداري بصيغة Word"
