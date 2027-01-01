@@ -14,6 +14,11 @@ public partial class CaseCorrespondencesPanel : System.Windows.Controls.UserCont
 {
     public CaseCorrespondencesPanel()
     {
+        if (StaTestResourceContext.Current is { } testResources)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
         InitializeComponent();
     }
 

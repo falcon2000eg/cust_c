@@ -103,6 +103,38 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.ToTable("AuditLogs");
                 });
 
+            modelBuilder.Entity("CustomerIssuesManager.Core.Models.BusinessActivity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
+                    b.Property<DateTime?>("ModifiedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsActive");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("BusinessActivities");
+                });
+
             modelBuilder.Entity("CustomerIssuesManager.Core.Models.Case", b =>
                 {
                     b.Property<int>("Id")
@@ -114,6 +146,9 @@ namespace CustomerIssuesManager.Core.Migrations
 
                     b.Property<string>("Address")
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("BusinessActivityId")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("CaseNumber")
                         .HasMaxLength(20)
@@ -153,6 +188,13 @@ namespace CustomerIssuesManager.Core.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("LastReadingDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("MeterCodeId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("MeterNumber")
+                        .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
                     b.Property<int?>("ModifiedById")
@@ -205,11 +247,16 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Property<string>("SubscriberNumber")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("SubscriberType")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Title")
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BusinessActivityId");
 
                     b.HasIndex("CaseNumber")
                         .IsUnique()
@@ -226,6 +273,10 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.HasIndex("DeletedById");
 
                     b.HasIndex("IsDeleted");
+
+                    b.HasIndex("MeterCodeId");
+
+                    b.HasIndex("MeterNumber");
 
                     b.HasIndex("ModifiedById");
 
@@ -244,6 +295,8 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.HasIndex("Status");
 
                     b.HasIndex("SubscriberNumber");
+
+                    b.HasIndex("SubscriberType");
 
                     b.HasIndex("IsDeleted", "Status", "CreatedDate");
 
@@ -644,6 +697,70 @@ namespace CustomerIssuesManager.Core.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CustomerIssuesManager.Core.Models.MeterCode", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
+                    b.Property<DateTime?>("ModifiedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsActive");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("MeterCodes");
+                });
+
+            modelBuilder.Entity("CustomerIssuesManager.Core.Models.MeterFaultType", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
+                    b.Property<DateTime?>("ModifiedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsActive");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("MeterFaultTypes");
+                });
+
             modelBuilder.Entity("CustomerIssuesManager.Core.Models.SequenceCounter", b =>
                 {
                     b.Property<string>("SequenceKey")
@@ -662,6 +779,38 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.HasKey("SequenceKey");
 
                     b.ToTable("SequenceCounters");
+                });
+
+            modelBuilder.Entity("CustomerIssuesManager.Core.Models.TamperingType", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
+                    b.Property<DateTime?>("ModifiedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsActive");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("TamperingTypes");
                 });
 
             modelBuilder.Entity("CustomerIssuesManager.Core.Models.Attachment", b =>
@@ -703,6 +852,11 @@ namespace CustomerIssuesManager.Core.Migrations
 
             modelBuilder.Entity("CustomerIssuesManager.Core.Models.Case", b =>
                 {
+                    b.HasOne("CustomerIssuesManager.Core.Models.BusinessActivity", "BusinessActivity")
+                        .WithMany("Cases")
+                        .HasForeignKey("BusinessActivityId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("CustomerIssuesManager.Core.Models.IssueCategory", "Category")
                         .WithMany("Cases")
                         .HasForeignKey("CategoryId")
@@ -725,6 +879,11 @@ namespace CustomerIssuesManager.Core.Migrations
                         .HasForeignKey("DeletedById")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("CustomerIssuesManager.Core.Models.MeterCode", "MeterCode")
+                        .WithMany("Cases")
+                        .HasForeignKey("MeterCodeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("CustomerIssuesManager.Core.Models.Employee", "ModifiedBy")
                         .WithMany("ModifiedCases")
                         .HasForeignKey("ModifiedById")
@@ -740,6 +899,8 @@ namespace CustomerIssuesManager.Core.Migrations
                         .HasForeignKey("SolvedById")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.Navigation("BusinessActivity");
+
                     b.Navigation("Category");
 
                     b.Navigation("CreatedBy");
@@ -747,6 +908,8 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Navigation("Customer");
 
                     b.Navigation("DeletedBy");
+
+                    b.Navigation("MeterCode");
 
                     b.Navigation("ModifiedBy");
 
@@ -816,6 +979,11 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Navigation("ModifiedBy");
                 });
 
+            modelBuilder.Entity("CustomerIssuesManager.Core.Models.BusinessActivity", b =>
+                {
+                    b.Navigation("Cases");
+                });
+
             modelBuilder.Entity("CustomerIssuesManager.Core.Models.Case", b =>
                 {
                     b.Navigation("Attachments");
@@ -850,6 +1018,11 @@ namespace CustomerIssuesManager.Core.Migrations
                 });
 
             modelBuilder.Entity("CustomerIssuesManager.Core.Models.IssueCategory", b =>
+                {
+                    b.Navigation("Cases");
+                });
+
+            modelBuilder.Entity("CustomerIssuesManager.Core.Models.MeterCode", b =>
                 {
                     b.Navigation("Cases");
                 });

@@ -251,6 +251,9 @@
     <StreamGeometry x:Key="IconDownloadTemplateGeometry">M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z</StreamGeometry>
     <StreamGeometry x:Key="IconCheckAllGeometry">M19,3H5A2,2 0 0,0 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5A2,2 0 0,0 19,3M19,19H5V5H19V19M17.99,9L16.58,7.58L9.99,14.17L7.41,11.6L5.99,13.01L9.99,17L17.99,9Z</StreamGeometry>
     <StreamGeometry x:Key="IconMonthlyReportGeometry">M19,3H18V1H16V3H8V1H6V3H5A2,2 0 0,0 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5A2,2 0 0,0 19,3M19,19H5V8H19V19M7,13H9V17H7V13M11,10H13V17H11V10M15,12H17V17H15V12Z</StreamGeometry>
+    <StreamGeometry x:Key="IconLookupsGeometry">M3,4H7V8H3V4M9,5V7H21V5H9M3,10H7V14H3V10M9,11V13H21V11H9M3,16H7V20H3V16M9,17V19H21V17H9Z</StreamGeometry>
+    <StreamGeometry x:Key="IconTogglePauseGeometry">M14,19H18V5H14M6,19H10V5H6V19Z</StreamGeometry>
+    <StreamGeometry x:Key="IconToggleActivateGeometry">M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M10,17L5,12L6.41,10.59L10,14.17L17.59,6.58L19,8L10,17Z</StreamGeometry>
 
     <!-- Reusable Vector Icon Path Styles -->
     <Style x:Key="AppIconPathStyle" TargetType="Path">

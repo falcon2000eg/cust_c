@@ -294,7 +294,7 @@ public sealed class Sprint30AWordAndExcelOutputsTests : IDisposable
             .Where(f => !f.EndsWith(".Designer.cs", StringComparison.OrdinalIgnoreCase)
                      && !f.EndsWith("ModelSnapshot.cs", StringComparison.OrdinalIgnoreCase))
             .ToList();
-        Assert.Equal(19, migrationFiles.Count);
+        Assert.Equal(20, migrationFiles.Count);
 
         foreach (var newCoreFile in new[]
         {
@@ -317,7 +317,7 @@ public sealed class Sprint30AWordAndExcelOutputsTests : IDisposable
         await using var ctx = new AppDbContext(options);
         Assert.False(ctx.Database.HasPendingModelChanges());
         await ctx.Database.MigrateAsync();
-        Assert.Equal(19, (await ctx.Database.GetAppliedMigrationsAsync()).Count());
+        Assert.Equal(20, (await ctx.Database.GetAppliedMigrationsAsync()).Count());
     }
 
     // =========================================================================

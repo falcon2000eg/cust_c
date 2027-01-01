@@ -13,6 +13,10 @@ public static class CaseFormFieldKeys
     public const string Title = nameof(Title);
     public const string SubscriberNumber = nameof(SubscriberNumber);
     public const string Phone = nameof(Phone);
+    public const string SubscriberType = nameof(SubscriberType);
+    public const string BusinessActivity = nameof(BusinessActivity);
+    public const string MeterNumber = nameof(MeterNumber);
+    public const string MeterCode = nameof(MeterCode);
     public const string ProblemDescription = nameof(ProblemDescription);
     public const string Category = nameof(Category);
     public const string Status = nameof(Status);
@@ -39,7 +43,11 @@ public sealed record CaseFormInput(
     string? LastMeterReadingText,
     DateTime? LastReadingDate,
     string? DebtAmountText,
-    DateTime? ReceivedDate);
+    DateTime? ReceivedDate,
+    int? SelectedSubscriberType = null,
+    int? SelectedBusinessActivityId = null,
+    string? MeterNumber = null,
+    int? SelectedMeterCodeId = null);
 
 public sealed record CaseFormValidationResult(
     bool IsValid,
@@ -49,7 +57,11 @@ public sealed record CaseFormValidationResult(
     string? ResolvedSubscriberNumber,
     string? ResolvedPhone,
     decimal? ParsedLastMeterReading,
-    decimal? ParsedDebtAmount)
+    decimal? ParsedDebtAmount,
+    int? ResolvedSubscriberType = null,
+    int? ResolvedBusinessActivityId = null,
+    string? ResolvedMeterNumber = null,
+    int? ResolvedMeterCodeId = null)
 {
     public string BannerSummaryText => IsValid
         ? string.Empty
@@ -291,6 +303,42 @@ public sealed class CaseEditorViewModel : ViewModelBase
             }
         }
 
+        // 4b. Subscriber Type & Business Activity (conditional: Commercial requires active/assigned BusinessActivityId)
+        int? resolvedSubscriberType = input.SelectedSubscriberType;
+        int? resolvedBusinessActivityId = null;
+        if (!SubscriberTypes.IsValid(resolvedSubscriberType))
+        {
+            RecordInvalid(
+                CaseFormFieldKeys.SubscriberType,
+                "نوع المشترك غير صالح",
+                "• نوع المشترك غير صالح");
+        }
+        else if (SubscriberTypes.IsCommercial(resolvedSubscriberType))
+        {
+            if (!input.SelectedBusinessActivityId.HasValue || input.SelectedBusinessActivityId.Value <= 0)
+            {
+                RecordInvalid(
+                    CaseFormFieldKeys.BusinessActivity,
+                    "النشاط التجاري مطلوب عند اختيار نوع المشترك «تجاري»",
+                    "• النشاط التجاري مطلوب عند اختيار نوع المشترك «تجاري»");
+            }
+            else
+            {
+                resolvedBusinessActivityId = input.SelectedBusinessActivityId.Value;
+            }
+        }
+
+        // 4c. Meter Number (optional, max 64 chars) & Meter Code (optional)
+        var trimmedMeterNumber = input.MeterNumber?.Trim();
+        string? resolvedMeterNumber = string.IsNullOrEmpty(trimmedMeterNumber) ? null : trimmedMeterNumber;
+        if (resolvedMeterNumber != null && resolvedMeterNumber.Length > CaseService.MaxMeterNumberLength)
+        {
+            var meterErr = $"رقم العداد لا يمكن أن يزيد عن {CaseService.MaxMeterNumberLength} حرفاً";
+            RecordInvalid(CaseFormFieldKeys.MeterNumber, meterErr, $"• {meterErr}");
+        }
+
+        int? resolvedMeterCodeId = input.SelectedMeterCodeId is > 0 ? input.SelectedMeterCodeId : null;
+
         // 5. Problem Description (required)
         if (string.IsNullOrWhiteSpace(input.ProblemDescription))
         {
@@ -391,7 +439,11 @@ public sealed class CaseEditorViewModel : ViewModelBase
             ResolvedSubscriberNumber: resolvedSubscriberNumber,
             ResolvedPhone: resolvedPhone,
             ParsedLastMeterReading: parsedLastMeterReading,
-            ParsedDebtAmount: parsedDebtAmount);
+            ParsedDebtAmount: parsedDebtAmount,
+            ResolvedSubscriberType: resolvedSubscriberType,
+            ResolvedBusinessActivityId: resolvedBusinessActivityId,
+            ResolvedMeterNumber: resolvedMeterNumber,
+            ResolvedMeterCodeId: resolvedMeterCodeId);
     }
 
     public Case BuildDetachedUpdatePayload(Case targetCase, CaseFormInput input, CaseFormValidationResult validation)
@@ -420,6 +472,12 @@ public sealed class CaseEditorViewModel : ViewModelBase
             SubscriberNumber = validation.ResolvedSubscriberNumber,
             Phone = validation.ResolvedPhone,
             Address = string.IsNullOrEmpty(trimmedAddress) ? null : trimmedAddress,
+            SubscriberType = validation.ResolvedSubscriberType,
+            BusinessActivityId = validation.ResolvedBusinessActivityId,
+            BusinessActivity = null,
+            MeterNumber = validation.ResolvedMeterNumber,
+            MeterCodeId = validation.ResolvedMeterCodeId,
+            MeterCode = null,
             CategoryId = input.SelectedCategoryId ?? targetCase.CategoryId,
             Category = null!,
             Status = newStatus,
@@ -454,6 +512,12 @@ public sealed class CaseEditorViewModel : ViewModelBase
         targetCase.SubscriberNumber = casePayload.SubscriberNumber;
         targetCase.Phone = casePayload.Phone;
         targetCase.Address = casePayload.Address;
+        targetCase.SubscriberType = casePayload.SubscriberType;
+        targetCase.BusinessActivityId = casePayload.BusinessActivityId;
+        targetCase.BusinessActivity = casePayload.BusinessActivity;
+        targetCase.MeterNumber = casePayload.MeterNumber;
+        targetCase.MeterCodeId = casePayload.MeterCodeId;
+        targetCase.MeterCode = casePayload.MeterCode;
         targetCase.CategoryId = casePayload.CategoryId;
         if (selectedCategory != null)
         {

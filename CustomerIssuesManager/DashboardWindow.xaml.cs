@@ -160,6 +160,12 @@ namespace CustomerIssuesManager
                 OpenCategoriesMenuItem.IsEnabled = isAdmin;
             }
 
+            if (OpenLookupsMenuItem != null)
+            {
+                OpenLookupsMenuItem.Visibility = adminVisibility;
+                OpenLookupsMenuItem.IsEnabled = isAdmin;
+            }
+
             if (OpenAuditLogMenuItem != null)
             {
                 OpenAuditLogMenuItem.Visibility = adminVisibility;
@@ -935,7 +941,8 @@ namespace CustomerIssuesManager
                 var employeeService = _serviceProvider.GetRequiredService<IEmployeeService>();
                 var fileManagerService = _serviceProvider.GetRequiredService<IFileManagerService>();
                 var settingsService = _serviceProvider.GetService<ISettingsService>();
-                var detailWindow = new CaseDetailWindow(_caseService, employeeService, fileManagerService, fullCase, settingsService)
+                var lookupService = _serviceProvider.GetService<ILookupManagementService>();
+                var detailWindow = new CaseDetailWindow(_caseService, employeeService, fileManagerService, fullCase, settingsService, lookupManagementService: lookupService)
                 {
                     Owner = this
                 };
@@ -1010,6 +1017,30 @@ namespace CustomerIssuesManager
             catch (Exception ex)
             {
                 _notificationService?.ShowNotification($"خطأ في فتح إدارة التصنيفات: {ex.Message}", NotificationType.Error);
+            }
+        }
+
+        private async void OpenLookupsManagement_Click(object sender, RoutedEventArgs e)
+        {
+            if (!EnsureAdminOrShowDenied())
+            {
+                return;
+            }
+
+            try
+            {
+                var lookupsWindow = _serviceProvider.GetRequiredService<ManageLookupsWindow>();
+                lookupsWindow.Owner = this;
+                lookupsWindow.ShowDialog();
+
+                if (lookupsWindow.HasChanges && System.Windows.Application.Current is App currentApp)
+                {
+                    await currentApp.RefreshLookupsAcrossOpenWindowsAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                _notificationService?.ShowNotification($"خطأ في فتح إدارة القوائم المرجعية: {ex.Message}", NotificationType.Error);
             }
         }
 
@@ -1265,7 +1296,8 @@ namespace CustomerIssuesManager
                 var employeeService = _serviceProvider.GetRequiredService<IEmployeeService>();
                 var fileManagerService = _serviceProvider.GetRequiredService<IFileManagerService>();
                 var settingsService = _serviceProvider.GetService<ISettingsService>();
-                var detailWindow = new CaseDetailWindow(_caseService, employeeService, fileManagerService, fullCase, settingsService)
+                var lookupService = _serviceProvider.GetService<ILookupManagementService>();
+                var detailWindow = new CaseDetailWindow(_caseService, employeeService, fileManagerService, fullCase, settingsService, lookupManagementService: lookupService)
                 {
                     Owner = this
                 };

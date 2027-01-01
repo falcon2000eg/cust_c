@@ -14,6 +14,10 @@ public class AppDbContext : DbContext
 
     public DbSet<Employee> Employees { get; set; }
     public DbSet<IssueCategory> IssueCategories { get; set; }
+    public DbSet<BusinessActivity> BusinessActivities { get; set; }
+    public DbSet<MeterCode> MeterCodes { get; set; }
+    public DbSet<MeterFaultType> MeterFaultTypes { get; set; }
+    public DbSet<TamperingType> TamperingTypes { get; set; }
     public DbSet<Customer> Customers { get; set; }
     public DbSet<Case> Cases { get; set; }
     public DbSet<Correspondence> Correspondences { get; set; }
@@ -260,6 +264,83 @@ public class AppDbContext : DbContext
             .Property(ic => ic.IsActive)
             .IsRequired()
             .HasDefaultValue(true);
+
+        // --- القوائم المرجعية المُدارة بواسطة المدير (v2.0) ---
+        modelBuilder.Entity<BusinessActivity>(entity =>
+        {
+            entity.Property(b => b.Name)
+                .IsRequired()
+                .HasMaxLength(BusinessActivity.MaxNameLength);
+            entity.Property(b => b.IsActive)
+                .IsRequired()
+                .HasDefaultValue(true);
+            entity.HasIndex(b => b.Name).IsUnique();
+            entity.HasIndex(b => b.IsActive);
+        });
+
+        modelBuilder.Entity<MeterCode>(entity =>
+        {
+            entity.Property(m => m.Name)
+                .IsRequired()
+                .HasMaxLength(MeterCode.MaxNameLength);
+            entity.Property(m => m.IsActive)
+                .IsRequired()
+                .HasDefaultValue(true);
+            entity.HasIndex(m => m.Name).IsUnique();
+            entity.HasIndex(m => m.IsActive);
+        });
+
+        modelBuilder.Entity<MeterFaultType>(entity =>
+        {
+            entity.Property(f => f.Name)
+                .IsRequired()
+                .HasMaxLength(MeterFaultType.MaxNameLength);
+            entity.Property(f => f.IsActive)
+                .IsRequired()
+                .HasDefaultValue(true);
+            entity.HasIndex(f => f.Name).IsUnique();
+            entity.HasIndex(f => f.IsActive);
+        });
+
+        modelBuilder.Entity<TamperingType>(entity =>
+        {
+            entity.Property(t => t.Name)
+                .IsRequired()
+                .HasMaxLength(TamperingType.MaxNameLength);
+            entity.Property(t => t.IsActive)
+                .IsRequired()
+                .HasDefaultValue(true);
+            entity.HasIndex(t => t.Name).IsUnique();
+            entity.HasIndex(t => t.IsActive);
+        });
+
+        modelBuilder.Entity<Case>()
+            .Property(c => c.MeterNumber)
+            .HasMaxLength(64);
+
+        modelBuilder.Entity<Case>()
+            .HasOne(c => c.BusinessActivity)
+            .WithMany(b => b.Cases)
+            .HasForeignKey(c => c.BusinessActivityId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Case>()
+            .HasOne(c => c.MeterCode)
+            .WithMany(m => m.Cases)
+            .HasForeignKey(c => c.MeterCodeId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Case>()
+            .HasIndex(c => c.SubscriberType);
+
+        modelBuilder.Entity<Case>()
+            .HasIndex(c => c.BusinessActivityId);
+
+        modelBuilder.Entity<Case>()
+            .HasIndex(c => c.MeterNumber);
+
+        modelBuilder.Entity<Case>()
+            .HasIndex(c => c.MeterCodeId);
 
         // علاقة Case مع Employee (CreatedBy)
         modelBuilder.Entity<Case>()

@@ -99,6 +99,12 @@ public static class AuditLogDiffHelper
         ["SubscriberNumber"] = "رقم المشترك",
         ["Phone"] = "رقم الهاتف",
         ["Address"] = "عنوان السكن",
+        ["SubscriberType"] = "نوع المشترك",
+        ["BusinessActivityId"] = "معرّف النشاط التجاري",
+        ["BusinessActivityName"] = "النشاط التجاري",
+        ["MeterNumber"] = "رقم العداد",
+        ["MeterCodeId"] = "معرّف كود العداد",
+        ["MeterCodeName"] = "كود العداد",
         ["CategoryId"] = "رقم التصنيف",
         ["CategoryName"] = "اسم التصنيف",
         ["Status"] = "حالة الشكوى",
@@ -231,7 +237,13 @@ public static class AuditLogDiffHelper
         ["ReportYear"] = "سنة التقرير",
         ["ReportMonth"] = "شهر التقرير",
         ["ReportPeriod"] = "فترة التقرير",
-        ["MonthlyCasesCount"] = "عدد شكاوى الشهر"
+        ["MonthlyCasesCount"] = "عدد شكاوى الشهر",
+
+        // Admin-Managed Lookup fields (Sprint 35 — v2.0)
+        ["LookupKind"] = "نوع القائمة المرجعية",
+        ["LookupKindLabel"] = "القائمة المرجعية",
+        ["LookupItemId"] = "معرّف العنصر المرجعي",
+        ["LookupItemName"] = "اسم العنصر المرجعي"
     };
 
     private static readonly Dictionary<string, string> ActionTypeArabicLabels = new(StringComparer.OrdinalIgnoreCase)
@@ -240,7 +252,11 @@ public static class AuditLogDiffHelper
         ["PasswordChanged"] = "تغيير كلمة المرور",
         ["PasswordResetByAdmin"] = "إعادة تعيين كلمة المرور",
         ["EmployeeRoleChanged"] = "تغيير صلاحية موظف",
-        ["DatabaseMaintenance"] = "صيانة قاعدة البيانات"
+        ["DatabaseMaintenance"] = "صيانة قاعدة البيانات",
+        ["LookupItemCreated"] = "إضافة عنصر قائمة مرجعية",
+        ["LookupItemUpdated"] = "تعديل عنصر قائمة مرجعية",
+        ["LookupItemActivated"] = "تفعيل عنصر قائمة مرجعية",
+        ["LookupItemDeactivated"] = "تعطيل عنصر قائمة مرجعية"
     };
 
     private static readonly string[] AuditCsvHeaders =
@@ -585,6 +601,12 @@ public static class AuditLogDiffHelper
                 return "لا";
 
             case JsonValueKind.Number:
+                if (string.Equals(key, "SubscriberType", StringComparison.OrdinalIgnoreCase) &&
+                    element.TryGetInt32(out var subscriberTypeVal))
+                {
+                    return SubscriberTypes.GetArabicDisplayName(subscriberTypeVal);
+                }
+
                 if (ByteSizeKeys.Contains(key) && element.TryGetInt64(out var bytes) && bytes >= 0)
                 {
                     return FileManagerService.FormatFileSizeBytes(bytes);

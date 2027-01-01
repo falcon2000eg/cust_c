@@ -13,6 +13,11 @@ public partial class CaseAuditLogPanel : System.Windows.Controls.UserControl
 {
     public CaseAuditLogPanel()
     {
+        if (StaTestResourceContext.Current is { } testResources)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
         InitializeComponent();
     }
 

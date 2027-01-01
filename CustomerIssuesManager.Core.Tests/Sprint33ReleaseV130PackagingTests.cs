@@ -28,6 +28,7 @@ public sealed class Sprint33ReleaseV130PackagingTests : IDisposable
     private const string Migration17V101Id = "20261231095806_AddPersistentLoginLockout";
     private const string Migration18Id = "20261231194832_AddNormalizedSearchColumnsAndIndexes";
     private const string Migration19Id = "20261231203156_AddCaseActionsAndCategorySla";
+    private const string Migration20Id = "20270101105304_AddV2LookupsAndCaseSubscriberMeterFields";
 
     private readonly string _tempRoot;
 
@@ -280,12 +281,13 @@ public sealed class Sprint33ReleaseV130PackagingTests : IDisposable
         using var ctx = CreateContext(dbPath);
 
         var migrations = ctx.Database.GetMigrations().ToList();
-        Assert.Equal(19, migrations.Count);
+        Assert.Equal(20, migrations.Count);
         Assert.Equal(DatabaseMigrationService.InitialCreateMigrationId, migrations[0]);
         Assert.Equal(Migration16V100Id, migrations[15]);
         Assert.Equal(Migration17V101Id, migrations[16]);
         Assert.Equal(Migration18Id, migrations[17]);
         Assert.Equal(Migration19Id, migrations[18]);
+        Assert.Equal(Migration20Id, migrations[19]);
         Assert.False(ctx.Database.HasPendingModelChanges());
     }
 
@@ -402,9 +404,9 @@ public sealed class Sprint33ReleaseV130PackagingTests : IDisposable
             preMigrationBackupPath = result.BackupFilePath;
 
             Assert.Equal(
-                new[] { Migration17V101Id, Migration18Id, Migration19Id },
+                new[] { Migration17V101Id, Migration18Id, Migration19Id, Migration20Id },
                 result.AppliedMigrations);
-            Assert.Equal(19, (await migrateCtx.Database.GetAppliedMigrationsAsync()).Count());
+            Assert.Equal(20, (await migrateCtx.Database.GetAppliedMigrationsAsync()).Count());
             Assert.False(migrateCtx.Database.HasPendingModelChanges());
         }
         SqliteConnection.ClearAllPools();
@@ -584,8 +586,8 @@ public sealed class Sprint33ReleaseV130PackagingTests : IDisposable
             Assert.StartsWith("pre_migration_", Path.GetFileName(result.BackupFilePath!), StringComparison.OrdinalIgnoreCase);
             preMigrationBackupPath = result.BackupFilePath;
 
-            Assert.Equal(new[] { Migration18Id, Migration19Id }, result.AppliedMigrations);
-            Assert.Equal(19, (await migrateCtx.Database.GetAppliedMigrationsAsync()).Count());
+            Assert.Equal(new[] { Migration18Id, Migration19Id, Migration20Id }, result.AppliedMigrations);
+            Assert.Equal(20, (await migrateCtx.Database.GetAppliedMigrationsAsync()).Count());
             Assert.False(migrateCtx.Database.HasPendingModelChanges());
         }
         SqliteConnection.ClearAllPools();

@@ -96,6 +96,7 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
                             <!-- Row 0, Col 0: Customer Name -->
@@ -159,13 +160,49 @@
                             </StackPanel>
 
                             <!-- Row 1, Col 2: Residential Address -->
-                            <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,0,4">
+                            <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,0,8">
                                 <Label Content="عنوان السكن:" Target="{Binding ElementName=AddressTextBox}" Style="{StaticResource MutedFieldLabelStyle}"/>
                                 <TextBox x:Name="AddressTextBox"
                                          Padding="6,4"
                                          TabIndex="3"
                                          AutomationProperties.Name="عنوان السكن"
                                          AutomationProperties.HelpText="أدخل عنوان السكن للعميل"/>
+                            </StackPanel>
+
+                            <!-- Row 2, Col 0: Subscriber Type -->
+                            <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,0,4">
+                                <Label Content="نوع المشترك:" Target="{Binding ElementName=SubscriberTypeComboBox}" Style="{StaticResource MutedFieldLabelStyle}"/>
+                                <ComboBox x:Name="SubscriberTypeComboBox"
+                                          DisplayMemberPath="DisplayName"
+                                          SelectedValuePath="Value"
+                                          AutomationProperties.Name="نوع المشترك"
+                                          SelectionChanged="SubscriberTypeComboBox_SelectionChanged"
+                                          local:ValidationHelper.InlineErrorTarget="{Binding ElementName=SubscriberTypeErrorText}"/>
+                                <TextBlock x:Name="SubscriberTypeErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
+                            </StackPanel>
+
+                            <!-- Row 2, Col 2: Business Activity (enabled & required only when Commercial) -->
+                            <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,0,0,4">
+                                <Label x:Name="BusinessActivityFieldLabel"
+                                       Content="النشاط التجاري:"
+                                       Target="{Binding ElementName=BusinessActivityComboBox}"
+                                       Style="{StaticResource MutedFieldLabelStyle}"/>
+                                <ComboBox x:Name="BusinessActivityComboBox"
+                                          IsEnabled="False"
+                                          DisplayMemberPath="DisplayName"
+                                          SelectedValuePath="Id"
+                                          AutomationProperties.Name="النشاط التجاري"
+                                          ToolTipService.ShowOnDisabled="True"
+                                          ToolTip="يُفعَّل النشاط التجاري عند اختيار نوع المشترك «تجاري»"
+                                          SelectionChanged="BusinessActivityComboBox_SelectionChanged"
+                                          local:ValidationHelper.InlineErrorTarget="{Binding ElementName=BusinessActivityErrorText}"/>
+                                <TextBlock x:Name="BusinessActivityErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
+                                <TextBlock x:Name="BusinessActivityEmptyHintText"
+                                           Text="لم تتم إضافة أنشطة تجارية بعد — يمكن للمدير إضافتها من «إدارة القوائم المرجعية»."
+                                           Style="{StaticResource CaptionTextStyle}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,2,0,0"
+                                           Visibility="Collapsed"/>
                             </StackPanel>
                         </Grid>
 
@@ -296,15 +333,40 @@
                                      AutomationProperties.Name="الإجراءات المتخذة"/>
                         </StackPanel>
 
-                        <!-- 2-Column Grid for Meter Reading & Last Reading Date -->
+                        <!-- 2-Column Grid for Meter Data, Reading & Last Reading Date -->
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="16"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
 
-                            <StackPanel Grid.Column="0">
+                            <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,8">
+                                <Label Content="رقم العداد:" Target="{Binding ElementName=MeterNumberTextBox}" Style="{StaticResource MutedFieldLabelStyle}"/>
+                                <TextBox x:Name="MeterNumberTextBox"
+                                         MaxLength="64"
+                                         FlowDirection="LeftToRight"
+                                         TextAlignment="Right"
+                                         Padding="6,4"
+                                         AutomationProperties.Name="رقم العداد"
+                                         local:ValidationHelper.InlineErrorTarget="{Binding ElementName=MeterNumberErrorText}"/>
+                                <TextBlock x:Name="MeterNumberErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,8">
+                                <Label Content="كود العداد:" Target="{Binding ElementName=MeterCodeComboBox}" Style="{StaticResource MutedFieldLabelStyle}"/>
+                                <ComboBox x:Name="MeterCodeComboBox"
+                                          DisplayMemberPath="DisplayName"
+                                          SelectedValuePath="Id"
+                                          AutomationProperties.Name="كود العداد"
+                                          SelectionChanged="MeterCodeComboBox_SelectionChanged"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="1" Grid.Column="0">
                                 <Label Content="آخر قراءة للعداد:" Target="{Binding ElementName=LastMeterReadingTextBox}" Style="{StaticResource MutedFieldLabelStyle}"/>
                                 <TextBox x:Name="LastMeterReadingTextBox"
                                          FlowDirection="LeftToRight"
@@ -316,7 +378,7 @@
                                 <TextBlock x:Name="LastMeterReadingErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                             </StackPanel>
 
-                            <StackPanel Grid.Column="2">
+                            <StackPanel Grid.Row="1" Grid.Column="2">
                                 <Label Content="تاريخ آخر قراءة:" Target="{Binding ElementName=LastReadingDatePicker}" Style="{StaticResource MutedFieldLabelStyle}"/>
                                 <DatePicker x:Name="LastReadingDatePicker"
                                             TabIndex="14"

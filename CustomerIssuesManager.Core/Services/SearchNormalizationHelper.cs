@@ -28,6 +28,79 @@ public static class SearchNormalizationHelper
             .ToUpperInvariant();
     }
 
+    /// <summary>
+    /// Normalizes a meter number for separator-insensitive and Arabic-Indic-digit-insensitive search
+    /// (normalizes ٠–٩ / ۰–۹ to 0–9, strips '/', '-', '_', and whitespace, lowercases ASCII letters).
+    /// </summary>
+    public static string BuildNormalizedMeterToken(string? meterNumber)
+    {
+        if (string.IsNullOrWhiteSpace(meterNumber))
+        {
+            return string.Empty;
+        }
+
+        var sb = new StringBuilder(meterNumber.Length);
+        foreach (char c in meterNumber)
+        {
+            if (c is '/' or '-' or '_' or ' ' or '\t' or '\r' or '\n')
+            {
+                continue;
+            }
+
+            if (SubscriberNumberFormatter.TryNormalizeDigit(c, out char asciiDigit))
+            {
+                sb.Append(asciiDigit);
+            }
+            else if (char.IsLetterOrDigit(c))
+            {
+                sb.Append(char.ToLowerInvariant(c));
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    public static bool MatchesMeterNumber(string? storedMeterNumber, string? searchTerm)
+    {
+        if (string.IsNullOrWhiteSpace(storedMeterNumber) || string.IsNullOrWhiteSpace(searchTerm))
+        {
+            return false;
+        }
+
+        var normalizedSearch = ArabicTextNormalizer.Normalize(searchTerm);
+        var normalizedToken = BuildNormalizedMeterToken(searchTerm);
+        return MatchesMeterNumberPreNormalized(storedMeterNumber, normalizedSearch, normalizedToken);
+    }
+
+    public static bool MatchesMeterNumberPreNormalized(
+        string? storedMeterNumber,
+        string normalizedSearch,
+        string normalizedMeterToken)
+    {
+        if (string.IsNullOrWhiteSpace(storedMeterNumber))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrEmpty(normalizedSearch) &&
+            ArabicTextNormalizer.ContainsPreNormalized(storedMeterNumber, normalizedSearch))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrEmpty(normalizedMeterToken))
+        {
+            var storedToken = BuildNormalizedMeterToken(storedMeterNumber);
+            if (!string.IsNullOrEmpty(storedToken) &&
+                storedToken.Contains(normalizedMeterToken, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static string BuildCaseNormalizedSearchText(Case caseEntity)
     {
         ArgumentNullException.ThrowIfNull(caseEntity);
@@ -39,7 +112,8 @@ public static class SearchNormalizationHelper
             caseEntity.Phone,
             caseEntity.Address,
             caseEntity.ProblemDescription,
-            caseEntity.ActionsTaken);
+            caseEntity.ActionsTaken,
+            caseEntity.MeterNumber);
     }
 
     public static string BuildCaseNormalizedSearchText(
@@ -50,7 +124,28 @@ public static class SearchNormalizationHelper
         string? phone,
         string? address,
         string? problemDescription,
-        string? actionsTaken)
+        string? actionsTaken) =>
+        BuildCaseNormalizedSearchText(
+            caseNumber,
+            customerName,
+            title,
+            subscriberNumber,
+            phone,
+            address,
+            problemDescription,
+            actionsTaken,
+            meterNumber: null);
+
+    public static string BuildCaseNormalizedSearchText(
+        string? caseNumber,
+        string? customerName,
+        string? title,
+        string? subscriberNumber,
+        string? phone,
+        string? address,
+        string? problemDescription,
+        string? actionsTaken,
+        string? meterNumber)
     {
         var sb = new StringBuilder(256);
         AppendSegment(sb, ArabicTextNormalizer.Normalize(caseNumber));
@@ -65,6 +160,16 @@ public static class SearchNormalizationHelper
         }
 
         AppendSegment(sb, CaseFilterHelper.NormalizePhoneForSearch(phone));
+
+        var normalizedMeter = ArabicTextNormalizer.Normalize(meterNumber);
+        AppendSegment(sb, normalizedMeter);
+        var strippedMeter = BuildNormalizedMeterToken(meterNumber);
+        if (!string.IsNullOrEmpty(strippedMeter) &&
+            !string.Equals(strippedMeter, normalizedMeter, StringComparison.Ordinal))
+        {
+            AppendSegment(sb, strippedMeter);
+        }
+
         AppendSegment(sb, ArabicTextNormalizer.Normalize(address));
         AppendSegment(sb, ArabicTextNormalizer.Normalize(problemDescription));
         AppendSegment(sb, ArabicTextNormalizer.Normalize(actionsTaken));

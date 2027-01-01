@@ -1,0 +1,87 @@
+<Window x:Class="CustomerIssuesManager.ManageLookupsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:CustomerIssuesManager.Controls"
+        Title="إدارة القوائم المرجعية"
+        Height="640" Width="940"
+        MinHeight="480" MinWidth="700"
+        WindowStartupLocation="CenterOwner"
+        FlowDirection="RightToLeft"
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="{StaticResource FontSizeBody}"
+        Background="{StaticResource SurfaceMainBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="16,12">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}"
+                          Data="{StaticResource IconLookupsGeometry}"
+                          Fill="{StaticResource HeaderTextBrush}"
+                          Margin="0,0,8,0"/>
+                    <TextBlock Text="إدارة القوائم المرجعية" Style="{StaticResource PageHeaderTextStyle}"/>
+                </StackPanel>
+                <TextBlock Text="إضافة وتعديل وتفعيل أو تعطيل عناصر القوائم المرجعية للنظام بشكل غير تدميري مع الحفاظ التام على الشكاوى السابقة"
+                           Style="{StaticResource HeaderSubtitleTextStyle}"
+                           TextWrapping="Wrap"
+                           Margin="0,3,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <!-- 4 Admin-Managed Lookup Tabs -->
+        <TabControl x:Name="LookupsTabControl"
+                    Grid.Row="1"
+                    Margin="12,12,12,8"
+                    Background="{StaticResource SurfaceWhiteBrush}"
+                    SelectionChanged="LookupsTabControl_SelectionChanged">
+            <TabItem x:Name="BusinessActivitiesTabItem" Header="الأنشطة التجارية">
+                <controls:LookupListEditorControl x:Name="BusinessActivitiesEditor"/>
+            </TabItem>
+            <TabItem x:Name="MeterCodesTabItem" Header="أكواد العدادات">
+                <controls:LookupListEditorControl x:Name="MeterCodesEditor"/>
+            </TabItem>
+            <TabItem x:Name="MeterFaultTypesTabItem" Header="أنواع أعطال العدادات">
+                <controls:LookupListEditorControl x:Name="MeterFaultTypesEditor"/>
+            </TabItem>
+            <TabItem x:Name="TamperingTypesTabItem" Header="أنواع العبث بالعدادات">
+                <controls:LookupListEditorControl x:Name="TamperingTypesEditor"/>
+            </TabItem>
+        </TabControl>
+
+        <!-- Footer -->
+        <Border Grid.Row="2"
+                Background="{StaticResource SurfaceWhiteBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="14,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Column="0"
+                           Text="ملاحظة: تعطيل أي عنصر يمنع اختياره في الشكاوى الجديدة فقط ولا يؤثر على الشكاوى المسجلة مسبقاً."
+                           Style="{StaticResource MutedTextStyle}"
+                           TextWrapping="Wrap"
+                           VerticalAlignment="Center"/>
+
+                <Button x:Name="CloseButton"
+                        Grid.Column="1"
+                        Content="إغلاق"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Padding="18,6"
+                        Margin="12,0,0,0"
+                        IsCancel="True"
+                        Click="CloseButton_Click"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

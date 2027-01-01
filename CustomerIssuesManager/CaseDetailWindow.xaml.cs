@@ -45,12 +45,17 @@ public partial class CaseDetailWindow : Window
     private readonly ICaseDossierExportService? _caseDossierExportService;
     private readonly ICurrentUserSession? _currentUserSession;
     private readonly ICaseActionService? _caseActionService;
+    private readonly ILookupManagementService? _lookupManagementService;
     private readonly TimeProvider _timeProvider;
     private readonly NotificationService _notificationService;
     private readonly List<DraftAttachmentItem> _draftAttachments = new();
     private readonly List<string> _draftTempStagingFiles = new();
     private List<IssueCategory> _allCategories = new();
     private List<IssueCategory> _activeCategories = new();
+    private List<LookupItemSummary> _allBusinessActivities = new();
+    private List<LookupItemSummary> _activeBusinessActivities = new();
+    private List<LookupItemSummary> _allMeterCodes = new();
+    private List<LookupItemSummary> _activeMeterCodes = new();
     private Case? _currentCase; // Null for new cases, existing for editing
     private List<Employee> _activeEmployees = new();
     private List<Employee> _allEmployees = new();
@@ -64,6 +69,7 @@ public partial class CaseDetailWindow : Window
     private string? _prefillPhone;
     private string? _prefillAddress;
     private string? _lastAutoFilledSubscriberKey;
+    private bool _isUiReady;
     private bool _isLoading;
     private bool _isSaving;
     private bool _isProcessingChildAction;
@@ -85,28 +91,75 @@ public partial class CaseDetailWindow : Window
         ICaseDossierExportService? caseDossierExportService = null,
         ICurrentUserSession? currentUserSession = null,
         TimeProvider? timeProvider = null,
-        ICaseActionService? caseActionService = null)
+        ICaseActionService? caseActionService = null,
+        ILookupManagementService? lookupManagementService = null)
+        : this(
+            caseService,
+            employeeService,
+            fileManagerService,
+            preloadedResources: null,
+            caseToEdit: caseToEdit,
+            settingsService: settingsService,
+            wordExportService: wordExportService,
+            wordTemplateService: wordTemplateService,
+            caseDossierExportService: caseDossierExportService,
+            currentUserSession: currentUserSession,
+            timeProvider: timeProvider,
+            caseActionService: caseActionService,
+            lookupManagementService: lookupManagementService)
     {
-        InitializeComponent();
-        _caseService = caseService;
-        _employeeService = employeeService;
-        _fileManagerService = fileManagerService;
+    }
+
+    internal CaseDetailWindow(
+        ICaseService caseService,
+        IEmployeeService employeeService,
+        IFileManagerService fileManagerService,
+        ResourceDictionary? preloadedResources,
+        Case? caseToEdit = null,
+        ISettingsService? settingsService = null,
+        IWordExportService? wordExportService = null,
+        IWordTemplateService? wordTemplateService = null,
+        ICaseDossierExportService? caseDossierExportService = null,
+        ICurrentUserSession? currentUserSession = null,
+        TimeProvider? timeProvider = null,
+        ICaseActionService? caseActionService = null,
+        ILookupManagementService? lookupManagementService = null)
+    {
+        if (preloadedResources != null)
+        {
+            Resources.MergedDictionaries.Add(preloadedResources);
+        }
+
+        using (StaTestResourceContext.Push(preloadedResources))
+        {
+            InitializeComponent();
+        }
+        _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
+        _employeeService = employeeService ?? throw new ArgumentNullException(nameof(employeeService));
+        _fileManagerService = fileManagerService ?? throw new ArgumentNullException(nameof(fileManagerService));
         _currentCase = caseToEdit;
-        var appServices = (System.Windows.Application.Current as App)?.Services;
+        var appServices = System.Windows.Application.Current is App currentApp ? currentApp.Services : null;
         _settingsService = settingsService ?? appServices?.GetService<ISettingsService>();
         _wordExportService = wordExportService ?? appServices?.GetService<IWordExportService>();
         _wordTemplateService = wordTemplateService ?? appServices?.GetService<IWordTemplateService>();
         _caseDossierExportService = caseDossierExportService ?? appServices?.GetService<ICaseDossierExportService>();
         _currentUserSession = currentUserSession ?? appServices?.GetService<ICurrentUserSession>();
         _caseActionService = caseActionService ?? appServices?.GetService<ICaseActionService>();
+        _lookupManagementService = lookupManagementService ?? appServices?.GetService<ILookupManagementService>();
         _timeProvider = timeProvider ?? appServices?.GetService<TimeProvider>() ?? TimeProvider.System;
         _notificationService = new NotificationService(this);
+
+        if (SubscriberTypeComboBox != null)
+        {
+            SubscriberTypeComboBox.ItemsSource = SubscriberTypePickerOption.AllOptions;
+            SubscriberTypeComboBox.SelectedIndex = 0;
+        }
 
         SubscriberNumberInputHelper.Attach(
             SubscriberNumberTextBox,
             tb =>
             {
-                if (!_isLoading)
+                if (_isUiReady && !_isLoading)
                 {
                     ValidationHelper.ValidateSubscriberNumber(tb, isRequired: false);
                     MarkDirty();
@@ -116,6 +169,7 @@ public partial class CaseDetailWindow : Window
             });
 
         SetupLiveValidation();
+        _isUiReady = true;
 
         this.SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
         this.Loaded += CaseDetailWindow_Loaded;
@@ -181,6 +235,9 @@ public partial class CaseDetailWindow : Window
                 StatusComboBox.IsDropDownOpen ||
                 PriorityComboBox.IsDropDownOpen ||
                 ResponsibleEmployeeComboBox.IsDropDownOpen ||
+                SubscriberTypeComboBox.IsDropDownOpen ||
+                BusinessActivityComboBox.IsDropDownOpen ||
+                MeterCodeComboBox.IsDropDownOpen ||
                 ReceivedDatePicker.IsDropDownOpen ||
                 LastReadingDatePicker.IsDropDownOpen)
             {
@@ -448,6 +505,18 @@ public partial class CaseDetailWindow : Window
             }
         };
 
+        if (MeterNumberTextBox != null)
+        {
+            MeterNumberTextBox.TextChanged += (_, _) =>
+            {
+                if (_isUiReady && !_isLoading)
+                {
+                    ValidationHelper.ClearValidationError(MeterNumberTextBox);
+                    MarkDirty();
+                }
+            };
+        }
+
         ProblemDescriptionTextBox.TextChanged += (_, _) =>
         {
             if (!_isLoading)
@@ -602,6 +671,9 @@ public partial class CaseDetailWindow : Window
         ValidationHelper.ClearValidationError(TitleTextBox);
         ValidationHelper.ClearValidationError(SubscriberNumberTextBox);
         ValidationHelper.ClearValidationError(PhoneTextBox);
+        if (SubscriberTypeComboBox != null) ValidationHelper.ClearValidationError(SubscriberTypeComboBox);
+        if (BusinessActivityComboBox != null) ValidationHelper.ClearValidationError(BusinessActivityComboBox);
+        if (MeterNumberTextBox != null) ValidationHelper.ClearValidationError(MeterNumberTextBox);
         ValidationHelper.ClearValidationError(CategoryComboBox);
         ValidationHelper.ClearValidationError(StatusComboBox);
         ValidationHelper.ClearValidationError(PriorityComboBox);
@@ -639,6 +711,20 @@ public partial class CaseDetailWindow : Window
                 allEmployees = (await _employeeService.GetAllEmployeesAsync()).ToList();
                 _activeEmployees = activeEmployees;
                 _allEmployees = allEmployees;
+
+                // Load v2.0 Admin-managed lookup items (BusinessActivities & MeterCodes)
+                if (_lookupManagementService != null)
+                {
+                    _allBusinessActivities = await _lookupManagementService.GetLookupItemsAsync(
+                        LookupEntityKind.BusinessActivity,
+                        includeInactive: true);
+                    _activeBusinessActivities = _allBusinessActivities.Where(x => x.IsActive).ToList();
+
+                    _allMeterCodes = await _lookupManagementService.GetLookupItemsAsync(
+                        LookupEntityKind.MeterCode,
+                        includeInactive: true);
+                    _activeMeterCodes = _allMeterCodes.Where(x => x.IsActive).ToList();
+                }
             }
             catch (Exception ex)
             {
@@ -740,6 +826,20 @@ public partial class CaseDetailWindow : Window
         SubscriberNumberInputHelper.SetTextWithoutMasking(SubscriberNumberTextBox, _currentCase.SubscriberNumber);
         PhoneTextBox.Text = _currentCase.Phone ?? string.Empty;
         AddressTextBox.Text = _currentCase.Address ?? string.Empty;
+        if (SubscriberTypeComboBox != null)
+        {
+            SubscriberTypeComboBox.ItemsSource = SubscriberTypePickerOption.AllOptions;
+            SubscriberTypeComboBox.SelectedItem =
+                SubscriberTypePickerOption.AllOptions.FirstOrDefault(o => o.Value == _currentCase.SubscriberType)
+                ?? SubscriberTypePickerOption.AllOptions[0];
+        }
+        BindBusinessActivityPicker(_currentCase.SubscriberType, _currentCase.BusinessActivityId, _currentCase.BusinessActivity?.Name);
+        UpdateBusinessActivityControlState(clearIfNotCommercial: false);
+        if (MeterNumberTextBox != null)
+        {
+            MeterNumberTextBox.Text = _currentCase.MeterNumber ?? string.Empty;
+        }
+        BindMeterCodePicker(_currentCase.MeterCodeId, _currentCase.MeterCode?.Name);
         ReceivedDatePicker.SelectedDate = _currentCase.ReceivedDate;
         var editCategoryOptions = CategoryPickerOption.BuildOptions(
             _activeCategories,
@@ -858,6 +958,18 @@ public partial class CaseDetailWindow : Window
         SubscriberNumberInputHelper.SetTextWithoutMasking(SubscriberNumberTextBox, string.Empty);
         PhoneTextBox.Text = string.Empty;
         AddressTextBox.Text = string.Empty;
+        if (SubscriberTypeComboBox != null)
+        {
+            SubscriberTypeComboBox.ItemsSource = SubscriberTypePickerOption.AllOptions;
+            SubscriberTypeComboBox.SelectedItem = SubscriberTypePickerOption.AllOptions[0];
+        }
+        BindBusinessActivityPicker(null, null, null);
+        UpdateBusinessActivityControlState(clearIfNotCommercial: true);
+        if (MeterNumberTextBox != null)
+        {
+            MeterNumberTextBox.Text = string.Empty;
+        }
+        BindMeterCodePicker(null, null);
         ProblemDescriptionTextBox.Text = string.Empty;
         ActionsTakenTextBox.Text = string.Empty;
         LastMeterReadingTextBox.Text = string.Empty;
@@ -1346,7 +1458,8 @@ public partial class CaseDetailWindow : Window
                 _caseDossierExportService,
                 _currentUserSession,
                 _timeProvider,
-                _caseActionService)
+                _caseActionService,
+                _lookupManagementService)
             {
                 Owner = this
             };
@@ -2394,6 +2507,211 @@ public partial class CaseDetailWindow : Window
         }
     }
 
+    public async Task RefreshLookupsAsync()
+    {
+        if (_lookupManagementService == null)
+        {
+            return;
+        }
+
+        try
+        {
+            var previousSubType = (SubscriberTypeComboBox?.SelectedItem as SubscriberTypePickerOption)?.Value
+                ?? _currentCase?.SubscriberType;
+            var previousActivityId = (BusinessActivityComboBox?.SelectedItem as LookupPickerOption)?.Id
+                ?? _currentCase?.BusinessActivityId;
+            var previousMeterCodeId = (MeterCodeComboBox?.SelectedItem as LookupPickerOption)?.Id
+                ?? _currentCase?.MeterCodeId;
+
+            _allBusinessActivities = await _lookupManagementService.GetLookupItemsAsync(
+                LookupEntityKind.BusinessActivity,
+                includeInactive: true);
+            _activeBusinessActivities = _allBusinessActivities.Where(x => x.IsActive).ToList();
+
+            _allMeterCodes = await _lookupManagementService.GetLookupItemsAsync(
+                LookupEntityKind.MeterCode,
+                includeInactive: true);
+            _activeMeterCodes = _allMeterCodes.Where(x => x.IsActive).ToList();
+
+            await Dispatcher.InvokeAsync(() =>
+            {
+                bool prevLoading = _isLoading;
+                _isLoading = true;
+                try
+                {
+                    BindBusinessActivityPicker(previousSubType, previousActivityId, _currentCase?.BusinessActivity?.Name);
+                    BindMeterCodePicker(previousMeterCodeId, _currentCase?.MeterCode?.Name);
+                    UpdateBusinessActivityControlState(clearIfNotCommercial: false);
+                }
+                finally
+                {
+                    _isLoading = prevLoading;
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"CaseDetailWindow.RefreshLookupsAsync error: {ex.Message}");
+        }
+    }
+
+    private void BindBusinessActivityPicker(int? subscriberType, int? assignedActivityId, string? assignedActivityName)
+    {
+        if (BusinessActivityComboBox == null)
+        {
+            return;
+        }
+
+        var options = LookupPickerOption.BuildOptions(
+            _activeBusinessActivities,
+            assignedActivityId,
+            assignedActivityName,
+            _allBusinessActivities,
+            includeUnspecifiedOption: true,
+            fallbackPrefix: "نشاط تجاري");
+
+        BusinessActivityComboBox.DisplayMemberPath = "DisplayName";
+        BusinessActivityComboBox.SelectedValuePath = "Id";
+        BusinessActivityComboBox.ItemsSource = options;
+
+        if (SubscriberTypes.IsCommercial(subscriberType) && assignedActivityId.HasValue)
+        {
+            BusinessActivityComboBox.SelectedItem =
+                options.FirstOrDefault(o => o.Id == assignedActivityId.Value) ?? options[0];
+        }
+        else
+        {
+            BusinessActivityComboBox.SelectedItem = options[0];
+        }
+    }
+
+    private void BindMeterCodePicker(int? assignedMeterCodeId, string? assignedMeterCodeName)
+    {
+        if (MeterCodeComboBox == null)
+        {
+            return;
+        }
+
+        var options = LookupPickerOption.BuildOptions(
+            _activeMeterCodes,
+            assignedMeterCodeId,
+            assignedMeterCodeName,
+            _allMeterCodes,
+            includeUnspecifiedOption: true,
+            fallbackPrefix: "كود عداد");
+
+        MeterCodeComboBox.DisplayMemberPath = "DisplayName";
+        MeterCodeComboBox.SelectedValuePath = "Id";
+        MeterCodeComboBox.ItemsSource = options;
+        MeterCodeComboBox.SelectedItem = assignedMeterCodeId.HasValue
+            ? options.FirstOrDefault(o => o.Id == assignedMeterCodeId.Value) ?? options[0]
+            : options[0];
+    }
+
+    private void UpdateBusinessActivityControlState(bool clearIfNotCommercial)
+    {
+        if (BusinessActivityComboBox == null)
+        {
+            return;
+        }
+
+        var selectedSubType = (SubscriberTypeComboBox?.SelectedItem as SubscriberTypePickerOption)?.Value;
+        bool isCommercial = SubscriberTypes.IsCommercial(selectedSubType);
+
+        if (BusinessActivityFieldLabel != null)
+        {
+            BusinessActivityFieldLabel.Content = isCommercial ? "النشاط التجاري: *" : "النشاط التجاري:";
+        }
+
+        if (!isCommercial)
+        {
+            if (clearIfNotCommercial && BusinessActivityComboBox.ItemsSource is IEnumerable<LookupPickerOption> currentOptions)
+            {
+                var unspecified = currentOptions.FirstOrDefault(o => o.Id == null);
+                BusinessActivityComboBox.SelectedItem = unspecified;
+            }
+
+            BusinessActivityComboBox.IsEnabled = false;
+            ValidationHelper.ClearValidationError(BusinessActivityComboBox);
+            if (BusinessActivityEmptyHintText != null)
+            {
+                BusinessActivityEmptyHintText.Visibility = Visibility.Collapsed;
+            }
+        }
+        else
+        {
+            BusinessActivityComboBox.IsEnabled = true;
+            var selectedActivityId = (BusinessActivityComboBox.SelectedItem as LookupPickerOption)?.Id;
+            if (BusinessActivityEmptyHintText != null)
+            {
+                BusinessActivityEmptyHintText.Visibility =
+                    _activeBusinessActivities.Count == 0 && !selectedActivityId.HasValue
+                        ? Visibility.Visible
+                        : Visibility.Collapsed;
+            }
+        }
+    }
+
+    private void SubscriberTypeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_isUiReady || _isLoading)
+        {
+            return;
+        }
+
+        bool prevLoading = _isLoading;
+        _isLoading = true;
+        try
+        {
+            ValidationHelper.ClearValidationError(SubscriberTypeComboBox);
+            UpdateBusinessActivityControlState(clearIfNotCommercial: true);
+        }
+        finally
+        {
+            _isLoading = prevLoading;
+        }
+
+        MarkDirty();
+    }
+
+    private void BusinessActivityComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_isUiReady || _isLoading)
+        {
+            return;
+        }
+
+        var selectedSubType = (SubscriberTypeComboBox?.SelectedItem as SubscriberTypePickerOption)?.Value;
+        if (SubscriberTypes.IsCommercial(selectedSubType))
+        {
+            var selectedId = (BusinessActivityComboBox.SelectedItem as LookupPickerOption)?.Id;
+            if (selectedId.HasValue && selectedId.Value > 0)
+            {
+                ValidationHelper.ClearValidationError(BusinessActivityComboBox);
+            }
+            else
+            {
+                ValidationHelper.SetFieldError(BusinessActivityComboBox, "النشاط التجاري مطلوب عند اختيار نوع المشترك «تجاري»");
+            }
+        }
+        else
+        {
+            ValidationHelper.ClearValidationError(BusinessActivityComboBox);
+        }
+
+        MarkDirty();
+    }
+
+    private void MeterCodeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_isUiReady || _isLoading)
+        {
+            return;
+        }
+
+        MarkDirty();
+    }
+
     private void OpenSelectedAuditLogDetails()
     {
         if (AuditLogDataGrid.SelectedItem is not AuditLog log)
@@ -2636,6 +2954,55 @@ public partial class CaseDetailWindow : Window
                 RecordInvalid(PhoneTextBox, "• رقم الهاتف غير صحيح (يجب أن يتكون من 7 إلى 15 رقماً دون حروف)");
             }
 
+            // 8b. Subscriber Type & Business Activity (Commercial requires BusinessActivityId; Residential/Unspecified clears it)
+            int? selectedSubscriberType = (SubscriberTypeComboBox.SelectedItem as SubscriberTypePickerOption)?.Value;
+            int? selectedBusinessActivityId = null;
+            if (!SubscriberTypes.IsValid(selectedSubscriberType))
+            {
+                ValidationHelper.SetFieldError(SubscriberTypeComboBox, "نوع المشترك غير صالح");
+                RecordInvalid(SubscriberTypeComboBox, "• نوع المشترك غير صالح");
+            }
+            else
+            {
+                ValidationHelper.ClearValidationError(SubscriberTypeComboBox);
+                if (SubscriberTypes.IsCommercial(selectedSubscriberType))
+                {
+                    var pickedActivityId = (BusinessActivityComboBox.SelectedItem as LookupPickerOption)?.Id;
+                    if (!pickedActivityId.HasValue || pickedActivityId.Value <= 0)
+                    {
+                        ValidationHelper.SetFieldError(BusinessActivityComboBox, "النشاط التجاري مطلوب عند اختيار نوع المشترك «تجاري»");
+                        RecordInvalid(BusinessActivityComboBox, "• النشاط التجاري مطلوب عند اختيار نوع المشترك «تجاري»");
+                    }
+                    else
+                    {
+                        selectedBusinessActivityId = pickedActivityId.Value;
+                        ValidationHelper.ClearValidationError(BusinessActivityComboBox);
+                    }
+                }
+                else
+                {
+                    ValidationHelper.ClearValidationError(BusinessActivityComboBox);
+                }
+            }
+
+            // 8c. Meter Number (optional, max 64 chars) & Meter Code (optional)
+            var rawMeterNumber = MeterNumberTextBox.Text?.Trim();
+            string? meterNumberToSave = string.IsNullOrEmpty(rawMeterNumber) ? null : rawMeterNumber;
+            if (meterNumberToSave != null && meterNumberToSave.Length > CaseService.MaxMeterNumberLength)
+            {
+                var meterErr = $"رقم العداد لا يمكن أن يزيد عن {CaseService.MaxMeterNumberLength} حرفاً";
+                ValidationHelper.SetFieldError(MeterNumberTextBox, meterErr);
+                RecordInvalid(MeterNumberTextBox, $"• {meterErr}");
+            }
+            else
+            {
+                ValidationHelper.ClearValidationError(MeterNumberTextBox);
+            }
+
+            int? selectedMeterCodeId = (MeterCodeComboBox?.SelectedItem as LookupPickerOption)?.Id is int mcId && mcId > 0
+                ? mcId
+                : null;
+
             // 9. Last Meter Reading (optional non-negative numeric via ValidationHelper)
             decimal? parsedLastMeterReading = null;
             if (string.IsNullOrWhiteSpace(LastMeterReadingTextBox.Text))
@@ -2757,6 +3124,12 @@ public partial class CaseDetailWindow : Window
             caseToSave.SubscriberNumber = subscriberNumberToSave;
             caseToSave.Phone = phoneToSave;
             caseToSave.Address = string.IsNullOrEmpty(trimmedAddress) ? null : trimmedAddress;
+            caseToSave.SubscriberType = selectedSubscriberType;
+            caseToSave.BusinessActivityId = selectedBusinessActivityId;
+            caseToSave.BusinessActivity = null;
+            caseToSave.MeterNumber = meterNumberToSave;
+            caseToSave.MeterCodeId = selectedMeterCodeId;
+            caseToSave.MeterCode = null;
             caseToSave.ReceivedDate = ReceivedDatePicker.SelectedDate;
             caseToSave.CategoryId = selectedCategory!.Id;
             caseToSave.Category = null!;
@@ -2794,6 +3167,12 @@ public partial class CaseDetailWindow : Window
                     _currentCase.SubscriberNumber = caseToSave.SubscriberNumber;
                     _currentCase.Phone = caseToSave.Phone;
                     _currentCase.Address = caseToSave.Address;
+                    _currentCase.SubscriberType = caseToSave.SubscriberType;
+                    _currentCase.BusinessActivityId = caseToSave.BusinessActivityId;
+                    _currentCase.BusinessActivity = caseToSave.BusinessActivity;
+                    _currentCase.MeterNumber = caseToSave.MeterNumber;
+                    _currentCase.MeterCodeId = caseToSave.MeterCodeId;
+                    _currentCase.MeterCode = caseToSave.MeterCode;
                     _currentCase.ReceivedDate = caseToSave.ReceivedDate;
                     _currentCase.CategoryId = caseToSave.CategoryId;
                     _currentCase.Status = caseToSave.Status;

@@ -102,6 +102,7 @@ public static class CaseFilterHelper
         public string NormalizedSearch { get; }
         public string NormalizedPhone { get; }
         public string StrippedSubscriber { get; }
+        public string NormalizedMeterToken { get; }
         public bool HasSearch { get; }
         public string? EffectiveSearchType { get; }
         public bool FullTextActive { get; }
@@ -140,6 +141,7 @@ public static class CaseFilterHelper
             NormalizedSearch = HasSearch ? ArabicTextNormalizer.Normalize(TrimmedSearch) : string.Empty;
             NormalizedPhone = HasSearch ? NormalizePhoneForSearch(TrimmedSearch) : string.Empty;
             StrippedSubscriber = HasSearch ? SubscriberNumberFormatter.StripSlashes(TrimmedSearch) : string.Empty;
+            NormalizedMeterToken = HasSearch ? SearchNormalizationHelper.BuildNormalizedMeterToken(TrimmedSearch) : string.Empty;
             EffectiveSearchType = string.Equals(searchType, FullTextSearchType, StringComparison.Ordinal)
                 ? FullTextSearchType
                 : searchType;
@@ -301,6 +303,7 @@ public static class CaseFilterHelper
             caseItem.Title,
             caseItem.SubscriberNumber,
             caseItem.Phone,
+            caseItem.MeterNumber,
             caseItem.Category?.CategoryName,
             caseItem.Status,
             normalizedPriority,
@@ -388,6 +391,7 @@ public static class CaseFilterHelper
             item.Title,
             item.SubscriberNumber,
             item.Phone,
+            item.MeterNumber,
             item.CategoryName,
             item.Status,
             normalizedPriority,
@@ -405,6 +409,7 @@ public static class CaseFilterHelper
         string? title,
         string? subscriberNumber,
         string? phone,
+        string? meterNumber,
         string? categoryName,
         string? status,
         string normalizedPriority,
@@ -431,6 +436,8 @@ public static class CaseFilterHelper
                 return SubscriberNumberFormatter.MatchesSearch(subscriberNumber, trimmedSearch);
             case PhoneSearchType:
                 return MatchesPhonePreNormalized(phone, ctx.NormalizedPhone);
+            case "رقم العداد":
+                return SearchNormalizationHelper.MatchesMeterNumberPreNormalized(meterNumber, normSearch, ctx.NormalizedMeterToken);
             case "التصنيف":
                 return ArabicTextNormalizer.ContainsPreNormalized(categoryName, normSearch);
             case "حالة الشكوى":
@@ -443,7 +450,7 @@ public static class CaseFilterHelper
             default:
                 // Fast path when FullText is active and pre-normalized blob is populated:
                 // 1 single Ordinal substring check covers CaseNumber, CustomerName, Title, SubscriberNumber,
-                // Phone, Address, ProblemDescription, and ActionsTaken with zero allocations!
+                // Phone, MeterNumber, Address, ProblemDescription, and ActionsTaken with zero allocations!
                 if (ctx.FullTextActive && !string.IsNullOrEmpty(normalizedSearchBlob))
                 {
                     if (!string.IsNullOrEmpty(normSearch) &&
@@ -452,9 +459,16 @@ public static class CaseFilterHelper
                         return true;
                     }
 
+                    if (!string.IsNullOrEmpty(ctx.NormalizedMeterToken) &&
+                        normalizedSearchBlob.Contains(ctx.NormalizedMeterToken, StringComparison.Ordinal))
+                    {
+                        return true;
+                    }
+
                     return CaseNumberHelper.MatchesSearch(caseNumber, trimmedSearch) ||
                            SubscriberNumberFormatter.MatchesSearch(subscriberNumber, trimmedSearch) ||
                            MatchesPhonePreNormalized(phone, ctx.NormalizedPhone) ||
+                           SearchNormalizationHelper.MatchesMeterNumberPreNormalized(meterNumber, normSearch, ctx.NormalizedMeterToken) ||
                            ArabicTextNormalizer.ContainsPreNormalized(categoryName, normSearch) ||
                            ArabicTextNormalizer.ContainsPreNormalized(status, normSearch) ||
                            ArabicTextNormalizer.ContainsPreNormalized(normalizedPriority, normSearch) ||
@@ -466,6 +480,7 @@ public static class CaseFilterHelper
                        ArabicTextNormalizer.ContainsPreNormalized(title, normSearch) ||
                        SubscriberNumberFormatter.MatchesSearch(subscriberNumber, trimmedSearch) ||
                        MatchesPhonePreNormalized(phone, ctx.NormalizedPhone) ||
+                       SearchNormalizationHelper.MatchesMeterNumberPreNormalized(meterNumber, normSearch, ctx.NormalizedMeterToken) ||
                        ArabicTextNormalizer.ContainsPreNormalized(categoryName, normSearch) ||
                        ArabicTextNormalizer.ContainsPreNormalized(status, normSearch) ||
                        ArabicTextNormalizer.ContainsPreNormalized(normalizedPriority, normSearch) ||

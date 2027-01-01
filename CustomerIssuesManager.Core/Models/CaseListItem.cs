@@ -17,6 +17,7 @@ public sealed class CaseListItem
     public string? SubscriberNumber { get; set; }
     public int? CustomerId { get; set; }
     public string? Phone { get; set; }
+    public string? MeterNumber { get; set; }
     public int CategoryId { get; set; }
     public string CategoryName { get; set; } = string.Empty;
     public string? CategoryColorCode { get; set; }
@@ -62,6 +63,7 @@ public sealed class CaseListItem
             SubscriberNumber = c.SubscriberNumber,
             CustomerId = c.CustomerId,
             Phone = c.Phone,
+            MeterNumber = c.MeterNumber,
             CategoryId = c.CategoryId,
             CategoryName = c.Category?.CategoryName ?? string.Empty,
             CategoryColorCode = c.Category?.ColorCode,

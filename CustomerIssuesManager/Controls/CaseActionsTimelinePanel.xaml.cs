@@ -31,6 +31,11 @@ public partial class CaseActionsTimelinePanel : System.Windows.Controls.UserCont
 
     public CaseActionsTimelinePanel()
     {
+        if (StaTestResourceContext.Current is { } testResources)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
         InitializeComponent();
         ActionTypeComboBox.ItemsSource = CaseActionTypes.All;
     }
