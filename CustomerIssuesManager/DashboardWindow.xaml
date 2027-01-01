@@ -281,6 +281,17 @@
                                 <TextBlock Text="التقرير الشهري" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
+                        <Button x:Name="OpenFlexibleReportBuilderButton"
+                                Click="OpenFlexibleReportBuilder_Click"
+                                Style="{StaticResource SuccessButtonStyle}"
+                                AutomationProperties.Name="منشئ تقارير Excel المرنة"
+                                ToolTip="فتح منشئ تقارير Excel المرنة لاختيار الأعمدة والترتيب والفلاتر والأوراق المرتبطة"
+                                Margin="0,2,8,2">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconFlexibleReportGeometry}" Margin="0,0,6,0"/>
+                                <TextBlock Text="منشئ تقارير Excel المرن..." VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="ExportManagementSummaryWordButton"
                                 Click="ExportManagementSummaryWord_Click"
                                 Style="{StaticResource PrimaryButtonStyle}"

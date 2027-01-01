@@ -271,6 +271,12 @@ public partial class App : WpfApplication
                 provider.GetRequiredService<ICurrentUserSession>(),
                 provider.GetRequiredService<TimeProvider>(),
                 provider.GetService<ILoggingService>()));
+        services.AddSingleton<IFlexibleExcelReportService>(provider =>
+            new FlexibleExcelReportService(
+                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+                provider.GetRequiredService<ICurrentUserSession>(),
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetService<ILoggingService>()));
 
         // Register MainWindow ViewModels & Coordinators (single unambiguous public constructors)
         services.AddTransient<CaseListFilterViewModel>();
@@ -334,6 +340,7 @@ public partial class App : WpfApplication
         services.AddTransient<MyWorkWindow>();
         services.AddTransient<ExcelImportWindow>();
         services.AddTransient<MonthlyReportDialog>();
+        services.AddTransient<FlexibleReportBuilderWindow>();
         services.AddTransient<CorrespondenceDialog>();
         services.AddTransient<GenerateWordLetterDialog>();
         services.AddTransient<SplashScreen>();
@@ -1383,6 +1390,9 @@ public partial class App : WpfApplication
                     break;
                 case SubscriberProfileWindow profileWindow:
                     await profileWindow.ReloadAfterDatabaseRestoreAsync();
+                    break;
+                case FlexibleReportBuilderWindow flexibleReportWindow:
+                    await flexibleReportWindow.ReloadAfterDatabaseRestoreAsync();
                     break;
                 case CaseDetailWindow detailWindow:
                     await Dispatcher.InvokeAsync(() => detailWindow.Close());

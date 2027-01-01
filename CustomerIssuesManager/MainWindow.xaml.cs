@@ -4478,6 +4478,27 @@ namespace CustomerIssuesManager
             }
         }
 
+        private void FlexibleReportBuilderMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var builderWindow = _serviceProvider.GetRequiredService<FlexibleReportBuilderWindow>();
+                builderWindow.Owner = this;
+                builderWindow.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                _serviceProvider.GetService<ILoggingService>()?.LogError("Failed to open FlexibleReportBuilderWindow from MainWindow", ex);
+                var detail = ex.InnerException != null && !string.Equals(ex.InnerException.Message, ex.Message, StringComparison.Ordinal)
+                    ? $"{ex.Message}\n{ex.InnerException.Message}"
+                    : ex.Message;
+                _notificationService.ShowError(
+                    "فشل في فتح منشئ تقارير Excel المرنة",
+                    detail,
+                    "حاول مرة أخرى أو راجع سجل النظام");
+            }
+        }
+
         private async void ImportExcelMenuItem_Click(object sender, RoutedEventArgs e)
         {
             if (!EnsureAdminOrShowDenied())

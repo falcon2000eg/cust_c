@@ -70,11 +70,36 @@ internal static class StreamingExcelExporter
     private static readonly OpenXmlAttribute XmlSpacePreserveAttr = new("space", "http://www.w3.org/XML/1998/namespace", "preserve");
     private static readonly string[] CachedStyleStrings = Enumerable.Range(0, 32).Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray();
 
-    private static readonly string[] ColumnLetters =
+    /// <summary>
+    /// Converts a zero-based column index to its Excel column name (0→A, 25→Z, 26→AA, 51→AZ, 52→BA, 701→ZZ, 702→AAA).
+    /// Replaces the legacy 21-column ceiling so flexible reports with 25+ columns stream cleanly.
+    /// </summary>
+    internal static string ToExcelColumnName(int zeroBasedIndex)
     {
-        "A", "B", "C", "D", "E", "F", "G", "H", "I", "J",
-        "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U"
-    };
+        if (zeroBasedIndex < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(zeroBasedIndex), "فهرس العمود يجب أن يكون صفراً أو أكبر.");
+        }
+
+        int dividend = zeroBasedIndex + 1;
+        Span<char> buffer = stackalloc char[8];
+        int pos = buffer.Length;
+        while (dividend > 0)
+        {
+            int modulo = (dividend - 1) % 26;
+            buffer[--pos] = (char)('A' + modulo);
+            dividend = (dividend - 1) / 26;
+        }
+
+        return new string(buffer[pos..]);
+    }
+
+    internal sealed class FlexibleWorksheetStreamSpec
+    {
+        public required string SheetName { get; init; }
+        public required IReadOnlyList<FlexibleReportColumnInfo> Columns { get; init; }
+        public required IReadOnlyList<string[]> Rows { get; init; }
+    }
 
     private static readonly double[] DefaultDetailsColumnWidths =
     {
@@ -183,6 +208,219 @@ internal static class StreamingExcelExporter
         workbook.Save();
     }
 
+    /// <summary>
+    /// Writes a multi-sheet flexible Excel workbook using O(1)-memory <see cref="OpenXmlWriter"/> SAX streaming
+    /// with arbitrary column counts (<c>A..Z, AA..ZZ, ...</c>), RTL sheet views, frozen header rows,
+    /// ECMA-376 valid AutoFilter ranges (including 0-row worksheets), and 6-trigger OWASP Formula-Injection
+    /// protection (<c>quotePrefix="1"</c> + <c>@</c>) across every worksheet.
+    /// </summary>
+    public static void WriteFlexibleWorkbook(
+        Stream outputStream,
+        IReadOnlyList<FlexibleWorksheetStreamSpec> worksheets,
+        IProgress<ExportProgressInfo>? progress,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(outputStream);
+        ArgumentNullException.ThrowIfNull(worksheets);
+        if (worksheets.Count == 0)
+        {
+            throw new ArgumentException("يجب أن يحتوي المصنف على ورقة عمل واحدة على الأقل.", nameof(worksheets));
+        }
+
+        int totalRowsAcrossSheets = 0;
+        for (int i = 0; i < worksheets.Count; i++)
+        {
+            totalRowsAcrossSheets += worksheets[i].Rows.Count;
+        }
+
+        int processedRowsAcrossSheets = 0;
+
+        using var document = SpreadsheetDocument.Create(outputStream, SpreadsheetDocumentType.Workbook);
+        var workbookPart = document.AddWorkbookPart();
+        var stylesPart = workbookPart.AddNewPart<WorkbookStylesPart>();
+        stylesPart.Stylesheet = BuildStylesheet();
+        stylesPart.Stylesheet.Save();
+
+        var workbook = new Workbook();
+        var sheetsElement = workbook.AppendChild(new Sheets());
+
+        for (int sheetIndex = 0; sheetIndex < worksheets.Count; sheetIndex++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var spec = worksheets[sheetIndex];
+            if (spec.Columns.Count == 0)
+            {
+                throw new ArgumentException($"ورقة العمل «{spec.SheetName}» لا تحتوي على أعمدة.", nameof(worksheets));
+            }
+
+            var worksheetPart = workbookPart.AddNewPart<WorksheetPart>();
+            string relId = workbookPart.GetIdOfPart(worksheetPart);
+
+            StreamFlexibleWorksheet(
+                worksheetPart,
+                spec,
+                isFirstSheet: sheetIndex == 0,
+                ref processedRowsAcrossSheets,
+                totalRowsAcrossSheets,
+                progress,
+                cancellationToken);
+
+            sheetsElement.AppendChild(new Sheet
+            {
+                Id = relId,
+                SheetId = (uint)(sheetIndex + 1),
+                Name = spec.SheetName
+            });
+        }
+
+        workbookPart.Workbook = workbook;
+        workbook.Save();
+    }
+
+    private static void StreamFlexibleWorksheet(
+        WorksheetPart worksheetPart,
+        FlexibleWorksheetStreamSpec spec,
+        bool isFirstSheet,
+        ref int processedRowsAcrossSheets,
+        int totalRowsAcrossSheets,
+        IProgress<ExportProgressInfo>? progress,
+        CancellationToken cancellationToken)
+    {
+        var columns = spec.Columns;
+        var rows = spec.Rows;
+        int colCount = columns.Count;
+        int rowCount = rows.Count;
+
+        var colNames = new string[colCount];
+        for (int col = 0; col < colCount; col++)
+        {
+            colNames[col] = ToExcelColumnName(col);
+        }
+
+        var rowAttrs = new List<OpenXmlAttribute>(1);
+        var cellAttrs = new List<OpenXmlAttribute>(3);
+        var textPreserveAttrs = new List<OpenXmlAttribute>(1) { XmlSpacePreserveAttr };
+
+        using var writer = OpenXmlWriter.Create(worksheetPart);
+        writer.WriteStartElement(new Worksheet());
+
+        // 1. SheetViews (RTL + Frozen header row)
+        writer.WriteStartElement(new SheetViews());
+        var sheetView = new SheetView
+        {
+            RightToLeft = true,
+            WorkbookViewId = 0U
+        };
+        if (isFirstSheet)
+        {
+            sheetView.TabSelected = true;
+        }
+        writer.WriteStartElement(sheetView);
+        writer.WriteElement(new Pane
+        {
+            VerticalSplit = 1D,
+            TopLeftCell = "A2",
+            ActivePane = PaneValues.BottomLeft,
+            State = PaneStateValues.Frozen
+        });
+        writer.WriteEndElement(); // SheetView
+        writer.WriteEndElement(); // SheetViews
+
+        // 2. SheetFormatProperties
+        writer.WriteElement(new SheetFormatProperties { DefaultRowHeight = 22D });
+
+        // 3. Columns
+        writer.WriteStartElement(new Columns());
+        for (int col = 0; col < colCount; col++)
+        {
+            double width = Math.Clamp(columns[col].DefaultColumnWidth, 12D, 45D);
+            writer.WriteElement(new Column
+            {
+                Min = (uint)(col + 1),
+                Max = (uint)(col + 1),
+                Width = width,
+                CustomWidth = true
+            });
+        }
+        writer.WriteEndElement(); // Columns
+
+        // 4. SheetData
+        writer.WriteStartElement(new SheetData());
+
+        // Header row (Row 1)
+        writer.WriteStartElement(new Row { RowIndex = 1U, Height = 26D, CustomHeight = true });
+        for (int col = 0; col < colCount; col++)
+        {
+            string sanitizedHeader = CaseExportService.SanitizeXmlString(columns[col].ArabicHeader);
+            WriteInlineStringCell(writer, colNames[col] + "1", sanitizedHeader, StyleDetailsHeader);
+        }
+        writer.WriteEndElement(); // Row 1
+
+        // Data rows (Rows 2..N+1)
+        for (int i = 0; i < rowCount; i++)
+        {
+            if ((i % ProgressBatchSize) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                progress?.Report(new ExportProgressInfo
+                {
+                    ProcessedRows = processedRowsAcrossSheets,
+                    TotalRows = totalRowsAcrossSheets,
+                    StageMessage = $"جاري كتابة ورقة «{spec.SheetName}» (وضع التدفق السريع)...",
+                    IsIndeterminate = totalRowsAcrossSheets == 0
+                });
+            }
+
+            var rowValues = rows[i];
+            uint excelRow = (uint)(i + 2);
+            string rowStr = excelRow.ToString(CultureInfo.InvariantCulture);
+            rowAttrs.Clear();
+            rowAttrs.Add(new OpenXmlAttribute("r", string.Empty, rowStr));
+            writer.WriteStartElement(RowPrototype, rowAttrs);
+
+            for (int col = 0; col < colCount; col++)
+            {
+                string rawText = col < rowValues.Length ? (rowValues[col] ?? string.Empty) : string.Empty;
+                string sanitized = CaseExportService.SanitizeXmlString(rawText);
+                bool needsQuotePrefix = CaseExportService.StartsWithFormulaTrigger(sanitized) ||
+                                        CaseExportService.StartsWithFormulaTrigger(rawText);
+
+                uint styleIndex = ResolveFlexibleCellStyle(columns[col], needsQuotePrefix);
+                WriteInlineStringCellFast(writer, colNames[col] + rowStr, sanitized, styleIndex, cellAttrs, textPreserveAttrs);
+            }
+
+            writer.WriteEndElement(); // Row
+            processedRowsAcrossSheets++;
+        }
+
+        writer.WriteEndElement(); // SheetData
+
+        // 5. AutoFilter (valid A1:{LastCol}1 even when rowCount == 0)
+        int lastRow = Math.Max(1, rowCount + 1);
+        writer.WriteElement(new AutoFilter
+        {
+            Reference = string.Create(CultureInfo.InvariantCulture, $"A1:{colNames[colCount - 1]}{lastRow}")
+        });
+
+        writer.WriteEndElement(); // Worksheet
+        writer.Close();
+    }
+
+    private static uint ResolveFlexibleCellStyle(FlexibleReportColumnInfo column, bool needsQuotePrefix)
+    {
+        if (column.IsCentered)
+        {
+            return needsQuotePrefix ? StyleDetailsCenterQuote : StyleDetailsCenter;
+        }
+
+        if (column.WrapText)
+        {
+            return needsQuotePrefix ? StyleDetailsRightWrapQuote : StyleDetailsRightWrap;
+        }
+
+        return needsQuotePrefix ? StyleDetailsRightQuote : StyleDetailsRight;
+    }
+
     private sealed class KpiAggregation
     {
         public Dictionary<string, int> Categories { get; } = new(StringComparer.Ordinal);
@@ -246,6 +484,11 @@ internal static class StreamingExcelExporter
         int totalRows = cases.Count;
         var agg = collectKpiAggregation ? new KpiAggregation() : null;
         var rowBuffer = new string[colCount];
+        var colNames = new string[colCount];
+        for (int col = 0; col < colCount; col++)
+        {
+            colNames[col] = ToExcelColumnName(col);
+        }
         var rowAttrs = new List<OpenXmlAttribute>(1);
         var cellAttrs = new List<OpenXmlAttribute>(3);
         var textPreserveAttrs = new List<OpenXmlAttribute>(1) { XmlSpacePreserveAttr };
@@ -296,7 +539,7 @@ internal static class StreamingExcelExporter
         writer.WriteStartElement(new Row { RowIndex = 1U, Height = 26D, CustomHeight = true });
         for (int col = 0; col < colCount; col++)
         {
-            WriteInlineStringCell(writer, ColumnLetters[col] + "1", headers[col], StyleDetailsHeader);
+            WriteInlineStringCell(writer, colNames[col] + "1", headers[col], StyleDetailsHeader);
         }
         writer.WriteEndElement(); // Row 1
 
@@ -358,7 +601,7 @@ internal static class StreamingExcelExporter
                                         CaseExportService.StartsWithFormulaTrigger(rawText);
 
                 uint styleIndex = ResolveDetailCellStyle(col, wrapTextColumns, needsQuotePrefix);
-                WriteInlineStringCellFast(writer, ColumnLetters[col] + rowStr, sanitized, styleIndex, cellAttrs, textPreserveAttrs);
+                WriteInlineStringCellFast(writer, colNames[col] + rowStr, sanitized, styleIndex, cellAttrs, textPreserveAttrs);
             }
 
             writer.WriteEndElement(); // Row
@@ -370,7 +613,7 @@ internal static class StreamingExcelExporter
         int lastRow = Math.Max(1, totalRows + 1);
         writer.WriteElement(new AutoFilter
         {
-            Reference = string.Create(CultureInfo.InvariantCulture, $"A1:{ColumnLetters[colCount - 1]}{lastRow}")
+            Reference = string.Create(CultureInfo.InvariantCulture, $"A1:{colNames[colCount - 1]}{lastRow}")
         });
 
         writer.WriteEndElement(); // Worksheet

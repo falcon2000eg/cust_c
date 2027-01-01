@@ -278,7 +278,15 @@ public static class AuditLogDiffHelper
         ["NewCustomerName"] = "اسم العميل الجديد",
         ["NewContractDate"] = "تاريخ تعاقد العميل الجديد",
         ["TransferDate"] = "تاريخ نقل رقم المشترك",
-        ["ActualGasConsumptionStartDate"] = "تاريخ بدء الاستهلاك الفعلي للغاز"
+        ["ActualGasConsumptionStartDate"] = "تاريخ بدء الاستهلاك الفعلي للغاز",
+
+        // Flexible Excel Report fields (Sprint 38 — v2.0)
+        ["ColumnCount"] = "عدد الأعمدة",
+        ["IncludeMeterFaultsSheet"] = "تضمين ورقة أعطال العدادات",
+        ["IncludeCaseActionsSheet"] = "تضمين ورقة السجل الزمني للإجراءات",
+        ["MeterFaultRowsCount"] = "عدد صفوف أعطال العدادات",
+        ["CaseActionRowsCount"] = "عدد صفوف السجل الزمني للإجراءات",
+        ["UsedStreamingExport"] = "وضع التدفق السريع (SAX)"
     };
 
     private static readonly Dictionary<string, string> ActionTypeArabicLabels = new(StringComparer.OrdinalIgnoreCase)
@@ -303,7 +311,8 @@ public static class AuditLogDiffHelper
         ["MeterTamperingDeleted"] = "حذف سجل العبث بالعداد",
         ["SubscriberTransferCreated"] = "تسجيل نقل رقم مشترك",
         ["SubscriberTransferUpdated"] = "تعديل بيانات نقل رقم مشترك",
-        ["SubscriberTransferDeleted"] = "حذف سجل نقل رقم مشترك"
+        ["SubscriberTransferDeleted"] = "حذف سجل نقل رقم مشترك",
+        ["FlexibleExcelReportExported"] = "تصدير تقرير Excel مرن"
     };
 
     private static readonly string[] AuditCsvHeaders =
