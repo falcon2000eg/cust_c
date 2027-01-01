@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Builds the Arabic RTL Word (.docx) and print-ready PDF (.pdf) User Guide
-    for CustomerIssuesManager v1.0.1 from docs/user-guide.md.
+    for CustomerIssuesManager from docs/user-guide.md (default: v1.3.0).
 
 .DESCRIPTION
     Reproducible pipeline compatible with both Windows PowerShell 5.1 and PowerShell 7+:
@@ -10,17 +10,18 @@
          dynamic page numbers using scripts/postprocess_docx_rtl.py (Python + lxml).
       3. Exports the finalized DOCX to PDF using Microsoft Word COM Automation with
          guaranteed process/COM cleanup in a try/finally block.
-      4. Verifies the generated PDF page count falls within the target range (10-12 pages).
+      4. Verifies the generated PDF page count falls within the target range.
 #>
 
 [CmdletBinding()]
 param(
+    [string]$Version = "1.3.0",
     [string]$SourceMarkdown = "",
     [string]$OutputDocx = "",
     [string]$OutputPdf = "",
     [double]$BodyFontPt = 10.5,
-    [int]$MinPages = 10,
-    [int]$MaxPages = 12,
+    [int]$MinPages = 12,
+    [int]$MaxPages = 22,
     [switch]$SkipPdf
 )
 
@@ -34,16 +35,21 @@ try {
     # Non-interactive host fallback
 }
 
+$NormalizedVersion = $Version.Trim().TrimStart("v", "V")
+if ([string]::IsNullOrWhiteSpace($NormalizedVersion)) {
+    throw "Version parameter cannot be empty."
+}
+
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 
 if ([string]::IsNullOrWhiteSpace($SourceMarkdown)) {
     $SourceMarkdown = Join-Path $RepoRoot "docs\user-guide.md"
 }
 if ([string]::IsNullOrWhiteSpace($OutputDocx)) {
-    $OutputDocx = Join-Path $RepoRoot "docs\CustomerIssuesManager-UserGuide-v1.0.1.docx"
+    $OutputDocx = Join-Path $RepoRoot "docs\CustomerIssuesManager-UserGuide-v$NormalizedVersion.docx"
 }
 if ([string]::IsNullOrWhiteSpace($OutputPdf)) {
-    $OutputPdf = Join-Path $RepoRoot "docs\CustomerIssuesManager-UserGuide-v1.0.1.pdf"
+    $OutputPdf = Join-Path $RepoRoot "docs\CustomerIssuesManager-UserGuide-v$NormalizedVersion.pdf"
 }
 
 $PostProcessScript = Join-Path $PSScriptRoot "postprocess_docx_rtl.py"
@@ -89,9 +95,9 @@ if ($LASTEXITCODE -ne 0) {
     throw "Pandoc failed with exit code $LASTEXITCODE."
 }
 
-Write-Host "[2/3] Applying Arabic RTL styling, tables, callouts, and headers/footers..." -ForegroundColor Cyan
+Write-Host "[2/3] Applying Arabic RTL styling, tables, callouts, and headers/footers (v$NormalizedVersion)..." -ForegroundColor Cyan
 $bodyPtInvariant = $BodyFontPt.ToString([System.Globalization.CultureInfo]::InvariantCulture)
-& $PythonExe $PostProcessScript $OutputDocx --body-pt $bodyPtInvariant
+& $PythonExe $PostProcessScript $OutputDocx --body-pt $bodyPtInvariant --version $NormalizedVersion
 if ($LASTEXITCODE -ne 0) {
     throw "RTL post-processor failed with exit code $LASTEXITCODE."
 }
