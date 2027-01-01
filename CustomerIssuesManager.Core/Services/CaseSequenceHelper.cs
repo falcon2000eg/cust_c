@@ -275,4 +275,102 @@ internal static class CaseSequenceHelper
 
         return false;
     }
+
+    /// <summary>
+    /// Collision-free batch allocator for sequential <c>YYYY-MM-NNNN</c> complaint numbers
+    /// inside a single multi-row transaction (e.g., controlled Excel import).
+    /// Respects soft-deleted rows (<see cref="EntityFrameworkQueryableExtensions.IgnoreQueryFilters{TEntity}"/>)
+    /// and existing <see cref="SequenceCounter"/> floors, and flushes updated counters once before commit.
+    /// </summary>
+    internal sealed class CaseSequenceBatchAllocator
+    {
+        private sealed class BucketState
+        {
+            public required HashSet<string> ExistingNumbers { get; init; }
+            public int LastSequence { get; set; }
+            public bool Touched { get; set; }
+        }
+
+        private readonly Dictionary<(int Year, int Month), BucketState> _buckets = new();
+
+        public async Task<string> AllocateNextAsync(
+            AppDbContext context,
+            int year,
+            int month,
+            System.Threading.CancellationToken cancellationToken = default)
+        {
+            var key = (year, month);
+            if (!_buckets.TryGetValue(key, out var bucket))
+            {
+                var prefix = CaseNumberHelper.FormatPrefix(year, month);
+                var existingNumbers = await context.Cases
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .Where(c => c.CaseNumber != null && c.CaseNumber.StartsWith(prefix))
+                    .Select(c => c.CaseNumber!)
+                    .ToListAsync(cancellationToken);
+
+                var existingSet = new HashSet<string>(existingNumbers, StringComparer.Ordinal);
+                var maxSequence = 0;
+
+                foreach (var existingNumber in existingNumbers)
+                {
+                    if (!string.IsNullOrWhiteSpace(existingNumber) &&
+                        existingNumber.StartsWith(prefix, StringComparison.Ordinal))
+                    {
+                        var suffix = existingNumber[prefix.Length..];
+                        if (TryParseLeadingPositiveInt(suffix, out var parsed) && parsed > maxSequence)
+                        {
+                            maxSequence = parsed;
+                        }
+                    }
+                }
+
+                var seqKey = BuildCaseSequenceKey(year, month);
+                var existingCounter = await context.SequenceCounters
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(sc => sc.SequenceKey == seqKey, cancellationToken);
+                if (existingCounter != null && existingCounter.LastValue > maxSequence)
+                {
+                    maxSequence = existingCounter.LastValue;
+                }
+
+                bucket = new BucketState
+                {
+                    ExistingNumbers = existingSet,
+                    LastSequence = maxSequence
+                };
+                _buckets[key] = bucket;
+            }
+
+            var nextSequence = bucket.LastSequence + 1;
+            var candidate = CaseNumberHelper.Format(year, month, nextSequence);
+            while (bucket.ExistingNumbers.Contains(candidate))
+            {
+                nextSequence++;
+                candidate = CaseNumberHelper.Format(year, month, nextSequence);
+            }
+
+            bucket.LastSequence = nextSequence;
+            bucket.ExistingNumbers.Add(candidate);
+            bucket.Touched = true;
+            return candidate;
+        }
+
+        public async Task FlushSequenceCountersAsync(
+            AppDbContext context,
+            DateTime now)
+        {
+            foreach (var ((year, month), bucket) in _buckets)
+            {
+                if (!bucket.Touched)
+                {
+                    continue;
+                }
+
+                var seqKey = BuildCaseSequenceKey(year, month);
+                await UpsertSequenceCounterAsync(context, seqKey, year, bucket.LastSequence, now);
+            }
+        }
+    }
 }

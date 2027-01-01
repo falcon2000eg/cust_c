@@ -1173,6 +1173,48 @@ public class BackupService : IBackupService
         }, cancellationToken);
     }
 
+    public Task<string> CreatePreImportBackupAsync(
+        string? databasePath = null,
+        string? backupDirectory = null,
+        CancellationToken cancellationToken = default)
+    {
+        _currentUserSession?.EnsureAdmin();
+
+        return Task.Run(async () =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var resolvedDbPath = string.IsNullOrWhiteSpace(databasePath)
+                ? ResolveDatabasePath()
+                : DatabasePathResolver.ResolveDatabasePath(databasePath);
+
+            if (!File.Exists(resolvedDbPath) || new FileInfo(resolvedDbPath).Length == 0)
+            {
+                throw new FileNotFoundException("ملف قاعدة البيانات غير موجود لإنشاء النسخة الاحتياطية الإلزامية قبل الاستيراد.", resolvedDbPath);
+            }
+
+            var targetDirectory = string.IsNullOrWhiteSpace(backupDirectory)
+                ? _backupDirectory
+                : backupDirectory;
+
+            Directory.CreateDirectory(targetDirectory);
+
+            var timestamp = _timeProvider.GetLocalNow().DateTime.ToString("yyyy-MM-dd_HH-mm-ss-fff");
+            var uniqueSuffix = Guid.NewGuid().ToString("N")[..UniqueSuffixLength];
+            var backupFileName = $"pre_import_{timestamp}_{uniqueSuffix}.db";
+            var backupPath = Path.Combine(targetDirectory, backupFileName);
+
+            await CreateSqliteBackupFileAsync(resolvedDbPath, backupPath, SqliteOpenMode.ReadWrite, cancellationToken);
+
+            if (!File.Exists(backupPath) || new FileInfo(backupPath).Length < MinimumSqliteFileSizeBytes)
+            {
+                throw new IOException("تعذر التحقق من سلامة النسخة الاحتياطية المنشأة قبل الاستيراد.");
+            }
+
+            return backupPath;
+        }, cancellationToken);
+    }
+
     public IReadOnlyList<BackupFileInfo> GetAvailableBackups()
     {
         if (!Directory.Exists(_backupDirectory))
@@ -2559,7 +2601,8 @@ public class BackupService : IBackupService
     {
         return fileName.StartsWith("pre_restore_", StringComparison.OrdinalIgnoreCase) ||
                fileName.StartsWith("pre_migration_", StringComparison.OrdinalIgnoreCase) ||
-               fileName.StartsWith("pre_maintenance_", StringComparison.OrdinalIgnoreCase);
+               fileName.StartsWith("pre_maintenance_", StringComparison.OrdinalIgnoreCase) ||
+               fileName.StartsWith("pre_import_", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsTempBackupArtifact(string fileName)

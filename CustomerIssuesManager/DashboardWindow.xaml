@@ -177,6 +177,13 @@
                                       Header="🗑 سلة المحذوفات"
                                       Foreground="{StaticResource TextPrimaryBrush}"
                                       Click="OpenRecycleBin_Click"/>
+                            <MenuItem x:Name="OpenExcelImportMenuItem"
+                                      Header="استيراد شكاوى من Excel..."
+                                      Foreground="{StaticResource TextPrimaryBrush}"
+                                      Visibility="Collapsed"
+                                      Click="OpenExcelImport_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconExcelImportGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
                             <MenuItem x:Name="OpenSettingsMenuItem"
                                       Header="⚙ الإعدادات"
                                       Foreground="{StaticResource TextPrimaryBrush}"
