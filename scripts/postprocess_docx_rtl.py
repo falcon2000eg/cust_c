@@ -153,7 +153,7 @@ def has_arabic(text: str) -> bool:
     return bool(ARABIC_RE.search(text))
 
 
-def build_header_xml() -> bytes:
+def build_header_xml(version: str) -> bytes:
     hdr = etree.Element(f"{W}hdr", nsmap={"w": W_NS})
     p = etree.SubElement(hdr, f"{W}p")
     ppr = etree.SubElement(p, f"{W}pPr")
@@ -174,7 +174,7 @@ def build_header_xml() -> bytes:
         t.text = txt
 
     add_run("دليل المستخدم الرسمي — نظام إدارة شكاوى العملاء — الإصدار ", True)
-    add_run("v1.0.1", False)
+    add_run(f"v{version}", False)
     return etree.tostring(hdr, xml_declaration=True, encoding="UTF-8", standalone=True)
 
 
@@ -211,7 +211,7 @@ def add_field_runs(p: etree._Element, field_name: str, size_half_pts: int = 17, 
     r5.append(w_el("fldChar", {"fldCharType": "end"}))
 
 
-def build_footer_xml() -> bytes:
+def build_footer_xml(version: str) -> bytes:
     ftr = etree.Element(f"{W}ftr", nsmap={"w": W_NS})
     p = etree.SubElement(ftr, f"{W}p")
     ppr = etree.SubElement(p, f"{W}pPr")
@@ -236,7 +236,7 @@ def build_footer_xml() -> bytes:
     add_text_run(" من ", True)
     add_field_runs(p, "NUMPAGES", 17, COLOR_NAVY_MED)
     add_text_run("   |   نظام إدارة شكاوى العملاء — ", True)
-    add_text_run("CustomerIssuesManager v1.0.1 (Apache-2.0)", False)
+    add_text_run(f"CustomerIssuesManager v{version} (Apache-2.0)", False)
     return etree.tostring(ftr, xml_declaration=True, encoding="UTF-8", standalone=True)
 
 
@@ -512,6 +512,8 @@ def style_table(tbl: etree._Element, body_half_pts: int) -> None:
                 sp.set(f"{W}lineRule", "auto")
 
                 if is_header:
+                    if ppr.find(f"{W}keepNext") is None:
+                        ppr.append(w_el("keepNext"))
                     style_runs_in_paragraph(
                         p,
                         body_half_pts,
@@ -723,7 +725,8 @@ def register_header_footer(
     )
 
 
-def postprocess_docx(docx_path: str, body_pt: float = 10.5) -> None:
+def postprocess_docx(docx_path: str, body_pt: float = 10.5, version: str = "1.3.0") -> None:
+    normalized_version = version.strip().lstrip("vV") or "1.3.0"
     body_half_pts = int(round(body_pt * 2))
     fd, tmp_path = tempfile.mkstemp(suffix=".docx", dir=os.path.dirname(os.path.abspath(docx_path)))
     os.close(fd)
@@ -745,8 +748,8 @@ def postprocess_docx(docx_path: str, body_pt: float = 10.5) -> None:
         )
         files["word/_rels/document.xml.rels"] = rels_bytes
         files["[Content_Types].xml"] = ct_bytes
-        files["word/header_guide.xml"] = build_header_xml()
-        files["word/footer_guide.xml"] = build_footer_xml()
+        files["word/header_guide.xml"] = build_header_xml(normalized_version)
+        files["word/footer_guide.xml"] = build_footer_xml(normalized_version)
 
         if "word/styles.xml" in files:
             files["word/styles.xml"] = update_styles_xml(files["word/styles.xml"], body_half_pts)
@@ -773,8 +776,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Apply Arabic RTL typography and styling to a DOCX file.")
     parser.add_argument("docx_path", help="Path to the DOCX file to process in-place.")
     parser.add_argument("--body-pt", type=float, default=10.5, help="Body font size in pt (default: 10.5).")
+    parser.add_argument("--version", default="1.3.0", help="Document version label without leading 'v' (default: 1.3.0).")
     args = parser.parse_args()
-    postprocess_docx(args.docx_path, body_pt=args.body_pt)
+    postprocess_docx(args.docx_path, body_pt=args.body_pt, version=args.version)
 
 
 if __name__ == "__main__":
