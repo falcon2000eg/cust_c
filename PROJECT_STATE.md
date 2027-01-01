@@ -1,16 +1,16 @@
 # PROJECT_STATE.md — CustomerIssuesManager (`cust_c`)
 
-**Last Updated:** 2026-12-31  
+**Last Updated:** 2027-01-01  
 **Workspace:** `C:\Projects\cust_c` (Read-only legacy reference: `C:\Projects\cust_test5` — protected, never modify)  
 **Target Stack:** `.NET 10` LTS (`net10.0-windows`) · WPF (C#) · SQLite · **EF Core 10** (`10.0.16`)  
 **License:** **Apache-2.0** (`LICENSE` + bundled `NOTICE`, including `DocumentFormat.OpenXml 3.1.1` MIT)  
 **Immutable Historical Tag:** **`v1.0.0`** (`d46dfdd`, 328 tests, 16 migrations)  
 **Latest Published GitHub Release:** **`v1.0.1`** (361 tests, 17 migrations)  
-**Current `main` Baseline (Phases 0–4 Completed — Ready for `v1.2.0` Release Packaging):**
-- `dotnet build CustomerIssuesManager.sln -c Release`: **0 warnings, 0 errors**
-- `dotnet test CustomerIssuesManager.sln -c Release`: **`404 / 404` passing** (verified twice consecutively, `%LocalAppData%\CustomerIssuesManager` untouched)
+**Current `main` Baseline (Phases 0–5 Completed — Ready for `v1.3.0` Docs Refresh & Release Packaging):**
+- `dotnet build CustomerIssuesManager.sln -c Release --no-incremental`: **0 warnings, 0 errors**
+- `dotnet test CustomerIssuesManager.sln -c Release --no-build`: **`427 / 427` passing** (verified twice consecutively, `%LocalAppData%\CustomerIssuesManager` untouched)
 - **Opt-in `T28` 20k Benchmark:** `CUST_C_RUN_BENCHMARKS=1` + `--filter "Category=Benchmark"` verified Cold & Warm on `test-baseline-20k` (20,000 complaints / 40,000 correspondences; full report in `docs/performance-benchmark-30c.md`)
-- **EF Core 10 Migrations:** **`18`** (latest: `20261231194832_AddNormalizedSearchColumnsAndIndexes`, 0 `PendingModelChangesWarning`)
+- **EF Core 10 Migrations:** **`19`** (latest: `20261231203156_AddCaseActionsAndCategorySla`, 0 `PendingModelChangesWarning`)
 
 ---
 
@@ -64,6 +64,23 @@
     - 20,000-row Excel KPI workbook export: `7,886.5 → 1,495.6 ms` Cold (`-81.0%`, `5.3×`), `7,262.2 → 1,024.1 ms` Warm (`-85.9%`, `7.1×`), alloc `1,232.94 → 127.51 MB` (`-89.7%`).
     - Startup total (Core DB/Auth + Splash): `1,365.1 → 107.2 ms` Cold (`-92.1%`, `12.7×`).
 
+### Phase 5 — Workflow Depth, Admin Governance & Monthly Management Reports (`v1.3`)
+- **Sprint `31` (`feature/timeline-sla-and-my-work` — Gates `T19`, `T20`, `T22`, `T29`):**
+  - Added **EF Core 10 Migration #19** (`20261231203156_AddCaseActionsAndCategorySla`): `CaseActions` table (`Cascade` on `Cases`, `SetNull` on `Employees`, global soft-delete filter `!IsDeleted && !Case.IsDeleted`, composite index `(CaseId, IsDeleted, ActionDate)`) and nullable `IssueCategories.SlaTargetDays` (`1..365` days), verified via real isolated `#18 → #19` upgrade & Recycle Bin cascade tests while preserving legacy `Case.ActionsTaken` verbatim.
+  - Built `ICaseActionService` / `CaseActionService`, pure `TimeProvider`-driven `CaseSlaHelper`, and `IMyWorkQueueService` / `MyWorkQueueService` (SQL-translatable `ExpectedReplyDate` range check, Overdue SLA / Urgent & Due-Soon without duplicate overlap / Due & Overdue pending correspondences, «المُسندة إليّ» vs «جميع المهام النشطة»).
+  - Populated `CategorySlaTargetDays` inside `CaseService.ProjectCaseListItemsAsync` from the existing in-memory category lookup (**zero extra SQL joins**, protecting Sprint `30C` 20k speed) and added SQL SLA counts to `CaseStatisticsService` & `DashboardWindow`.
+  - Built reusable `CaseActionsTimelinePanel` (in `MainWindow` and `CaseDetailWindow`, with legacy `ActionsTaken` banner and `ArabicConfirmDialog` delete), `ManageCategoriesWindow` SLA input & column, `CaseSlaBadgeConverter` high-contrast non-button `Border` pills, and `MyWorkWindow` (`Ctrl+Shift+M` + `DashboardWindow`/`MainWindow` buttons honoring the Dirty Flag Guard).
+  - Resolved field smoke-test issue where `AddActionButton` stayed disabled in `MainWindow` (always loading `CaseActionsPanel.LoadForCaseAsync` regardless of `reloadRelatedCollections`) and hardened `CaseDetailWindow` DI/post-save reload with STA regression coverage (**412/412**).
+- **Sprint `32` (`feature/bulk-actions-and-excel-import` — Gates `T19`, `T20`, `T22`, `T30`):**
+  - Added Admin-gated `IBulkCaseOperationsService` / `BulkCaseOperationsService` (5 atomic transactional mutations: `BulkUpdateStatusAsync` with unified `Solved`/`Closed` `SolvedDate`/`SolvedById` rules, `BulkAssignEmployeeAsync`, `BulkUpdateCategoryAsync`, `BulkUpdatePriorityAsync`, and non-destructive `BulkSoftDeleteAsync` preserving `CaseNumber` & Recycle Bin restore; batched `>500` IDs, `NormalizedSearchText` auto-sync, per-case + batch summary `AuditLogs`).
+  - Integrated visible-only multi-select (`SelectableCaseListRow`) and compact Admin-only Bulk Actions bar in `AllCasesWindow` with `ArabicConfirmDialog` confirmations and red styling restricted to Soft-Delete.
+  - Added Admin-gated `IExcelCaseImportService` / `ExcelCaseImportService` and 3-step `ExcelImportWindow` (official 2-sheet RTL `.xlsx` template with atomic `.tmp` write & Formula-Injection hygiene, open-file-safe `FileShare.ReadWrite` zero-write preview, row validation, in-file & DB duplicate detection with skip-by-default vs opt-in, mandatory retention-safe `pre_import_*.db` backup via `IBackupService.CreatePreImportBackupAsync` aborting with 0 rows on failure, and single-transaction commit using `CaseSequenceBatchAllocator` + per-transaction `Customers` deduplication).
+  - Fixed WPF `InitializeComponent()` event-ordering NRE on `SkipDuplicatesCheckBox` (`IsChecked="True"` firing before footer controls existed), added `ILoggingService` + `InnerException` diagnostics across all 3 entry points (`MainWindow`, `DashboardWindow`, `AllCasesWindow`), and added real STA instantiation + 53-key resource regression tests (**420/420**).
+- **Sprint `33` (`feature/monthly-management-reports` — Gates `T19`, `T20`, `T22`, `T31`):**
+  - Added `IMonthlyManagementReportService` / `MonthlyManagementReportService` reconciled 1:1 with `CaseStatisticsService` Dashboard KPIs (`ReceivedDate ?? CreatedDate`, MoM deltas, monthly resolution rate & avg days, `CaseActions` count, Category & SLA compliance, Employee performance, Correspondences & Aging summaries, active Urgent/Overdue focus list, and 0-case empty-month safety).
+  - Added editable RTL Word (`.docx`) export via `WordRtlDocumentBuilder` — fixing OOXML element ordering (`BiDi`, `BiDiVisual`, `TableGrid`, `TableBorders`, `TableCellMarginDefault`) so all generated `.docx` documents pass **`OpenXmlValidator` with 0 schema errors** — and 4-sheet RTL Excel (`.xlsx`) export (`الملخص التنفيذي`, `التصنيفات وSLA`, `أداء الموظفين`, `شكاوى الشهر`) with live canonical English formulas (0 errors on populated & empty months) and 6-trigger OWASP Formula-Injection protection across all 4 sheets.
+  - Built `MonthlyReportDialog` (Year/Month pickers, «الشهر الحالي» / «الشهر السابق» presets, async live KPI preview with stale-request cancellation, Word / Excel / Word+Excel export via `ExportProgressDialog` & `OpenFolderDialog`, locked-file `IOException` handling, «فتح مجلد التصدير»), accessible from `DashboardWindow` and `MainWindow` for all authenticated users, verified via STA instantiation & real DI tests (**427/427**).
+
 ---
 
 ## 2. Locked Guardrails & Constraints
@@ -71,20 +88,21 @@
 - **Reference Plan:** Strictly follow `MASTER_IMPROVEMENT_PLAN.md` (Section 1 Do-Not-Rebuild list, Section 2 Exclusions, Section 3 Stage order, Section 4 `T1–T31` gates, Section 5 `test-baseline`).
 - **Arabic Terminology (`ADR-01`):** Formal Arabic **«شكوى / شكاوى / موضوع الشكوى / رقم الشكوى»** everywhere; zero «قضية»/«مشكلة»; reserve «حالة» strictly for workflow/system status.
 - **Explicit Exclusions (`ADR-02`, `ADR-03`):** **No Database Encryption (`SQLCipher`)** and **No Dark Mode**.
-- **Office Priority (`ADR-05`):** Editable Word (`.docx`) and Excel (`.xlsx`) are primary; retain `QuestPDF` & WPF `FlowDocument` printing without PDF-only expansions.
+- **Office Priority (`ADR-05`):** Editable Word (`.docx`, validated with `OpenXmlValidator == 0` errors) and Excel (`.xlsx`, strict Formula-Injection protection across all sheets) are primary; retain `QuestPDF` & WPF `FlowDocument` printing without PDF-only expansions.
 - **Measured Performance Only (`ADR-07`):** No speculative performance rewrites without Cold/Warm before-and-after measurements.
-- **Core / App Architecture Facts:** 2-role RBAC (`Admin` / `Employee` only), compiler-enforced WPF-free `CustomerIssuesManager.Core`, single unambiguous `public` constructor on every DI-registered service/ViewModel/dialog, real `App.ConfigureServices` DI validation test (`ValidateScopes = true, ValidateOnBuild = true`) must stay green, 18 immutable EF Core 10 migrations (never edit existing migrations), `SubscriberNumber` 14-digit convention (never invent meanings for the 7 groups), `packaging/*.iss` UTF-8 BOM + `CRLF`, and strict repo hygiene (no `.db`, logs, or release artifacts).
+- **Core / App Architecture Facts:** 2-role RBAC (`Admin` / `Employee` only), compiler-enforced WPF-free `CustomerIssuesManager.Core`, single unambiguous `public` constructor on every DI-registered service/ViewModel/dialog, real `App.ConfigureServices` DI validation test (`ValidateScopes = true, ValidateOnBuild = true`) + STA instantiation & `InitializeComponent()` event-ordering safety tests on new WPF windows/dialogs, 19 immutable EF Core 10 migrations (never edit existing migrations), `SubscriberNumber` 14-digit convention (never invent meanings for the 7 groups), `packaging/*.iss` UTF-8 BOM + `CRLF`, and strict repo hygiene (no `.db`, `output.txt`, `scratch/`, logs, or release artifacts).
 
 ---
 
 ## 3. Next Planned Work (Per `MASTER_IMPROVEMENT_PLAN.md`)
 
-### Immediate Milestone — `v1.2.0` Release Packaging & Upgrade Gate (`release/v1.2.0-packaging`)
-- Bump app/installer metadata to **`1.2.0`**, update `CHANGELOG.md` (and optionally refresh `docs/user-guide.md`/`.docx`/`.pdf` + `README.md` for `v1.2.0` Word/Excel, clipboard/maintenance, and performance capabilities).
-- Run `packaging/build-release.ps1` to produce `CustomerIssuesManager-v1.2.0-win-x64-Setup.exe`, `CustomerIssuesManager-v1.2.0-win-x64-portable.zip`, and `SHA256SUMS.txt` (`T31`).
-- Execute the critical **In-Place Upgrade Gate** over `v1.0.0` / `v1.0.1` (Standard & Portable modes) verifying automatic pre-migration backup, Migration #18 + normalized search backfill, exact row counts, and clean Windows desktop smoke test before tagging and publishing **`v1.2.0`** on GitHub Releases.
+### Immediate Milestone 1 — Arabic User Guide & Docs Refresh (`docs/user-guide-v1.3.0`)
+- Refresh `docs/user-guide.md`, regenerate `docs/CustomerIssuesManager-UserGuide-v1.3.0.docx` & `.pdf` (via `scripts/build-user-guide.ps1` + `scripts/postprocess_docx_rtl.py`), and update `README.md` to cover all `v1.1`–`v1.3` features (Word/Excel reports & templates, Complaint Dossier ZIP, clipboard/25 MB attachment workflow, Related Complaints, Settings Maintenance & Support Bundle, CaseAction Timeline, per-category SLA, «المطلوب مني», Admin Bulk Actions, Controlled Excel Import, and Monthly Management Reports).
 
-### Phase 5 — Workflow Depth, Management Reports & Optional Extensions (`v1.3+`)
-- **Sprint `31` (`T29`):** `CaseAction Timeline` (preserving legacy read fields), per-category `SLA` & overdue/aging indicators, and **«المطلوب مني»** daily work queue.
-- **Sprint `32` (`T30`):** Admin-only Bulk Actions (fully logged in `AuditLogs`) & controlled Excel import (downloadable `.xlsx` template, preview/validation/duplicate detection, mandatory pre-import backup, audit logging).
-- **Sprint `33+` (`T31`):** Monthly management Excel & Word reports matching dashboard KPIs, plus optional gas-utility extensions (meter reading history, mandatory closing reason, per-category required documents checklist — geographic parsing of the 7 `SubscriberNumber` groups remains deferred unless officially documented).
+### Immediate Milestone 2 — `v1.3.0` Release Packaging & In-Place Upgrade Gate (`release/v1.3.0-packaging`)
+- Bump app/installer metadata to **`1.3.0`**, update `CHANGELOG.md` and `RELEASE_GUIDE.md` if needed, and ensure packaging tests reflect `1.3.0` & 19 migrations.
+- Run `packaging/build-release.ps1` to generate `CustomerIssuesManager-v1.3.0-win-x64-Setup.exe`, `CustomerIssuesManager-v1.3.0-win-x64-portable.zip`, and `SHA256SUMS.txt` (`T31`).
+- Execute the critical **In-Place Upgrade Gate** over `v1.0.0` / `v1.0.1` (Standard & Portable modes) verifying automatic pre-migration backup, EF Core 10 Migrations #18 (`NormalizedSearchText` backfill) & #19 (`CaseActions` + `SlaTargetDays`), exact row counts, and clean Windows desktop smoke test before tagging and publishing **`v1.3.0`** on GitHub Releases.
+
+### Optional Future Backlog (`v1.4+` — Only If Operationally Needed)
+- Optional gas-utility extensions (EF Core Migration #20): mandatory closing reason (`ClosingReason` for newly closed complaints while keeping historical closed rows readable), meter reading history table, and non-blocking per-category required documents checklist. *(Geographic parsing of the 7 `SubscriberNumber` groups remains permanently deferred unless officially documented.)*
