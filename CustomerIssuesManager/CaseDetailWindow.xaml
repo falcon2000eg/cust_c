@@ -674,6 +674,10 @@
                     </Grid>
                 </Grid>
             </TabItem>
+
+            <TabItem x:Name="TechnicalDetailsTabItem" Header="بيانات العداد والنقل">
+                <controls:CaseTechnicalDetailsPanel x:Name="TechnicalDetailsPanel"/>
+            </TabItem>
         </TabControl>
 
         <!-- Sticky Bottom Save / Cancel Bar -->

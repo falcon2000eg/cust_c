@@ -48,10 +48,10 @@ public class DatabaseMigrationTests : IDisposable
         Assert.True(File.Exists(dbPath));
         Assert.False(result.WasLegacyBootstrapped);
         Assert.False(result.BackupCreated);
-        Assert.Equal(20, result.AppliedMigrations.Count);
+        Assert.Equal(21, result.AppliedMigrations.Count);
 
         var appliedHistory = await GetMigrationHistoryAsync(dbPath);
-        Assert.Equal(20, appliedHistory.Count);
+        Assert.Equal(21, appliedHistory.Count);
         Assert.Contains(DatabaseMigrationService.InitialCreateMigrationId, appliedHistory.Keys);
         Assert.Contains(DatabaseMigrationService.AddEnhancedCategoriesMigrationId, appliedHistory.Keys);
         Assert.Contains(appliedHistory.Keys, id => id.EndsWith("_SyncExistingSchema", StringComparison.Ordinal));
@@ -162,7 +162,7 @@ public class DatabaseMigrationTests : IDisposable
         Assert.True(File.Exists(result.BackupFilePath));
         Assert.True(new FileInfo(result.BackupFilePath!).Length > 0);
 
-        Assert.Equal(17, result.AppliedMigrations.Count);
+        Assert.Equal(18, result.AppliedMigrations.Count);
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_PreserveAuditLogsOnCaseDelete", StringComparison.Ordinal));
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddCorrespondenceReplyFields", StringComparison.Ordinal));
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddCasePriority", StringComparison.Ordinal));
@@ -182,7 +182,7 @@ public class DatabaseMigrationTests : IDisposable
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddV2LookupsAndCaseSubscriberMeterFields", StringComparison.Ordinal));
 
         var appliedHistory = await GetMigrationHistoryAsync(dbPath);
-        Assert.Equal(20, appliedHistory.Count);
+        Assert.Equal(21, appliedHistory.Count);
         Assert.All(appliedHistory.Values, v => Assert.Equal(DatabaseMigrationService.EfCoreProductVersion, v));
 
         Assert.True(await ColumnExistsAsync(dbPath, "Attachments", "FileSize"));
@@ -260,7 +260,7 @@ public class DatabaseMigrationTests : IDisposable
         Assert.NotNull(result.BackupFilePath);
         Assert.True(File.Exists(result.BackupFilePath));
 
-        Assert.Equal(18, result.AppliedMigrations.Count);
+        Assert.Equal(19, result.AppliedMigrations.Count);
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_SyncExistingSchema", StringComparison.Ordinal));
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_PreserveAuditLogsOnCaseDelete", StringComparison.Ordinal));
         Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddCorrespondenceReplyFields", StringComparison.Ordinal));
@@ -376,7 +376,7 @@ public class DatabaseMigrationTests : IDisposable
         await using (var migrateContext = CreateContext(dbPath))
         {
             var result = await migrationService.InitializeDatabaseAsync(migrateContext, backupDir);
-            Assert.Equal(5, result.AppliedMigrations.Count);
+            Assert.Equal(6, result.AppliedMigrations.Count);
             Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddCustomersRegistryAndReplyTracking", StringComparison.Ordinal));
             Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddPersistentLoginLockout", StringComparison.Ordinal));
             Assert.Contains(result.AppliedMigrations, m => m.EndsWith("_AddNormalizedSearchColumnsAndIndexes", StringComparison.Ordinal));
@@ -491,11 +491,11 @@ public class DatabaseMigrationTests : IDisposable
             var freshResult = await migrationService.InitializeDatabaseAsync(freshContext, backupDir);
             Assert.False(freshResult.WasLegacyBootstrapped);
             Assert.False(freshResult.BackupCreated);
-            Assert.Equal(20, freshResult.AppliedMigrations.Count);
+            Assert.Equal(21, freshResult.AppliedMigrations.Count);
         }
 
         var freshHistory = await GetMigrationHistoryAsync(dbPath);
-        Assert.Equal(20, freshHistory.Count);
+        Assert.Equal(21, freshHistory.Count);
         Assert.All(freshHistory.Values, v => Assert.Equal(DatabaseMigrationService.EfCoreProductVersion, v));
 
         // Core CRUD + Sprint 25 global query filters (soft-delete) on the freshly migrated DB
@@ -564,7 +564,7 @@ public class DatabaseMigrationTests : IDisposable
             await using var updateCmd = conn.CreateCommand();
             updateCmd.CommandText = "UPDATE \"__EFMigrationsHistory\" SET \"ProductVersion\" = '8.0.0';";
             var updatedRows = await updateCmd.ExecuteNonQueryAsync();
-            Assert.Equal(20, updatedRows);
+            Assert.Equal(21, updatedRows);
         }
         SqliteConnection.ClearAllPools();
 
@@ -578,7 +578,7 @@ public class DatabaseMigrationTests : IDisposable
 
         // Existing EF 8 history rows remain untouched and no migrations were re-applied
         var existingHistory = await GetMigrationHistoryAsync(dbPath);
-        Assert.Equal(20, existingHistory.Count);
+        Assert.Equal(21, existingHistory.Count);
         Assert.All(existingHistory.Values, v => Assert.Equal("8.0.0", v));
 
         // Core CRUD + soft-delete queries continue to succeed on the EF 8-origin DB under EF Core 10

@@ -89,6 +89,12 @@ public sealed class LookupManagementService : ILookupManagementService
                     .GroupBy(c => c.MeterCodeId!.Value)
                     .Select(g => new { Id = g.Key, Count = g.Count() })
                     .ToDictionaryAsync(x => x.Id, x => x.Count, cancellationToken),
+                LookupEntityKind.MeterFaultType => await context.CaseMeterFaults
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .GroupBy(f => f.FaultTypeId)
+                    .Select(g => new { Id = g.Key, Count = g.Count() })
+                    .ToDictionaryAsync(x => x.Id, x => x.Count, cancellationToken),
                 _ => null
             };
 
@@ -477,6 +483,10 @@ public sealed class LookupManagementService : ILookupManagementService
                 .IgnoreQueryFilters()
                 .AsNoTracking()
                 .CountAsync(c => c.MeterCodeId == itemId, cancellationToken),
+            LookupEntityKind.MeterFaultType => context.CaseMeterFaults
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .CountAsync(f => f.FaultTypeId == itemId, cancellationToken),
             _ => Task.FromResult(0)
         };
     }

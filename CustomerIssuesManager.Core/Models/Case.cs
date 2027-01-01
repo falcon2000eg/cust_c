@@ -163,4 +163,6 @@ public class Case
     public virtual ICollection<Attachment> Attachments { get; set; } = new List<Attachment>();
     public virtual ICollection<AuditLog> AuditLogs { get; set; } = new List<AuditLog>();
     public virtual ICollection<CaseAction> CaseActions { get; set; } = new List<CaseAction>();
+    public virtual ICollection<CaseMeterFault> MeterFaults { get; set; } = new List<CaseMeterFault>();
+    public virtual CaseMeterReadingError? MeterReadingError { get; set; }
 }

@@ -886,7 +886,7 @@ public class Sprint28ABackupSafetyAndLockoutTests : IDisposable
         Assert.False(migrationResult.WasLegacyBootstrapped);
         Assert.True(migrationResult.BackupCreated);
         Assert.True(File.Exists(migrationResult.BackupFilePath));
-        Assert.Equal(4, migrationResult.AppliedMigrations.Count);
+        Assert.Equal(5, migrationResult.AppliedMigrations.Count);
         Assert.EndsWith("_AddPersistentLoginLockout", migrationResult.AppliedMigrations[0], StringComparison.Ordinal);
         Assert.EndsWith("_AddNormalizedSearchColumnsAndIndexes", migrationResult.AppliedMigrations[1], StringComparison.Ordinal);
         Assert.EndsWith("_AddCaseActionsAndCategorySla", migrationResult.AppliedMigrations[2], StringComparison.Ordinal);

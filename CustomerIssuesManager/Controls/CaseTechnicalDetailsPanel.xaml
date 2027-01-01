@@ -1,0 +1,38 @@
+<UserControl x:Class="CustomerIssuesManager.Controls.CaseTechnicalDetailsPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:CustomerIssuesManager.Controls"
+             FlowDirection="RightToLeft"
+             FontFamily="{StaticResource AppFontFamily}"
+             FontSize="{StaticResource FontSizeBody}">
+    <Grid Margin="6">
+        <!-- Structured Sub-Tabs Container (Sprint 36: Faults + Reading Error; Sprint 37 adds Tampering + Transfer) -->
+        <TabControl x:Name="TechnicalSubTabControl"
+                    IsEnabled="False">
+            <TabItem x:Name="MeterFaultsSubTabItem" Header="أعطال العداد">
+                <controls:CaseMeterFaultsPanel x:Name="MeterFaultsPanel"/>
+            </TabItem>
+
+            <TabItem x:Name="ReadingErrorSubTabItem" Header="خطأ القراءة">
+                <controls:CaseReadingErrorPanel x:Name="ReadingErrorPanel"/>
+            </TabItem>
+        </TabControl>
+
+        <!-- Unsaved / No-Selection Empty-State Overlay -->
+        <Border x:Name="UnsavedCaseOverlay"
+                Style="{StaticResource EmptyStateOverlayStyle}"
+                Visibility="Visible">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Path Style="{StaticResource AppEmptyStateIconPathStyle}"
+                      Data="{StaticResource IconTechnicalDetailsGeometry}"
+                      Margin="0,0,0,8"/>
+                <TextBlock x:Name="EmptyStateTitleTextBlock"
+                           Text="احفظ الشكوى أولاً لإضافة بيانات العداد أو النقل"
+                           Style="{StaticResource EmptyStateTitleStyle}"/>
+                <TextBlock x:Name="EmptyStateHintTextBlock"
+                           Text="يمكنك تسجيل أعطال العداد وأخطاء القراءة فور حفظ الشكوى."
+                           Style="{StaticResource EmptyStateHintStyle}"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

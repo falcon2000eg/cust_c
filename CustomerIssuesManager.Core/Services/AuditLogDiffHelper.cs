@@ -243,7 +243,28 @@ public static class AuditLogDiffHelper
         ["LookupKind"] = "نوع القائمة المرجعية",
         ["LookupKindLabel"] = "القائمة المرجعية",
         ["LookupItemId"] = "معرّف العنصر المرجعي",
-        ["LookupItemName"] = "اسم العنصر المرجعي"
+        ["LookupItemName"] = "اسم العنصر المرجعي",
+
+        // Meter Faults & Reading Error fields (Sprint 36 — v2.0)
+        ["FaultId"] = "معرّف عطل العداد",
+        ["FaultTypeId"] = "معرّف نوع عطل العداد",
+        ["FaultTypeName"] = "نوع عطل العداد",
+        ["FaultStartDate"] = "تاريخ بداية العطل",
+        ["MeterReturnDate"] = "تاريخ عودة العداد",
+        ["BillingPeriodFrom"] = "بداية فترة المحاسبة",
+        ["BillingPeriodTo"] = "نهاية فترة المحاسبة",
+        ["IsOngoing"] = "عطل مستمر",
+        ["FaultDays"] = "مدة العطل (أيام)",
+        ["ReadingErrorId"] = "معرّف سجل خطأ القراءة",
+        ["WrongReading"] = "القراءة الخاطئة",
+        ["CorrectReading"] = "القراءة الصحيحة",
+        ["CausedBy"] = "المتسبب في الخطأ",
+        ["ErrorStartDate"] = "تاريخ بداية الخطأ",
+        ["CorrectReadingDate"] = "تاريخ ظهور القراءة الصحيحة",
+        ["ConsumptionDifferenceHandling"] = "طريقة معالجة فرق الاستهلاك",
+        ["AbsoluteDifference"] = "الفرق الحسابي",
+        ["Direction"] = "اتجاه الفرق",
+        ["DurationDisplay"] = "مدة الخطأ"
     };
 
     private static readonly Dictionary<string, string> ActionTypeArabicLabels = new(StringComparer.OrdinalIgnoreCase)
@@ -256,7 +277,13 @@ public static class AuditLogDiffHelper
         ["LookupItemCreated"] = "إضافة عنصر قائمة مرجعية",
         ["LookupItemUpdated"] = "تعديل عنصر قائمة مرجعية",
         ["LookupItemActivated"] = "تفعيل عنصر قائمة مرجعية",
-        ["LookupItemDeactivated"] = "تعطيل عنصر قائمة مرجعية"
+        ["LookupItemDeactivated"] = "تعطيل عنصر قائمة مرجعية",
+        ["MeterFaultCreated"] = "إضافة عطل عداد",
+        ["MeterFaultUpdated"] = "تعديل عطل عداد",
+        ["MeterFaultDeleted"] = "حذف عطل عداد",
+        ["MeterReadingErrorCreated"] = "تسجيل خطأ قراءة عداد",
+        ["MeterReadingErrorUpdated"] = "تعديل خطأ قراءة عداد",
+        ["MeterReadingErrorDeleted"] = "حذف سجل خطأ قراءة عداد"
     };
 
     private static readonly string[] AuditCsvHeaders =
