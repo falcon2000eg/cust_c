@@ -1576,6 +1576,11 @@
                         <TabItem Header="سجل التدقيق">
                             <controls:CaseAuditLogPanel x:Name="AuditLogPanel"/>
                         </TabItem>
+
+                        <!-- Meter & Transfer Technical Details Tab (6th Tab — v2.0) -->
+                        <TabItem x:Name="TechnicalDetailsTabItem" Header="بيانات العداد والنقل">
+                            <controls:CaseTechnicalDetailsPanel x:Name="TechnicalDetailsPanel"/>
+                        </TabItem>
                     </TabControl>
                 </Grid>
             </Border>

@@ -1,0 +1,362 @@
+<UserControl x:Class="CustomerIssuesManager.Controls.CaseMeterFaultsPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:CustomerIssuesManager"
+             FlowDirection="RightToLeft"
+             FontFamily="{StaticResource AppFontFamily}"
+             FontSize="{StaticResource FontSizeBody}">
+    <Grid Margin="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Summary Banner: Total Fault Days & Ongoing Indicator -->
+        <Border x:Name="SummaryBanner"
+                Grid.Row="0"
+                Background="{StaticResource SurfaceCardBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="12,8"
+                Margin="0,0,0,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}"
+                          Data="{StaticResource IconMeterFaultGeometry}"
+                          Fill="{StaticResource PrimaryBrush}"
+                          Margin="0,0,8,0"/>
+                    <TextBlock Text="إجمالي أيام العطل:"
+                               Style="{StaticResource CardTitleTextStyle}"
+                               VerticalAlignment="Center"
+                               Margin="0,0,6,0"/>
+                    <TextBlock x:Name="TotalFaultDaysTextBlock"
+                               Text="0 أيام"
+                               FontSize="{StaticResource FontSizeSectionHeader}"
+                               FontWeight="Bold"
+                               Foreground="{StaticResource PrimaryBrush}"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border x:Name="OngoingFaultBadgeBorder"
+                            Visibility="Collapsed"
+                            Background="{StaticResource WarningBannerBgBrush}"
+                            BorderBrush="{StaticResource WarningBannerBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="9"
+                            Padding="8,2"
+                            Margin="0,0,8,0"
+                            VerticalAlignment="Center">
+                        <TextBlock Text="يوجد عطل مستمر حالياً"
+                                   Style="{StaticResource CompactBadgeTextStyle}"
+                                   Foreground="{StaticResource WarningBannerTextBrush}"/>
+                    </Border>
+                    <TextBlock x:Name="FaultsCountTextBlock"
+                               Text="عدد الفترات: 0"
+                               Style="{StaticResource CaptionTextStyle}"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Toolbar -->
+        <WrapPanel Grid.Row="1"
+                   Orientation="Horizontal"
+                   HorizontalAlignment="Right"
+                   Margin="0,0,0,8">
+            <Button x:Name="AddFaultButton"
+                    Style="{StaticResource SuccessButtonStyle}"
+                    IsEnabled="False"
+                    ToolTipService.ShowOnDisabled="True"
+                    Margin="0,2,8,2"
+                    AutomationProperties.Name="إضافة عطل عداد جديد"
+                    ToolTip="إضافة فترة عطل جديدة للعداد على هذه الشكوى"
+                    Click="AddFaultButton_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconAddGeometry}" Margin="0,0,6,0"/>
+                    <TextBlock Text="إضافة عطل" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="EditFaultButton"
+                    Style="{StaticResource PrimaryButtonStyle}"
+                    IsEnabled="False"
+                    ToolTipService.ShowOnDisabled="True"
+                    Margin="0,2,8,2"
+                    AutomationProperties.Name="تعديل عطل العداد المحدد"
+                    ToolTip="اختر فترة عطل من الجدول لتعديلها"
+                    Click="EditFaultButton_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconEditGeometry}" Margin="0,0,6,0"/>
+                    <TextBlock Text="تعديل" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="DeleteFaultButton"
+                    Style="{StaticResource DangerButtonStyle}"
+                    IsEnabled="False"
+                    ToolTipService.ShowOnDisabled="True"
+                    Margin="0,2,8,2"
+                    AutomationProperties.Name="حذف عطل العداد المحدد"
+                    ToolTip="اختر فترة عطل من الجدول لحذفها"
+                    Click="DeleteFaultButton_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconDeleteGeometry}" Margin="0,0,6,0"/>
+                    <TextBlock Text="حذف" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="RefreshFaultsButton"
+                    Style="{StaticResource SecondaryButtonStyle}"
+                    IsEnabled="False"
+                    ToolTipService.ShowOnDisabled="True"
+                    Margin="0,2,0,2"
+                    AutomationProperties.Name="تحديث جدول أعطال العداد"
+                    ToolTip="إعادة تحميل فترات أعطال العداد وإعادة حساب الأيام"
+                    Click="RefreshFaultsButton_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconRefreshGeometry}" Margin="0,0,6,0"/>
+                    <TextBlock Text="تحديث" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+        </WrapPanel>
+
+        <!-- Inline Collapsible Add/Edit Fault Form -->
+        <Border x:Name="FaultFormPanel"
+                Grid.Row="2"
+                Style="{StaticResource AppSubtleCardStyle}"
+                Margin="0,0,0,10"
+                Visibility="Collapsed"
+                PreviewKeyDown="FaultFormPanel_PreviewKeyDown">
+            <StackPanel>
+                <TextBlock x:Name="FaultFormTitleTextBlock"
+                           Text="إضافة عطل عداد جديد"
+                           Style="{StaticResource CardTitleTextStyle}"
+                           Margin="0,0,0,6"/>
+
+                <Border x:Name="EmptyFaultTypesHintBanner"
+                        Visibility="Collapsed"
+                        Background="{StaticResource WarningBannerBgBrush}"
+                        BorderBrush="{StaticResource WarningBannerBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="8,5"
+                        Margin="0,0,0,8">
+                    <TextBlock Text="لا توجد أنواع أعطال نشطة في القوائم المرجعية حالياً. يمكن لمدير النظام إضافتها من شاشة «إدارة القوائم المرجعية»."
+                               Style="{StaticResource CompactBodyTextStyle}"
+                               Foreground="{StaticResource WarningBannerTextBrush}"
+                               TextWrapping="Wrap"/>
+                </Border>
+
+                <Border x:Name="FormErrorBanner"
+                        Visibility="Collapsed"
+                        Background="{StaticResource SlaOverdueBgBrush}"
+                        BorderBrush="{StaticResource SlaOverdueBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="8,5"
+                        Margin="0,0,0,8">
+                    <TextBlock x:Name="FormErrorTextBlock"
+                               Style="{StaticResource CompactBodyTextStyle}"
+                               Foreground="{StaticResource SlaOverdueTextBrush}"
+                               TextWrapping="Wrap"/>
+                </Border>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.2*"/>
+                        <ColumnDefinition Width="1*"/>
+                        <ColumnDefinition Width="1*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,8,6">
+                        <Label Content="نوع العطل: *" Target="{Binding ElementName=FaultTypeComboBox}" Style="{StaticResource CompactFieldLabelStyle}"/>
+                        <ComboBox x:Name="FaultTypeComboBox"
+                                  FontSize="{StaticResource FontSizeBodyCompact}"
+                                  DisplayMemberPath="DisplayName"
+                                  SelectedValuePath="Id"
+                                  AutomationProperties.Name="نوع عطل العداد"
+                                  local:ValidationHelper.InlineErrorTarget="{Binding ElementName=FaultTypeErrorText}"
+                                  SelectionChanged="FormInput_SelectionChanged"/>
+                        <TextBlock x:Name="FaultTypeErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="0" Grid.Column="1" Margin="4,0,8,6">
+                        <Label Content="تاريخ بداية العطل: *" Target="{Binding ElementName=FaultStartDatePicker}" Style="{StaticResource CompactFieldLabelStyle}"/>
+                        <DatePicker x:Name="FaultStartDatePicker"
+                                    FontSize="{StaticResource FontSizeBodyCompact}"
+                                    local:DatePickerArabicBehavior.IsEnabled="True"
+                                    AutomationProperties.Name="تاريخ بداية العطل"
+                                    local:ValidationHelper.InlineErrorTarget="{Binding ElementName=FaultStartDateErrorText}"
+                                    SelectedDateChanged="FormDatePicker_SelectedDateChanged"/>
+                        <TextBlock x:Name="FaultStartDateErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="0" Grid.Column="2" Margin="4,0,0,6">
+                        <Label Content="تاريخ عودة العداد (فارغ = مستمر):" Target="{Binding ElementName=MeterReturnDatePicker}" Style="{StaticResource CompactFieldLabelStyle}"/>
+                        <DatePicker x:Name="MeterReturnDatePicker"
+                                    FontSize="{StaticResource FontSizeBodyCompact}"
+                                    local:DatePickerArabicBehavior.IsEnabled="True"
+                                    AutomationProperties.Name="تاريخ عودة العداد"
+                                    local:ValidationHelper.InlineErrorTarget="{Binding ElementName=MeterReturnDateErrorText}"
+                                    SelectedDateChanged="FormDatePicker_SelectedDateChanged"/>
+                        <TextBlock x:Name="MeterReturnDateErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,8,6">
+                        <Label Content="بداية فترة المحاسبة (اختياري):" Target="{Binding ElementName=BillingPeriodFromDatePicker}" Style="{StaticResource CompactFieldLabelStyle}"/>
+                        <DatePicker x:Name="BillingPeriodFromDatePicker"
+                                    FontSize="{StaticResource FontSizeBodyCompact}"
+                                    local:DatePickerArabicBehavior.IsEnabled="True"
+                                    AutomationProperties.Name="بداية فترة المحاسبة"
+                                    SelectedDateChanged="FormDatePicker_SelectedDateChanged"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="1" Grid.Column="1" Margin="4,0,8,6">
+                        <Label Content="نهاية فترة المحاسبة (اختياري):" Target="{Binding ElementName=BillingPeriodToDatePicker}" Style="{StaticResource CompactFieldLabelStyle}"/>
+                        <DatePicker x:Name="BillingPeriodToDatePicker"
+                                    FontSize="{StaticResource FontSizeBodyCompact}"
+                                    local:DatePickerArabicBehavior.IsEnabled="True"
+                                    AutomationProperties.Name="نهاية فترة المحاسبة"
+                                    local:ValidationHelper.InlineErrorTarget="{Binding ElementName=BillingPeriodToErrorText}"
+                                    SelectedDateChanged="FormDatePicker_SelectedDateChanged"/>
+                        <TextBlock x:Name="BillingPeriodToErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="1" Grid.Column="2" Margin="4,0,0,6">
+                        <Label Content="ملاحظات (اختياري):" Target="{Binding ElementName=FaultNotesTextBox}" Style="{StaticResource CompactFieldLabelStyle}"/>
+                        <TextBox x:Name="FaultNotesTextBox"
+                                 Height="48"
+                                 Padding="6,4"
+                                 MaxLength="1000"
+                                 TextWrapping="Wrap"
+                                 AcceptsReturn="True"
+                                 VerticalScrollBarVisibility="Auto"
+                                 AutomationProperties.Name="ملاحظات عطل العداد"
+                                 TextChanged="FaultNotesTextBox_TextChanged"/>
+                    </StackPanel>
+                </Grid>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,4,0,0">
+                    <Button x:Name="SaveFaultButton"
+                            Style="{StaticResource SuccessButtonStyle}"
+                            Margin="0,0,8,0"
+                            AutomationProperties.Name="حفظ عطل العداد"
+                            Click="SaveFaultButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconSaveGeometry}" Margin="0,0,6,0"/>
+                            <TextBlock x:Name="SaveFaultButtonText" Text="حفظ العطل" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="CancelFaultFormButton"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Content="إلغاء"
+                            AutomationProperties.Name="إلغاء نموذج عطل العداد"
+                            Click="CancelFaultFormButton_Click"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Meter Faults DataGrid + Empty State -->
+        <Grid Grid.Row="3">
+            <DataGrid x:Name="FaultsDataGrid"
+                      Style="{StaticResource AppDataGridStyle}"
+                      HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollBarVisibility="Auto"
+                      AutomationProperties.Name="جدول أعطال العداد للشكوى"
+                      SelectionChanged="FaultsDataGrid_SelectionChanged"
+                      MouseDoubleClick="FaultsDataGrid_MouseDoubleClick">
+                <DataGrid.RowDetailsTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource AppRowDetailsBorderStyle}">
+                            <TextBlock Style="{StaticResource CompactBodyTextStyle}" TextWrapping="Wrap">
+                                <Run Text="ملاحظات العطل: " FontWeight="Bold"/>
+                                <Run Text="{Binding Notes, TargetNullValue='—'}"/>
+                            </TextBlock>
+                        </Border>
+                    </DataTemplate>
+                </DataGrid.RowDetailsTemplate>
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="نوع العطل"
+                                        Binding="{Binding FaultTypeName}"
+                                        Width="140"
+                                        MinWidth="120"
+                                        ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="تاريخ البداية"
+                                        Binding="{Binding FaultStartDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}"
+                                        Width="106"
+                                        MinWidth="102"
+                                        ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTemplateColumn Header="تاريخ العودة" Width="110" MinWidth="104" SortMemberPath="MeterReturnDate">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding ReturnDateDisplay}"
+                                           VerticalAlignment="Center"
+                                           HorizontalAlignment="Left">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="FlowDirection" Value="LeftToRight"/>
+                                            <Setter Property="FontWeight" Value="Normal"/>
+                                            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsOngoing}" Value="True">
+                                                    <Setter Property="FlowDirection" Value="RightToLeft"/>
+                                                    <Setter Property="FontWeight" Value="Bold"/>
+                                                    <Setter Property="Foreground" Value="{StaticResource WarningBannerTextBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="فترة المحاسبة"
+                                        Binding="{Binding BillingPeriodDisplay}"
+                                        Width="185"
+                                        MinWidth="165"
+                                        ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="المدة (أيام)"
+                                        Binding="{Binding FaultDays}"
+                                        Width="86"
+                                        MinWidth="80"
+                                        ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="ملاحظات"
+                                        Binding="{Binding Notes, TargetNullValue='—'}"
+                                        Width="*"
+                                        MinWidth="160"
+                                        ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <Border x:Name="FaultsEmptyStatePanel"
+                    Style="{StaticResource EmptyStateOverlayStyle}"
+                    Margin="1,28,1,1">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppEmptyStateIconPathStyle}"
+                          Data="{StaticResource IconMeterFaultGeometry}"
+                          Margin="0,0,0,8"/>
+                    <TextBlock x:Name="FaultsEmptyStateTitleTextBlock"
+                               Text="لا توجد أعطال عداد مسجّلة لهذه الشكوى"
+                               Style="{StaticResource EmptyStateTitleStyle}"/>
+                    <TextBlock x:Name="FaultsEmptyStateHintTextBlock"
+                               Text="اضغط «إضافة عطل» لتسجيل فترة عطل للعداد وحساب أيام العطل تلقائياً."
+                               Style="{StaticResource EmptyStateHintStyle}"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

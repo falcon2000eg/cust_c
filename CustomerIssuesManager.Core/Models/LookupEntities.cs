@@ -92,6 +92,8 @@ public class MeterFaultType : ILookupEntity
     public DateTime CreatedDate { get; set; } = DateTime.Now;
 
     public DateTime? ModifiedDate { get; set; }
+
+    public virtual ICollection<CaseMeterFault> CaseMeterFaults { get; set; } = new List<CaseMeterFault>();
 }
 
 /// <summary>

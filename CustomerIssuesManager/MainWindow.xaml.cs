@@ -240,6 +240,22 @@ namespace CustomerIssuesManager
                     await LoadCaseRelatedCollectionsAsync(currentCase.Id);
                 }
             };
+
+            var meterFaultService = _serviceProvider.GetService<ICaseMeterFaultService>();
+            var technicalDetailsService = _serviceProvider.GetService<ICaseTechnicalDetailsService>();
+            TechnicalDetailsPanel.Initialize(
+                meterFaultService,
+                technicalDetailsService,
+                _lookupManagementService,
+                _currentUserSession,
+                timeProvider);
+            TechnicalDetailsPanel.TechnicalDetailsChanged += async (_, _) =>
+            {
+                if (_editorViewModel.SelectedCase is { Id: > 0 } currentCase && !_isRestoringDatabase)
+                {
+                    await LoadCaseRelatedCollectionsAsync(currentCase.Id);
+                }
+            };
         }
 
         public void SetInitialSearchResults(List<Case> results, int? selectedCaseId = null)
@@ -446,9 +462,42 @@ namespace CustomerIssuesManager
             }
         }
 
+        private bool HasAnyUnsavedChanges()
+        {
+            return (_editorViewModel.SelectedCase != null && _editorViewModel.HasUnsavedChanges) ||
+                   (TechnicalDetailsPanel?.HasUnsavedChanges == true);
+        }
+
+        private async Task<bool> SaveAllPendingChangesAsync(bool refreshAfterSave)
+        {
+            if (_editorViewModel.SelectedCase != null && _editorViewModel.HasUnsavedChanges)
+            {
+                bool savedMain = await SaveChangesAsync(refreshAfterSave: refreshAfterSave);
+                if (!savedMain)
+                {
+                    return false;
+                }
+            }
+
+            if (TechnicalDetailsPanel?.HasUnsavedChanges == true)
+            {
+                bool savedTech = await TechnicalDetailsPanel.TrySavePendingChangesAsync();
+                if (!savedTech)
+                {
+                    if (CaseDetailsTabControl != null && TechnicalDetailsTabItem != null)
+                    {
+                        CaseDetailsTabControl.SelectedItem = TechnicalDetailsTabItem;
+                    }
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         private async Task<bool> ConfirmUnsavedChangesBeforeNavigationAsync()
         {
-            if (_editorViewModel.SelectedCase == null || !_editorViewModel.HasUnsavedChanges)
+            if (!HasAnyUnsavedChanges())
             {
                 return true;
             }
@@ -473,10 +522,11 @@ namespace CustomerIssuesManager
             if (choice == ArabicConfirmResult.Secondary)
             {
                 _editorViewModel.HasUnsavedChanges = false;
+                TechnicalDetailsPanel?.DiscardUnsavedChanges();
                 return true;
             }
 
-            bool saved = await SaveChangesAsync(refreshAfterSave: false);
+            bool saved = await SaveAllPendingChangesAsync(refreshAfterSave: false);
             if (!saved)
             {
                 SetCasesListSelectionSilently(_editorViewModel.SelectedCase);
@@ -606,7 +656,7 @@ namespace CustomerIssuesManager
 
         public async Task<bool> EnsureUnsavedChangesResolvedForSwitchAsync()
         {
-            if (_editorViewModel.SelectedCase == null || !_editorViewModel.HasUnsavedChanges)
+            if (!HasAnyUnsavedChanges())
             {
                 return true;
             }
@@ -630,10 +680,11 @@ namespace CustomerIssuesManager
             if (choice == ArabicConfirmResult.Secondary)
             {
                 _editorViewModel.HasUnsavedChanges = false;
+                TechnicalDetailsPanel?.DiscardUnsavedChanges();
                 return true;
             }
 
-            bool saved = await SaveChangesAsync(refreshAfterSave: false);
+            bool saved = await SaveAllPendingChangesAsync(refreshAfterSave: false);
             if (!saved)
             {
                 WpfMessageBox.Show(
@@ -1169,6 +1220,10 @@ namespace CustomerIssuesManager
         public async Task RefreshLookupsAsync()
         {
             await LoadLookupsAsync();
+            if (TechnicalDetailsPanel != null)
+            {
+                await TechnicalDetailsPanel.RefreshLookupsAsync();
+            }
         }
 
         private void BindBusinessActivityPicker(int? subscriberType, int? assignedActivityId, string? assignedActivityName)
@@ -2028,6 +2083,7 @@ namespace CustomerIssuesManager
                 }
 
                 _ = CaseActionsPanel.LoadForCaseAsync(caseItem);
+                _ = TechnicalDetailsPanel.LoadForCaseAsync(caseItem);
 
                 _editorViewModel.HasUnsavedChanges = false;
                 UpdateCaseActionControlsState();
@@ -2166,6 +2222,9 @@ namespace CustomerIssuesManager
             CaseActionsPanel?.ClearState(
                 "اختر شكوى من القائمة لعرض السجل الزمني للإجراءات",
                 "يمكنك إضافة ومتابعة الإجراءات الزمنية للشكوى المحددة.");
+            TechnicalDetailsPanel?.ClearState(
+                "اختر شكوى من القائمة لعرض بيانات العداد والنقل",
+                "يمكنك تسجيل أعطال العداد وأخطاء القراءة للشكوى المحددة.");
         }
 
         private void UpdateHeaderSlaBadge(Case? caseItem)
@@ -5363,7 +5422,9 @@ namespace CustomerIssuesManager
                             _attachmentsViewModel.FileManager,
                             selectedCase,
                             _serviceProvider.GetService<ISettingsService>(),
-                            lookupManagementService: _lookupManagementService)
+                            lookupManagementService: _lookupManagementService,
+                            meterFaultService: _serviceProvider.GetService<ICaseMeterFaultService>(),
+                            technicalDetailsService: _serviceProvider.GetService<ICaseTechnicalDetailsService>())
                         {
                             Owner = this
                         };
@@ -5419,7 +5480,7 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            if (_editorViewModel.SelectedCase != null && _editorViewModel.HasUnsavedChanges)
+            if (HasAnyUnsavedChanges())
             {
                 e.Cancel = true;
                 _isClosingInProgress = true;
@@ -5446,6 +5507,7 @@ namespace CustomerIssuesManager
                 if (choice == ArabicConfirmResult.Secondary)
                 {
                     _editorViewModel.HasUnsavedChanges = false;
+                    TechnicalDetailsPanel?.DiscardUnsavedChanges();
                     if (!_isNavigatingToDashboard && !_isSwitchingUser)
                     {
                         _shutdownAfterClose = true;
@@ -5546,7 +5608,7 @@ namespace CustomerIssuesManager
         {
             try
             {
-                bool saved = await SaveChangesAsync(refreshAfterSave: false);
+                bool saved = await SaveAllPendingChangesAsync(refreshAfterSave: false);
                 if (saved)
                 {
                     _editorViewModel.HasUnsavedChanges = false;

@@ -46,6 +46,8 @@ public partial class CaseDetailWindow : Window
     private readonly ICurrentUserSession? _currentUserSession;
     private readonly ICaseActionService? _caseActionService;
     private readonly ILookupManagementService? _lookupManagementService;
+    private readonly ICaseMeterFaultService? _meterFaultService;
+    private readonly ICaseTechnicalDetailsService? _technicalDetailsService;
     private readonly TimeProvider _timeProvider;
     private readonly NotificationService _notificationService;
     private readonly List<DraftAttachmentItem> _draftAttachments = new();
@@ -92,7 +94,9 @@ public partial class CaseDetailWindow : Window
         ICurrentUserSession? currentUserSession = null,
         TimeProvider? timeProvider = null,
         ICaseActionService? caseActionService = null,
-        ILookupManagementService? lookupManagementService = null)
+        ILookupManagementService? lookupManagementService = null,
+        ICaseMeterFaultService? meterFaultService = null,
+        ICaseTechnicalDetailsService? technicalDetailsService = null)
         : this(
             caseService,
             employeeService,
@@ -106,7 +110,9 @@ public partial class CaseDetailWindow : Window
             currentUserSession: currentUserSession,
             timeProvider: timeProvider,
             caseActionService: caseActionService,
-            lookupManagementService: lookupManagementService)
+            lookupManagementService: lookupManagementService,
+            meterFaultService: meterFaultService,
+            technicalDetailsService: technicalDetailsService)
     {
     }
 
@@ -123,7 +129,9 @@ public partial class CaseDetailWindow : Window
         ICurrentUserSession? currentUserSession = null,
         TimeProvider? timeProvider = null,
         ICaseActionService? caseActionService = null,
-        ILookupManagementService? lookupManagementService = null)
+        ILookupManagementService? lookupManagementService = null,
+        ICaseMeterFaultService? meterFaultService = null,
+        ICaseTechnicalDetailsService? technicalDetailsService = null)
     {
         if (preloadedResources != null)
         {
@@ -146,6 +154,8 @@ public partial class CaseDetailWindow : Window
         _currentUserSession = currentUserSession ?? appServices?.GetService<ICurrentUserSession>();
         _caseActionService = caseActionService ?? appServices?.GetService<ICaseActionService>();
         _lookupManagementService = lookupManagementService ?? appServices?.GetService<ILookupManagementService>();
+        _meterFaultService = meterFaultService ?? appServices?.GetService<ICaseMeterFaultService>();
+        _technicalDetailsService = technicalDetailsService ?? appServices?.GetService<ICaseTechnicalDetailsService>();
         _timeProvider = timeProvider ?? appServices?.GetService<TimeProvider>() ?? TimeProvider.System;
         _notificationService = new NotificationService(this);
 
@@ -188,6 +198,18 @@ public partial class CaseDetailWindow : Window
                 await ReloadSavedChildCollectionsAsync();
             };
         }
+
+        TechnicalDetailsPanel.Initialize(
+            _meterFaultService,
+            _technicalDetailsService,
+            _lookupManagementService,
+            _currentUserSession,
+            _timeProvider);
+        TechnicalDetailsPanel.TechnicalDetailsChanged += async (_, _) =>
+        {
+            HasChildChanges = true;
+            await ReloadSavedChildCollectionsAsync();
+        };
     }
 
     private void CaseDetailWindow_Closed(object? sender, EventArgs e)
@@ -292,6 +314,9 @@ public partial class CaseDetailWindow : Window
         Close();
     }
 
+    private bool HasAnyUnsavedChanges() =>
+        _hasUnsavedChanges || (TechnicalDetailsPanel?.HasUnsavedChanges == true);
+
     private void CaseDetailWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         if (_isSaving)
@@ -300,7 +325,7 @@ public partial class CaseDetailWindow : Window
             return;
         }
 
-        if (_bypassCloseGuard || !_hasUnsavedChanges)
+        if (_bypassCloseGuard || !HasAnyUnsavedChanges())
         {
             return;
         }
@@ -326,6 +351,7 @@ public partial class CaseDetailWindow : Window
         else if (choice == ArabicConfirmResult.Secondary)
         {
             _hasUnsavedChanges = false;
+            TechnicalDetailsPanel?.DiscardUnsavedChanges();
             _bypassCloseGuard = true;
             CloseSafely(CreatedCases.Count > 0 || HasChildChanges ? true : false);
         }
@@ -333,8 +359,29 @@ public partial class CaseDetailWindow : Window
 
     private async Task SaveAndCloseFromClosingGuardAsync()
     {
-        bool saved = await SaveCaseAsync(openNewAfterSave: false);
-        if (saved && IsLoaded)
+        if (_hasUnsavedChanges)
+        {
+            bool saved = await SaveCaseAsync(openNewAfterSave: false);
+            if (!saved)
+            {
+                return;
+            }
+        }
+
+        if (TechnicalDetailsPanel?.HasUnsavedChanges == true)
+        {
+            bool savedTech = await TechnicalDetailsPanel.TrySavePendingChangesAsync();
+            if (!savedTech)
+            {
+                if (DetailTabControl != null && TechnicalDetailsTabItem != null)
+                {
+                    DetailTabControl.SelectedItem = TechnicalDetailsTabItem;
+                }
+                return;
+            }
+        }
+
+        if (IsLoaded)
         {
             _hasUnsavedChanges = false;
             _bypassCloseGuard = true;
@@ -869,6 +916,7 @@ public partial class CaseDetailWindow : Window
         BindSavedChildCollections(_currentCase);
         _ = LoadRelatedCasesForCurrentAsync(_currentCase);
         _ = CaseActionsPanel.LoadForCaseAsync(_currentCase);
+        _ = TechnicalDetailsPanel.LoadForCaseAsync(_currentCase);
     }
 
     private void UpdateSlaHeaderBadge(Case? caseEntity)
@@ -948,6 +996,9 @@ public partial class CaseDetailWindow : Window
         CaseActionsPanel?.ClearState(
             "احفظ الشكوى أولاً لإضافة إجراءات زمنية",
             "يمكنك تسجيل الإجراءات الزمنية للشكوى فور حفظها.");
+        TechnicalDetailsPanel?.ClearState(
+            "احفظ الشكوى أولاً لإضافة بيانات العداد أو النقل",
+            "يمكنك تسجيل أعطال العداد وأخطاء القراءة فور حفظ الشكوى.");
         _originalSubscriberNumber = null;
         _originalPhone = null;
         _originalReceivedDate = null;
@@ -1409,7 +1460,7 @@ public partial class CaseDetailWindow : Window
         }
 
         // Honor Dirty Flag / Unsaved-Changes Guard before navigating to a related complaint
-        if (_hasUnsavedChanges)
+        if (HasAnyUnsavedChanges())
         {
             var choice = ArabicConfirmDialog.ShowThreeChoice(
                 this,
@@ -1427,14 +1478,31 @@ public partial class CaseDetailWindow : Window
                 return;
             }
 
-            if (choice == ArabicConfirmResult.Primary)
+            if (choice == ArabicConfirmResult.Secondary)
             {
-                bool saved = await SaveCaseAsync(openNewAfterSave: false);
-                if (!saved)
-                {
-                    return;
-                }
                 _hasUnsavedChanges = false;
+                TechnicalDetailsPanel?.DiscardUnsavedChanges();
+            }
+            else if (choice == ArabicConfirmResult.Primary)
+            {
+                if (_hasUnsavedChanges)
+                {
+                    bool saved = await SaveCaseAsync(openNewAfterSave: false);
+                    if (!saved)
+                    {
+                        return;
+                    }
+                    _hasUnsavedChanges = false;
+                }
+
+                if (TechnicalDetailsPanel?.HasUnsavedChanges == true)
+                {
+                    bool savedTech = await TechnicalDetailsPanel.TrySavePendingChangesAsync();
+                    if (!savedTech)
+                    {
+                        return;
+                    }
+                }
             }
         }
 
@@ -1459,7 +1527,9 @@ public partial class CaseDetailWindow : Window
                 _currentUserSession,
                 _timeProvider,
                 _caseActionService,
-                _lookupManagementService)
+                _lookupManagementService,
+                _meterFaultService,
+                _technicalDetailsService)
             {
                 Owner = this
             };
@@ -2548,6 +2618,11 @@ public partial class CaseDetailWindow : Window
                     _isLoading = prevLoading;
                 }
             });
+
+            if (TechnicalDetailsPanel != null)
+            {
+                await TechnicalDetailsPanel.RefreshLookupsAsync();
+            }
         }
         catch (Exception ex)
         {
@@ -3232,6 +3307,7 @@ public partial class CaseDetailWindow : Window
                 if (isNewCase)
                 {
                     await CaseActionsPanel.LoadForCaseAsync(_currentCase);
+                    await TechnicalDetailsPanel.LoadForCaseAsync(_currentCase);
                 }
                 else
                 {

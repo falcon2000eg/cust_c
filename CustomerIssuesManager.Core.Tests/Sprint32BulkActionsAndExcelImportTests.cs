@@ -984,7 +984,7 @@ public sealed class Sprint32BulkActionsAndExcelImportTests : IDisposable
         var factory = new TestDbContextFactory(dbPath);
         using (var ctx = factory.CreateDbContext())
         {
-            Assert.Equal(20, ctx.Database.GetMigrations().Count());
+            Assert.Equal(21, ctx.Database.GetMigrations().Count());
             ctx.Database.Migrate();
             Assert.False(ctx.Database.HasPendingModelChanges());
         }

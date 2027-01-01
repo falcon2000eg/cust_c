@@ -23,6 +23,8 @@ public class AppDbContext : DbContext
     public DbSet<Correspondence> Correspondences { get; set; }
     public DbSet<Attachment> Attachments { get; set; }
     public DbSet<CaseAction> CaseActions { get; set; }
+    public DbSet<CaseMeterFault> CaseMeterFaults { get; set; }
+    public DbSet<CaseMeterReadingError> CaseMeterReadingErrors { get; set; }
     public DbSet<AuditLog> AuditLogs { get; set; }
     public DbSet<SequenceCounter> SequenceCounters { get; set; }
 
@@ -204,6 +206,56 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<CaseAction>()
             .HasIndex(ca => ca.PerformedByEmployeeId);
+
+        // --- أعطال العداد (1:N) وخطأ القراءة (1:0..1) (v2.0 - Sprint 36) ---
+        modelBuilder.Entity<CaseMeterFault>(entity =>
+        {
+            entity.Property(f => f.Notes)
+                .HasMaxLength(CaseMeterFault.MaxNotesLength);
+
+            entity.Property(f => f.IsDeleted)
+                .IsRequired()
+                .HasDefaultValue(false);
+
+            entity.HasOne(f => f.Case)
+                .WithMany(c => c.MeterFaults)
+                .HasForeignKey(f => f.CaseId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(f => f.FaultType)
+                .WithMany(ft => ft.CaseMeterFaults)
+                .HasForeignKey(f => f.FaultTypeId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasQueryFilter(f => !f.IsDeleted && !f.Case!.IsDeleted);
+
+            entity.HasIndex(f => new { f.CaseId, f.IsDeleted, f.FaultStartDate });
+            entity.HasIndex(f => f.FaultTypeId);
+
+            // قيد فريد جزئي على مستوى قاعدة البيانات يمنع وجود أكثر من عطل مستمر نشط واحد لكل شكوى
+            entity.HasIndex(f => f.CaseId)
+                .IsUnique()
+                .HasFilter("\"IsDeleted\" = 0 AND \"MeterReturnDate\" IS NULL");
+        });
+
+        modelBuilder.Entity<CaseMeterReadingError>(entity =>
+        {
+            entity.Property(e => e.CausedBy)
+                .HasMaxLength(CaseMeterReadingError.MaxCausedByLength);
+
+            entity.Property(e => e.ConsumptionDifferenceHandling)
+                .HasMaxLength(CaseMeterReadingError.MaxHandlingLength);
+
+            entity.HasOne(e => e.Case)
+                .WithOne(c => c.MeterReadingError)
+                .HasForeignKey<CaseMeterReadingError>(e => e.CaseId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasQueryFilter(e => !e.Case!.IsDeleted);
+
+            entity.HasIndex(e => e.CaseId)
+                .IsUnique();
+        });
 
         modelBuilder.Entity<SequenceCounter>()
             .HasKey(sc => sc.SequenceKey);

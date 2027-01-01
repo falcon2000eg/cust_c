@@ -350,6 +350,101 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.ToTable("CaseActions");
                 });
 
+            modelBuilder.Entity("CustomerIssuesManager.Core.Models.CaseMeterFault", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("BillingPeriodFrom")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("BillingPeriodTo")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("CaseId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("FaultStartDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("FaultTypeId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTime?>("MeterReturnDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ModifiedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CaseId")
+                        .IsUnique()
+                        .HasFilter("\"IsDeleted\" = 0 AND \"MeterReturnDate\" IS NULL");
+
+                    b.HasIndex("FaultTypeId");
+
+                    b.HasIndex("CaseId", "IsDeleted", "FaultStartDate");
+
+                    b.ToTable("CaseMeterFaults");
+                });
+
+            modelBuilder.Entity("CustomerIssuesManager.Core.Models.CaseMeterReadingError", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("CaseId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CausedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ConsumptionDifferenceHandling")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("CorrectReading")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CorrectReadingDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ErrorStartDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ModifiedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("WrongReading")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CaseId")
+                        .IsUnique();
+
+                    b.ToTable("CaseMeterReadingErrors");
+                });
+
             modelBuilder.Entity("CustomerIssuesManager.Core.Models.Correspondence", b =>
                 {
                     b.Property<int>("Id")
@@ -936,6 +1031,36 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Navigation("PerformedBy");
                 });
 
+            modelBuilder.Entity("CustomerIssuesManager.Core.Models.CaseMeterFault", b =>
+                {
+                    b.HasOne("CustomerIssuesManager.Core.Models.Case", "Case")
+                        .WithMany("MeterFaults")
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CustomerIssuesManager.Core.Models.MeterFaultType", "FaultType")
+                        .WithMany("CaseMeterFaults")
+                        .HasForeignKey("FaultTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Case");
+
+                    b.Navigation("FaultType");
+                });
+
+            modelBuilder.Entity("CustomerIssuesManager.Core.Models.CaseMeterReadingError", b =>
+                {
+                    b.HasOne("CustomerIssuesManager.Core.Models.Case", "Case")
+                        .WithOne("MeterReadingError")
+                        .HasForeignKey("CustomerIssuesManager.Core.Models.CaseMeterReadingError", "CaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Case");
+                });
+
             modelBuilder.Entity("CustomerIssuesManager.Core.Models.Correspondence", b =>
                 {
                     b.HasOne("CustomerIssuesManager.Core.Models.Case", "Case")
@@ -993,6 +1118,10 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Navigation("CaseActions");
 
                     b.Navigation("Correspondences");
+
+                    b.Navigation("MeterFaults");
+
+                    b.Navigation("MeterReadingError");
                 });
 
             modelBuilder.Entity("CustomerIssuesManager.Core.Models.Customer", b =>
@@ -1025,6 +1154,11 @@ namespace CustomerIssuesManager.Core.Migrations
             modelBuilder.Entity("CustomerIssuesManager.Core.Models.MeterCode", b =>
                 {
                     b.Navigation("Cases");
+                });
+
+            modelBuilder.Entity("CustomerIssuesManager.Core.Models.MeterFaultType", b =>
+                {
+                    b.Navigation("CaseMeterFaults");
                 });
 #pragma warning restore 612, 618
         }

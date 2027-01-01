@@ -942,7 +942,17 @@ namespace CustomerIssuesManager
                 var fileManagerService = _serviceProvider.GetRequiredService<IFileManagerService>();
                 var settingsService = _serviceProvider.GetService<ISettingsService>();
                 var lookupService = _serviceProvider.GetService<ILookupManagementService>();
-                var detailWindow = new CaseDetailWindow(_caseService, employeeService, fileManagerService, fullCase, settingsService, lookupManagementService: lookupService)
+                var meterFaultService = _serviceProvider.GetService<ICaseMeterFaultService>();
+                var technicalDetailsService = _serviceProvider.GetService<ICaseTechnicalDetailsService>();
+                var detailWindow = new CaseDetailWindow(
+                    _caseService,
+                    employeeService,
+                    fileManagerService,
+                    fullCase,
+                    settingsService,
+                    lookupManagementService: lookupService,
+                    meterFaultService: meterFaultService,
+                    technicalDetailsService: technicalDetailsService)
                 {
                     Owner = this
                 };
@@ -1297,7 +1307,17 @@ namespace CustomerIssuesManager
                 var fileManagerService = _serviceProvider.GetRequiredService<IFileManagerService>();
                 var settingsService = _serviceProvider.GetService<ISettingsService>();
                 var lookupService = _serviceProvider.GetService<ILookupManagementService>();
-                var detailWindow = new CaseDetailWindow(_caseService, employeeService, fileManagerService, fullCase, settingsService, lookupManagementService: lookupService)
+                var meterFaultService = _serviceProvider.GetService<ICaseMeterFaultService>();
+                var technicalDetailsService = _serviceProvider.GetService<ICaseTechnicalDetailsService>();
+                var detailWindow = new CaseDetailWindow(
+                    _caseService,
+                    employeeService,
+                    fileManagerService,
+                    fullCase,
+                    settingsService,
+                    lookupManagementService: lookupService,
+                    meterFaultService: meterFaultService,
+                    technicalDetailsService: technicalDetailsService)
                 {
                     Owner = this
                 };

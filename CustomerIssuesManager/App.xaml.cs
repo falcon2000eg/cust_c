@@ -259,6 +259,18 @@ public partial class App : WpfApplication
                 provider.GetRequiredService<ICurrentUserSession>(),
                 provider.GetService<ILoggingService>(),
                 provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<ICaseMeterFaultService>(provider =>
+            new CaseMeterFaultService(
+                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+                provider.GetRequiredService<ICurrentUserSession>(),
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetService<ILoggingService>()));
+        services.AddSingleton<ICaseTechnicalDetailsService>(provider =>
+            new CaseTechnicalDetailsService(
+                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+                provider.GetRequiredService<ICurrentUserSession>(),
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetService<ILoggingService>()));
 
         // Register MainWindow ViewModels & Coordinators (single unambiguous public constructors)
         services.AddTransient<CaseListFilterViewModel>();

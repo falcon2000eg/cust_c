@@ -33,6 +33,12 @@ internal static class CaseDatabaseLocks
     public static ConcurrentDictionary<string, SemaphoreSlim> LookupOperationLocks { get; } =
         new(StringComparer.OrdinalIgnoreCase);
 
+    public static ConcurrentDictionary<string, SemaphoreSlim> MeterFaultOperationLocks { get; } =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    public static ConcurrentDictionary<string, SemaphoreSlim> TechnicalDetailsOperationLocks { get; } =
+        new(StringComparer.OrdinalIgnoreCase);
+
     public static string GetDatabaseLockKey(AppDbContext context)
     {
         var connectionString = context.Database.GetConnectionString();
