@@ -267,3 +267,45 @@
    - نسخة مشتقة حتمية تحتوي على **20,000 شكوى** و**40,000 مراسلة** لتشغيل اختبارات سبرينت `30C` (بارد ودافئ) ومقارنة الأرقام قبل/بعد كل تحسين.
 4. **بروتوكول التنفيذ الصارم:**
    - قبل أي اختبار ترحيل أو استعادة، تُنسخ `test-baseline` إلى مجلد مؤقت معزول، وتُسجَّل عدادات الصفوف المرجعية (`Cases`، `Customers`، `Correspondences`، `Attachments`، `Employees`، `IssueCategories`، `AuditLogs`، `SequenceCounters`) قبل الترحيل وبعده، مع فحص `PRAGMA integrity_check == "ok"`.
+---
+
+## تحديث حالة التنفيذ وبوابات التحقق (حتى 2027-01-01)
+
+**خط الأساس الحالي على `main`:**
+- **الحزمة التقنية:** `.NET 10` LTS (`net10.0-windows`) · WPF · SQLite · **EF Core 10** (`10.0.16`) · **Apache-2.0** + `NOTICE`
+- **البناء والاختبارات (`T20`):** `dotnet build -c Release --no-incremental` (**0 أخطاء / 0 تحذيرات**) · `dotnet test -c Release --no-build` (**`427 / 427` ناجح** مرتين متتاليتين دون لمس `%LocalAppData%\CustomerIssuesManager`)
+- **ترحيلات قاعدة البيانات (`T19`):** **`19` Migration** مستقرة (`0` `PendingModelChangesWarning`، أحدثها `20261231203156_AddCaseActionsAndCategorySla`)
+- **أحدث إصدار منشور على GitHub:** `v1.0.1` (جاهز حالياً لتحديث دليل المستخدم وتغليف إصدار **`v1.3.0`**)
+
+### أولاً: حالة المراحل (القسم 3)
+
+| المرحلة | النطاق / السبرينتات | الحالة | خط الأساس المحقّق على `main` |
+| :--- | :--- | :---: | :--- |
+| **المرحلة 0** | الحوكمة، `ADR-01`–`ADR-07`، ترخيص Apache-2.0 + `NOTICE`، وحماية `packaging/installer.iss` (`UTF-8 BOM + CRLF`) | ✅ مكتملة | مدمجة على `main` |
+| **المرحلة 1 (`v1.0.1`)** | `28A` (أمان النسخ الاحتياطي وقفل الدخول `#17`) · `28B` (توحيد «شكوى» والواجهة) · `28C` (التغليف والنشر) | ✅ مكتملة ومنشورة | `v1.0.1` (`361/361` اختبار، `17` Migration) |
+| **المرحلة 2** | دليل المستخدم العربي النصي (`docs/user-guide.md`/`.docx`/`.pdf` — 11 صفحة) + تحديث `README.md` | ✅ مكتملة | مدمجة (`docs/user-guide-v1.0.1`) — يُحدّث لـ `v1.3.0` قبل النشر |
+| **المرحلة 3 (`v1.1`)** | `29A` + DI Hotfix (توحيد `CaseStatuses`، عزل `Core` عن WPF، تفكيك `CaseService`) · `29B` (تفكيك `MainWindow`، `AppTheme` Typography & `StreamGeometry`، `docs/architecture.md`) | ✅ مكتملة | مدمجة على `main` (صفر تغيير سلوكي) |
+| **المرحلة 4 (`v1.2`)** | `30A` (Word/Excel/قوالب/Dossier ZIP) · `30B` (مرفقات 25MB/حافظة/ملخص/شكاوى مرتبطة/صيانة وحزمة دعم) · `30C` (Benchmark `20k` + Migration `#18` + `CaseListItem` + Streaming Excel + تسريع الإقلاع) | ✅ مكتملة | مدمجة على `main` (`404/404` اختبار، `18` Migration، تقرير `docs/performance-benchmark-30c.md`) |
+| **المرحلة 5 (`v1.3`)** | `31` (`CaseAction Timeline` + `SLA` للتصنيفات `#19` + `MyWorkWindow`) · `32` (العمليات الجماعية للمدير + استيراد Excel المنضبط مع `pre_import_*.db`) · `33` (التقارير الإدارية الشهرية Word/Excel المطابقة للوحة التحكم) | ✅ مكتملة | مدمجة على `main` (**`427/427` اختبار، `19` Migration**) |
+| **إغلاق الإصدار (`v1.3.0`)** | تحديث دليل المستخدم لـ `v1.3.0` + تغليف `release/v1.3.0-packaging` (`Setup.exe` / `portable.zip` / `SHA256SUMS.txt`) + بوابة الترقية الموضعية فوق `v1.0.0`/`v1.0.1` | ⏳ التالي مباشرة | بانتظار التنفيذ قبل وسم `v1.3.0` |
+| **توسعات اختيارية (`v1.4+`)** | توسعات قطاع الغاز الاختيارية (سبب الإغلاق الإلزامي، سجل قراءات العداد، مستندات التصنيف) — *التوزيع الجغرافي للـ 7 مجموعات مؤجل دائماً* | 🗂️ مؤجلة اختيارياً | تُنفذ فقط إذا ظهرت حاجة تشغيلية فعلية |
+
+---
+
+### ثانياً: حالة بوابات التحقق `T19–T31` (القسم 4)
+
+| البوابة | الوصف المختصر | الحالة | الدليل والاختبارات المعتمدة |
+| :---: | :--- | :---: | :--- |
+| **`T19`** | سلامة المخطط والترحيلات (EF Core 10) وعزل `Core` عن WPF | ✅ **PASS** | `19` Migration غير معدّلة تاريخياً، `0` `PendingModelChangesWarning`، ترقيات معزولة حقيقية `#17→#18` و`#18→#19` مع نسخة احتياطية إلزامية و`PRAGMA integrity_check == "ok"` وحذف `Cascade` آمن، و`Core` خالٍ 100% من WPF |
+| **`T20`** | بوابة البناء النظيف والاختبارات المتتالية والتحقق الحقيقي من الـ DI | ✅ **PASS** | `Release --no-incremental`: `0` أخطاء / `0` تحذيرات؛ `427/427` ناجح مرتين متتاليتين؛ `%LocalAppData%\CustomerIssuesManager` غير ممسوس؛ اختبار `App.ConfigureServices` (`ValidateScopes + ValidateOnBuild`) ومُنشئ `public` وحيد ناجح |
+| **`T21`** | سلامة إعادة الهيكلة وتوحيد الحالات والواجهات (`29A` / `29B`) | ✅ **PASS** | `CaseStatuses`، تفكيك `CaseService` إلى 5 خدمات و`MainWindow` إلى 5 ViewModels/Coordinators و3 `UserControl`s، توحيد `AppTheme.xaml` واختبارات STA |
+| **`T22`** | التطابق السلوكي الكامل (`Behavioral Parity`) وعدم كسر الميزات القائمة | ✅ **PASS** | تطابق 100% عبر القوائم الخفيفة والبحث والتقارير والـ PDF والطباعة وسلة المحذوفات وسجل التدقيق وقواعد `28B` للألفاظ والألوان |
+| **`T23`** | صادرات Word (`.docx`) العربية RTL | ✅ **PASS** | `WordExportService` + `WordRtlDocumentBuilder` (مع إصلاح ترتيب عناصر OOXML في `33`) تجتاز **`OpenXmlValidator` بـ `0` أخطاء** |
+| **`T24`** | قوالب Word (`.docx`) القابلة للتعديل وملف الشكوى الكامل (`Dossier ZIP`) | ✅ **PASS** | `WordTemplateService` + `GenerateWordLetterDialog` (3 قوالب افتراضية، استبدال split-run، حفظ كمراسلة/مرفق) + `CaseDossierExportService` الذري (`30A`) |
+| **`T25`** | تصدير Excel KPI والحماية ضد `Formula-Injection` | ✅ **PASS** | `ExportCasesWorkbookWithKpiAsync` + `StreamingExcelExporter` فوق 10 آلاف صف (`OpenXmlValidator = 0` + `ClosedXML`) وحماية المحفزات الستة (`=`, `+`, `-`, `@`, `\t`, `\r`) |
+| **`T26`** | تحسينات المرفقات اليومية والحافظة ونسخ الملخص والشكاوى المرتبطة | ✅ **PASS** | سحب وإفلات، لصق `Ctrl+V`، تحذير وضغط `25 MB` بدون قفل ملفات، نسخ دفعي ذري بـ `.tmp`، `ComplaintSummaryFormatter`، و`RelatedCasesPanel` مع احترام Dirty Flag (`30B`) |
+| **`T27`** | صيانة القاعدة وفحص سلامة المرفقات وحزمة الدعم المعقّمة | ✅ **PASS** | `AttachmentsHealthService` (عزل غير هدام `Archived_Orphaned_*`)، `WAL Checkpoint`/`VACUUM`/`PRAGMA optimize`، و`SupportBundleService` بقائمة سماح صارمة خالية من `.db` وPII (`30B`) |
+| **`T28`** | القياس المرجعي للأداء والتحسين المقاس (`ADR-07`) | ✅ **PASS** | موثّق Cold/Warm في `docs/performance-benchmark-30c.md` على `test-baseline-20k` (القائمة `2.8×`، بحث 40k مراسلة `3.3×` وذاكرة `-99.3%`، Excel 20k `5.3×–7.1×` وذاكرة `-89.7%`، الإقلاع `12.7×`) |
+| **`T29`** | السجل الزمني `CaseAction Timeline` و`SLA` للتصنيفات و«المطلوب مني» | ✅ **PASS** | ترحيل `#19` مع حفظ `Case.ActionsTaken` حرفياً، `CaseSlaHelper` الحتمي بـ `TimeProvider`، شارات `Border`، `MyWorkWindow`، واختبارات STA و`Sprint31TimelineSlaAndMyWorkTests` (`31`) |
+| **`T30`** | العمليات الجماعية للمدير والاستيراد المنضبط من Excel | ✅ **PASS** | صلاحية `Admin` في `Core` والواجهة، 5 عمليات جماعية ذرية بـ `AuditLogs`، قالب Excel ومعاينة آمنة للملف المفتوح، كشف التكرار، نسخة `pre_import_*.db` إلزامية، واختبارات STA لإنشاء `ExcelImportWindow`/`AllCasesWindow` (`32`) |
+| **`T31`** | التقارير الإدارية الشهرية (`33`) + تغليف وترقية الإصدار (`v1.3.0`) | 🟡 **جزئي** | **التقارير الشهرية (`33`): ✅ PASS** (تطابق 1:1 مع لوحة التحكم، Word بـ `OpenXmlValidator = 0`، Excel من 4 أوراق + حماية `Formula-Injection`، واختبار STA لـ `MonthlyReportDialog`). **تغليف وترقية `v1.3.0`: ⏳ PENDING** (بناء الحزم + الترقية الموضعية فوق `v1.0.0`/`v1.0.1` في الوضعين Standard وPortable). |
