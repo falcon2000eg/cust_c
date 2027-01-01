@@ -1056,6 +1056,27 @@ namespace CustomerIssuesManager
             }
         }
 
+        private void OpenMonthlyReport_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var reportDialog = _serviceProvider.GetRequiredService<MonthlyReportDialog>();
+                reportDialog.Owner = this;
+                reportDialog.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                _serviceProvider.GetService<ILoggingService>()?.LogError("Failed to open MonthlyReportDialog from DashboardWindow", ex);
+                var detail = ex.InnerException != null && !string.Equals(ex.InnerException.Message, ex.Message, StringComparison.Ordinal)
+                    ? $"{ex.Message}\n{ex.InnerException.Message}"
+                    : ex.Message;
+                _notificationService?.ShowError(
+                    "فشل في فتح نافذة التقرير الإداري الشهري",
+                    detail,
+                    "حاول مرة أخرى أو راجع سجل النظام");
+            }
+        }
+
         private async void OpenExcelImport_Click(object sender, RoutedEventArgs e)
         {
             if (!EnsureAdminOrShowDenied())

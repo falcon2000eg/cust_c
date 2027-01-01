@@ -225,7 +225,13 @@ public static class AuditLogDiffHelper
         ["SkippedErrorCount"] = "عدد الصفوف المرفوضة لأخطاء",
         ["SkippedExampleCount"] = "عدد صفوف المثال المتجاهلة",
         ["IncludeDuplicates"] = "تضمين الصفوف المكررة",
-        ["TargetValue"] = "القيمة المستهدفة"
+        ["TargetValue"] = "القيمة المستهدفة",
+
+        // Monthly Management Reports fields (Sprint 33)
+        ["ReportYear"] = "سنة التقرير",
+        ["ReportMonth"] = "شهر التقرير",
+        ["ReportPeriod"] = "فترة التقرير",
+        ["MonthlyCasesCount"] = "عدد شكاوى الشهر"
     };
 
     private static readonly Dictionary<string, string> ActionTypeArabicLabels = new(StringComparer.OrdinalIgnoreCase)

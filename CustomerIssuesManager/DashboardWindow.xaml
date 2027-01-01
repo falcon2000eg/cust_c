@@ -264,6 +264,17 @@
                     </StackPanel>
 
                     <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button x:Name="OpenMonthlyReportButton"
+                                Click="OpenMonthlyReport_Click"
+                                Style="{StaticResource AccentButtonStyle}"
+                                AutomationProperties.Name="التقرير الإداري الشهري"
+                                ToolTip="إعداد وتصدير التقرير الإداري الشهري للشكاوى بصيغتي Word وExcel مطابقاً لمؤشرات لوحة التحكم"
+                                Margin="0,2,8,2">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconMonthlyReportGeometry}" Margin="0,0,6,0"/>
+                                <TextBlock Text="التقرير الشهري" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="ExportManagementSummaryWordButton"
                                 Click="ExportManagementSummaryWord_Click"
                                 Style="{StaticResource PrimaryButtonStyle}"
