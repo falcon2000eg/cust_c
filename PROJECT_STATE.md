@@ -4,14 +4,13 @@
 **Workspace:** `C:\Projects\cust_c` (Read-only legacy reference: `C:\Projects\cust_test5` — protected, never modify)  
 **Target Stack:** `.NET 10` LTS (`net10.0-windows`) · WPF (C#) · SQLite · **EF Core 10** (`10.0.16`)  
 **License:** **Apache-2.0** (`LICENSE` + bundled `NOTICE`, including `DocumentFormat.OpenXml 3.1.1` MIT)  
-**Immutable Historical Tag:** **`v1.0.0`** (`d46dfdd`, 328 tests, 16 migrations)  
-**Latest Published GitHub Release:** **`v1.0.1`** (361 tests, 17 migrations)  
-**Current `main` Baseline (Phases 0–5 Completed — Ready for `v1.3.0` Docs Refresh & Release Packaging):**
+**Immutable Historical Tags:** **`v1.0.0`** (`d46dfdd`, 328 tests, 16 migrations) · **`v1.0.1`** (361 tests, 17 migrations)  
+**Latest Published GitHub Release:** **`v1.3.0`** (Latest — published 2027-01-01; `Setup.exe`, `portable.zip`, `UserGuide-v1.3.0.pdf`, `SHA256SUMS.txt`)  
+**Current `main` Baseline (Phases 0–5 & `v1.3.0` Release Completed):**
 - `dotnet build CustomerIssuesManager.sln -c Release --no-incremental`: **0 warnings, 0 errors**
-- `dotnet test CustomerIssuesManager.sln -c Release --no-build`: **`427 / 427` passing** (verified twice consecutively, `%LocalAppData%\CustomerIssuesManager` untouched)
+- `dotnet test CustomerIssuesManager.sln -c Release --no-build`: **`433 / 433` passing** (verified twice consecutively, `%LocalAppData%\CustomerIssuesManager` untouched)
 - **Opt-in `T28` 20k Benchmark:** `CUST_C_RUN_BENCHMARKS=1` + `--filter "Category=Benchmark"` verified Cold & Warm on `test-baseline-20k` (20,000 complaints / 40,000 correspondences; full report in `docs/performance-benchmark-30c.md`)
 - **EF Core 10 Migrations:** **`19`** (latest: `20261231203156_AddCaseActionsAndCategorySla`, 0 `PendingModelChangesWarning`)
-
 ---
 
 ## 1. Completed Milestones (Merged on `main`)
@@ -80,6 +79,12 @@
   - Added `IMonthlyManagementReportService` / `MonthlyManagementReportService` reconciled 1:1 with `CaseStatisticsService` Dashboard KPIs (`ReceivedDate ?? CreatedDate`, MoM deltas, monthly resolution rate & avg days, `CaseActions` count, Category & SLA compliance, Employee performance, Correspondences & Aging summaries, active Urgent/Overdue focus list, and 0-case empty-month safety).
   - Added editable RTL Word (`.docx`) export via `WordRtlDocumentBuilder` — fixing OOXML element ordering (`BiDi`, `BiDiVisual`, `TableGrid`, `TableBorders`, `TableCellMarginDefault`) so all generated `.docx` documents pass **`OpenXmlValidator` with 0 schema errors** — and 4-sheet RTL Excel (`.xlsx`) export (`الملخص التنفيذي`, `التصنيفات وSLA`, `أداء الموظفين`, `شكاوى الشهر`) with live canonical English formulas (0 errors on populated & empty months) and 6-trigger OWASP Formula-Injection protection across all 4 sheets.
   - Built `MonthlyReportDialog` (Year/Month pickers, «الشهر الحالي» / «الشهر السابق» presets, async live KPI preview with stale-request cancellation, Word / Excel / Word+Excel export via `ExportProgressDialog` & `OpenFolderDialog`, locked-file `IOException` handling, «فتح مجلد التصدير»), accessible from `DashboardWindow` and `MainWindow` for all authenticated users, verified via STA instantiation & real DI tests (**427/427**).
+### Release Closure — `v1.3.0` Docs Refresh & Official GitHub Release
+- **`docs/user-guide-v1.3.0`:** Parameterized `scripts/build-user-guide.ps1` (`-Version`) and `scripts/postprocess_docx_rtl.py` (`--version`, plus `<w:keepNext/>` on table headers), refreshed `docs/user-guide.md` and `README.md` for all `v1.1`–`v1.3` features, regenerated the 16-page text-only Arabic `docs/CustomerIssuesManager-UserGuide-v1.3.0.docx` & `.pdf`, and retired the superseded `v1.0.1` binaries.
+- **`release/v1.3.0-packaging` (Gate `T31` Closed — Published on GitHub Releases as `v1.3.0`):**
+  - Bumped version metadata (`1.3.0` / `1.3.0.0`) across both `.csproj` files, `app.manifest`, `packaging/installer.iss` (byte-verified **UTF-8 BOM + `CRLF`**), and `packaging/build-release.ps1` (hashing all 3 downloadable assets in `SHA256SUMS.txt`), and refreshed `CHANGELOG.md` & `RELEASE_GUIDE.md`.
+  - Added `Sprint33ReleaseV130PackagingTests.cs` (+6 tests → **`433 / 433`**) verifying isolated automated in-place upgrades from both `v1.0.0` (#16 → #19) and `v1.0.1` (#17 → #19) with mandatory `pre_migration_*.db`, Migration #18 `NormalizedSearchText` backfill, Migration #19 `CaseActions`/`SlaTargetDays`, and verbatim `Case.ActionsTaken`.
+  - Completed manual Windows smoke verification of `Setup.exe` (`55.88 MB`), `portable.zip` (`77.58 MB`), and `UserGuide-v1.3.0.pdf`, then tagged and published **`v1.3.0`** as Latest on GitHub Releases.
 
 ---
 
@@ -94,15 +99,10 @@
 
 ---
 
-## 3. Next Planned Work (Per `MASTER_IMPROVEMENT_PLAN.md`)
+## 3. Next Planned Work (Post-`v1.3.0` — Optional Backlog)
 
-### Immediate Milestone 1 — Arabic User Guide & Docs Refresh (`docs/user-guide-v1.3.0`)
-- Refresh `docs/user-guide.md`, regenerate `docs/CustomerIssuesManager-UserGuide-v1.3.0.docx` & `.pdf` (via `scripts/build-user-guide.ps1` + `scripts/postprocess_docx_rtl.py`), and update `README.md` to cover all `v1.1`–`v1.3` features (Word/Excel reports & templates, Complaint Dossier ZIP, clipboard/25 MB attachment workflow, Related Complaints, Settings Maintenance & Support Bundle, CaseAction Timeline, per-category SLA, «المطلوب مني», Admin Bulk Actions, Controlled Excel Import, and Monthly Management Reports).
+All planned Phases 0–5 and verification gates (`T1`–`T31`) of `MASTER_IMPROVEMENT_PLAN.md` are **100% completed and shipped in `v1.3.0`**.
 
-### Immediate Milestone 2 — `v1.3.0` Release Packaging & In-Place Upgrade Gate (`release/v1.3.0-packaging`)
-- Bump app/installer metadata to **`1.3.0`**, update `CHANGELOG.md` and `RELEASE_GUIDE.md` if needed, and ensure packaging tests reflect `1.3.0` & 19 migrations.
-- Run `packaging/build-release.ps1` to generate `CustomerIssuesManager-v1.3.0-win-x64-Setup.exe`, `CustomerIssuesManager-v1.3.0-win-x64-portable.zip`, and `SHA256SUMS.txt` (`T31`).
-- Execute the critical **In-Place Upgrade Gate** over `v1.0.0` / `v1.0.1` (Standard & Portable modes) verifying automatic pre-migration backup, EF Core 10 Migrations #18 (`NormalizedSearchText` backfill) & #19 (`CaseActions` + `SlaTargetDays`), exact row counts, and clean Windows desktop smoke test before tagging and publishing **`v1.3.0`** on GitHub Releases.
-
-### Optional Future Backlog (`v1.4+` — Only If Operationally Needed)
-- Optional gas-utility extensions (EF Core Migration #20): mandatory closing reason (`ClosingReason` for newly closed complaints while keeping historical closed rows readable), meter reading history table, and non-blocking per-category required documents checklist. *(Geographic parsing of the 7 `SubscriberNumber` groups remains permanently deferred unless officially documented.)*
+- **Maintenance & Field Feedback (`v1.3.x`):** Address any real-world operational feedback or hotfixes on top of the `v1.3.0` baseline (`433/433` tests, `19` migrations).
+- **Optional Future Backlog (`v1.4+` — Only If Operationally Needed):**
+  - Optional gas-utility extensions (EF Core Migration #20): mandatory closing reason (`ClosingReason` for newly closed complaints while keeping historical closed rows readable), meter reading history table, and non-blocking per-category required documents checklist. *(Geographic parsing of the 7 `SubscriberNumber` groups remains permanently deferred unless officially documented.)*
