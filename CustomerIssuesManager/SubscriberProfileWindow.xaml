@@ -17,6 +17,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -251,8 +252,92 @@
             </Border>
         </UniformGrid>
 
+        <!-- Collapsible Read-Only Subscriber Number Transfer History (Visible when >= 1 transfer exists) -->
+        <Border x:Name="TransferHistorySectionBorder"
+                Grid.Row="3"
+                Style="{StaticResource AppCardStyle}"
+                Margin="14,10,14,0"
+                Padding="10,8"
+                Visibility="Collapsed">
+            <Expander x:Name="TransferHistoryExpander"
+                      IsExpanded="True"
+                      FlowDirection="RightToLeft">
+                <Expander.Header>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppIconPathStyle}"
+                              Data="{StaticResource IconTransferGeometry}"
+                              Fill="{StaticResource PrimaryBrush}"
+                              Margin="0,0,8,0"/>
+                        <TextBlock Text="سجل نقل رقم المشترك"
+                                   Style="{StaticResource CardTitleTextStyle}"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TransferHistoryCountTextBlock"
+                                   Text=""
+                                   Style="{StaticResource CaptionTextStyle}"
+                                   Margin="10,0,0,0"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Expander.Header>
+
+                <DataGrid x:Name="TransferHistoryDataGrid"
+                          Style="{StaticResource AppDataGridStyle}"
+                          Margin="0,8,0,0"
+                          MaxHeight="160"
+                          HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Auto"
+                          AutomationProperties.Name="سجل نقل رقم المشترك"
+                          MouseDoubleClick="TransferHistoryDataGrid_MouseDoubleClick">
+                    <DataGrid.RowDetailsTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource AppRowDetailsBorderStyle}">
+                                <StackPanel>
+                                    <TextBlock Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" FontSize="{StaticResource FontSizeCaption}" Margin="0,0,0,2">
+                                        <Run Text="تاريخ تعاقد العميل السابق: " FontWeight="Bold"/>
+                                        <Run Text="{Binding PreviousContractDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}"/>
+                                        <Run Text="   •   تاريخ تعاقد العميل الجديد: " FontWeight="Bold"/>
+                                        <Run Text="{Binding NewContractDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}"/>
+                                    </TextBlock>
+                                    <TextBlock Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" FontSize="{StaticResource FontSizeCaption}">
+                                        <Run Text="ملاحظات النقل: " FontWeight="Bold"/>
+                                        <Run Text="{Binding Notes, TargetNullValue='—'}"/>
+                                    </TextBlock>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </DataGrid.RowDetailsTemplate>
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="تاريخ النقل"
+                                            Binding="{Binding TransferDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}"
+                                            Width="104"
+                                            MinWidth="98"
+                                            ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="العميل السابق"
+                                            Binding="{Binding PreviousCustomerName}"
+                                            Width="1*"
+                                            MinWidth="130"
+                                            ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="العميل الجديد"
+                                            Binding="{Binding NewCustomerName}"
+                                            Width="1*"
+                                            MinWidth="130"
+                                            ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="تاريخ بدء الاستهلاك الفعلي"
+                                            Binding="{Binding ActualGasConsumptionStartDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}"
+                                            Width="148"
+                                            MinWidth="136"
+                                            ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="رقم الشكوى"
+                                            Binding="{Binding CaseNumber}"
+                                            Width="116"
+                                            MinWidth="110"
+                                            ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Expander>
+        </Border>
+
         <!-- Linked Cases Timeline -->
-        <Grid Grid.Row="3" Margin="14,10,14,10">
+        <Grid Grid.Row="4" Margin="14,10,14,10">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
@@ -287,10 +372,12 @@
                             <Border Style="{StaticResource AppRowDetailsBorderStyle}">
                                 <StackPanel>
                                     <TextBlock Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,3">
-                                        <Run Text="موضوع الشكوى: " FontWeight="Bold"/>
+                                        <Run Text="اسم العميل بالشكوى: " FontWeight="Bold"/>
+                                        <Run Text="{Binding CustomerName, TargetNullValue='—'}"/>
+                                        <Run Text="   •   موضوع الشكوى: " FontWeight="Bold"/>
                                         <Run Text="{Binding Title, TargetNullValue='—'}"/>
                                     </TextBlock>
-                                    <TextBlock Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" FontSize="12">
+                                    <TextBlock Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" FontSize="{StaticResource FontSizeCaption}">
                                         <Run Text="التصنيف: " FontWeight="Bold"/>
                                         <Run Text="{Binding CategoryName, TargetNullValue='—'}"/>
                                         <Run Text="   •   المسؤول: " FontWeight="Bold"/>
@@ -302,6 +389,7 @@
                     </DataGrid.RowDetailsTemplate>
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="رقم الشكوى" Binding="{Binding CaseNumber}" Width="116" MinWidth="112" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                        <DataGridTextColumn Header="اسم العميل بالشكوى" Binding="{Binding CustomerName}" Width="140" MinWidth="124" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
                         <DataGridTextColumn Header="تاريخ الشكوى" Binding="{Binding EffectiveDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="106" MinWidth="102" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                         <DataGridTextColumn Header="عمر الشكوى" Binding="{Binding AgeLabel}" Width="118" MinWidth="112"/>
                         <DataGridTextColumn Header="الحالة" Binding="{Binding Status}" Width="92" MinWidth="88"/>
@@ -329,7 +417,7 @@
         </Grid>
 
         <!-- Footer -->
-        <Border Grid.Row="4"
+        <Border Grid.Row="5"
                 Background="{StaticResource SurfaceWhiteBrush}"
                 BorderBrush="{StaticResource BorderGridBrush}"
                 BorderThickness="0,1,0,0"

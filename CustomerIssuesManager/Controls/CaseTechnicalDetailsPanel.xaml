@@ -6,7 +6,7 @@
              FontFamily="{StaticResource AppFontFamily}"
              FontSize="{StaticResource FontSizeBody}">
     <Grid Margin="6">
-        <!-- Structured Sub-Tabs Container (Sprint 36: Faults + Reading Error; Sprint 37 adds Tampering + Transfer) -->
+        <!-- Structured Sub-Tabs Container (Faults, Reading Error, Tampering, Subscriber Transfer) -->
         <TabControl x:Name="TechnicalSubTabControl"
                     IsEnabled="False">
             <TabItem x:Name="MeterFaultsSubTabItem" Header="أعطال العداد">
@@ -15,6 +15,14 @@
 
             <TabItem x:Name="ReadingErrorSubTabItem" Header="خطأ القراءة">
                 <controls:CaseReadingErrorPanel x:Name="ReadingErrorPanel"/>
+            </TabItem>
+
+            <TabItem x:Name="TamperingSubTabItem" Header="العبث بالعداد">
+                <controls:CaseTamperingPanel x:Name="TamperingPanel"/>
+            </TabItem>
+
+            <TabItem x:Name="SubscriberTransferSubTabItem" Header="نقل رقم المشترك">
+                <controls:CaseSubscriberTransferPanel x:Name="SubscriberTransferPanel"/>
             </TabItem>
         </TabControl>
 
@@ -30,7 +38,7 @@
                            Text="احفظ الشكوى أولاً لإضافة بيانات العداد أو النقل"
                            Style="{StaticResource EmptyStateTitleStyle}"/>
                 <TextBlock x:Name="EmptyStateHintTextBlock"
-                           Text="يمكنك تسجيل أعطال العداد وأخطاء القراءة فور حفظ الشكوى."
+                           Text="يمكنك تسجيل أعطال العداد وأخطاء القراءة والعبث ونقل رقم المشترك فور حفظ الشكوى."
                            Style="{StaticResource EmptyStateHintStyle}"/>
             </StackPanel>
         </Border>

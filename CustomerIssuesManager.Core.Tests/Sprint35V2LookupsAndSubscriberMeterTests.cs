@@ -32,6 +32,7 @@ public sealed class Sprint35V2LookupsAndSubscriberMeterTests : IDisposable
     private const string Migration19V130Id = "20261231203156_AddCaseActionsAndCategorySla";
     private const string Migration20Id = "20270101105304_AddV2LookupsAndCaseSubscriberMeterFields";
     private const string Migration21Id = "20270101113930_AddCaseMeterFaultsAndReadingErrors";
+    private const string Migration22Id = "20270101120342_AddCaseTamperingAndSubscriberTransfers";
 
     private readonly string _tempRoot;
 
@@ -220,8 +221,8 @@ public sealed class Sprint35V2LookupsAndSubscriberMeterTests : IDisposable
             Assert.False(result.WasLegacyBootstrapped);
             Assert.True(result.BackupCreated);
             Assert.True(File.Exists(result.BackupFilePath));
-            Assert.Equal(new[] { Migration20Id, Migration21Id }, result.AppliedMigrations);
-            Assert.Equal(21, (await migrateCtx.Database.GetAppliedMigrationsAsync()).Count());
+            Assert.Equal(new[] { Migration20Id, Migration21Id, Migration22Id }, result.AppliedMigrations);
+            Assert.Equal(22, (await migrateCtx.Database.GetAppliedMigrationsAsync()).Count());
             Assert.False(migrateCtx.Database.HasPendingModelChanges());
         }
         SqliteConnection.ClearAllPools();
@@ -323,7 +324,7 @@ public sealed class Sprint35V2LookupsAndSubscriberMeterTests : IDisposable
         await using (var migrateCtx = CreateContext(dbPath))
         {
             var result = await migrationService.InitializeDatabaseAsync(migrateCtx, backupDir);
-            Assert.Equal(new[] { Migration18Id, Migration19V130Id, Migration20Id, Migration21Id }, result.AppliedMigrations);
+            Assert.Equal(new[] { Migration18Id, Migration19V130Id, Migration20Id, Migration21Id, Migration22Id }, result.AppliedMigrations);
             Assert.False(migrateCtx.Database.HasPendingModelChanges());
         }
 

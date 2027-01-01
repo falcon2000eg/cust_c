@@ -264,7 +264,21 @@ public static class AuditLogDiffHelper
         ["ConsumptionDifferenceHandling"] = "طريقة معالجة فرق الاستهلاك",
         ["AbsoluteDifference"] = "الفرق الحسابي",
         ["Direction"] = "اتجاه الفرق",
-        ["DurationDisplay"] = "مدة الخطأ"
+        ["DurationDisplay"] = "مدة الخطأ",
+
+        // Meter Tampering & Subscriber Transfer fields (Sprint 37 — v2.0)
+        ["TamperingId"] = "معرّف سجل العبث بالعداد",
+        ["TamperingTypeId"] = "معرّف نوع العبث بالعداد",
+        ["TamperingTypeName"] = "نوع العبث بالعداد",
+        ["DetectedDate"] = "تاريخ ضبط العبث",
+        ["Details"] = "تفاصيل الواقعة والملاحظات",
+        ["TransferId"] = "معرّف سجل نقل رقم المشترك",
+        ["PreviousCustomerName"] = "اسم العميل السابق",
+        ["PreviousContractDate"] = "تاريخ تعاقد العميل السابق",
+        ["NewCustomerName"] = "اسم العميل الجديد",
+        ["NewContractDate"] = "تاريخ تعاقد العميل الجديد",
+        ["TransferDate"] = "تاريخ نقل رقم المشترك",
+        ["ActualGasConsumptionStartDate"] = "تاريخ بدء الاستهلاك الفعلي للغاز"
     };
 
     private static readonly Dictionary<string, string> ActionTypeArabicLabels = new(StringComparer.OrdinalIgnoreCase)
@@ -283,7 +297,13 @@ public static class AuditLogDiffHelper
         ["MeterFaultDeleted"] = "حذف عطل عداد",
         ["MeterReadingErrorCreated"] = "تسجيل خطأ قراءة عداد",
         ["MeterReadingErrorUpdated"] = "تعديل خطأ قراءة عداد",
-        ["MeterReadingErrorDeleted"] = "حذف سجل خطأ قراءة عداد"
+        ["MeterReadingErrorDeleted"] = "حذف سجل خطأ قراءة عداد",
+        ["MeterTamperingCreated"] = "تسجيل واقعة عبث بالعداد",
+        ["MeterTamperingUpdated"] = "تعديل بيانات العبث بالعداد",
+        ["MeterTamperingDeleted"] = "حذف سجل العبث بالعداد",
+        ["SubscriberTransferCreated"] = "تسجيل نقل رقم مشترك",
+        ["SubscriberTransferUpdated"] = "تعديل بيانات نقل رقم مشترك",
+        ["SubscriberTransferDeleted"] = "حذف سجل نقل رقم مشترك"
     };
 
     private static readonly string[] AuditCsvHeaders =

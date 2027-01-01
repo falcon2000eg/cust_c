@@ -20,6 +20,7 @@ public partial class CustomersWindow : Window
     private readonly IFileManagerService _fileManagerService;
     private readonly ICurrentUserSession? _currentUserSession;
     private readonly ISettingsService? _settingsService;
+    private readonly ICaseTechnicalDetailsService? _technicalDetailsService;
 
     private List<CustomerListItem> _allCustomers = new();
     private int? _editingCustomerId;
@@ -34,14 +35,17 @@ public partial class CustomersWindow : Window
         IEmployeeService employeeService,
         IFileManagerService fileManagerService,
         ICurrentUserSession? currentUserSession = null,
-        ISettingsService? settingsService = null)
+        ISettingsService? settingsService = null,
+        ICaseTechnicalDetailsService? technicalDetailsService = null)
     {
         InitializeComponent();
         _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
         _employeeService = employeeService ?? throw new ArgumentNullException(nameof(employeeService));
         _fileManagerService = fileManagerService ?? throw new ArgumentNullException(nameof(fileManagerService));
-        _currentUserSession = currentUserSession ?? (System.Windows.Application.Current as App)?.Services.GetService<ICurrentUserSession>();
-        _settingsService = settingsService ?? (System.Windows.Application.Current as App)?.Services.GetService<ISettingsService>();
+        var appServices = System.Windows.Application.Current is App currentApp ? currentApp.Services : null;
+        _currentUserSession = currentUserSession ?? appServices?.GetService<ICurrentUserSession>();
+        _settingsService = settingsService ?? appServices?.GetService<ISettingsService>();
+        _technicalDetailsService = technicalDetailsService ?? appServices?.GetService<ICaseTechnicalDetailsService>();
 
         if (_currentUserSession != null)
         {
@@ -276,7 +280,8 @@ public partial class CustomersWindow : Window
             _employeeService,
             _fileManagerService,
             _settingsService,
-            _currentUserSession)
+            _currentUserSession,
+            _technicalDetailsService)
         {
             Owner = this
         };

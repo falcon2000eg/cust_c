@@ -115,6 +115,8 @@ public class TamperingType : ILookupEntity
     public DateTime CreatedDate { get; set; } = DateTime.Now;
 
     public DateTime? ModifiedDate { get; set; }
+
+    public virtual ICollection<CaseMeterTampering> CaseMeterTamperings { get; set; } = new List<CaseMeterTampering>();
 }
 
 /// <summary>

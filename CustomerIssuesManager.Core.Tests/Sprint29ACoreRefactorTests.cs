@@ -159,14 +159,14 @@ public sealed class Sprint29ACoreRefactorTests : IDisposable
 
         await using var ctx = factory.CreateDbContext();
         var allMigrations = ctx.Database.GetMigrations().ToList();
-        Assert.Equal(21, allMigrations.Count);
+        Assert.Equal(22, allMigrations.Count);
         Assert.Contains("20261231095806_AddPersistentLoginLockout", allMigrations);
-        Assert.EndsWith("_AddCaseMeterFaultsAndReadingErrors", allMigrations[^1], StringComparison.Ordinal);
+        Assert.EndsWith("_AddCaseTamperingAndSubscriberTransfers", allMigrations[^1], StringComparison.Ordinal);
         Assert.False(ctx.Database.HasPendingModelChanges());
 
         await ctx.Database.MigrateAsync();
         var applied = (await ctx.Database.GetAppliedMigrationsAsync()).ToList();
-        Assert.Equal(21, applied.Count);
+        Assert.Equal(22, applied.Count);
     }
 
     #endregion

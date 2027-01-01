@@ -445,6 +445,102 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.ToTable("CaseMeterReadingErrors");
                 });
 
+            modelBuilder.Entity("CustomerIssuesManager.Core.Models.CaseMeterTampering", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("CaseId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Details")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("DetectedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ModifiedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("TamperingTypeId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CaseId")
+                        .IsUnique();
+
+                    b.HasIndex("TamperingTypeId");
+
+                    b.ToTable("CaseMeterTamperings");
+                });
+
+            modelBuilder.Entity("CustomerIssuesManager.Core.Models.CaseSubscriberTransfer", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ActualGasConsumptionStartDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("CaseId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ModifiedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("NewContractDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NewCustomerName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedSubscriberDigits")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("PreviousContractDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PreviousCustomerName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SubscriberNumber")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("TransferDate")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CaseId")
+                        .IsUnique();
+
+                    b.HasIndex("NormalizedSubscriberDigits", "TransferDate", "Id");
+
+                    b.ToTable("CaseSubscriberTransfers");
+                });
+
             modelBuilder.Entity("CustomerIssuesManager.Core.Models.Correspondence", b =>
                 {
                     b.Property<int>("Id")
@@ -1061,6 +1157,36 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Navigation("Case");
                 });
 
+            modelBuilder.Entity("CustomerIssuesManager.Core.Models.CaseMeterTampering", b =>
+                {
+                    b.HasOne("CustomerIssuesManager.Core.Models.Case", "Case")
+                        .WithOne("MeterTampering")
+                        .HasForeignKey("CustomerIssuesManager.Core.Models.CaseMeterTampering", "CaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CustomerIssuesManager.Core.Models.TamperingType", "TamperingType")
+                        .WithMany("CaseMeterTamperings")
+                        .HasForeignKey("TamperingTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Case");
+
+                    b.Navigation("TamperingType");
+                });
+
+            modelBuilder.Entity("CustomerIssuesManager.Core.Models.CaseSubscriberTransfer", b =>
+                {
+                    b.HasOne("CustomerIssuesManager.Core.Models.Case", "Case")
+                        .WithOne("SubscriberTransfer")
+                        .HasForeignKey("CustomerIssuesManager.Core.Models.CaseSubscriberTransfer", "CaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Case");
+                });
+
             modelBuilder.Entity("CustomerIssuesManager.Core.Models.Correspondence", b =>
                 {
                     b.HasOne("CustomerIssuesManager.Core.Models.Case", "Case")
@@ -1122,6 +1248,10 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Navigation("MeterFaults");
 
                     b.Navigation("MeterReadingError");
+
+                    b.Navigation("MeterTampering");
+
+                    b.Navigation("SubscriberTransfer");
                 });
 
             modelBuilder.Entity("CustomerIssuesManager.Core.Models.Customer", b =>
@@ -1159,6 +1289,11 @@ namespace CustomerIssuesManager.Core.Migrations
             modelBuilder.Entity("CustomerIssuesManager.Core.Models.MeterFaultType", b =>
                 {
                     b.Navigation("CaseMeterFaults");
+                });
+
+            modelBuilder.Entity("CustomerIssuesManager.Core.Models.TamperingType", b =>
+                {
+                    b.Navigation("CaseMeterTamperings");
                 });
 #pragma warning restore 612, 618
         }

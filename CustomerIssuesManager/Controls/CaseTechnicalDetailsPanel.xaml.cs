@@ -40,12 +40,17 @@ public partial class CaseTechnicalDetailsPanel : System.Windows.Controls.UserCon
     }
 
     public bool HasUnsavedChanges =>
-        MeterFaultsPanel.HasUnsavedChanges || ReadingErrorPanel.HasUnsavedChanges;
+        MeterFaultsPanel.HasUnsavedChanges ||
+        ReadingErrorPanel.HasUnsavedChanges ||
+        TamperingPanel.HasUnsavedChanges ||
+        SubscriberTransferPanel.HasUnsavedChanges;
 
     private void WireSubPanels()
     {
         MeterFaultsPanel.FaultsChanged += (_, _) => TechnicalDetailsChanged?.Invoke(this, EventArgs.Empty);
         ReadingErrorPanel.ReadingErrorChanged += (_, _) => TechnicalDetailsChanged?.Invoke(this, EventArgs.Empty);
+        TamperingPanel.TamperingChanged += (_, _) => TechnicalDetailsChanged?.Invoke(this, EventArgs.Empty);
+        SubscriberTransferPanel.TransferChanged += (_, _) => TechnicalDetailsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public void Initialize(
@@ -57,6 +62,8 @@ public partial class CaseTechnicalDetailsPanel : System.Windows.Controls.UserCon
     {
         MeterFaultsPanel.Initialize(meterFaultService, lookupManagementService, currentUserSession, timeProvider);
         ReadingErrorPanel.Initialize(technicalDetailsService, currentUserSession, timeProvider);
+        TamperingPanel.Initialize(technicalDetailsService, lookupManagementService, currentUserSession, timeProvider);
+        SubscriberTransferPanel.Initialize(technicalDetailsService, currentUserSession, timeProvider);
         _isInitialized = true;
     }
 
@@ -69,6 +76,8 @@ public partial class CaseTechnicalDetailsPanel : System.Windows.Controls.UserCon
 
         MeterFaultsPanel.ClearState(emptyTitle, emptyHint);
         ReadingErrorPanel.ClearState();
+        TamperingPanel.ClearState();
+        SubscriberTransferPanel.ClearState();
     }
 
     public async Task LoadForCaseAsync(Case? selectedCase)
@@ -77,7 +86,7 @@ public partial class CaseTechnicalDetailsPanel : System.Windows.Controls.UserCon
         {
             ClearState(
                 "احفظ الشكوى أولاً لإضافة بيانات العداد أو النقل",
-                "يمكنك تسجيل أعطال العداد وأخطاء القراءة فور حفظ الشكوى.");
+                "يمكنك تسجيل أعطال العداد وأخطاء القراءة والعبث ونقل رقم المشترك فور حفظ الشكوى.");
             return;
         }
 
@@ -86,12 +95,16 @@ public partial class CaseTechnicalDetailsPanel : System.Windows.Controls.UserCon
 
         await Task.WhenAll(
             MeterFaultsPanel.LoadForCaseAsync(selectedCase),
-            ReadingErrorPanel.LoadForCaseAsync(selectedCase));
+            ReadingErrorPanel.LoadForCaseAsync(selectedCase),
+            TamperingPanel.LoadForCaseAsync(selectedCase),
+            SubscriberTransferPanel.LoadForCaseAsync(selectedCase));
     }
 
     public async Task RefreshLookupsAsync()
     {
-        await MeterFaultsPanel.RefreshLookupsAsync();
+        await Task.WhenAll(
+            MeterFaultsPanel.RefreshLookupsAsync(),
+            TamperingPanel.RefreshLookupsAsync());
     }
 
     public async Task<bool> TrySavePendingChangesAsync()
@@ -114,6 +127,24 @@ public partial class CaseTechnicalDetailsPanel : System.Windows.Controls.UserCon
             }
         }
 
+        if (TamperingPanel.HasUnsavedChanges)
+        {
+            if (!await TamperingPanel.TrySaveAsync())
+            {
+                TechnicalSubTabControl.SelectedItem = TamperingSubTabItem;
+                return false;
+            }
+        }
+
+        if (SubscriberTransferPanel.HasUnsavedChanges)
+        {
+            if (!await SubscriberTransferPanel.TrySaveAsync())
+            {
+                TechnicalSubTabControl.SelectedItem = SubscriberTransferSubTabItem;
+                return false;
+            }
+        }
+
         return true;
     }
 
@@ -121,5 +152,7 @@ public partial class CaseTechnicalDetailsPanel : System.Windows.Controls.UserCon
     {
         MeterFaultsPanel.DiscardUnsavedChanges();
         ReadingErrorPanel.DiscardUnsavedChanges();
+        TamperingPanel.DiscardUnsavedChanges();
+        SubscriberTransferPanel.DiscardUnsavedChanges();
     }
 }
