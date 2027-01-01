@@ -8,13 +8,13 @@
     3. Runs strict fail-fast sanity checks on the publish output.
     4. Packages the Portable ZIP bundle (including root portable.mode marker).
     5. Compiles the Windows Installer (.exe) via Inno Setup 6 ISCC.exe (unless -SkipInstaller is specified).
-    6. Generates artifacts/SHA256SUMS.txt for all produced release archives/installers.
+    6. Copies docs/CustomerIssuesManager-UserGuide-v<Version>.pdf into artifacts/ (when present) and generates artifacts/SHA256SUMS.txt for all produced release assets.
 #>
 [CmdletBinding()]
 param(
     [Parameter()]
     [ValidatePattern('^\d+\.\d+\.\d+$')]
-    [string]$Version = "1.0.1",
+    [string]$Version = "1.3.0",
 
     [Parameter()]
     [switch]$SkipTests,
@@ -88,6 +88,9 @@ $portableZipName = "CustomerIssuesManager-v$Version-win-x64-portable.zip"
 $portableZipPath = Join-Path $artifactsDir $portableZipName
 $installerExeName = "CustomerIssuesManager-v$Version-win-x64-Setup.exe"
 $installerExePath = Join-Path $artifactsDir $installerExeName
+$userGuidePdfName = "CustomerIssuesManager-UserGuide-v$Version.pdf"
+$userGuidePdfSourcePath = Join-Path $repoRoot "docs\$userGuidePdfName"
+$userGuidePdfArtifactPath = Join-Path $artifactsDir $userGuidePdfName
 $checksumsPath = Join-Path $artifactsDir "SHA256SUMS.txt"
 
 if (-not (Test-Path -LiteralPath $solutionPath -PathType Leaf)) {
@@ -365,8 +368,17 @@ if (-not $SkipInstaller) {
     Write-Step "5/6 Skipping Windows Installer build (-SkipInstaller specified)"
 }
 
-# 6. Generate SHA256SUMS.txt
-Write-Step "6/6 Generating SHA256SUMS.txt"
+# 6. Copy Official User Guide PDF (if present) & Generate SHA256SUMS.txt
+Write-Step "6/6 Copying User Guide PDF (if present) & generating SHA256SUMS.txt"
+if (Test-Path -LiteralPath $userGuidePdfSourcePath -PathType Leaf) {
+    Copy-Item -LiteralPath $userGuidePdfSourcePath -Destination $userGuidePdfArtifactPath -Force
+    $pdfSizeKB = [Math]::Round((Get-Item -LiteralPath $userGuidePdfArtifactPath).Length / 1KB, 1)
+    Write-Host "  [OK] Copied $userGuidePdfArtifactPath ($pdfSizeKB KB)" -ForegroundColor Green
+    $producedArtifacts.Add($userGuidePdfArtifactPath)
+} else {
+    Write-Host "  [INFO] No versioned User Guide PDF found at $userGuidePdfSourcePath; skipping PDF asset copy." -ForegroundColor Yellow
+}
+
 $checksumLines = New-Object System.Collections.Generic.List[string]
 foreach ($artifactPath in $producedArtifacts) {
     $hash = (Get-FileHash -LiteralPath $artifactPath -Algorithm SHA256).Hash.ToLowerInvariant()

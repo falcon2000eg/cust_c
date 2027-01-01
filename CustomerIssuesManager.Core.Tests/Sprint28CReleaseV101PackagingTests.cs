@@ -10,8 +10,8 @@ namespace CustomerIssuesManager.Core.Tests;
 
 public class Sprint28CReleaseV101PackagingTests
 {
-    private const string ExpectedVersion = "1.0.1";
-    private const string ExpectedFourPartVersion = "1.0.1.0";
+    private const string ExpectedVersion = "1.3.0";
+    private const string ExpectedFourPartVersion = "1.3.0.0";
 
     private static string FindRepoRoot()
     {
@@ -55,22 +55,23 @@ public class Sprint28CReleaseV101PackagingTests
         // 3. packaging/installer.iss default AppVersion
         var installerContent = File.ReadAllText(Path.Combine(root, "packaging", "installer.iss"));
         Assert.Matches(
-            new Regex(@"#define\s+AppVersion\s+""1\.0\.1""", RegexOptions.CultureInvariant),
+            new Regex(@"#define\s+AppVersion\s+""1\.3\.0""", RegexOptions.CultureInvariant),
             installerContent);
 
         // 4. packaging/build-release.ps1 default $Version
         var buildScriptContent = File.ReadAllText(Path.Combine(root, "packaging", "build-release.ps1"));
         Assert.Matches(
-            new Regex(@"\[string\]\$Version\s*=\s*""1\.0\.1""", RegexOptions.CultureInvariant),
+            new Regex(@"\[string\]\$Version\s*=\s*""1\.3\.0""", RegexOptions.CultureInvariant),
             buildScriptContent);
 
-        // 5. CHANGELOG.md [1.0.1] section + v1.0.0 upgrade note
+        // 5. CHANGELOG.md [1.3.0] & historical [1.0.1] section + v1.0.0 upgrade note
         var changelogContent = File.ReadAllText(Path.Combine(root, "CHANGELOG.md"));
+        Assert.Contains("## [1.3.0]", changelogContent, StringComparison.Ordinal);
         Assert.Contains("## [1.0.1]", changelogContent, StringComparison.Ordinal);
         Assert.Contains("AddPersistentLoginLockout", changelogContent, StringComparison.Ordinal);
         Assert.Contains("v1.0.0", changelogContent, StringComparison.Ordinal);
 
-        // 6. Dynamic BackupManifest AppVersion reflects 1.0.1 with no +hash suffix
+        // 6. Dynamic BackupManifest AppVersion reflects 1.3.0 with no +hash suffix
         Assert.Equal(ExpectedVersion, BackupService.GetCurrentAppVersion());
         Assert.Equal(ExpectedVersion, new BackupManifest().AppVersion);
     }
