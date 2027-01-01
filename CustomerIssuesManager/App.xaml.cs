@@ -1075,6 +1075,47 @@ public partial class App : WpfApplication
         var preparedMainWindows = new List<MainWindow>();
         var preparedForRestore = false;
 
+        // R3 Pre-flight Guard 1: Block restore while any import/export holds active SQLite writers/readers
+        var hasActiveImportOrExport = await Dispatcher.InvokeAsync(HasActiveImportOrExportWindow);
+        if (hasActiveImportOrExport)
+        {
+            throw new InvalidOperationException(
+                "يرجى انتظار انتهاء عملية الاستيراد أو التصدير الجارية قبل استعادة النسخة الاحتياطية.");
+        }
+
+        // R3 Pre-flight Guard 2: Warn and confirm before discarding unsaved edits in open MainWindow / CaseDetailWindow
+        var confirmedDiscardUnsaved = await Dispatcher.InvokeAsync(() =>
+        {
+            var openWindows = WpfApplication.Current?.Windows.OfType<Window>().ToList() ?? new List<Window>();
+            var hasUnsavedEdits =
+                openWindows.OfType<MainWindow>().Any(w => w.HasUnsavedChangesForRestore()) ||
+                openWindows.OfType<CaseDetailWindow>().Any(w => w.HasUnsavedChangesForRestore());
+
+            if (!hasUnsavedEdits)
+            {
+                return true;
+            }
+
+            var dialogOwner =
+                openWindows.OfType<SettingsWindow>().FirstOrDefault(w => w.IsLoaded && w.IsVisible) ??
+                openWindows.FirstOrDefault(w => w.IsActive && w.IsLoaded && w.IsVisible) ??
+                openWindows.FirstOrDefault(w => w.IsLoaded && w.IsVisible);
+
+            return ArabicConfirmDialog.Confirm(
+                dialogOwner,
+                title: "تعديلات غير محفوظة قبل الاستعادة",
+                message: "توجد تعديلات غير محفوظة في إحدى نوافذ الشكاوى المفتوحة.\nستؤدي متابعة استعادة النسخة الاحتياطية إلى تجاهل هذه التعديلات غير المحفوظة.\n\nهل أنت متأكد من المتابعة وتجاهل التعديلات؟",
+                confirmButtonText: "متابعة وتجاهل التعديلات",
+                cancelButtonText: "إلغاء",
+                tone: ArabicConfirmTone.Warning,
+                isDestructive: true);
+        });
+
+        if (!confirmedDiscardUnsaved)
+        {
+            throw new OperationCanceledException("تم إلغاء الاستعادة للحفاظ على التعديلات غير المحفوظة.");
+        }
+
         // Capture pre-restore auth fingerprint safely in memory (never logged) before replacing DB
         var preRestoreFingerprint = await CapturePreRestoreAuthFingerprintAsync();
 
@@ -1085,6 +1126,14 @@ public partial class App : WpfApplication
                 backupFilePath,
                 releaseConnectionsAsync: async () =>
                 {
+                    // Re-verify right before DB swap so no background import/export started between prompts
+                    var activeOpBeforeSwap = await Dispatcher.InvokeAsync(HasActiveImportOrExportWindow);
+                    if (activeOpBeforeSwap)
+                    {
+                        throw new InvalidOperationException(
+                            "يرجى انتظار انتهاء عملية الاستيراد أو التصدير الجارية قبل استعادة النسخة الاحتياطية.");
+                    }
+
                     preparedForRestore = true;
 
                     var openMainWindows = await Dispatcher.InvokeAsync(() =>
@@ -1095,6 +1144,37 @@ public partial class App : WpfApplication
                         await mainWindow.PrepareForDatabaseRestoreAsync();
                         preparedMainWindows.Add(mainWindow);
                     }
+
+                    // R3: Quiesce & close transient DB-touching operational windows before ClearAllPools()
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        var transientWindows = WpfApplication.Current?.Windows.OfType<Window>().ToList() ?? new List<Window>();
+                        foreach (var window in transientWindows)
+                        {
+                            switch (window)
+                            {
+                                case CaseDetailWindow detailWindow:
+                                    detailWindow.PrepareForForceCloseForRestore();
+                                    detailWindow.Close();
+                                    break;
+                                case MyWorkWindow myWorkWindow:
+                                    myWorkWindow.PrepareForDatabaseRestoreClose();
+                                    break;
+                                case ExcelImportWindow excelImportWindow:
+                                    excelImportWindow.PrepareForDatabaseRestoreClose();
+                                    break;
+                                case MonthlyReportDialog monthlyReportDialog:
+                                    monthlyReportDialog.PrepareForDatabaseRestoreClose();
+                                    break;
+                                case ManageLookupsWindow lookupsWindow:
+                                    lookupsWindow.Close();
+                                    break;
+                                case FlexibleReportBuilderWindow flexibleReportWindow:
+                                    flexibleReportWindow.PrepareForDatabaseRestoreClose();
+                                    break;
+                            }
+                        }
+                    });
 
                     SqliteConnection.ClearAllPools();
                 },
@@ -1293,6 +1373,14 @@ public partial class App : WpfApplication
         }).Task.Unwrap();
     }
 
+    private static bool HasActiveImportOrExportWindow()
+    {
+        var openWindows = WpfApplication.Current?.Windows.OfType<Window>().ToList() ?? new List<Window>();
+        return openWindows.OfType<ExcelImportWindow>().Any(w => w.HasActiveDatabaseOperation) ||
+               openWindows.OfType<MonthlyReportDialog>().Any(w => w.HasActiveDatabaseOperation) ||
+               openWindows.OfType<FlexibleReportBuilderWindow>().Any(w => w.HasActiveDatabaseOperation);
+    }
+
     private async Task ReloadOpenWindowsAfterRestoreAsync()
     {
         var openWindows = await Dispatcher.InvokeAsync(() =>
@@ -1394,8 +1482,21 @@ public partial class App : WpfApplication
                 case FlexibleReportBuilderWindow flexibleReportWindow:
                     await flexibleReportWindow.ReloadAfterDatabaseRestoreAsync();
                     break;
+                case MyWorkWindow myWorkWindow:
+                    await myWorkWindow.ReloadAfterDatabaseRestoreAsync();
+                    break;
+                case MonthlyReportDialog monthlyReportDialog:
+                    await monthlyReportDialog.ReloadAfterDatabaseRestoreAsync();
+                    break;
+                case ExcelImportWindow excelImportWindow:
+                    await Dispatcher.InvokeAsync(() => excelImportWindow.PrepareForDatabaseRestoreClose());
+                    break;
                 case CaseDetailWindow detailWindow:
-                    await Dispatcher.InvokeAsync(() => detailWindow.Close());
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        detailWindow.PrepareForForceCloseForRestore();
+                        detailWindow.Close();
+                    });
                     break;
             }
         }

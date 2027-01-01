@@ -79,6 +79,36 @@ public partial class MonthlyReportDialog : Window
             ? option.MonthNumber
             : _timeProvider.GetLocalNow().DateTime.Month;
 
+    internal bool HasActiveDatabaseOperation => _isExporting;
+
+    internal void PrepareForDatabaseRestoreClose()
+    {
+        CancelAndDisposePreviewCts();
+        if (!_isExporting && !_isClosed)
+        {
+            Close();
+        }
+    }
+
+    public async Task ReloadAfterDatabaseRestoreAsync()
+    {
+        if (_isClosed)
+        {
+            return;
+        }
+
+        await Dispatcher.InvokeAsync(async () =>
+        {
+            if (_isClosed || !IsLoaded)
+            {
+                return;
+            }
+
+            CancelAndDisposePreviewCts();
+            await RefreshPreviewAsync();
+        }).Task.Unwrap();
+    }
+
     private void InitializePeriodSelectors()
     {
         var now = _timeProvider.GetLocalNow().DateTime;

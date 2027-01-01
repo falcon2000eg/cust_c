@@ -2,9 +2,9 @@
 
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6)](#)
 [![Framework](https://img.shields.io/badge/.NET-10%20LTS%20WPF-512BD4)](#)
-[![Database](https://img.shields.io/badge/Database-SQLite%20%2B%20EF%20Core%2010-003B57)](#)
-[![Target Release](https://img.shields.io/badge/Version-v1.3.0-brightgreen)](CHANGELOG.md)
-[![Tests](https://img.shields.io/badge/Tests-427%2F427%20Passing-success)](#building--testing-from-source)
+[![Database](https://img.shields.io/badge/Database-SQLite%20%2B%20EF%20Core%2010%20(22%20Migrations)-003B57)](#)
+[![Published Release](https://img.shields.io/badge/Latest%20Release-v1.3.0-brightgreen)](CHANGELOG.md)
+[![v2.0 Track](https://img.shields.io/badge/v2.0-Feature%20Complete%20%26%20Hardened-blue)](docs/v2-design-audit.md)
 [![License](https://img.shields.io/badge/License-Apache--2.0%20%2B%20NOTICE-blue)](LICENSE)
 
 > **العربية أدناه · English follows below**
@@ -14,15 +14,26 @@
 ## القسم العربي (Arabic)
 
 ### نظرة عامة
-**نظام إدارة شكاوى العملاء (`Customer Issues Manager`)** هو تطبيق سطح مكتب محلي لنظام Windows مبني بـ **`.NET 10 (LTS)` WPF** و **`EF Core 10`** (`10.0.16`) مع قاعدة بيانات **SQLite** مدمجة (**19 ترحيلاً لقاعدة البيانات** و **427/427 اختباراً آلياً ناجحاً**). صُمّم التطبيق لفرق خدمة العملاء والمكاتب الإدارية (بما في ذلك مرافق الغاز والخدمات) لإدارة الشكاوى، وسجل المشتركين، والسجل الزمني للإجراءات ومهل `SLA`، والمراسلات، والمرفقات المدارة، ومخرجات Word و Excel القابلة للتعديل، والتقارير الإدارية الشهرية، وسجل التدقيق، والنسخ الاحتياطي الذرّي بأمان تام دون الحاجة لخادم قواعد بيانات خارجي.
+**نظام إدارة شكاوى العملاء (`Customer Issues Manager`)** هو تطبيق سطح مكتب محلي لنظام Windows مبني بـ **`.NET 10 (LTS)` WPF** و **`EF Core 10`** (`10.0.16`) مع قاعدة بيانات **SQLite** مدمجة (**22 ترحيلاً ثابتاً لقاعدة البيانات**). صُمّم التطبيق لفرق خدمة العملاء والمكاتب الإدارية (بما في ذلك مرافق الغاز والخدمات) لإدارة الشكاوى، وسجل المشتركين، وبيانات المشترك والعداد والتفاصيل الفنية للعدادات ونقل أرقام المشتركين، والسجل الزمني للإجراءات ومهل `SLA`، والمراسلات، والمرفقات المدارة، ومخرجات Word و Excel القابلة للتعديل، و**منشئ تقارير Excel المرنة**، والتقارير الإدارية الشهرية، وسجل التدقيق، والنسخ الاحتياطي الذرّي والاستعادة الآمنة دون الحاجة لخادم قواعد بيانات خارجي.
 
-### دليل المستخدم الرسمي (`v1.3.0`)
-دليل نصي عربي شامل ومطابق حرفياً لواجهة الإصدار `v1.3.0` (بدون لقطات شاشة):
+> **حدود النطاق:** النظام مخصص لتوثيق وإدارة الشكاوى والتقارير التشغيلية والإدارية فقط، **ولا يقوم بأي حسابات مالية أو فواتير أو غرامات أو تسويات أو تقدير استهلاك**.
+
+### دليل المستخدم الرسمي (`v2.0.0`)
+دليل نصي عربي شامل (بدون لقطات شاشة) يغطي جميع مزايا `v1.x` و `v2.0`:
 - **المصدر النصي (Markdown):** [`docs/user-guide.md`](docs/user-guide.md)
-- **نسخة Word قابلة للتحرير (عربي RTL):** [`docs/CustomerIssuesManager-UserGuide-v1.3.0.docx`](docs/CustomerIssuesManager-UserGuide-v1.3.0.docx)
-- **نسخة PDF جاهزة للطباعة (عربي RTL):** [`docs/CustomerIssuesManager-UserGuide-v1.3.0.pdf`](docs/CustomerIssuesManager-UserGuide-v1.3.0.pdf)
+- **نسخة Word قابلة للتحرير (عربي RTL):** [`docs/CustomerIssuesManager-UserGuide-v2.0.0.docx`](docs/CustomerIssuesManager-UserGuide-v2.0.0.docx)
+- **نسخة PDF جاهزة للطباعة (عربي RTL):** [`docs/CustomerIssuesManager-UserGuide-v2.0.0.pdf`](docs/CustomerIssuesManager-UserGuide-v2.0.0.pdf)
 
-### أبرز المزايا في `v1.3.0`
+### أبرز المزايا في `v2.0` (فوق أساس `v1.3.0` المنشور)
+- **القوائم المرجعية المُدارة بواسطة المدير (`إدارة القوائم المرجعية`):** إدارة غير تدميرية لأربع قوائم مرجعية (**الأنشطة التجارية**، **أكواد العدادات**، **أنواع أعطال العدادات**، **أنواع العبث بالعدادات**) مع الحفاظ الكامل على العناصر المعطّلة (`(غير نشط)`) في الشكاوى التاريخية دون منع التعديل أو الحفظ.
+- **نوع المشترك والنشاط التجاري وبيانات العداد:** تصنيف الشكوى (`غير محدد` / `منزلي` / `تجاري` مع إلزامية النشاط التجاري عند التجاري فقط)، وإضافة **رقم العداد** (مفهرس ضمن البحث السريع والشامل) و **كود العداد**.
+- **تبويب «بيانات العداد والنقل» الفني:**
+  - **أعطال العداد (`1:N`):** تسجيل أعطال متعددة مع قاعدة حساب ديناميكية دقيقة `[تاريخ البدء، تاريخ العودة)` للعطل المغلق و`(اليوم - البدء) + 1` للعطل **«مستمر»**، ومنع تداخل الفترات، وفترة المحاسبة الاختيارية، وإجمالي أيام الأعطال.
+  - **خطأ القراءة (`1:0..1`):** تسجيل القراءة الخاطئة والصحيحة والمتسبب والمدة وإجراء المعالجة مع حساب تلقائي للفرق واتجاهه (**«لصالح المشترك (يُرد له)»** / **«عليه»**) والمدة بالأيام والأشهر التقويمية.
+  - **العبث بالعداد (`1:0..1`):** توثيق نوع العبث وتاريخ الضبط وتفاصيل الواقعة.
+  - **نقل رقم المشترك (`1:0..1` + سجل تاريخي `A ← B ← C`):** عرض السلسلة الزمنية للنقل داخل «ملف المشترك» مع **ثبات كامل لاسم العميل في الشكاوى التاريخية** وتنبيه غير مانع عند الملء التلقائي بعد النقل.
+- **منشئ تقارير Excel المرنة (بدون SQL):** اختيار حر للحقول وترتيب الأعمدة وفق الصلاحيات (`RBAC`)، فلاتر هيكلية شاملة، معاينة حية محدودة (`200` صف + الإجمالي)، أوراق `1:N` مرتبطة بـ **رقم الشكوى** (أعطال العدادات والسجل الزمني)، تصدير متدفق تلقائي فوق `10,000` صف، وحماية OWASP من حقن المعادلات على جميع الأوراق.
+- **تحصين الاستعادة والترقية في `v2.0` (`R1–R5`):** حارس منع استعادة نسخ الإصدارات الأحدث، إشعار ترقية المخطط في معاينة الاستعادة عند استعادة نسخ `v1.0.0` / `v1.0.1` / `v1.3.0`، تنبيه التعديلات غير المحفوظة ومنع الاستعادة أثناء الاستيراد/التصدير الجاري وإغلاق النوافذ العابرة وتحديثها، دمج `WAL Checkpoint` بعد الترحيل، وتراجع ذرّي كامل من نسخة الأمان عند الفشل.
 - **إدارة الشكاوى وسجل المشتركين والإنتاجية اليومية:** مصطلحات عربية موحّدة («شكوى / شكاوى / موضوع الشكوى / رقم الشكوى»)، تحقق مضمّن فوري أسفل الحقول، منتقي تاريخ معرّب (`yyyy/MM/dd` / «اختر تاريخاً»)، رقم مشترك قياسي من 7 مجموعات ثنائية (`01/09/15/15/01/01/00`) مع حفظ السجلات القديمة وتحذير غير مانع للتكرار، **«نسخ ملخص الشكوى»** للحافظة، ولوحة **«الشكاوى المرتبطة»** القابلة للطي، إضافةً إلى «سجل المشتركين» و«ملف المشترك».
 - **مخرجات Word و Excel القابلة للتعديل وملف الشكوى الشامل:** تصدير **بطاقة شكوى** و **ملخص إداري** بصيغة Word عربية RTL (`.docx` عبر `DocumentFormat.OpenXml`)، **قوالب خطابات `.docx`** قابلة للتعديل داخل `Templates\` (3 قوالب عربية جاهزة و20 متغيراً قياسياً مع تسجيل تلقائي للمراسلات وإرفاق تلقائي)، **ملف الشكوى الشامل بضغطة واحدة (ZIP)** (بطاقة Word + مراسلات Excel + المرفقات + فهرس عربي)، ومصنف **Excel بالمؤشرات والتفاصيل** (`ملخص المؤشرات` + `تفاصيل الشكاوى`) مع التصدير المتدفق التلقائي فوق 10,000 صف وحماية `Formula-Injection`، إلى جانب تقارير PDF (`QuestPDF`) والطباعة المباشرة (`WPF FlowDocument`).
 - **عمق سير العمل (`Timeline` و `SLA` و «المطلوب مني»):** تبويب **«السجل الزمني للإجراءات»** لتوثيق خطوات المتابعة المؤرّخة مع حفظ النص التاريخي لـ «الإجراءات المتخذة» للقراءة، إعداد **مهلة الاستجابة (`SLA` من `1–365` يوماً)** لكل تصنيف مع شارات مرئية وملخص في لوحة التحكم، وشاشة **«المطلوب مني»** (`Ctrl+Shift+M`) للشكاوى المتأخرة والعاجلة والمراسلات المستحقة.
@@ -70,12 +81,21 @@
 ## English Section
 
 ### Overview
-**Customer Issues Manager (`cust_c`)** is a local-first Windows desktop application built with **`.NET 10 (LTS)` WPF**, **`EF Core 10`** (`10.0.16`, **19 migrations**), and **SQLite** (**427/427** passing automated Release tests) for managing customer complaints, subscriber records, chronological action timelines, category SLAs, annual correspondences, managed attachments, editable Word/Excel outputs, monthly management reports, audit logs, and verified atomic backups with a clean Arabic RTL interface.
+**Customer Issues Manager (`cust_c`)** is a local-first Windows desktop application built with **`.NET 10 (LTS)` WPF**, **`EF Core 10`** (`10.0.16`, **22 immutable migrations**), and **SQLite** for managing customer complaints, subscriber records, gas-utility meter technical details & subscriber transfers, chronological action timelines, category SLAs, annual correspondences, managed attachments, editable Word/Excel outputs, flexible zero-SQL Excel reports, monthly management reports, audit logs, and verified atomic backups with a clean Arabic RTL interface. *(Scope boundary: operational complaint documentation and reporting only — zero financial, billing, fine, or estimated-consumption calculations.)*
 
-- **Official Arabic User Guide (`v1.3.0`, text-only, zero screenshots):** [`docs/user-guide.md`](docs/user-guide.md) · [Editable Word (`.docx`)](docs/CustomerIssuesManager-UserGuide-v1.3.0.docx) · [Printable PDF (`.pdf`)](docs/CustomerIssuesManager-UserGuide-v1.3.0.pdf).
-- **Architecture & Measured Performance:** [`docs/architecture.md`](docs/architecture.md) · [`docs/performance-benchmark-30c.md`](docs/performance-benchmark-30c.md).
+- **Official Arabic User Guide (`v2.0.0`, text-only, zero screenshots):** [`docs/user-guide.md`](docs/user-guide.md) · [Editable Word (`.docx`)](docs/CustomerIssuesManager-UserGuide-v2.0.0.docx) · [Printable PDF (`.pdf`)](docs/CustomerIssuesManager-UserGuide-v2.0.0.pdf).
+- **Architecture, v2.0 Design Blueprint & Measured Performance:** [`docs/architecture.md`](docs/architecture.md) · [`docs/v2-design-audit.md`](docs/v2-design-audit.md) · [`docs/performance-benchmark-30c.md`](docs/performance-benchmark-30c.md).
 
-### Key Capabilities in `v1.3.0`
+### Key Capabilities (`v2.0` on top of published `v1.3.0`)
+- **Admin-Managed Reference Lookups (`ManageLookupsWindow`):** Non-destructive CRUD & activate/deactivate management for 4 lookup catalogs (`BusinessActivities`, `MeterCodes`, `MeterFaultTypes`, `TamperingTypes`) while preserving deactivated items as `(غير نشط)` on legacy complaints without breaking edits or saves.
+- **Subscriber Type, Business Activity & Meter Data:** Optional `SubscriberType` (Unspecified / Residential / Commercial with conditional required `BusinessActivity`), `MeterNumber` (indexed in `NormalizedSearchText` for fast quick & comprehensive search), and `MeterCode`.
+- **Technical Details Tab (`CaseTechnicalDetailsPanel`):**
+  - **Meter Faults (`1:N`):** Half-open `[Start, Return)` closed counting, inclusive `(Today - Start) + 1` ongoing («مستمر») counting, non-overlap & max-one-ongoing enforcement, optional billing period, and live total fault days.
+  - **Meter Reading Error (`1:0..1`):** Absolute difference, direction («لصالح المشترك (يُرد له)» / «عليه»), exact days & calendar-month breakdown, and handling procedure text.
+  - **Meter Tampering (`1:0..1`):** Lookup-driven tampering type, detection date, and details.
+  - **Subscriber Number Transfer (`1:0..1` + Chronological Chain `A → B → C`):** Chronological history inside `SubscriberProfileWindow`, guaranteed historical complaint immutability, and safe post-transfer autofill banner on new complaints.
+- **Flexible Excel Report Builder (`FlexibleReportBuilderWindow`, Zero SQL):** Field selection, column ordering, RBAC filtering, structured filters, bounded live preview (`200` rows + total count), linked `1:N` child sheets keyed by **رقم الشكوى** (Meter Faults & Action Timeline), automatic SAX streaming above `10,000` rows, and 6-trigger OWASP Formula-Injection protection across all sheets.
+- **v2.0 Backup, Restore & Upgrade Safety (`R1`–`R5`):** Forward-schema downgrade rejection for newer-version backups, schema-upgrade preview notice for restoring `v1.0.0`/`v1.0.1`/`v1.3.0` backups into `v2.0.0`, pre-restore active-operation & unsaved-edits guards with complete window quiesce/reload, post-migration `PRAGMA wal_checkpoint(TRUNCATE)`, and atomic `.rollback.tmp` rollback.
 - **Editable Office Outputs & Templates:** Arabic RTL Word (`.docx` via `DocumentFormat.OpenXml`) Complaint Cards, Management Summaries, and user-editable Word Letter Templates (`Templates\`, 3 auto-seeded Arabic starters, 20 placeholders, optional auto-correspondence & auto-attachment), 1-click **Complaint Dossier ZIP**, and upgraded **Excel KPI Workbooks** (with automatic high-speed SAX streaming above 10,000 rows and strict Formula-Injection protection), alongside retained PDF (`QuestPDF`) and WPF `FlowDocument` RTL printing.
 - **Daily Productivity & Maintenance:** Drag & Drop + `Ctrl+V` clipboard image attachments, `25 MB` large-attachment warning with lock-free image compression, async batch attachment copy with progress/cancel, 1-click formatted Arabic **Copy Complaint Summary**, collapsible **Related Complaints** panel, plus Admin-gated **Attachments Health Check** (safe `Archived_Orphaned_*` quarantine), manual SQLite maintenance (`WAL Checkpoint` / `VACUUM` / `PRAGMA optimize`), and **Sanitized Support Bundle ZIP** (zero DB/attachments/PII).
 - **Workflow Depth (`Timeline`, `SLA` & `My Work`):** Chronological `CaseActions` timeline preserving legacy notes read-only, optional per-category `SLA` targets (`1–365` days) with visual badges & Dashboard summary, and the prioritized **«المطلوب مني»** daily work queue (`Ctrl+Shift+M`).
@@ -117,14 +137,14 @@ pwsh -ExecutionPolicy Bypass -File .\packaging\build-release.ps1 -Version 1.3.0
 
 To regenerate the Arabic User Guide (`.docx` and `.pdf`) from `docs/user-guide.md`:
 ```powershell
-pwsh -ExecutionPolicy Bypass -File .\scripts\build-user-guide.ps1
+pwsh -ExecutionPolicy Bypass -File .\scripts\build-user-guide.ps1 -Version 2.0.0
 ```
 
 ### Repository Structure & Governance
 - `CustomerIssuesManager/` — WPF desktop UI (`net10.0-windows`)
-- `CustomerIssuesManager.Core/` — WPF-free domain models, EF Core 10 `DbContext`, services, **19 migrations**
-- `CustomerIssuesManager.Core.Tests/` — Isolated xUnit automated test suite (**427/427** passing)
-- `docs/` — Official Arabic User Guide (`user-guide.md`, `.docx`, `.pdf`), [`architecture.md`](docs/architecture.md), [`performance-benchmark-30c.md`](docs/performance-benchmark-30c.md), and Decision Records ([`product-decisions.md`](docs/decisions/product-decisions.md), [`backup-policy.md`](docs/decisions/backup-policy.md), [`ci-policy.md`](docs/decisions/ci-policy.md))
+- `CustomerIssuesManager.Core/` — WPF-free domain models, EF Core 10 `DbContext`, services, **22 migrations**
+- `CustomerIssuesManager.Core.Tests/` — Isolated xUnit automated test suite
+- `docs/` — Official Arabic User Guide (`user-guide.md`, `.docx`, `.pdf`), [`architecture.md`](docs/architecture.md), [`v2-design-audit.md`](docs/v2-design-audit.md), [`performance-benchmark-30c.md`](docs/performance-benchmark-30c.md), and Decision Records ([`product-decisions.md`](docs/decisions/product-decisions.md), [`backup-policy.md`](docs/decisions/backup-policy.md), [`ci-policy.md`](docs/decisions/ci-policy.md))
 - `scripts/` — Reproducible User Guide build scripts (`build-user-guide.ps1`, `postprocess_docx_rtl.py`)
 - `packaging/` — Reproducible `build-release.ps1` pipeline and Inno Setup `installer.iss`
 - [`AGENTS.md`](AGENTS.md) · [`PROJECT_STATE.md`](PROJECT_STATE.md) · [`MASTER_IMPROVEMENT_PLAN.md`](MASTER_IMPROVEMENT_PLAN.md) · [`CHANGELOG.md`](CHANGELOG.md)

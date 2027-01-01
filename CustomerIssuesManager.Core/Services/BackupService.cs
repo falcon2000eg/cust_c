@@ -70,6 +70,14 @@ public class BackupService : IBackupService
     private static readonly byte[] ZipHeaderMagic = { (byte)'P', (byte)'K', 0x03, 0x04 };
     private static readonly string[] RequiredCoreTables = { "Cases", "Employees", "IssueCategories" };
     private static readonly string[] SidecarSuffixes = { "-journal", "-wal", "-shm" };
+    private static readonly Lazy<HashSet<string>> KnownMigrationIds = new(() =>
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite("Data Source=:memory:")
+            .Options;
+        using var context = new AppDbContext(options);
+        return new HashSet<string>(context.Database.GetMigrations(), StringComparer.OrdinalIgnoreCase);
+    });
     private static readonly HashSet<string> ExcludedSensitiveFileNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "settings.json",
@@ -1538,12 +1546,17 @@ public class BackupService : IBackupService
         {
             _loggingService?.LogError($"Database restore failed from '{fullBackupPath}'.", ex);
 
+            var rollbackFailedNote = string.Empty;
             if (targetReplaced && !string.IsNullOrWhiteSpace(safetyBackupPath) && File.Exists(safetyBackupPath))
             {
-                await TryRollbackFromSafetyBackupAsync(safetyBackupPath, targetDbPath);
+                var rolledBack = await TryRollbackFromSafetyBackupAsync(safetyBackupPath, targetDbPath);
+                if (!rolledBack)
+                {
+                    rollbackFailedNote = "\nتنبيه: تعذر التراجع التلقائي عن قاعدة البيانات. يرجى استعادة ملف نسخة الأمان يدوياً أو إعادة المحاولة بعد إغلاق البرامج المفتوحة.";
+                }
             }
 
-            if (ex is InvalidOperationException)
+            if (ex is InvalidOperationException && string.IsNullOrEmpty(rollbackFailedNote))
             {
                 throw;
             }
@@ -1553,7 +1566,7 @@ public class BackupService : IBackupService
                 : string.Empty;
 
             throw new InvalidOperationException(
-                $"فشل استعادة النسخة الاحتياطية: {ex.Message}{safetyHint}",
+                $"فشل استعادة النسخة الاحتياطية: {ex.Message}{rollbackFailedNote}{safetyHint}",
                 ex);
         }
         finally
@@ -1755,12 +1768,17 @@ public class BackupService : IBackupService
             }
 
             // Guaranteed rollback of SQLite DB
+            var rollbackFailedNote = string.Empty;
             if (targetDbReplaced && !string.IsNullOrWhiteSpace(safetyRawDbRollbackPath) && File.Exists(safetyRawDbRollbackPath))
             {
-                await TryRollbackFromSafetyBackupAsync(safetyRawDbRollbackPath, targetDbPath);
+                var rolledBack = await TryRollbackFromSafetyBackupAsync(safetyRawDbRollbackPath, targetDbPath);
+                if (!rolledBack)
+                {
+                    rollbackFailedNote = "\nتنبيه: تعذر التراجع التلقائي عن قاعدة البيانات. يرجى استعادة نسخة الأمان الكاملة يدوياً أو إعادة المحاولة بعد إغلاق البرامج المفتوحة.";
+                }
             }
 
-            if (ex is InvalidOperationException)
+            if (ex is InvalidOperationException && string.IsNullOrEmpty(rollbackFailedNote))
             {
                 throw;
             }
@@ -1770,7 +1788,7 @@ public class BackupService : IBackupService
                 : string.Empty;
 
             throw new InvalidOperationException(
-                $"فشل استعادة النسخة الاحتياطية الكاملة: {ex.Message}{safetyHint}",
+                $"فشل استعادة النسخة الاحتياطية الكاملة: {ex.Message}{rollbackFailedNote}{safetyHint}",
                 ex);
         }
         finally
@@ -2911,6 +2929,24 @@ public class BackupService : IBackupService
                 probeCmd.ExecuteScalar();
             }
 
+            // 4. R1 — Forward-schema downgrade guard: reject backups from newer versions containing unknown migrations
+            var (hasHistoryTable, appliedMigrationIds) = ReadAppliedMigrationIds(connection, cancellationToken);
+            if (hasHistoryTable && appliedMigrationIds.Count > 0)
+            {
+                var knownIds = KnownMigrationIds.Value;
+                var unknownMigrations = appliedMigrationIds
+                    .Except(knownIds, StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(id => id, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                if (unknownMigrations.Count > 0)
+                {
+                    return BackupValidationResult.Invalid(
+                        $"لا يمكن استعادة هذه النسخة الاحتياطية لأنها مُنشأة بإصدار أحدث من البرنامج وتحتوي على ترقيات مخطط غير مدعومة في هذا الإصدار ({unknownMigrations.Count}). " +
+                        "يرجى ترقية البرنامج إلى أحدث إصدار أولاً ثم إعادة محاولة الاستعادة.");
+                }
+            }
+
             return BackupValidationResult.Valid(
                 isFullZipBackup: false,
                 attachmentCount: 0,
@@ -3306,35 +3342,75 @@ public class BackupService : IBackupService
         }
     }
 
-    private async Task TryRollbackFromSafetyBackupAsync(string safetyBackupPath, string targetDbPath)
+    internal async Task<bool> TryRollbackFromSafetyBackupAsync(string safetyBackupPath, string targetDbPath)
     {
+        string? rollbackTempPath = null;
         try
         {
+            if (string.IsNullOrWhiteSpace(safetyBackupPath) || !File.Exists(safetyBackupPath))
+            {
+                var missingMessage = $"Safety backup file not found for atomic rollback: '{safetyBackupPath}'.";
+                _loggingService?.LogError(missingMessage, new FileNotFoundException(missingMessage, safetyBackupPath));
+                return false;
+            }
+
             SqliteConnection.ClearAllPools();
             await DeleteSidecarFilesWithRetryAsync(targetDbPath, CancellationToken.None);
 
-            for (var attempt = 1; attempt <= MaxFileOperationRetries; attempt++)
+            var targetDirectory = Path.GetDirectoryName(targetDbPath);
+            if (string.IsNullOrWhiteSpace(targetDirectory))
             {
-                try
-                {
-                    File.Copy(safetyBackupPath, targetDbPath, overwrite: true);
-                    await DeleteSidecarFilesWithRetryAsync(targetDbPath, CancellationToken.None);
-                    _loggingService?.LogInformation($"Rolled back database from safety backup '{safetyBackupPath}'.");
-                    return;
-                }
-                catch (IOException) when (attempt < MaxFileOperationRetries)
-                {
-                    await ReleasePendingSqliteHandlesAsync(attempt, CancellationToken.None);
-                }
-                catch (UnauthorizedAccessException) when (attempt < MaxFileOperationRetries)
-                {
-                    await ReleasePendingSqliteHandlesAsync(attempt, CancellationToken.None);
-                }
+                targetDirectory = DatabasePathResolver.DataRootPath;
             }
+
+            Directory.CreateDirectory(targetDirectory);
+            var targetFileName = Path.GetFileName(targetDbPath);
+            rollbackTempPath = Path.Combine(
+                targetDirectory,
+                $".{targetFileName}.rollback.{Guid.NewGuid():N}.tmp");
+
+            // Copy safety backup to a same-directory temp file and flush to disk before atomic replacement
+            await using (var sourceStream = new FileStream(
+                safetyBackupPath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite,
+                bufferSize: ZipCopyBufferSize,
+                useAsync: true))
+            await using (var tempStream = new FileStream(
+                rollbackTempPath,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                bufferSize: ZipCopyBufferSize,
+                useAsync: true))
+            {
+                await sourceStream.CopyToAsync(tempStream, ZipCopyBufferSize, CancellationToken.None);
+                await tempStream.FlushAsync(CancellationToken.None);
+                tempStream.Flush(flushToDisk: true);
+            }
+
+            await MoveFileWithRetryAsync(rollbackTempPath, targetDbPath, CancellationToken.None);
+            rollbackTempPath = null;
+
+            await DeleteSidecarFilesWithRetryAsync(targetDbPath, CancellationToken.None);
+            _loggingService?.LogInformation($"Atomically rolled back database from safety backup '{safetyBackupPath}'.");
+            return true;
         }
         catch (Exception rollbackEx)
         {
-            _loggingService?.LogError("Failed to roll back database from safety backup.", rollbackEx);
+            _loggingService?.LogError(
+                $"Failed to atomically roll back database '{targetDbPath}' from safety backup '{safetyBackupPath}'.",
+                rollbackEx);
+            return false;
+        }
+        finally
+        {
+            if (!string.IsNullOrWhiteSpace(rollbackTempPath))
+            {
+                TryDeleteFileQuietly(rollbackTempPath);
+            }
+            SqliteConnection.ClearAllPools();
         }
     }
 
@@ -3497,7 +3573,9 @@ public class BackupService : IBackupService
         string? LatestCaseNumber,
         int CorrespondencesCount,
         string? LatestCorrespondenceNumber,
-        HashSet<int> CaseIds);
+        HashSet<int> CaseIds,
+        int AppliedMigrationsCount,
+        int PendingMigrationsCount);
 
     private BackupRestorePreview InspectRestoreImpactInternal(
         string backupFilePath,
@@ -3518,7 +3596,7 @@ public class BackupService : IBackupService
         var liveDbPath = ResolveDatabasePath();
         var liveSnapshot = File.Exists(liveDbPath) && new FileInfo(liveDbPath).Length >= MinimumSqliteFileSizeBytes
             ? ReadDatabaseSequenceSnapshot(liveDbPath, cancellationToken)
-            : new DatabaseSequenceSnapshot(0, null, 0, null, new HashSet<int>());
+            : new DatabaseSequenceSnapshot(0, null, 0, null, new HashSet<int>(), 0, 0);
 
         DatabaseSequenceSnapshot backupSnapshot;
         var tempExtractRoot = string.Empty;
@@ -3554,6 +3632,8 @@ public class BackupService : IBackupService
             CompareSequenceDisplay(liveSnapshot.LatestCaseNumber, backupSnapshot.LatestCaseNumber) > 0 ||
             CompareSequenceDisplay(liveSnapshot.LatestCorrespondenceNumber, backupSnapshot.LatestCorrespondenceNumber) > 0;
 
+        var requiresSchemaUpgrade = backupSnapshot.PendingMigrationsCount > 0;
+
         var fileName = Path.GetFileName(fullBackupPath);
         var warningBuilder = new StringBuilder();
         warningBuilder.AppendLine("تحذير هام قبل استعادة النسخة الاحتياطية!");
@@ -3568,6 +3648,14 @@ public class BackupService : IBackupService
         warningBuilder.AppendLine($"• آخر رقم شكوى في النسخة: {backupSnapshot.LatestCaseNumber ?? "لا يوجد"} (إجمالي الشكاوى: {backupSnapshot.CasesCount})");
         warningBuilder.AppendLine($"• آخر رقم مراسلة سنوي حالي: {liveSnapshot.LatestCorrespondenceNumber ?? "لا يوجد"} (إجمالي المراسلات: {liveSnapshot.CorrespondencesCount})");
         warningBuilder.AppendLine($"• آخر رقم مراسلة سنوي في النسخة: {backupSnapshot.LatestCorrespondenceNumber ?? "لا يوجد"} (إجمالي المراسلات: {backupSnapshot.CorrespondencesCount})");
+
+        if (requiresSchemaUpgrade)
+        {
+            warningBuilder.AppendLine();
+            warningBuilder.AppendLine(
+                $"تنبيه ترقية المخطط: هذه النسخة الاحتياطية من مخطط قاعدة بيانات أقدم ({backupSnapshot.AppliedMigrationsCount} من أصل {KnownMigrationIds.Value.Count}، ويتطلب تطبيق {backupSnapshot.PendingMigrationsCount} ترقية مخطط). " +
+                "سيقوم البرنامج بترقية قاعدة البيانات تلقائياً بعد إنشاء نسخة أمان إلزامية قبل الترقية.");
+        }
 
         if (appearsOlder)
         {
@@ -3604,8 +3692,44 @@ public class BackupService : IBackupService
             UnmatchedAttachmentFoldersCount = unmatchedFolderNames.Count,
             UnmatchedAttachmentFolderNames = unmatchedFolderNames,
             BackupAppearsOlder = appearsOlder,
+            BackupAppliedMigrationsCount = backupSnapshot.AppliedMigrationsCount,
+            PendingMigrationsAfterRestoreCount = backupSnapshot.PendingMigrationsCount,
             FormattedArabicWarning = warningBuilder.ToString()
         };
+    }
+
+    private static (bool HasHistoryTable, HashSet<string> AppliedMigrationIds) ReadAppliedMigrationIds(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        var applied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!SqliteTableExists(connection, "__EFMigrationsHistory"))
+        {
+            return (false, applied);
+        }
+
+        if (!SqliteColumnExists(connection, "__EFMigrationsHistory", "MigrationId"))
+        {
+            return (true, applied);
+        }
+
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = """SELECT "MigrationId" FROM "__EFMigrationsHistory";""";
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!reader.IsDBNull(0))
+            {
+                var migrationId = reader.GetString(0)?.Trim();
+                if (!string.IsNullOrWhiteSpace(migrationId))
+                {
+                    applied.Add(migrationId);
+                }
+            }
+        }
+
+        return (true, applied);
     }
 
     private DatabaseSequenceSnapshot ReadDatabaseSequenceSnapshot(
@@ -3624,11 +3748,49 @@ public class BackupService : IBackupService
         int corrsCount = 0;
         string? latestCaseNumber = null;
         string? latestCorrNumber = null;
+        int appliedMigrationsCount = 0;
+        int pendingMigrationsCount = 0;
 
         try
         {
             using var conn = new SqliteConnection(cs);
             conn.Open();
+
+            // Inspect applied vs known migrations using exact case-insensitive set difference (R2)
+            var knownIds = KnownMigrationIds.Value;
+            var (hasHistoryTable, appliedIds) = ReadAppliedMigrationIds(conn, cancellationToken);
+            if (hasHistoryTable)
+            {
+                appliedMigrationsCount = appliedIds.Count;
+                pendingMigrationsCount = knownIds
+                    .Except(appliedIds, StringComparer.OrdinalIgnoreCase)
+                    .Count();
+            }
+            else if (SqliteTableExists(conn, "Cases"))
+            {
+                // Legacy pre-EF-history DB: estimate post-bootstrap pending migrations accurately
+                var bootstrappedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    DatabaseMigrationService.InitialCreateMigrationId,
+                    DatabaseMigrationService.AddEnhancedCategoriesMigrationId
+                };
+
+                if (SqliteTableExists(conn, "Attachments") &&
+                    SqliteColumnExists(conn, "Attachments", "FileSize"))
+                {
+                    var syncId = knownIds.FirstOrDefault(m =>
+                        m.EndsWith(DatabaseMigrationService.SyncExistingSchemaMigrationSuffix, StringComparison.OrdinalIgnoreCase));
+                    if (!string.IsNullOrWhiteSpace(syncId))
+                    {
+                        bootstrappedIds.Add(syncId);
+                    }
+                }
+
+                appliedMigrationsCount = 0;
+                pendingMigrationsCount = knownIds
+                    .Except(bootstrappedIds, StringComparer.OrdinalIgnoreCase)
+                    .Count();
+            }
 
             // Read ALL Cases (including soft-deleted Recycle Bin cases) so their attachment folders are NEVER treated as unmatched
             if (SqliteTableExists(conn, "Cases"))
@@ -3741,7 +3903,14 @@ public class BackupService : IBackupService
             SqliteConnection.ClearAllPools();
         }
 
-        return new DatabaseSequenceSnapshot(casesCount, latestCaseNumber, corrsCount, latestCorrNumber, caseIds);
+        return new DatabaseSequenceSnapshot(
+            casesCount,
+            latestCaseNumber,
+            corrsCount,
+            latestCorrNumber,
+            caseIds,
+            appliedMigrationsCount,
+            pendingMigrationsCount);
     }
 
     private HashSet<int> ReadAllCaseIdsFromDatabase(string sqliteDbPath, CancellationToken cancellationToken)

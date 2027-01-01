@@ -42,6 +42,24 @@ public partial class MyWorkWindow : Window
         }
     }
 
+    public async Task ReloadAfterDatabaseRestoreAsync()
+    {
+        await Dispatcher.InvokeAsync(async () =>
+        {
+            if (!IsLoaded)
+            {
+                return;
+            }
+
+            await LoadQueueAsync(allowAutoFallbackToAll: !_hasExplicitScopeSelection);
+        }).Task.Unwrap();
+    }
+
+    internal void PrepareForDatabaseRestoreClose()
+    {
+        Close();
+    }
+
     private async void MyWorkWindow_Loaded(object sender, RoutedEventArgs e)
     {
         WindowBoundsHelper.ClampToWorkArea(this);

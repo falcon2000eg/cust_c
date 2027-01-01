@@ -168,6 +168,9 @@ public sealed class BackupRestorePreview
     public int UnmatchedAttachmentFoldersCount { get; init; }
     public List<string> UnmatchedAttachmentFolderNames { get; init; } = new();
     public bool BackupAppearsOlder { get; init; }
+    public int BackupAppliedMigrationsCount { get; init; }
+    public int PendingMigrationsAfterRestoreCount { get; init; }
+    public bool RequiresSchemaUpgrade => PendingMigrationsAfterRestoreCount > 0;
     public string FormattedArabicWarning { get; init; } = string.Empty;
 }
 

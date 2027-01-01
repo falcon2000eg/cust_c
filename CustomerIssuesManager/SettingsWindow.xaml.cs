@@ -967,6 +967,7 @@ namespace CustomerIssuesManager
             // Step 3: Execute transaction-safe restore + live EF/UI reload without restarting
             BackupRestoreResult? restoreResult = null;
             Exception? restoreException = null;
+            bool restoreCancelledByUser = false;
             _isBackupOrRestoreInProgress = true;
             SetActionButtonsEnabled(false);
 
@@ -984,6 +985,10 @@ namespace CustomerIssuesManager
                     }
                 }
             }
+            catch (OperationCanceledException)
+            {
+                restoreCancelledByUser = true;
+            }
             catch (Exception ex)
             {
                 restoreException = ex;
@@ -997,7 +1002,7 @@ namespace CustomerIssuesManager
                 _isBackupOrRestoreInProgress = false;
             }
 
-            if (!IsLoaded)
+            if (!IsLoaded || restoreCancelledByUser)
             {
                 return;
             }

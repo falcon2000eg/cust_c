@@ -319,6 +319,15 @@ public partial class CaseDetailWindow : Window
         _bypassCloseGuard = true;
     }
 
+    internal bool HasUnsavedChangesForRestore() => HasAnyUnsavedChanges();
+
+    internal void PrepareForForceCloseForRestore()
+    {
+        _hasUnsavedChanges = false;
+        TechnicalDetailsPanel?.DiscardUnsavedChanges();
+        _bypassCloseGuard = true;
+    }
+
     private bool HasAnyUnsavedChanges() =>
         _hasUnsavedChanges || (TechnicalDetailsPanel?.HasUnsavedChanges == true);
 

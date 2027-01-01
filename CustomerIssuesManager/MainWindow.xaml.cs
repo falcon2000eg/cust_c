@@ -462,6 +462,8 @@ namespace CustomerIssuesManager
             }
         }
 
+        internal bool HasUnsavedChangesForRestore() => HasAnyUnsavedChanges();
+
         private bool HasAnyUnsavedChanges()
         {
             return (_editorViewModel.SelectedCase != null && _editorViewModel.HasUnsavedChanges) ||
@@ -1016,6 +1018,7 @@ namespace CustomerIssuesManager
             await Dispatcher.InvokeAsync(() =>
             {
                 _quickSearchDebounceTimer.Stop();
+                TechnicalDetailsPanel?.DiscardUnsavedChanges();
                 _editorViewModel.ClearSelection();
                 _listFilterViewModel.ResetForDatabaseRestore();
 
