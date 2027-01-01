@@ -271,6 +271,9 @@
                             <MenuItem x:Name="RecycleBinMenuItem" Header="سلة المحذوفات" Foreground="{StaticResource TextPrimaryBrush}" Click="RecycleBinMenuItem_Click">
                                 <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconDeleteGeometry}"/></MenuItem.Icon>
                             </MenuItem>
+                            <MenuItem x:Name="ImportExcelMenuItem" Header="استيراد شكاوى من Excel..." Foreground="{StaticResource TextPrimaryBrush}" Visibility="Collapsed" Click="ImportExcelMenuItem_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconExcelImportGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
                             <MenuItem Header="سجل المشتركين" Foreground="{StaticResource TextPrimaryBrush}" Click="CustomersRegistryButton_Click">
                                 <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconUserGeometry}"/></MenuItem.Icon>
                             </MenuItem>

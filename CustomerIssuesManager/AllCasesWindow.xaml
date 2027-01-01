@@ -16,6 +16,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -46,6 +47,18 @@
                             ToolTip="اختر شكوى تحتوي على رقم مشترك لعرض ملف المشترك وتاريخ شكاواه"
                             Margin="0,2,8,2"
                             Click="OpenSubscriberProfileButton_Click"/>
+                    <Button x:Name="ImportExcelButton"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Visibility="Collapsed"
+                            AutomationProperties.Name="استيراد شكاوى من Excel"
+                            ToolTip="فتح نافذة الاستيراد المنضبط للشكاوى من ملف Excel (للمدير فقط)"
+                            Margin="0,2,8,2"
+                            Click="ImportExcelButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconExcelImportGeometry}" Margin="0,0,6,0"/>
+                            <TextBlock Text="استيراد من Excel" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="ExportButton"
                             Style="{StaticResource SuccessButtonStyle}"
                             AutomationProperties.Name="تصدير الشكاوى إلى Excel أو CSV"
@@ -178,8 +191,113 @@
             </WrapPanel>
         </Border>
 
+        <!-- Admin-Only Bulk Actions Bar (Hidden for Employee) -->
+        <Border x:Name="AdminBulkActionsBar"
+                Grid.Row="2"
+                Visibility="Collapsed"
+                Background="{StaticResource SurfaceCardBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="14,7">
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,10,2">
+                    <Path Style="{StaticResource AppCompactIconPathStyle}"
+                          Data="{StaticResource IconBulkActionsGeometry}"
+                          Fill="{StaticResource PrimaryBrush}"
+                          Margin="0,0,6,0"/>
+                    <TextBlock Text="العمليات الجماعية:"
+                               Style="{StaticResource CardSubtitleTextStyle}"
+                               Foreground="{StaticResource TextPrimaryBrush}"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <Button x:Name="SelectAllVisibleButton"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Padding="10,4"
+                        Margin="0,2,6,2"
+                        AutomationProperties.Name="تحديد الكل الظاهر"
+                        ToolTip="تحديد جميع الشكاوى الظاهرة حالياً وفق الفلاتر"
+                        Click="SelectAllVisibleButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconCheckAllGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="تحديد الكل الظاهر" FontSize="{StaticResource FontSizeCaption}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+
+                <Button x:Name="ClearSelectionButton"
+                        Content="إلغاء التحديد"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        FontSize="{StaticResource FontSizeCaption}"
+                        Padding="10,4"
+                        Margin="0,2,8,2"
+                        IsEnabled="False"
+                        AutomationProperties.Name="إلغاء تحديد جميع الشكاوى"
+                        ToolTip="إلغاء تحديد جميع الصفوف المحددة"
+                        Click="ClearSelectionButton_Click"/>
+
+                <Border Background="{StaticResource PrimaryBrush}"
+                        CornerRadius="10"
+                        Padding="10,3"
+                        Margin="0,2,10,2"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="SelectedCountBadgeTextBlock"
+                               Text="المحدد: 0 شكوى"
+                               Style="{StaticResource BadgeTextStyle}"/>
+                </Border>
+
+                <ComboBox x:Name="BulkActionTypeComboBox"
+                          Width="165"
+                          Height="30"
+                          Margin="0,2,6,2"
+                          VerticalContentAlignment="Center"
+                          AutomationProperties.Name="اختيار نوع العملية الجماعية"
+                          ToolTip="اختر نوع التعديل الجماعي المطلوب تطبيقه على الشكاوى المحددة"
+                          SelectionChanged="BulkActionTypeComboBox_SelectionChanged"/>
+
+                <ComboBox x:Name="BulkActionValueComboBox"
+                          Width="185"
+                          Height="30"
+                          Margin="0,2,8,2"
+                          VerticalContentAlignment="Center"
+                          DisplayMemberPath="Label"
+                          AutomationProperties.Name="اختيار القيمة الجديدة للعملية الجماعية"
+                          ToolTip="اختر القيمة الجديدة المراد تطبيقها على الشكاوى المحددة"
+                          SelectionChanged="BulkActionValueComboBox_SelectionChanged"/>
+
+                <Button x:Name="ExecuteBulkActionButton"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Padding="12,5"
+                        Margin="0,2,12,2"
+                        IsEnabled="False"
+                        ToolTipService.ShowOnDisabled="True"
+                        AutomationProperties.Name="تنفيذ العملية الجماعية على الشكاوى المحددة"
+                        ToolTip="تطبيق التعديل المحدد على الشكاوى المختارة بعد التأكيد"
+                        Click="ExecuteBulkActionButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconBulkActionsGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="تنفيذ الإجراء" FontSize="{StaticResource FontSizeCaption}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+
+                <Button x:Name="BulkSoftDeleteButton"
+                        Style="{StaticResource DangerButtonStyle}"
+                        Padding="12,5"
+                        Margin="0,2,0,2"
+                        IsEnabled="False"
+                        ToolTipService.ShowOnDisabled="True"
+                        AutomationProperties.Name="نقل الشكاوى المحددة إلى سلة المحذوفات"
+                        ToolTip="نقل الشكاوى المحددة إلى سلة المحذوفات (حذف مؤقت قابل للاسترجاع)"
+                        Click="BulkSoftDeleteButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconDeleteGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="نقل لسلة المحذوفات" FontSize="{StaticResource FontSizeCaption}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </WrapPanel>
+        </Border>
+
         <!-- DataGrid + Empty State -->
-        <Grid Grid.Row="2" Margin="12">
+        <Grid Grid.Row="3" Margin="12">
             <DataGrid x:Name="CasesDataGrid"
                       Style="{StaticResource AppDataGridStyle}"
                       HorizontalScrollBarVisibility="Auto"
@@ -209,6 +327,23 @@
                     </DataTemplate>
                 </DataGrid.RowDetailsTemplate>
                 <DataGrid.Columns>
+                    <DataGridTemplateColumn x:Name="SelectionCheckBoxColumn"
+                                            Header="تحديد"
+                                            Width="52"
+                                            MinWidth="48"
+                                            CanUserResize="False"
+                                            CanUserSort="False"
+                                            Visibility="Collapsed">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          AutomationProperties.Name="تحديد الشكوى للعملية الجماعية"
+                                          Click="RowSelectionCheckBox_Click"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                     <DataGridTextColumn Header="رقم الشكوى" Binding="{Binding CaseNumber, TargetNullValue='—'}" Width="116" MinWidth="112" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                     <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="1.05*" MinWidth="135" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
                     <DataGridTextColumn Header="موضوع الشكوى" Binding="{Binding Title, TargetNullValue='—'}" Width="1.05*" MinWidth="145" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
@@ -239,7 +374,7 @@
         </Grid>
 
         <!-- Footer / Live Count -->
-        <Border Grid.Row="3"
+        <Border Grid.Row="4"
                 Background="{StaticResource SurfaceWhiteBrush}"
                 BorderBrush="{StaticResource BorderSubtleBrush}"
                 BorderThickness="0,1,0,0"

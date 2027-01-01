@@ -1,0 +1,394 @@
+<Window x:Class="CustomerIssuesManager.ExcelImportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="الاستيراد المنضبط للشكاوى من Excel"
+        Height="680"
+        Width="1120"
+        MinHeight="500"
+        MinWidth="820"
+        WindowStartupLocation="CenterOwner"
+        FlowDirection="RightToLeft"
+        FontFamily="{StaticResource AppFontFamily}"
+        FontSize="{StaticResource FontSizeBody}"
+        Background="{StaticResource SurfaceMainBrush}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="16,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppIconPathStyle}"
+                              Data="{StaticResource IconExcelImportGeometry}"
+                              Fill="{StaticResource HeaderTextBrush}"
+                              Margin="0,0,8,0"/>
+                        <TextBlock Text="الاستيراد المنضبط للشكاوى من Excel" Style="{StaticResource PageHeaderTextStyle}"/>
+                    </StackPanel>
+                    <TextBlock Text="نزّل القالب الرسمي، راجع نتائج التحقق وكشف التكرارات قبل الحفظ، مع نسخة احتياطية إلزامية تلقائية قبل الاستيراد"
+                               Style="{StaticResource HeaderSubtitleTextStyle}"
+                               TextWrapping="Wrap"
+                               Margin="0,3,0,0"/>
+                </StackPanel>
+
+                <Button x:Name="CloseButton"
+                        Grid.Column="1"
+                        Content="إغلاق"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        VerticalAlignment="Center"
+                        IsCancel="True"
+                        AutomationProperties.Name="إغلاق نافذة الاستيراد من Excel"
+                        Click="CloseButton_Click"/>
+            </Grid>
+        </Border>
+
+        <!-- Step 1: Template & File Selection -->
+        <Border Grid.Row="1"
+                Background="{StaticResource SurfaceWhiteBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="14,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="DownloadTemplateButton"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Margin="0,2,8,2"
+                            AutomationProperties.Name="تنزيل قالب Excel الرسمي"
+                            ToolTip="حفظ قالب Excel (.xlsx) جاهز مع ورقة تعليمات وقيم التصنيفات والموظفين المعتمدة"
+                            Click="DownloadTemplateButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconDownloadTemplateGeometry}" Margin="0,0,6,0"/>
+                            <TextBlock Text="تنزيل قالب Excel الرسمي" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="SelectFileButton"
+                            Style="{StaticResource SuccessButtonStyle}"
+                            Margin="0,2,10,2"
+                            AutomationProperties.Name="اختيار ملف Excel للمعاينة"
+                            ToolTip="اختيار ملف (.xlsx) لفحص الصفوف والتحقق من صحتها دون أي كتابة على قاعدة البيانات"
+                            Click="SelectFileButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconExcelGeometry}" Margin="0,0,6,0"/>
+                            <TextBlock Text="اختيار ملف للاستيراد والمعاينة" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </WrapPanel>
+
+                <Border Grid.Column="1"
+                        Background="{StaticResource SurfaceCardBrush}"
+                        BorderBrush="{StaticResource BorderSubtleBrush}"
+                        BorderThickness="1"
+                        CornerRadius="5"
+                        Padding="10,6"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="SelectedFilePathTextBlock"
+                               Text="لم يتم اختيار ملف بعد — اختر ملف Excel (.xlsx) لبدء المعاينة والتحقق."
+                               Style="{StaticResource CompactBodyTextStyle}"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Step 2: Summary KPI Cards & Filter Bar -->
+        <StackPanel Grid.Row="2" Margin="12,10,12,0">
+            <!-- Blocking File Error Banner -->
+            <Border x:Name="FileErrorBanner"
+                    Visibility="Collapsed"
+                    Background="{StaticResource SlaOverdueBgBrush}"
+                    BorderBrush="{StaticResource SlaOverdueBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Padding="12,8"
+                    Margin="0,0,0,8">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}"
+                          Data="{StaticResource IconAlertGeometry}"
+                          Fill="{StaticResource SlaOverdueTextBrush}"
+                          Margin="0,0,8,0"/>
+                    <TextBlock x:Name="FileErrorBannerTextBlock"
+                               Style="{StaticResource CompactBodyTextStyle}"
+                               Foreground="{StaticResource SlaOverdueTextBrush}"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
+            <!-- 4 KPI Cards -->
+            <UniformGrid Columns="4" Margin="-4,0,-4,8">
+                <Border Style="{StaticResource AppStatCardStyle}" Margin="4,0">
+                    <StackPanel>
+                        <TextBlock Text="إجمالي الصفوف" Style="{StaticResource CardSubtitleTextStyle}"/>
+                        <TextBlock x:Name="TotalRowsKpiTextBlock" Text="0" Style="{StaticResource KpiNumberTextStyle}" Foreground="{StaticResource TextPrimaryBrush}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource AppStatCardStyle}" Margin="4,0">
+                    <StackPanel>
+                        <TextBlock Text="صالحة للاستيراد" Style="{StaticResource CardSubtitleTextStyle}"/>
+                        <TextBlock x:Name="ValidRowsKpiTextBlock" Text="0" Style="{StaticResource KpiNumberTextStyle}" Foreground="{StaticResource SuccessBrush}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource AppStatCardStyle}" Margin="4,0">
+                    <StackPanel>
+                        <TextBlock Text="تحذيرات تكرار" Style="{StaticResource CardSubtitleTextStyle}"/>
+                        <TextBlock x:Name="DuplicateRowsKpiTextBlock" Text="0" Style="{StaticResource KpiNumberTextStyle}" Foreground="{StaticResource WarningBrush}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource AppStatCardStyle}" Margin="4,0">
+                    <StackPanel>
+                        <TextBlock Text="أخطاء مانعة" Style="{StaticResource CardSubtitleTextStyle}"/>
+                        <TextBlock x:Name="ErrorRowsKpiTextBlock" Text="0" Style="{StaticResource KpiNumberTextStyle}" Foreground="{StaticResource DangerBrush}"/>
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <!-- Filter & Duplicate Option Strip -->
+            <Border Background="{StaticResource SurfaceWhiteBrush}"
+                    BorderBrush="{StaticResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Padding="10,7">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="تصفية المعاينة:" Style="{StaticResource CardSubtitleTextStyle}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <ComboBox x:Name="RowFilterComboBox"
+                                  Width="190"
+                                  Height="30"
+                                  VerticalContentAlignment="Center"
+                                  AutomationProperties.Name="تصفية صفوف المعاينة حسب النتيجة"
+                                  SelectionChanged="RowFilterComboBox_SelectionChanged"/>
+                    </WrapPanel>
+
+                    <CheckBox x:Name="SkipDuplicatesCheckBox"
+                              Grid.Column="1"
+                              Content="تخطي الصفوف المكررة تلقائياً (موصى به)"
+                              IsChecked="True"
+                              VerticalAlignment="Center"
+                              FontWeight="SemiBold"
+                              Foreground="{StaticResource TextPrimaryBrush}"
+                              AutomationProperties.Name="تخطي الصفوف المكررة تلقائياً"
+                              ToolTip="عند تفعيل هذا الخيار يتم استيراد الصفوف الصالحة فقط وتخطي الصفوف ذات تحذيرات التكرار بأمان"
+                              Checked="SkipDuplicatesCheckBox_Changed"
+                              Unchecked="SkipDuplicatesCheckBox_Changed"/>
+                </Grid>
+            </Border>
+        </StackPanel>
+
+        <!-- Preview DataGrid -->
+        <Grid Grid.Row="3" Margin="12,8,12,8">
+            <DataGrid x:Name="PreviewDataGrid"
+                      Style="{StaticResource AppDataGridStyle}"
+                      HorizontalScrollBarVisibility="Auto"
+                      AutomationProperties.Name="جدول معاينة صفوف الاستيراد من Excel">
+                <DataGrid.RowDetailsTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource AppRowDetailsBorderStyle}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource CompactBodyTextStyle}" TextWrapping="Wrap" Margin="0,0,0,4">
+                                    <Run Text="وصف الشكوى: " FontWeight="Bold"/>
+                                    <Run Text="{Binding ProblemDescription, TargetNullValue='—'}"/>
+                                </TextBlock>
+                                <TextBlock Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Margin="0,0,0,4">
+                                    <Run Text="عنوان السكن: " FontWeight="Bold"/>
+                                    <Run Text="{Binding Address, TargetNullValue='—'}"/>
+                                    <Run Text="   •   الهاتف: " FontWeight="Bold"/>
+                                    <Run Text="{Binding Phone, TargetNullValue='—'}"/>
+                                    <Run Text="   •   الموظف المسؤول: " FontWeight="Bold"/>
+                                    <Run Text="{Binding ResponsibleEmployeeName, TargetNullValue='غير محدد'}"/>
+                                </TextBlock>
+                                <TextBlock Style="{StaticResource CompactBodyTextStyle}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap">
+                                    <Run Text="ملاحظات التحقق والتكرار: " FontWeight="Bold"/>
+                                    <Run Text="{Binding NotesSummary, Mode=OneWay}"/>
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </DataGrid.RowDetailsTemplate>
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="الصف" Binding="{Binding RowNumber}" Width="58" MinWidth="54" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTemplateColumn Header="حالة الفحص" Width="116" MinWidth="110">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Border CornerRadius="10" Padding="8,2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="{StaticResource SurfaceCardBrush}"/>
+                                            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}"/>
+                                            <Setter Property="BorderThickness" Value="1"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Status}" Value="Valid">
+                                                    <Setter Property="Background" Value="{StaticResource SlaOnTrackBgBrush}"/>
+                                                    <Setter Property="BorderBrush" Value="{StaticResource SlaOnTrackBorderBrush}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Status}" Value="DuplicateWarning">
+                                                    <Setter Property="Background" Value="{StaticResource SlaDueSoonBgBrush}"/>
+                                                    <Setter Property="BorderBrush" Value="{StaticResource SlaDueSoonBorderBrush}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Status}" Value="Error">
+                                                    <Setter Property="Background" Value="{StaticResource SlaOverdueBgBrush}"/>
+                                                    <Setter Property="BorderBrush" Value="{StaticResource SlaOverdueBorderBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <TextBlock Text="{Binding StatusArabic, Mode=OneWay}" FontSize="{StaticResource FontSizeBadge}" FontWeight="Bold">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Status}" Value="Valid">
+                                                        <Setter Property="Foreground" Value="{StaticResource SlaOnTrackTextBrush}"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Status}" Value="DuplicateWarning">
+                                                        <Setter Property="Foreground" Value="{StaticResource SlaDueSoonTextBrush}"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Status}" Value="Error">
+                                                        <Setter Property="Foreground" Value="{StaticResource SlaOverdueTextBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Border>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="اسم العميل" Binding="{Binding CustomerName}" Width="140" MinWidth="125" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="رقم المشترك" Binding="{Binding SubscriberNumber, TargetNullValue='—'}" Width="152" MinWidth="148" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="موضوع الشكوى" Binding="{Binding Title}" Width="165" MinWidth="145" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="التصنيف" Binding="{Binding CategoryName}" Width="115" MinWidth="105" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="الحالة" Binding="{Binding CaseStatus}" Width="88" MinWidth="84"/>
+                    <DataGridTextColumn Header="تاريخ الاستلام" Binding="{Binding ReceivedDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="106" MinWidth="100" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="نتيجة التحقق والتكرار" Binding="{Binding NotesSummary, Mode=OneWay}" Width="1.5*" MinWidth="220" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <!-- Empty State -->
+            <Border x:Name="EmptyPreviewPanel"
+                    Style="{StaticResource EmptyStateOverlayStyle}"
+                    Visibility="Visible"
+                    Margin="1,28,1,1">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
+                    <Path Style="{StaticResource AppEmptyStateIconPathStyle}"
+                          Data="{StaticResource IconExcelImportGeometry}"
+                          Margin="0,0,0,10"/>
+                    <TextBlock x:Name="EmptyPreviewTitleTextBlock"
+                               Text="ابدأ بتنزيل القالب الرسمي أو اختيار ملف Excel للمعاينة"
+                               Style="{StaticResource EmptyStateTitleStyle}"/>
+                    <TextBlock x:Name="EmptyPreviewHintTextBlock"
+                               Text="لا يتم إجراء أي تعديل على قاعدة البيانات أثناء المعاينة والتحقق."
+                               Style="{StaticResource EmptyStateHintStyle}"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Step 3: Mandatory Pre-Import Backup Notice, Progress & Execute Footer -->
+        <Border Grid.Row="4"
+                Background="{StaticResource SurfaceWhiteBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="14,10">
+            <StackPanel>
+                <!-- Pre-Import Backup Safety Notice -->
+                <Border Background="{StaticResource WarningBannerBgBrush}"
+                        BorderBrush="{StaticResource WarningBannerBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="5"
+                        Padding="10,6"
+                        Margin="0,0,0,8">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}"
+                              Data="{StaticResource IconBackupGeometry}"
+                              Fill="{StaticResource WarningBannerTextBrush}"
+                              Margin="0,0,8,0"/>
+                        <TextBlock x:Name="SafetyNoticeTextBlock"
+                                   Text="إجراء أمان إلزامي: سيقوم النظام بإنشاء نسخة احتياطية كاملة ومُتحقق من سلامتها تلقائياً قبل حفظ أي شكوى، وإلغاء العملية بالكامل إذا فشل النسخ الاحتياطي."
+                                   Style="{StaticResource CaptionTextStyle}"
+                                   Foreground="{StaticResource WarningBannerTextBrush}"
+                                   FontWeight="SemiBold"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Progress Area (visible while running) -->
+                <Grid x:Name="ProgressPanel" Visibility="Collapsed" Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                        <TextBlock x:Name="ProgressStageTextBlock"
+                                   Text="جاري المعالجة..."
+                                   Style="{StaticResource CompactBodyTextStyle}"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,4"/>
+                        <ProgressBar x:Name="ImportProgressBar" Height="10" Minimum="0" Maximum="100"/>
+                    </StackPanel>
+                    <Button x:Name="CancelImportButton"
+                            Grid.Column="1"
+                            Content="إلغاء الاستيراد"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            VerticalAlignment="Bottom"
+                            AutomationProperties.Name="إلغاء عملية الاستيراد الجارية"
+                            Click="CancelImportButton_Click"/>
+                </Grid>
+
+                <!-- Action Bar -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock x:Name="ExecutionSummaryTextBlock"
+                               Grid.Column="0"
+                               Text="اختر ملف Excel لعرض عدد الشكاوى الجاهزة للاستيراد."
+                               Style="{StaticResource CompactBodyTextStyle}"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center"
+                               Margin="0,0,12,0"/>
+
+                    <Button x:Name="ExecuteImportButton"
+                            Grid.Column="1"
+                            Style="{StaticResource SuccessButtonStyle}"
+                            IsEnabled="False"
+                            ToolTipService.ShowOnDisabled="True"
+                            AutomationProperties.Name="تنفيذ الاستيراد الآمن للشكاوى"
+                            ToolTip="إنشاء نسخة احتياطية إلزامية ثم استيراد الشكاوى الصالحة داخل معاملة واحدة آمنة"
+                            Click="ExecuteImportButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconExcelImportGeometry}" Margin="0,0,6,0"/>
+                            <TextBlock Text="تنفيذ الاستيراد الآمن" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

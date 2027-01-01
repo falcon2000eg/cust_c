@@ -224,6 +224,10 @@ public interface IBackupService
         string? databasePath = null,
         string? backupDirectory = null,
         CancellationToken cancellationToken = default);
+    Task<string> CreatePreImportBackupAsync(
+        string? databasePath = null,
+        string? backupDirectory = null,
+        CancellationToken cancellationToken = default);
     IReadOnlyList<BackupFileInfo> GetAvailableBackups();
     BackupHealthStatus GetBackupHealthStatus();
     Task<BackupValidationResult> ValidateBackupFileAsync(string backupFilePath, CancellationToken cancellationToken = default);

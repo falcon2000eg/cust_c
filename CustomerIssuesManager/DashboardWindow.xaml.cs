@@ -172,6 +172,12 @@ namespace CustomerIssuesManager
                 OpenRecycleBinMenuItem.IsEnabled = isAdmin;
             }
 
+            if (OpenExcelImportMenuItem != null)
+            {
+                OpenExcelImportMenuItem.Visibility = adminVisibility;
+                OpenExcelImportMenuItem.IsEnabled = isAdmin;
+            }
+
             if (OpenSettingsMenuItem != null)
             {
                 OpenSettingsMenuItem.Visibility = adminVisibility;
@@ -1047,6 +1053,34 @@ namespace CustomerIssuesManager
             catch (Exception ex)
             {
                 _notificationService?.ShowNotification($"خطأ في فتح سلة المحذوفات: {ex.Message}", NotificationType.Error);
+            }
+        }
+
+        private async void OpenExcelImport_Click(object sender, RoutedEventArgs e)
+        {
+            if (!EnsureAdminOrShowDenied())
+            {
+                return;
+            }
+
+            try
+            {
+                var importWindow = _serviceProvider.GetRequiredService<ExcelImportWindow>();
+                importWindow.Owner = this;
+                importWindow.ShowDialog();
+
+                if (importWindow.HasImportedCases)
+                {
+                    await ReloadAfterDatabaseRestoreAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                _serviceProvider.GetService<ILoggingService>()?.LogError("Failed to open ExcelImportWindow from DashboardWindow", ex);
+                var detail = ex.InnerException != null && !string.Equals(ex.InnerException.Message, ex.Message, StringComparison.Ordinal)
+                    ? $"{ex.Message}\n{ex.InnerException.Message}"
+                    : ex.Message;
+                _notificationService?.ShowError("فشل في فتح نافذة الاستيراد من Excel", detail, "تأكد من صلاحيات المدير وحاول مرة أخرى");
             }
         }
 

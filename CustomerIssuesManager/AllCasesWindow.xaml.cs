@@ -1,17 +1,19 @@
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
 using CustomerIssuesManager.Services;
+using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
-using WpfCursors = System.Windows.Input.Cursors;
 using WpfKeyEventArgs = System.Windows.Input.KeyEventArgs;
 using WpfMessageBox = System.Windows.MessageBox;
 
@@ -21,19 +23,84 @@ namespace CustomerIssuesManager
     {
         private static readonly string[] DefaultStatuses = { CaseStatuses.New, CaseStatuses.InProgress, CaseStatuses.Solved, CaseStatuses.Closed };
 
+        private const string BulkActionStatus = "تغيير الحالة";
+        private const string BulkActionAssignEmployee = "تعيين الموظف المسؤول";
+        private const string BulkActionCategory = "تغيير التصنيف";
+        private const string BulkActionPriority = "تغيير الأولوية";
+
+        private sealed class BulkTargetOption
+        {
+            public required string Label { get; init; }
+            public object? Value { get; init; }
+        }
+
+        private sealed class SelectableCaseListRow : INotifyPropertyChanged
+        {
+            private bool _isSelected;
+
+            public CaseListItem Item { get; }
+
+            public SelectableCaseListRow(CaseListItem item, bool isSelected)
+            {
+                Item = item;
+                _isSelected = isSelected;
+            }
+
+            public bool IsSelected
+            {
+                get => _isSelected;
+                set
+                {
+                    if (_isSelected != value)
+                    {
+                        _isSelected = value;
+                        OnPropertyChanged();
+                    }
+                }
+            }
+
+            public int Id => Item.Id;
+            public string? CaseNumber => Item.CaseNumber;
+            public string CustomerName => Item.CustomerName;
+            public string? Title => Item.Title;
+            public string? SubscriberNumber => Item.SubscriberNumber;
+            public int? CustomerId => Item.CustomerId;
+            public string CategoryName => Item.CategoryName;
+            public string Status => Item.Status;
+            public string Priority => Item.Priority;
+            public string? ResponsibleEmployeeName => Item.ResponsibleEmployeeName;
+            public DateTime? CreatedDate => Item.CreatedDate;
+            public string? Address => Item.Address;
+            public string? ProblemDescription => Item.ProblemDescription;
+
+            public event PropertyChangedEventHandler? PropertyChanged;
+
+            private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
+
         private readonly ICaseService _caseService;
         private readonly ICaseExportService _caseExportService;
         private readonly IEmployeeService _employeeService;
         private readonly IFileManagerService _fileManagerService;
         private readonly IPrintService _printService;
+        private readonly ICurrentUserSession _currentUserSession;
+        private readonly IBulkCaseOperationsService _bulkCaseOperationsService;
+        private readonly IServiceProvider _serviceProvider;
         private readonly IWordExportService? _wordExportService;
         private readonly NotificationService _notificationService;
         private readonly DispatcherTimer _searchDebounceTimer;
 
         private List<CaseListItem> _allCases = new();
         private List<CaseListItem> _filteredCases = new();
+        private List<SelectableCaseListRow> _visibleRows = new();
+        private readonly HashSet<int> _selectedCaseIds = new();
+        private List<IssueCategory> _activeCategories = new();
+        private List<Employee> _activeEmployees = new();
+
         private bool _isUpdatingFilters;
         private bool _isOpeningCase;
+        private bool _isRunningBulkOperation;
 
         public bool HasChanges { get; private set; }
 
@@ -43,15 +110,51 @@ namespace CustomerIssuesManager
             IEmployeeService employeeService,
             IFileManagerService fileManagerService,
             IPrintService printService,
+            ICurrentUserSession currentUserSession,
+            IBulkCaseOperationsService bulkCaseOperationsService,
+            IServiceProvider serviceProvider,
+            IWordExportService? wordExportService = null)
+            : this(
+                caseService,
+                caseExportService,
+                employeeService,
+                fileManagerService,
+                printService,
+                currentUserSession,
+                bulkCaseOperationsService,
+                serviceProvider,
+                preloadedResources: null,
+                wordExportService: wordExportService)
+        {
+        }
+
+        internal AllCasesWindow(
+            ICaseService caseService,
+            ICaseExportService caseExportService,
+            IEmployeeService employeeService,
+            IFileManagerService fileManagerService,
+            IPrintService printService,
+            ICurrentUserSession currentUserSession,
+            IBulkCaseOperationsService bulkCaseOperationsService,
+            IServiceProvider serviceProvider,
+            ResourceDictionary? preloadedResources,
             IWordExportService? wordExportService = null)
         {
+            if (preloadedResources != null)
+            {
+                Resources.MergedDictionaries.Add(preloadedResources);
+            }
+
             InitializeComponent();
             _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
             _caseExportService = caseExportService ?? throw new ArgumentNullException(nameof(caseExportService));
             _employeeService = employeeService ?? throw new ArgumentNullException(nameof(employeeService));
             _fileManagerService = fileManagerService ?? throw new ArgumentNullException(nameof(fileManagerService));
             _printService = printService ?? throw new ArgumentNullException(nameof(printService));
-            _wordExportService = wordExportService ?? (System.Windows.Application.Current as App)?.Services.GetService(typeof(IWordExportService)) as IWordExportService;
+            _currentUserSession = currentUserSession ?? throw new ArgumentNullException(nameof(currentUserSession));
+            _bulkCaseOperationsService = bulkCaseOperationsService ?? throw new ArgumentNullException(nameof(bulkCaseOperationsService));
+            _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
+            _wordExportService = wordExportService ?? _serviceProvider.GetService<IWordExportService>();
             _notificationService = new NotificationService(this);
             _searchDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
             _searchDebounceTimer.Tick += (_, _) =>
@@ -60,10 +163,35 @@ namespace CustomerIssuesManager
                 ApplyFilters();
             };
 
+            InitializeAdminBulkUi();
+
             SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
             Loaded += AllCasesWindow_Loaded;
             Closed += (_, _) => _searchDebounceTimer.Stop();
             PreviewKeyDown += AllCasesWindow_PreviewKeyDown;
+        }
+
+        private void InitializeAdminBulkUi()
+        {
+            bool isAdmin = _currentUserSession.IsAdmin;
+            var adminVisibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
+
+            AdminBulkActionsBar.Visibility = adminVisibility;
+            SelectionCheckBoxColumn.Visibility = adminVisibility;
+            ImportExcelButton.Visibility = adminVisibility;
+            ImportExcelButton.IsEnabled = isAdmin;
+
+            if (isAdmin)
+            {
+                BulkActionTypeComboBox.ItemsSource = new[]
+                {
+                    BulkActionStatus,
+                    BulkActionAssignEmployee,
+                    BulkActionCategory,
+                    BulkActionPriority
+                };
+                BulkActionTypeComboBox.SelectedIndex = 0;
+            }
         }
 
         private async void AllCasesWindow_Loaded(object sender, RoutedEventArgs e)
@@ -82,6 +210,11 @@ namespace CustomerIssuesManager
                     return;
                 }
 
+                if (_isRunningBulkOperation)
+                {
+                    return;
+                }
+
                 e.Handled = true;
                 Close();
             }
@@ -93,7 +226,9 @@ namespace CustomerIssuesManager
                 || (YearFilterComboBox?.IsDropDownOpen ?? false)
                 || (MonthFilterComboBox?.IsDropDownOpen ?? false)
                 || (PriorityFilterComboBox?.IsDropDownOpen ?? false)
-                || (AgingFilterComboBox?.IsDropDownOpen ?? false);
+                || (AgingFilterComboBox?.IsDropDownOpen ?? false)
+                || (BulkActionTypeComboBox?.IsDropDownOpen ?? false)
+                || (BulkActionValueComboBox?.IsDropDownOpen ?? false);
         }
 
         public async Task ReloadAfterDatabaseRestoreAsync()
@@ -101,15 +236,35 @@ namespace CustomerIssuesManager
             try
             {
                 List<CaseListItem> cases;
-                using (BusyScope.Enter(ExportButton, PrintButton))
+                List<IssueCategory> activeCategories = _activeCategories;
+                List<Employee> activeEmployees = _activeEmployees;
+
+                using (BusyScope.Enter(ExportButton, PrintButton, ImportExcelButton))
                 {
                     cases = await _caseService.GetCaseListItemsAsync(includeSummaryDetails: true);
+                    if (_currentUserSession.IsAdmin)
+                    {
+                        activeCategories = await _caseService.GetActiveCategoriesAsync();
+                        var allEmployees = await _employeeService.GetAllEmployeesAsync();
+                        activeEmployees = allEmployees
+                            .Where(emp => emp.IsActive)
+                            .OrderBy(emp => emp.Name)
+                            .ToList();
+                    }
                 }
+
                 _allCases = cases;
+                _activeCategories = activeCategories;
+                _activeEmployees = activeEmployees;
 
                 await Dispatcher.InvokeAsync(() =>
                 {
+                    InitializeAdminBulkUi();
                     PopulateFilterOptions();
+                    if (_currentUserSession.IsAdmin)
+                    {
+                        PopulateBulkTargetValues();
+                    }
                     ApplyFilters();
                 });
             }
@@ -226,11 +381,294 @@ namespace CustomerIssuesManager
 
             _filteredCases = CaseFilterHelper.FilterCaseListItems(_allCases, compiled);
 
+            // Guardrail: Prune selection strictly to currently visible filtered rows so hidden rows are NEVER mutated
+            var visibleIdSet = new HashSet<int>(_filteredCases.Select(c => c.Id));
+            _selectedCaseIds.IntersectWith(visibleIdSet);
+
+            _visibleRows = _filteredCases
+                .Select(c => new SelectableCaseListRow(c, _selectedCaseIds.Contains(c.Id)))
+                .ToList();
+
             CasesDataGrid.ItemsSource = null;
-            CasesDataGrid.ItemsSource = _filteredCases;
+            CasesDataGrid.ItemsSource = _visibleRows;
 
             UpdateCountAndEmptyState();
             UpdateSubscriberProfileButtonState();
+            UpdateBulkSelectionUiState();
+        }
+
+        private void PopulateBulkTargetValues()
+        {
+            if (!_currentUserSession.IsAdmin || BulkActionTypeComboBox == null || BulkActionValueComboBox == null)
+            {
+                return;
+            }
+
+            var action = BulkActionTypeComboBox.SelectedItem as string ?? BulkActionStatus;
+            var options = new List<BulkTargetOption>();
+
+            switch (action)
+            {
+                case BulkActionStatus:
+                    options.AddRange(CaseStatuses.All.Select(s => new BulkTargetOption { Label = s, Value = s }));
+                    break;
+                case BulkActionAssignEmployee:
+                    options.Add(new BulkTargetOption { Label = "غير محدد (إلغاء التعيين)", Value = null });
+                    options.AddRange(_activeEmployees.Select(emp => new BulkTargetOption { Label = emp.Name, Value = emp.Id }));
+                    break;
+                case BulkActionCategory:
+                    options.AddRange(_activeCategories.Select(cat => new BulkTargetOption { Label = cat.CategoryName, Value = cat.Id }));
+                    break;
+                case BulkActionPriority:
+                    options.AddRange(CasePriorities.All.Select(p => new BulkTargetOption { Label = p, Value = p }));
+                    break;
+            }
+
+            BulkActionValueComboBox.ItemsSource = options;
+            BulkActionValueComboBox.SelectedIndex = options.Count > 0 ? 0 : -1;
+            UpdateBulkSelectionUiState();
+        }
+
+        private List<int> GetVisibleSelectedCaseIds() =>
+            _visibleRows.Where(r => r.IsSelected).Select(r => r.Id).ToList();
+
+        private void UpdateBulkSelectionUiState()
+        {
+            if (!_currentUserSession.IsAdmin)
+            {
+                return;
+            }
+
+            int selectedCount = _visibleRows.Count(r => r.IsSelected);
+            SelectedCountBadgeTextBlock.Text = $"المحدد: {selectedCount} شكوى";
+
+            bool hasSelection = selectedCount > 0 && !_isRunningBulkOperation;
+            bool hasTargetValue = BulkActionValueComboBox?.SelectedItem is BulkTargetOption;
+
+            SelectAllVisibleButton.IsEnabled = !_isRunningBulkOperation && _visibleRows.Count > 0;
+            ClearSelectionButton.IsEnabled = hasSelection;
+            ExecuteBulkActionButton.IsEnabled = hasSelection && hasTargetValue;
+            BulkSoftDeleteButton.IsEnabled = hasSelection;
+        }
+
+        private void RowSelectionCheckBox_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is System.Windows.Controls.CheckBox cb && cb.DataContext is SelectableCaseListRow row)
+            {
+                if (row.IsSelected)
+                {
+                    _selectedCaseIds.Add(row.Id);
+                }
+                else
+                {
+                    _selectedCaseIds.Remove(row.Id);
+                }
+
+                UpdateBulkSelectionUiState();
+            }
+        }
+
+        private void SelectAllVisibleButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_currentUserSession.IsAdmin || _isRunningBulkOperation)
+            {
+                return;
+            }
+
+            _selectedCaseIds.Clear();
+            foreach (var row in _visibleRows)
+            {
+                row.IsSelected = true;
+                _selectedCaseIds.Add(row.Id);
+            }
+
+            UpdateBulkSelectionUiState();
+        }
+
+        private void ClearSelectionButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_currentUserSession.IsAdmin || _isRunningBulkOperation)
+            {
+                return;
+            }
+
+            _selectedCaseIds.Clear();
+            foreach (var row in _visibleRows)
+            {
+                row.IsSelected = false;
+            }
+
+            UpdateBulkSelectionUiState();
+        }
+
+        private void BulkActionTypeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            PopulateBulkTargetValues();
+        }
+
+        private void BulkActionValueComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            UpdateBulkSelectionUiState();
+        }
+
+        private async void ExecuteBulkActionButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_currentUserSession.IsAdmin || _isRunningBulkOperation)
+            {
+                return;
+            }
+
+            var selectedIds = GetVisibleSelectedCaseIds();
+            if (selectedIds.Count == 0 || BulkActionValueComboBox.SelectedItem is not BulkTargetOption targetOption)
+            {
+                return;
+            }
+
+            var action = BulkActionTypeComboBox.SelectedItem as string ?? BulkActionStatus;
+
+            var confirmMessage =
+                $"هل تريد تنفيذ العملية الجماعية التالية على {selectedIds.Count} شكوى محددة؟\n\n" +
+                $"• الإجراء: {action}\n" +
+                $"• القيمة الجديدة: {targetOption.Label}\n\n" +
+                "سيتم تنفيذ العملية داخل معاملة واحدة وتسجيل كافة التفاصيل في سجل التدقيق.";
+
+            bool confirmed = ArabicConfirmDialog.Confirm(
+                this,
+                "تأكيد العملية الجماعية",
+                confirmMessage,
+                confirmButtonText: "نعم، تنفيذ الإجراء",
+                cancelButtonText: "إلغاء",
+                tone: ArabicConfirmTone.Warning,
+                isDestructive: false);
+
+            if (!confirmed)
+            {
+                return;
+            }
+
+            await RunBulkOperationAsync(async () => action switch
+            {
+                BulkActionStatus => await _bulkCaseOperationsService.BulkUpdateStatusAsync(selectedIds, (string)targetOption.Value!),
+                BulkActionAssignEmployee => await _bulkCaseOperationsService.BulkAssignEmployeeAsync(selectedIds, (int?)targetOption.Value),
+                BulkActionCategory => await _bulkCaseOperationsService.BulkUpdateCategoryAsync(selectedIds, (int)targetOption.Value!),
+                BulkActionPriority => await _bulkCaseOperationsService.BulkUpdatePriorityAsync(selectedIds, (string)targetOption.Value!),
+                _ => throw new InvalidOperationException("نوع العملية الجماعية غير مدعوم.")
+            });
+        }
+
+        private async void BulkSoftDeleteButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_currentUserSession.IsAdmin || _isRunningBulkOperation)
+            {
+                return;
+            }
+
+            var selectedIds = GetVisibleSelectedCaseIds();
+            if (selectedIds.Count == 0)
+            {
+                return;
+            }
+
+            var confirmMessage =
+                $"هل تريد نقل {selectedIds.Count} شكوى محددة إلى سلة المحذوفات؟\n\n" +
+                "ملاحظة: هذا حذف مؤقت آمن (تبقى أرقام الشكاوى والمرفقات محفوظة ويمكن استرجاعها من سلة المحذوفات، وسيتم توثيق العملية بالكامل في سجل التدقيق).";
+
+            bool confirmed = ArabicConfirmDialog.Confirm(
+                this,
+                "تأكيد النقل الجماعي لسلة المحذوفات",
+                confirmMessage,
+                confirmButtonText: "نعم، نقل لسلة المحذوفات",
+                cancelButtonText: "إلغاء",
+                tone: ArabicConfirmTone.Danger,
+                isDestructive: true);
+
+            if (!confirmed)
+            {
+                return;
+            }
+
+            await RunBulkOperationAsync(() => _bulkCaseOperationsService.BulkSoftDeleteAsync(selectedIds));
+        }
+
+        private async Task RunBulkOperationAsync(Func<Task<BulkCaseOperationResult>> operation)
+        {
+            _isRunningBulkOperation = true;
+            UpdateBulkSelectionUiState();
+            try
+            {
+                BulkCaseOperationResult result;
+                using (BusyScope.Enter(
+                    SelectAllVisibleButton,
+                    ClearSelectionButton,
+                    ExecuteBulkActionButton,
+                    BulkSoftDeleteButton,
+                    ExportButton,
+                    PrintButton,
+                    ImportExcelButton))
+                {
+                    result = await operation();
+                }
+
+                if (result.UpdatedCount > 0)
+                {
+                    HasChanges = true;
+                }
+
+                _selectedCaseIds.Clear();
+                await ReloadAfterDatabaseRestoreAsync();
+
+                if (result.UpdatedCount > 0)
+                {
+                    _notificationService.ShowSuccess("تم تنفيذ العملية الجماعية", result.SummaryMessage);
+                }
+                else
+                {
+                    _notificationService.ShowWarning(result.SummaryMessage);
+                }
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                _notificationService.ShowWarning(ex.Message);
+            }
+            catch (Exception ex)
+            {
+                _notificationService.ShowDatabaseError("تنفيذ العملية الجماعية", ex);
+            }
+            finally
+            {
+                _isRunningBulkOperation = false;
+                UpdateBulkSelectionUiState();
+            }
+        }
+
+        private async void ImportExcelButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_currentUserSession.IsAdmin || _isRunningBulkOperation)
+            {
+                return;
+            }
+
+            try
+            {
+                var importWindow = _serviceProvider.GetRequiredService<ExcelImportWindow>();
+                importWindow.Owner = this;
+                importWindow.ShowDialog();
+
+                if (importWindow.HasImportedCases)
+                {
+                    HasChanges = true;
+                    _selectedCaseIds.Clear();
+                    await ReloadAfterDatabaseRestoreAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                _serviceProvider.GetService<ILoggingService>()?.LogError("Failed to open ExcelImportWindow from AllCasesWindow", ex);
+                var detail = ex.InnerException != null && !string.Equals(ex.InnerException.Message, ex.Message, StringComparison.Ordinal)
+                    ? $"{ex.Message}\n{ex.InnerException.Message}"
+                    : ex.Message;
+                _notificationService.ShowError("فشل فتح نافذة الاستيراد من Excel", detail, "حاول مرة أخرى.");
+            }
         }
 
         private void UpdateSubscriberProfileButtonState()
@@ -240,7 +678,7 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            bool hasSubscriber = CasesDataGrid?.SelectedItem is CaseListItem selected &&
+            bool hasSubscriber = CasesDataGrid?.SelectedItem is SelectableCaseListRow selected &&
                                  !string.IsNullOrWhiteSpace(selected.SubscriberNumber);
             OpenSubscriberProfileButton.IsEnabled = hasSubscriber;
             OpenSubscriberProfileButton.ToolTip = hasSubscriber
@@ -255,7 +693,7 @@ namespace CustomerIssuesManager
 
         private async void OpenSubscriberProfileButton_Click(object sender, RoutedEventArgs e)
         {
-            if (CasesDataGrid.SelectedItem is not CaseListItem selected ||
+            if (CasesDataGrid.SelectedItem is not SelectableCaseListRow selected ||
                 string.IsNullOrWhiteSpace(selected.SubscriberNumber))
             {
                 return;
@@ -349,7 +787,13 @@ namespace CustomerIssuesManager
 
         private async void CasesDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
-            if (_isOpeningCase)
+            if (_isOpeningCase || _isRunningBulkOperation)
+            {
+                return;
+            }
+
+            // Guardrail: Toggling the selection checkbox must NEVER accidentally open CaseDetailWindow
+            if (FindParent<System.Windows.Controls.CheckBox>(e.OriginalSource as DependencyObject) != null)
             {
                 return;
             }
@@ -359,10 +803,12 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            if (CasesDataGrid.SelectedItem is not CaseListItem selectedCase)
+            if (CasesDataGrid.SelectedItem is not SelectableCaseListRow selectedRow)
             {
                 return;
             }
+
+            var selectedCase = selectedRow.Item;
 
             _isOpeningCase = true;
             try
@@ -675,7 +1121,10 @@ namespace CustomerIssuesManager
 
         private void CloseButton_Click(object sender, RoutedEventArgs e)
         {
-            Close();
+            if (!_isRunningBulkOperation)
+            {
+                Close();
+            }
         }
 
         private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject

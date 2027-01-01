@@ -541,6 +541,7 @@ namespace CustomerIssuesManager
                 ManageCategoriesMenuItem,
                 AuditLogMenuItem,
                 RecycleBinMenuItem,
+                ImportExcelMenuItem,
                 BackupMenuItem,
                 SettingsMenuItem
             })
@@ -4055,6 +4056,33 @@ namespace CustomerIssuesManager
             catch (Exception ex)
             {
                 _notificationService.ShowError("فشل في فتح نافذة جميع الشكاوى", ex.Message, "تأكد من أن النافذة متاحة وحاول مرة أخرى");
+            }
+        }
+
+        private async void ImportExcelMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (!EnsureAdminOrShowDenied())
+            {
+                return;
+            }
+
+            try
+            {
+                var importWindow = _serviceProvider.GetRequiredService<ExcelImportWindow>();
+                importWindow.Owner = this;
+                importWindow.ShowDialog();
+                if (importWindow.HasImportedCases)
+                {
+                    await LoadInitialDataAsync(StatusSaved);
+                }
+            }
+            catch (Exception ex)
+            {
+                _serviceProvider.GetService<ILoggingService>()?.LogError("Failed to open ExcelImportWindow from MainWindow", ex);
+                var detail = ex.InnerException != null && !string.Equals(ex.InnerException.Message, ex.Message, StringComparison.Ordinal)
+                    ? $"{ex.Message}\n{ex.InnerException.Message}"
+                    : ex.Message;
+                _notificationService.ShowError("فشل في فتح نافذة الاستيراد من Excel", detail, "تأكد من صلاحيات المدير وحاول مرة أخرى");
             }
         }
 

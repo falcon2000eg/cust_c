@@ -233,6 +233,19 @@ public partial class App : WpfApplication
                 provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
                 provider.GetRequiredService<ICurrentUserSession>(),
                 provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IBulkCaseOperationsService>(provider =>
+            new BulkCaseOperationsService(
+                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+                provider.GetRequiredService<ICurrentUserSession>(),
+                provider.GetService<ILoggingService>(),
+                provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IExcelCaseImportService>(provider =>
+            new ExcelCaseImportService(
+                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+                provider.GetRequiredService<IBackupService>(),
+                provider.GetRequiredService<ICurrentUserSession>(),
+                provider.GetService<ILoggingService>(),
+                provider.GetRequiredService<TimeProvider>()));
 
         // Register MainWindow ViewModels & Coordinators (single unambiguous public constructors)
         services.AddTransient<CaseListFilterViewModel>();
@@ -291,6 +304,7 @@ public partial class App : WpfApplication
         services.AddTransient<AdvancedSearchWindow>();
         services.AddTransient<PendingCorrespondencesWindow>();
         services.AddTransient<MyWorkWindow>();
+        services.AddTransient<ExcelImportWindow>();
         services.AddTransient<CorrespondenceDialog>();
         services.AddTransient<GenerateWordLetterDialog>();
         services.AddTransient<SplashScreen>();

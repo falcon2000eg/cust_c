@@ -209,7 +209,23 @@ public static class AuditLogDiffHelper
         ["DeletedAttachmentsCount"] = "عدد المرفقات المحذوفة نهائياً",
         ["DeletedPhysicalFilesCount"] = "عدد الملفات المحذوفة من القرص",
         ["ArchivedUnmatchedFoldersCount"] = "عدد مجلدات المرفقات المؤرشفة",
-        ["ArchivedUnmatchedFoldersDirectory"] = "مجلد أرشفة المرفقات الزائدة"
+        ["ArchivedUnmatchedFoldersDirectory"] = "مجلد أرشفة المرفقات الزائدة",
+
+        // Bulk Actions & Controlled Excel Import fields (Sprint 32)
+        ["BatchId"] = "معرّف الدفعة",
+        ["BulkActionType"] = "نوع العملية الجماعية",
+        ["RequestedCount"] = "عدد الشكاوى المطلوبة",
+        ["UpdatedCount"] = "عدد الشكاوى المعدّلة",
+        ["SkippedCount"] = "عدد الشكاوى المتخطاة",
+        ["NotFoundCount"] = "عدد الشكاوى غير الموجودة",
+        ["SourceFileName"] = "اسم ملف Excel",
+        ["PreImportBackupFileName"] = "ملف النسخة الاحتياطية قبل الاستيراد",
+        ["ImportedCount"] = "عدد الشكاوى المستوردة",
+        ["SkippedDuplicateCount"] = "عدد التكرارات المتخطاة",
+        ["SkippedErrorCount"] = "عدد الصفوف المرفوضة لأخطاء",
+        ["SkippedExampleCount"] = "عدد صفوف المثال المتجاهلة",
+        ["IncludeDuplicates"] = "تضمين الصفوف المكررة",
+        ["TargetValue"] = "القيمة المستهدفة"
     };
 
     private static readonly Dictionary<string, string> ActionTypeArabicLabels = new(StringComparer.OrdinalIgnoreCase)
