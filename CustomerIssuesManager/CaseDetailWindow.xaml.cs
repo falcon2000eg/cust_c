@@ -314,6 +314,11 @@ public partial class CaseDetailWindow : Window
         Close();
     }
 
+    internal void PrepareForTestCloseWithoutPrompt()
+    {
+        _bypassCloseGuard = true;
+    }
+
     private bool HasAnyUnsavedChanges() =>
         _hasUnsavedChanges || (TechnicalDetailsPanel?.HasUnsavedChanges == true);
 
@@ -420,7 +425,23 @@ public partial class CaseDetailWindow : Window
             : "أدخل رقم المشترك لعرض ملف المشترك وسجل شكاواه";
     }
 
-    private async Task TryAutoFillCustomerBySubscriberAsync(string? rawInput)
+    private void ClearTransferAutofillInfoBanner()
+    {
+        if (TransferAutofillInfoBanner != null)
+        {
+            TransferAutofillInfoBanner.Visibility = Visibility.Collapsed;
+        }
+
+        if (TransferAutofillInfoTextBlock != null)
+        {
+            TransferAutofillInfoTextBlock.Text = string.Empty;
+        }
+    }
+
+    private Task TryAutoFillCustomerBySubscriberAsync(string? rawInput)
+        => TryAutoFillCustomerBySubscriberInternalAsync(rawInput, bypassIsLoadedCheck: false);
+
+    internal async Task TryAutoFillCustomerBySubscriberInternalAsync(string? rawInput, bool bypassIsLoadedCheck = false)
     {
         if (IsEditMode || _isLoading || _isSaving)
         {
@@ -429,6 +450,8 @@ public partial class CaseDetailWindow : Window
 
         if (!SubscriberNumberFormatter.TryFormat(rawInput, out var canonical))
         {
+            _lastAutoFilledSubscriberKey = null;
+            ClearTransferAutofillInfoBanner();
             return;
         }
 
@@ -439,8 +462,61 @@ public partial class CaseDetailWindow : Window
 
         try
         {
+            // Risk #1 mitigation: check latest Subscriber Number Transfer FIRST so post-transfer complaints
+            // suggest NewCustomerName without leaking stale Phone/Address from the previous customer in Customers.
+            SubscriberTransferHistoryItemDto? latestTransfer = null;
+            if (_technicalDetailsService != null)
+            {
+                latestTransfer = await _technicalDetailsService.GetLatestTransferForSubscriberAsync(canonical);
+            }
+
+            if ((!bypassIsLoadedCheck && !IsLoaded) || IsEditMode || _isLoading)
+            {
+                return;
+            }
+
+            if (!string.Equals(
+                SubscriberNumberFormatter.NormalizeForLookup(SubscriberNumberTextBox.Text),
+                canonical,
+                StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (latestTransfer != null)
+            {
+                _lastAutoFilledSubscriberKey = canonical;
+
+                bool prevLoading = _isLoading;
+                _isLoading = true;
+                try
+                {
+                    if (string.IsNullOrWhiteSpace(CustomerNameTextBox.Text) &&
+                        !string.IsNullOrWhiteSpace(latestTransfer.NewCustomerName))
+                    {
+                        CustomerNameTextBox.Text = latestTransfer.NewCustomerName;
+                    }
+                }
+                finally
+                {
+                    _isLoading = prevLoading;
+                }
+
+                if (TransferAutofillInfoTextBlock != null && TransferAutofillInfoBanner != null)
+                {
+                    TransferAutofillInfoTextBlock.Text =
+                        $"يوجد سجل نقل لرقم المشترك — آخر مشترك مسجّل: {latestTransfer.NewCustomerName}";
+                    TransferAutofillInfoBanner.Visibility = Visibility.Visible;
+                }
+
+                return;
+            }
+
+            _lastAutoFilledSubscriberKey = null;
+            ClearTransferAutofillInfoBanner();
+
             var existing = await _caseService.GetCustomerBySubscriberNumberAsync(canonical);
-            if (existing == null || !IsLoaded || IsEditMode)
+            if (existing == null || (!bypassIsLoadedCheck && !IsLoaded) || IsEditMode || _isLoading)
             {
                 return;
             }
@@ -497,7 +573,9 @@ public partial class CaseDetailWindow : Window
             _caseService,
             _employeeService,
             _fileManagerService,
-            _settingsService)
+            _settingsService,
+            _currentUserSession,
+            _technicalDetailsService)
         {
             Owner = this
         };
@@ -842,6 +920,8 @@ public partial class CaseDetailWindow : Window
     private void PopulateFormForEdit(Case fullCase, List<string> statusList)
     {
         _currentCase = fullCase;
+        _lastAutoFilledSubscriberKey = null;
+        ClearTransferAutofillInfoBanner();
 
         var fullDisplayNum = CaseNumberHelper.GetDisplayNumber(_currentCase);
         Title = $"تفاصيل الشكوى — {fullDisplayNum}";
@@ -998,7 +1078,9 @@ public partial class CaseDetailWindow : Window
             "يمكنك تسجيل الإجراءات الزمنية للشكوى فور حفظها.");
         TechnicalDetailsPanel?.ClearState(
             "احفظ الشكوى أولاً لإضافة بيانات العداد أو النقل",
-            "يمكنك تسجيل أعطال العداد وأخطاء القراءة فور حفظ الشكوى.");
+            "يمكنك تسجيل أعطال العداد وأخطاء القراءة والعبث ونقل رقم المشترك فور حفظ الشكوى.");
+        _lastAutoFilledSubscriberKey = null;
+        ClearTransferAutofillInfoBanner();
         _originalSubscriberNumber = null;
         _originalPhone = null;
         _originalReceivedDate = null;

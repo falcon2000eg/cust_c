@@ -95,6 +95,12 @@ public sealed class LookupManagementService : ILookupManagementService
                     .GroupBy(f => f.FaultTypeId)
                     .Select(g => new { Id = g.Key, Count = g.Count() })
                     .ToDictionaryAsync(x => x.Id, x => x.Count, cancellationToken),
+                LookupEntityKind.TamperingType => await context.CaseMeterTamperings
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .GroupBy(t => t.TamperingTypeId)
+                    .Select(g => new { Id = g.Key, Count = g.Count() })
+                    .ToDictionaryAsync(x => x.Id, x => x.Count, cancellationToken),
                 _ => null
             };
 
@@ -487,6 +493,10 @@ public sealed class LookupManagementService : ILookupManagementService
                 .IgnoreQueryFilters()
                 .AsNoTracking()
                 .CountAsync(f => f.FaultTypeId == itemId, cancellationToken),
+            LookupEntityKind.TamperingType => context.CaseMeterTamperings
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .CountAsync(t => t.TamperingTypeId == itemId, cancellationToken),
             _ => Task.FromResult(0)
         };
     }

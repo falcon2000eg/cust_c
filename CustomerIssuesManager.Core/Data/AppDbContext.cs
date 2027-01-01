@@ -25,6 +25,8 @@ public class AppDbContext : DbContext
     public DbSet<CaseAction> CaseActions { get; set; }
     public DbSet<CaseMeterFault> CaseMeterFaults { get; set; }
     public DbSet<CaseMeterReadingError> CaseMeterReadingErrors { get; set; }
+    public DbSet<CaseMeterTampering> CaseMeterTamperings { get; set; }
+    public DbSet<CaseSubscriberTransfer> CaseSubscriberTransfers { get; set; }
     public DbSet<AuditLog> AuditLogs { get; set; }
     public DbSet<SequenceCounter> SequenceCounters { get; set; }
 
@@ -60,6 +62,9 @@ public class AppDbContext : DbContext
                     break;
                 case Attachment a:
                     a.NormalizedSearchText = SearchNormalizationHelper.BuildAttachmentNormalizedSearchText(a);
+                    break;
+                case CaseSubscriberTransfer tr:
+                    tr.NormalizedSubscriberDigits = SearchNormalizationHelper.BuildNormalizedSubscriberDigits(tr.SubscriberNumber);
                     break;
             }
         }
@@ -255,6 +260,64 @@ public class AppDbContext : DbContext
 
             entity.HasIndex(e => e.CaseId)
                 .IsUnique();
+        });
+
+        // --- العبث بالعداد (1:0..1) ونقل رقم المشترك (1:0..1 + سجل زمني) (v2.0 - Sprint 37) ---
+        modelBuilder.Entity<CaseMeterTampering>(entity =>
+        {
+            entity.Property(t => t.Details)
+                .HasMaxLength(CaseMeterTampering.MaxDetailsLength);
+
+            entity.HasOne(t => t.Case)
+                .WithOne(c => c.MeterTampering)
+                .HasForeignKey<CaseMeterTampering>(t => t.CaseId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(t => t.TamperingType)
+                .WithMany(tt => tt.CaseMeterTamperings)
+                .HasForeignKey(t => t.TamperingTypeId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasQueryFilter(t => !t.Case!.IsDeleted);
+
+            entity.HasIndex(t => t.CaseId)
+                .IsUnique();
+
+            entity.HasIndex(t => t.TamperingTypeId);
+        });
+
+        modelBuilder.Entity<CaseSubscriberTransfer>(entity =>
+        {
+            entity.Property(tr => tr.SubscriberNumber)
+                .IsRequired()
+                .HasMaxLength(CaseSubscriberTransfer.MaxSubscriberNumberLength);
+
+            entity.Property(tr => tr.NormalizedSubscriberDigits)
+                .IsRequired()
+                .HasMaxLength(CaseSubscriberTransfer.MaxSubscriberNumberLength);
+
+            entity.Property(tr => tr.PreviousCustomerName)
+                .IsRequired()
+                .HasMaxLength(CaseSubscriberTransfer.MaxCustomerNameLength);
+
+            entity.Property(tr => tr.NewCustomerName)
+                .IsRequired()
+                .HasMaxLength(CaseSubscriberTransfer.MaxCustomerNameLength);
+
+            entity.Property(tr => tr.Notes)
+                .HasMaxLength(CaseSubscriberTransfer.MaxNotesLength);
+
+            entity.HasOne(tr => tr.Case)
+                .WithOne(c => c.SubscriberTransfer)
+                .HasForeignKey<CaseSubscriberTransfer>(tr => tr.CaseId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasQueryFilter(tr => !tr.Case!.IsDeleted);
+
+            entity.HasIndex(tr => tr.CaseId)
+                .IsUnique();
+
+            entity.HasIndex(tr => new { tr.NormalizedSubscriberDigits, tr.TransferDate, tr.Id });
         });
 
         modelBuilder.Entity<SequenceCounter>()

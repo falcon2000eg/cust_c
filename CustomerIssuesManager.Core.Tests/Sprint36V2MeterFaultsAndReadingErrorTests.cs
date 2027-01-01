@@ -28,6 +28,7 @@ public sealed class Sprint36V2MeterFaultsAndReadingErrorTests : IDisposable
 {
     private const string Migration20Id = "20270101105304_AddV2LookupsAndCaseSubscriberMeterFields";
     private const string Migration21Id = "20270101113930_AddCaseMeterFaultsAndReadingErrors";
+    private const string Migration22Id = "20270101120342_AddCaseTamperingAndSubscriberTransfers";
 
     private readonly string _tempRoot;
 
@@ -239,9 +240,8 @@ public sealed class Sprint36V2MeterFaultsAndReadingErrorTests : IDisposable
             Assert.False(result.WasLegacyBootstrapped);
             Assert.True(result.BackupCreated);
             Assert.True(File.Exists(result.BackupFilePath));
-            var applied = Assert.Single(result.AppliedMigrations);
-            Assert.Equal(Migration21Id, applied);
-            Assert.Equal(21, (await migrateCtx.Database.GetAppliedMigrationsAsync()).Count());
+            Assert.Equal(new[] { Migration21Id, Migration22Id }, result.AppliedMigrations);
+            Assert.Equal(22, (await migrateCtx.Database.GetAppliedMigrationsAsync()).Count());
             Assert.False(migrateCtx.Database.HasPendingModelChanges());
         }
         SqliteConnection.ClearAllPools();
@@ -844,7 +844,7 @@ public sealed class Sprint36V2MeterFaultsAndReadingErrorTests : IDisposable
             techPanel.Initialize(meterFaultService, technicalDetailsService, lookupService, session, timeProvider);
             Assert.False(techPanel.HasUnsavedChanges);
             var subTabs = Assert.IsType<System.Windows.Controls.TabControl>(techPanel.FindName("TechnicalSubTabControl"));
-            Assert.Equal(2, subTabs.Items.Count);
+            Assert.Equal(4, subTabs.Items.Count);
             Assert.False(subTabs.IsEnabled);
 
             var readingPanel = Assert.IsType<CaseReadingErrorPanel>(techPanel.FindName("ReadingErrorPanel"));

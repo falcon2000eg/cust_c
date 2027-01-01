@@ -2,6 +2,7 @@ using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Threading.Tasks;
 using System.Windows;
@@ -19,6 +20,7 @@ public partial class SubscriberProfileWindow : Window
     private readonly IFileManagerService _fileManagerService;
     private readonly ISettingsService? _settingsService;
     private readonly ICurrentUserSession? _currentUserSession;
+    private readonly ICaseTechnicalDetailsService? _technicalDetailsService;
 
     private int? _customerId;
     private string? _subscriberNumber;
@@ -33,14 +35,45 @@ public partial class SubscriberProfileWindow : Window
         IEmployeeService employeeService,
         IFileManagerService fileManagerService,
         ISettingsService? settingsService = null,
-        ICurrentUserSession? currentUserSession = null)
+        ICurrentUserSession? currentUserSession = null,
+        ICaseTechnicalDetailsService? technicalDetailsService = null)
+        : this(
+            caseService,
+            employeeService,
+            fileManagerService,
+            preloadedResources: null,
+            settingsService: settingsService,
+            currentUserSession: currentUserSession,
+            technicalDetailsService: technicalDetailsService)
     {
-        InitializeComponent();
+    }
+
+    internal SubscriberProfileWindow(
+        ICaseService caseService,
+        IEmployeeService employeeService,
+        IFileManagerService fileManagerService,
+        ResourceDictionary? preloadedResources,
+        ISettingsService? settingsService = null,
+        ICurrentUserSession? currentUserSession = null,
+        ICaseTechnicalDetailsService? technicalDetailsService = null)
+    {
+        if (preloadedResources != null)
+        {
+            Resources.MergedDictionaries.Add(preloadedResources);
+        }
+
+        using (StaTestResourceContext.Push(preloadedResources))
+        {
+            InitializeComponent();
+        }
+
         _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
         _employeeService = employeeService ?? throw new ArgumentNullException(nameof(employeeService));
         _fileManagerService = fileManagerService ?? throw new ArgumentNullException(nameof(fileManagerService));
-        _settingsService = settingsService ?? (System.Windows.Application.Current as App)?.Services.GetService<ISettingsService>();
-        _currentUserSession = currentUserSession ?? (System.Windows.Application.Current as App)?.Services.GetService<ICurrentUserSession>();
+        var appServices = System.Windows.Application.Current is App currentApp ? currentApp.Services : null;
+        _settingsService = settingsService ?? appServices?.GetService<ISettingsService>();
+        _currentUserSession = currentUserSession ?? appServices?.GetService<ICurrentUserSession>();
+        _technicalDetailsService = technicalDetailsService ?? appServices?.GetService<ICaseTechnicalDetailsService>();
 
         SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
         Loaded += SubscriberProfileWindow_Loaded;
@@ -68,6 +101,8 @@ public partial class SubscriberProfileWindow : Window
     {
         await LoadProfileAsync();
     }
+
+    internal Task LoadProfileInternalAsync() => LoadProfileAsync();
 
     private async Task LoadProfileAsync()
     {
@@ -103,7 +138,15 @@ public partial class SubscriberProfileWindow : Window
                     _subscriberNumber = profile.DisplaySubscriberNumber;
                 }
 
+                List<SubscriberTransferHistoryItemDto> transferHistory = new();
+                var effectiveSub = profile?.DisplaySubscriberNumber ?? _subscriberNumber;
+                if (_technicalDetailsService != null && !string.IsNullOrWhiteSpace(effectiveSub))
+                {
+                    transferHistory = await _technicalDetailsService.GetTransferHistoryBySubscriberNumberAsync(effectiveSub);
+                }
+
                 BindProfileToUi(profile);
+                BindTransferHistoryToUi(transferHistory);
             }
         }
         catch (Exception ex)
@@ -201,6 +244,36 @@ public partial class SubscriberProfileWindow : Window
 
         CasesTimelineDataGrid.ItemsSource = profile.Cases;
         EmptyStatePanel.Visibility = profile.Cases.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void BindTransferHistoryToUi(IReadOnlyList<SubscriberTransferHistoryItemDto> transferHistory)
+    {
+        if (TransferHistorySectionBorder == null || TransferHistoryDataGrid == null)
+        {
+            return;
+        }
+
+        if (transferHistory.Count == 0)
+        {
+            TransferHistoryDataGrid.ItemsSource = null;
+            TransferHistorySectionBorder.Visibility = Visibility.Collapsed;
+            if (TransferHistoryCountTextBlock != null)
+            {
+                TransferHistoryCountTextBlock.Text = string.Empty;
+            }
+            return;
+        }
+
+        TransferHistoryDataGrid.ItemsSource = transferHistory;
+        if (TransferHistoryCountTextBlock != null)
+        {
+            TransferHistoryCountTextBlock.Text = $"({transferHistory.Count} عملية نقل — انقر مرتين لفتح الشكوى)";
+        }
+        TransferHistorySectionBorder.Visibility = Visibility.Visible;
+        if (TransferHistoryExpander != null)
+        {
+            TransferHistoryExpander.IsExpanded = true;
+        }
     }
 
     private void UpdateSelectionState()
@@ -306,7 +379,14 @@ public partial class SubscriberProfileWindow : Window
     {
         try
         {
-            var detailWindow = new CaseDetailWindow(_caseService, _employeeService, _fileManagerService, null, _settingsService)
+            var detailWindow = new CaseDetailWindow(
+                _caseService,
+                _employeeService,
+                _fileManagerService,
+                null,
+                _settingsService,
+                currentUserSession: _currentUserSession,
+                technicalDetailsService: _technicalDetailsService)
             {
                 Owner = this
             };
@@ -354,6 +434,19 @@ public partial class SubscriberProfileWindow : Window
         await OpenSelectedCaseAsync();
     }
 
+    private async void TransferHistoryDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+        {
+            return;
+        }
+
+        if (TransferHistoryDataGrid.SelectedItem is SubscriberTransferHistoryItemDto selected)
+        {
+            await OpenCaseByIdAsync(selected.CaseId);
+        }
+    }
+
     private async void OpenSelectedCaseButton_Click(object sender, RoutedEventArgs e)
     {
         await OpenSelectedCaseAsync();
@@ -361,12 +454,17 @@ public partial class SubscriberProfileWindow : Window
 
     private async Task OpenSelectedCaseAsync()
     {
-        if (_isLoading || _isOpeningCase)
+        if (CasesTimelineDataGrid.SelectedItem is not SubscriberCaseTimelineItem selected)
         {
             return;
         }
 
-        if (CasesTimelineDataGrid.SelectedItem is not SubscriberCaseTimelineItem selected)
+        await OpenCaseByIdAsync(selected.CaseId);
+    }
+
+    private async Task OpenCaseByIdAsync(int caseId)
+    {
+        if (_isLoading || _isOpeningCase || caseId <= 0)
         {
             return;
         }
@@ -378,13 +476,13 @@ public partial class SubscriberProfileWindow : Window
             Case? fullCase;
             using (BusyScope.Enter(OpenSelectedCaseButton, RefreshButton))
             {
-                fullCase = await _caseService.GetCaseByIdAsync(selected.CaseId);
+                fullCase = await _caseService.GetCaseByIdAsync(caseId);
             }
 
             if (fullCase == null)
             {
                 WpfMessageBox.Show(
-                    "الشكوى دي مش موجودة حالياً في قاعدة البيانات، ممكن تكون اتحذفت.",
+                    "هذه الشكوى غير موجودة حالياً في قاعدة البيانات أو تم نقلها إلى سلة المحذوفات.",
                     "الشكوى غير موجودة",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
@@ -392,7 +490,14 @@ public partial class SubscriberProfileWindow : Window
                 return;
             }
 
-            var detailWindow = new CaseDetailWindow(_caseService, _employeeService, _fileManagerService, fullCase, _settingsService)
+            var detailWindow = new CaseDetailWindow(
+                _caseService,
+                _employeeService,
+                _fileManagerService,
+                fullCase,
+                _settingsService,
+                currentUserSession: _currentUserSession,
+                technicalDetailsService: _technicalDetailsService)
             {
                 Owner = this
             };
@@ -407,7 +512,7 @@ public partial class SubscriberProfileWindow : Window
         catch (Exception ex)
         {
             WpfMessageBox.Show(
-                $"حصل خطأ أثناء فتح تفاصيل الشكوى:\n{ex.Message}",
+                $"حدث خطأ أثناء فتح تفاصيل الشكوى:\n{ex.Message}",
                 "خطأ في فتح الشكوى",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);

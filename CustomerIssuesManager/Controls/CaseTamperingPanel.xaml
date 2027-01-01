@@ -1,0 +1,160 @@
+<UserControl x:Class="CustomerIssuesManager.Controls.CaseTamperingPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:CustomerIssuesManager"
+             FlowDirection="RightToLeft"
+             FontFamily="{StaticResource AppFontFamily}"
+             FontSize="{StaticResource FontSizeBody}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="8">
+            <!-- Header Card -->
+            <Border Style="{StaticResource AppSubtleCardStyle}" Margin="0,0,0,10">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}"
+                          Data="{StaticResource IconTamperingGeometry}"
+                          Fill="{StaticResource WarningBrush}"
+                          Margin="0,0,8,0"/>
+                    <StackPanel>
+                        <TextBlock Text="بيانات واقعة العبث بالعداد"
+                                   Style="{StaticResource CardTitleTextStyle}"/>
+                        <TextBlock Text="تسجيل نوع العبث وتاريخ ضبطه وتفاصيل الواقعة للشكوى (دون أي حسابات مالية أو غرامات)."
+                                   Style="{StaticResource CaptionTextStyle}"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Empty Lookup Admin Guidance -->
+            <Border x:Name="EmptyTamperingTypesHintBanner"
+                    Visibility="Collapsed"
+                    Background="{StaticResource WarningBannerBgBrush}"
+                    BorderBrush="{StaticResource WarningBannerBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="4"
+                    Padding="8,5"
+                    Margin="0,0,0,8">
+                <TextBlock Text="لا توجد أنواع عبث نشطة في القوائم المرجعية حالياً. يمكن لمدير النظام إضافتها من شاشة «إدارة القوائم المرجعية»."
+                           Style="{StaticResource CompactBodyTextStyle}"
+                           Foreground="{StaticResource WarningBannerTextBrush}"
+                           TextWrapping="Wrap"/>
+            </Border>
+
+            <!-- Inline Error Banner -->
+            <Border x:Name="FormErrorBanner"
+                    Visibility="Collapsed"
+                    Background="{StaticResource SlaOverdueBgBrush}"
+                    BorderBrush="{StaticResource SlaOverdueBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="4"
+                    Padding="8,5"
+                    Margin="0,0,0,8">
+                <TextBlock x:Name="FormErrorTextBlock"
+                           Style="{StaticResource CompactBodyTextStyle}"
+                           Foreground="{StaticResource SlaOverdueTextBrush}"
+                           TextWrapping="Wrap"/>
+            </Border>
+
+            <!-- 1:0..1 Form -->
+            <Border Style="{StaticResource AppCardStyle}" Padding="12,10">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.2*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="1*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Margin="0,0,0,8">
+                            <Label Content="نوع العبث: *"
+                                   Target="{Binding ElementName=TamperingTypeComboBox}"
+                                   Style="{StaticResource CompactFieldLabelStyle}"/>
+                            <ComboBox x:Name="TamperingTypeComboBox"
+                                      DisplayMemberPath="DisplayName"
+                                      SelectedValuePath="Id"
+                                      AutomationProperties.Name="نوع العبث"
+                                      local:ValidationHelper.InlineErrorTarget="{Binding ElementName=TamperingTypeErrorText}"
+                                      SelectionChanged="TamperingTypeComboBox_SelectionChanged"/>
+                            <TextBlock x:Name="TamperingTypeErrorText"
+                                       Style="{StaticResource InlineValidationErrorTextStyle}"/>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2" Margin="0,0,0,8">
+                            <Label Content="تاريخ ضبط العبث: *"
+                                   Target="{Binding ElementName=DetectedDatePicker}"
+                                   Style="{StaticResource CompactFieldLabelStyle}"/>
+                            <DatePicker x:Name="DetectedDatePicker"
+                                        FontSize="{StaticResource FontSizeBodyCompact}"
+                                        local:DatePickerArabicBehavior.IsEnabled="True"
+                                        AutomationProperties.Name="تاريخ ضبط العبث"
+                                        local:ValidationHelper.InlineErrorTarget="{Binding ElementName=DetectedDateErrorText}"
+                                        SelectedDateChanged="DetectedDatePicker_SelectedDateChanged"/>
+                            <TextBlock x:Name="DetectedDateErrorText"
+                                       Style="{StaticResource InlineValidationErrorTextStyle}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel Margin="0,0,0,10">
+                        <Label Content="تفاصيل الواقعة والملاحظات (اختياري):"
+                               Target="{Binding ElementName=DetailsTextBox}"
+                               Style="{StaticResource CompactFieldLabelStyle}"/>
+                        <TextBox x:Name="DetailsTextBox"
+                                 Height="96"
+                                 Padding="6,4"
+                                 MaxLength="2000"
+                                 TextWrapping="Wrap"
+                                 AcceptsReturn="True"
+                                 VerticalScrollBarVisibility="Auto"
+                                 AutomationProperties.Name="تفاصيل الواقعة والملاحظات"
+                                 TextChanged="DetailsTextBox_TextChanged"/>
+                    </StackPanel>
+
+                    <!-- Action Bar -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="SaveTamperingButton"
+                                    Style="{StaticResource SuccessButtonStyle}"
+                                    IsEnabled="False"
+                                    ToolTipService.ShowOnDisabled="True"
+                                    Margin="0,2,8,2"
+                                    AutomationProperties.Name="حفظ بيانات العبث"
+                                    ToolTip="حفظ بيانات العبث بالعداد لهذه الشكوى"
+                                    Click="SaveTamperingButton_Click">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconSaveGeometry}" Margin="0,0,6,0"/>
+                                    <TextBlock Text="حفظ بيانات العبث" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+
+                            <Button x:Name="DeleteTamperingButton"
+                                    Style="{StaticResource DangerButtonStyle}"
+                                    IsEnabled="False"
+                                    ToolTipService.ShowOnDisabled="True"
+                                    Margin="0,2,8,2"
+                                    AutomationProperties.Name="حذف سجل العبث"
+                                    ToolTip="حذف سجل العبث بالعداد المحفوظ لهذه الشكوى"
+                                    Click="DeleteTamperingButton_Click">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconDeleteGeometry}" Margin="0,0,6,0"/>
+                                    <TextBlock Text="حذف سجل العبث" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </WrapPanel>
+
+                        <TextBlock x:Name="RecordStatusTextBlock"
+                                   Grid.Column="1"
+                                   Text="لا يوجد سجل عبث بالعداد مسجّل لهذه الشكوى بعد"
+                                   Style="{StaticResource CaptionTextStyle}"
+                                   VerticalAlignment="Center"
+                                   HorizontalAlignment="Right"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -309,14 +309,16 @@ public partial class App : WpfApplication
                 provider.GetRequiredService<IEmployeeService>(),
                 provider.GetRequiredService<IFileManagerService>(),
                 provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetRequiredService<ISettingsService>()));
+                provider.GetRequiredService<ISettingsService>(),
+                provider.GetRequiredService<ICaseTechnicalDetailsService>()));
         services.AddTransient<SubscriberProfileWindow>(provider =>
             new SubscriberProfileWindow(
                 provider.GetRequiredService<ICaseService>(),
                 provider.GetRequiredService<IEmployeeService>(),
                 provider.GetRequiredService<IFileManagerService>(),
                 provider.GetRequiredService<ISettingsService>(),
-                provider.GetRequiredService<ICurrentUserSession>()));
+                provider.GetRequiredService<ICurrentUserSession>(),
+                provider.GetRequiredService<ICaseTechnicalDetailsService>()));
         services.AddTransient<SettingsWindow>(provider =>
             new SettingsWindow(
                 provider.GetRequiredService<IBackupService>(),

@@ -97,6 +97,7 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
                             <!-- Row 0, Col 0: Customer Name -->
@@ -204,6 +205,31 @@
                                            Margin="0,2,0,0"
                                            Visibility="Collapsed"/>
                             </StackPanel>
+
+                            <!-- Row 3: Non-Blocking Post-Transfer Autofill Info Banner -->
+                            <Border x:Name="TransferAutofillInfoBanner"
+                                    Grid.Row="3"
+                                    Grid.Column="0"
+                                    Grid.ColumnSpan="3"
+                                    Visibility="Collapsed"
+                                    Background="{StaticResource SurfaceSelectedBrush}"
+                                    BorderBrush="{StaticResource PrimaryBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="10,6"
+                                    Margin="0,6,0,2">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Style="{StaticResource AppIconPathStyle}"
+                                          Data="{StaticResource IconTransferGeometry}"
+                                          Fill="{StaticResource PrimaryBrush}"
+                                          Margin="0,0,8,0"/>
+                                    <TextBlock x:Name="TransferAutofillInfoTextBlock"
+                                               Text=""
+                                               Style="{StaticResource CompactBodyTextStyle}"
+                                               Foreground="{StaticResource TextPrimaryBrush}"
+                                               TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
                         </Grid>
 
                         <Separator Margin="0,12"/>

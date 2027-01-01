@@ -699,7 +699,13 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            var profileWindow = new SubscriberProfileWindow(_caseService, _employeeService, _fileManagerService)
+            var profileWindow = new SubscriberProfileWindow(
+                _caseService,
+                _employeeService,
+                _fileManagerService,
+                _serviceProvider.GetService<ISettingsService>(),
+                _currentUserSession,
+                _serviceProvider.GetService<ICaseTechnicalDetailsService>())
             {
                 Owner = this
             };

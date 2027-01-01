@@ -165,4 +165,6 @@ public class Case
     public virtual ICollection<CaseAction> CaseActions { get; set; } = new List<CaseAction>();
     public virtual ICollection<CaseMeterFault> MeterFaults { get; set; } = new List<CaseMeterFault>();
     public virtual CaseMeterReadingError? MeterReadingError { get; set; }
+    public virtual CaseMeterTampering? MeterTampering { get; set; }
+    public virtual CaseSubscriberTransfer? SubscriberTransfer { get; set; }
 }
