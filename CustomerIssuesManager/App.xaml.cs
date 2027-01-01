@@ -246,6 +246,13 @@ public partial class App : WpfApplication
                 provider.GetRequiredService<ICurrentUserSession>(),
                 provider.GetService<ILoggingService>(),
                 provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IMonthlyManagementReportService>(provider =>
+            new MonthlyManagementReportService(
+                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+                provider.GetRequiredService<ICaseStatisticsService>(),
+                provider.GetRequiredService<ICurrentUserSession>(),
+                provider.GetService<ILoggingService>(),
+                provider.GetRequiredService<TimeProvider>()));
 
         // Register MainWindow ViewModels & Coordinators (single unambiguous public constructors)
         services.AddTransient<CaseListFilterViewModel>();
@@ -305,6 +312,7 @@ public partial class App : WpfApplication
         services.AddTransient<PendingCorrespondencesWindow>();
         services.AddTransient<MyWorkWindow>();
         services.AddTransient<ExcelImportWindow>();
+        services.AddTransient<MonthlyReportDialog>();
         services.AddTransient<CorrespondenceDialog>();
         services.AddTransient<GenerateWordLetterDialog>();
         services.AddTransient<SplashScreen>();

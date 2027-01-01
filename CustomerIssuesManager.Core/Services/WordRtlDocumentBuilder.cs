@@ -146,8 +146,8 @@ internal static class WordRtlDocumentBuilder
                         new Languages { Val = "en-US", Bidi = "ar-EG" })),
                 new ParagraphPropertiesDefault(
                     new ParagraphPropertiesBaseStyle(
-                        new SpacingBetweenLines { After = "80", Line = "260", LineRule = LineSpacingRuleValues.Auto },
-                        new BiDi()))));
+                        new BiDi(),
+                        new SpacingBetweenLines { After = "80", Line = "260", LineRule = LineSpacingRuleValues.Auto }))));
 
         // Header part
         var headerPart = mainPart.AddNewPart<HeaderPart>();
@@ -209,8 +209,8 @@ internal static class WordRtlDocumentBuilder
         var pPr = new ParagraphProperties(
             new ParagraphBorders(
                 new BottomBorder { Val = BorderValues.Single, Size = 6U, Space = 4U, Color = ColorBorder }),
-            new SpacingBetweenLines { Before = "0", After = "60" },
             new BiDi(),
+            new SpacingBetweenLines { Before = "0", After = "60" },
             new Justification { Val = JustificationValues.Left });
 
         var paragraph = new Paragraph(pPr);
@@ -223,8 +223,8 @@ internal static class WordRtlDocumentBuilder
         var pPr = new ParagraphProperties(
             new ParagraphBorders(
                 new TopBorder { Val = BorderValues.Single, Size = 6U, Space = 4U, Color = ColorBorder }),
-            new SpacingBetweenLines { Before = "60", After = "0" },
             new BiDi(),
+            new SpacingBetweenLines { Before = "60", After = "0" },
             new Justification { Val = JustificationValues.Center });
 
         var paragraph = new Paragraph(pPr);
@@ -320,9 +320,9 @@ internal static class WordRtlDocumentBuilder
         var pPr = new ParagraphProperties(
             new KeepNext(),
             new Shading { Val = ShadingPatternValues.Clear, Color = "auto", Fill = ColorNavy },
+            new BiDi(),
             new SpacingBetweenLines { Before = "0", After = "140", Line = "280", LineRule = LineSpacingRuleValues.Auto },
             new Indentation { Left = "120", Right = "120" },
-            new BiDi(),
             new Justification { Val = JustificationValues.Left });
 
         var p = new Paragraph(pPr);
@@ -343,8 +343,8 @@ internal static class WordRtlDocumentBuilder
             new KeepNext(),
             new ParagraphBorders(
                 new BottomBorder { Val = BorderValues.Single, Size = 10U, Space = 4U, Color = ColorPrimary }),
-            new SpacingBetweenLines { Before = "180", After = "90" },
             new BiDi(),
+            new SpacingBetweenLines { Before = "180", After = "90" },
             new Justification { Val = JustificationValues.Left });
 
         var p = new Paragraph(pPr);
@@ -374,8 +374,8 @@ internal static class WordRtlDocumentBuilder
             pPr.AppendChild(new Shading { Val = ShadingPatternValues.Clear, Color = "auto", Fill = shadingHex });
         }
 
-        pPr.AppendChild(new SpacingBetweenLines { Before = spaceBefore, After = spaceAfter, Line = "260", LineRule = LineSpacingRuleValues.Auto });
         pPr.AppendChild(new BiDi());
+        pPr.AppendChild(new SpacingBetweenLines { Before = spaceBefore, After = spaceAfter, Line = "260", LineRule = LineSpacingRuleValues.Auto });
         pPr.AppendChild(new Justification { Val = centered ? JustificationValues.Center : JustificationValues.Left });
 
         return new Paragraph(pPr, CreateRun(text, isLtr, bold, colorHex, halfPoints));
@@ -388,8 +388,8 @@ internal static class WordRtlDocumentBuilder
         string spaceAfter = "80")
     {
         var pPr = new ParagraphProperties(
-            new SpacingBetweenLines { Before = spaceBefore, After = spaceAfter, Line = "260", LineRule = LineSpacingRuleValues.Auto },
             new BiDi(),
+            new SpacingBetweenLines { Before = spaceBefore, After = spaceAfter, Line = "260", LineRule = LineSpacingRuleValues.Auto },
             new Justification { Val = centered ? JustificationValues.Center : JustificationValues.Left });
 
         var p = new Paragraph(pPr);
@@ -410,22 +410,22 @@ internal static class WordRtlDocumentBuilder
     internal static Table CreateRtlTable()
     {
         var tblPr = new TableProperties(
-            new TableWidth { Width = "5000", Type = TableWidthUnitValues.Pct },
             new BiDiVisual(),
+            new TableWidth { Width = "5000", Type = TableWidthUnitValues.Pct },
             new TableBorders(
                 new TopBorder { Val = BorderValues.Single, Size = 6U, Space = 0U, Color = ColorBorder },
-                new BottomBorder { Val = BorderValues.Single, Size = 6U, Space = 0U, Color = ColorBorder },
                 new LeftBorder { Val = BorderValues.Single, Size = 6U, Space = 0U, Color = ColorBorder },
+                new BottomBorder { Val = BorderValues.Single, Size = 6U, Space = 0U, Color = ColorBorder },
                 new RightBorder { Val = BorderValues.Single, Size = 6U, Space = 0U, Color = ColorBorder },
                 new InsideHorizontalBorder { Val = BorderValues.Single, Size = 4U, Space = 0U, Color = ColorBorder },
                 new InsideVerticalBorder { Val = BorderValues.Single, Size = 4U, Space = 0U, Color = ColorBorder }),
             new TableCellMarginDefault(
                 new TopMargin { Width = "80", Type = TableWidthUnitValues.Dxa },
-                new BottomMargin { Width = "80", Type = TableWidthUnitValues.Dxa },
                 new TableCellLeftMargin { Width = 110, Type = TableWidthValues.Dxa },
+                new BottomMargin { Width = "80", Type = TableWidthUnitValues.Dxa },
                 new TableCellRightMargin { Width = 110, Type = TableWidthValues.Dxa }));
 
-        return new Table(tblPr);
+        return new Table(tblPr, new TableGrid());
     }
 
     internal static TableRow CreateTableRow(bool isHeader, params TableCell[] cells)
@@ -480,8 +480,8 @@ internal static class WordRtlDocumentBuilder
         var bold = isHeader || isLabel;
 
         var pPr = new ParagraphProperties(
-            new SpacingBetweenLines { Before = "20", After = "20", Line = "240", LineRule = LineSpacingRuleValues.Auto },
             new BiDi(),
+            new SpacingBetweenLines { Before = "20", After = "20", Line = "240", LineRule = LineSpacingRuleValues.Auto },
             new Justification { Val = (centered || isHeader) ? JustificationValues.Center : JustificationValues.Left });
 
         var p = new Paragraph(pPr, CreateRun(text, isLtr, bold, colorHex, halfPoints, fontName));
