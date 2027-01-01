@@ -32,6 +32,25 @@ public partial class ExcelImportWindow : System.Windows.Window
     private bool _isBusy;
 
     public bool HasImportedCases { get; private set; }
+    internal bool HasActiveDatabaseOperation => _isBusy;
+
+    internal void PrepareForDatabaseRestoreClose()
+    {
+        try
+        {
+            _activeCts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Already disposed
+        }
+
+        _currentPreview = null;
+        if (!_isBusy)
+        {
+            Close();
+        }
+    }
 
     public ExcelImportWindow(
         IExcelCaseImportService importService,

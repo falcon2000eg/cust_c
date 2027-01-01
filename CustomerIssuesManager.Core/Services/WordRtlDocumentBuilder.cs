@@ -368,8 +368,8 @@ internal static class WordRtlDocumentBuilder
         {
             pPr.AppendChild(new ParagraphBorders(
                 new TopBorder { Val = BorderValues.Single, Size = 4U, Space = 6U, Color = ColorBorder },
-                new BottomBorder { Val = BorderValues.Single, Size = 4U, Space = 6U, Color = ColorBorder },
                 new LeftBorder { Val = BorderValues.Single, Size = 4U, Space = 8U, Color = ColorBorder },
+                new BottomBorder { Val = BorderValues.Single, Size = 4U, Space = 6U, Color = ColorBorder },
                 new RightBorder { Val = BorderValues.Single, Size = 12U, Space = 8U, Color = ColorPrimary }));
             pPr.AppendChild(new Shading { Val = ShadingPatternValues.Clear, Color = "auto", Fill = shadingHex });
         }

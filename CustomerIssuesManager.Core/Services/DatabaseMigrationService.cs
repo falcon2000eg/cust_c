@@ -139,6 +139,7 @@ public class DatabaseMigrationService : IDatabaseMigrationService
         if (pendingMigrations.Count > 0 || needsLegacyBootstrap)
         {
             await BackfillNormalizedSearchColumnsIfNeededAsync(context, cancellationToken);
+            await CheckpointWalAndReleasePoolsAsync(context, cancellationToken);
         }
 
         return new DatabaseMigrationResult
@@ -148,6 +149,40 @@ public class DatabaseMigrationService : IDatabaseMigrationService
             BackupFilePath = backupFilePath,
             AppliedMigrations = pendingMigrations
         };
+    }
+
+    private async Task CheckpointWalAndReleasePoolsAsync(
+        AppDbContext context,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var connection = context.Database.GetDbConnection();
+            if (connection.State != System.Data.ConnectionState.Open)
+            {
+                await connection.OpenAsync(cancellationToken);
+            }
+
+            if (connection is SqliteConnection sqliteConnection)
+            {
+                await using var checkpointCmd = sqliteConnection.CreateCommand();
+                checkpointCmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                await using var reader = await checkpointCmd.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    // Drain PRAGMA result row so SQLite completes the checkpoint cleanly
+                }
+            }
+        }
+        catch (Exception ex) when (ex is SqliteException or InvalidOperationException)
+        {
+            _loggingService?.LogWarning($"Post-migration WAL checkpoint skipped/failed cleanly: {ex.Message}");
+        }
+        finally
+        {
+            await context.Database.CloseConnectionAsync();
+            SqliteConnection.ClearAllPools();
+        }
     }
 
     internal static async Task<int> BackfillNormalizedSearchColumnsIfNeededAsync(

@@ -285,7 +285,7 @@ def update_styles_xml(data: bytes, body_half_pts: int) -> bytes:
                 set_size(srpr, h_size)
                 set_bold(srpr, True)
                 set_color(srpr, h_color)
-                set_rtl(srpr, True)
+                remove_child(srpr, "rtl")
                 if sppr.find(f"{W}keepNext") is None:
                     sppr.append(w_el("keepNext"))
                 if sppr.find(f"{W}keepLines") is None:
@@ -725,6 +725,81 @@ def register_header_footer(
     )
 
 
+OOXML_CHILD_ORDERS: dict[str, dict[str, int]] = {
+    f"{W}pPr": {f"{W}{name}": idx for idx, name in enumerate([
+        "pStyle", "keepNext", "keepLines", "pageBreakBefore", "framePr", "widowControl",
+        "numPr", "suppressLineNumbers", "pBdr", "shd", "tabs", "suppressAutoHyphens",
+        "kinsoku", "wordWrap", "overflowPunct", "topLinePunct", "autoSpaceDE", "autoSpaceDN",
+        "bidi", "adjustRightInd", "snapToGrid", "spacing", "ind", "contextualSpacing",
+        "mirrorIndents", "suppressOverlap", "jc", "textDirection", "textAlignment",
+        "textboxTightWrap", "outlineLvl", "divId", "cnfStyle", "rPr", "sectPr", "pPrChange",
+    ])},
+    f"{W}rPr": {f"{W}{name}": idx for idx, name in enumerate([
+        "rStyle", "rFonts", "b", "bCs", "i", "iCs", "caps", "smallCaps", "strike", "dstrike",
+        "outline", "shadow", "emboss", "imprint", "noProof", "snapToGrid", "vanish",
+        "webHidden", "color", "spacing", "w", "kern", "position", "sz", "szCs", "highlight",
+        "u", "effect", "bdr", "shd", "fitText", "vertAlign", "rtl", "cs", "em", "lang",
+        "eastAsianLayout", "specVanish", "oMath", "rPrChange",
+    ])},
+    f"{W}tblPr": {f"{W}{name}": idx for idx, name in enumerate([
+        "tblStyle", "tblpPr", "tblOverlap", "bidiVisual", "tblStyleRowBandSize",
+        "tblStyleColBandSize", "tblW", "jc", "tblCellSpacing", "tblInd", "tblBorders",
+        "shd", "tblLayout", "tblCellMar", "tblLook", "tblCaption", "tblDescription",
+        "tblPrChange",
+    ])},
+    f"{W}trPr": {f"{W}{name}": idx for idx, name in enumerate([
+        "cnfStyle", "divId", "gridBefore", "gridAfter", "wBefore", "wAfter", "cantSplit",
+        "trHeight", "tblHeader", "tblCellSpacing", "jc", "hidden", "ins", "del", "trPrChange",
+    ])},
+    f"{W}tcPr": {f"{W}{name}": idx for idx, name in enumerate([
+        "cnfStyle", "tcW", "gridSpan", "hMerge", "vMerge", "tcBorders", "shd", "noWrap",
+        "tcMar", "textDirection", "tcFitText", "vAlign", "hideMark", "headers", "cellIns",
+        "cellDel", "cellMerge", "tcPrChange",
+    ])},
+    f"{W}pBdr": {f"{W}{name}": idx for idx, name in enumerate([
+        "top", "left", "bottom", "right", "between", "bar",
+    ])},
+    f"{W}tblBorders": {f"{W}{name}": idx for idx, name in enumerate([
+        "top", "left", "bottom", "right", "insideH", "insideV",
+    ])},
+    f"{W}tcBorders": {f"{W}{name}": idx for idx, name in enumerate([
+        "top", "left", "bottom", "right", "insideH", "insideV", "tl2br", "tr2bl",
+    ])},
+    f"{W}tblCellMar": {f"{W}{name}": idx for idx, name in enumerate([
+        "top", "left", "bottom", "right",
+    ])},
+    f"{W}tcMar": {f"{W}{name}": idx for idx, name in enumerate([
+        "top", "left", "bottom", "right",
+    ])},
+    f"{W}sectPr": {f"{W}{name}": idx for idx, name in enumerate([
+        "headerReference", "footerReference", "footnotePr", "endnotePr", "type", "pgSz",
+        "pgMar", "paperSrc", "pgBorders", "lnNumType", "pgNumType", "cols", "formProt",
+        "vAlign", "noEndnote", "titlePg", "textDirection", "bidi", "rtlGutter", "docGrid",
+        "printerSettings", "sectPrChange",
+    ])},
+}
+
+
+def normalize_ooxml_order(xml_bytes: bytes) -> bytes:
+    """Sort children of OOXML property containers into strict ECMA-376 schema sequence."""
+    root = etree.fromstring(xml_bytes)
+    for elem in root.iter():
+        order_map = OOXML_CHILD_ORDERS.get(elem.tag)
+        if not order_map or len(elem) <= 1:
+            continue
+        children = list(elem)
+        sorted_children = sorted(
+            enumerate(children),
+            key=lambda pair: (order_map.get(pair[1].tag, 10_000), pair[0]),
+        )
+        if [c for _, c in sorted_children] != children:
+            for child in children:
+                elem.remove(child)
+            for _, child in sorted_children:
+                elem.append(child)
+    return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+
+
 def postprocess_docx(docx_path: str, body_pt: float = 10.5, version: str = "1.3.0") -> None:
     normalized_version = version.strip().lstrip("vV") or "1.3.0"
     body_half_pts = int(round(body_pt * 2))
@@ -748,15 +823,15 @@ def postprocess_docx(docx_path: str, body_pt: float = 10.5, version: str = "1.3.
         )
         files["word/_rels/document.xml.rels"] = rels_bytes
         files["[Content_Types].xml"] = ct_bytes
-        files["word/header_guide.xml"] = build_header_xml(normalized_version)
-        files["word/footer_guide.xml"] = build_footer_xml(normalized_version)
+        files["word/header_guide.xml"] = normalize_ooxml_order(build_header_xml(normalized_version))
+        files["word/footer_guide.xml"] = normalize_ooxml_order(build_footer_xml(normalized_version))
 
         if "word/styles.xml" in files:
-            files["word/styles.xml"] = update_styles_xml(files["word/styles.xml"], body_half_pts)
+            files["word/styles.xml"] = normalize_ooxml_order(update_styles_xml(files["word/styles.xml"], body_half_pts))
         if "word/numbering.xml" in files:
-            files["word/numbering.xml"] = update_numbering_xml(files["word/numbering.xml"])
-        files["word/document.xml"] = update_document_xml(
-            files["word/document.xml"], body_half_pts, hdr_rid, ftr_rid
+            files["word/numbering.xml"] = normalize_ooxml_order(update_numbering_xml(files["word/numbering.xml"]))
+        files["word/document.xml"] = normalize_ooxml_order(
+            update_document_xml(files["word/document.xml"], body_half_pts, hdr_rid, ftr_rid)
         )
 
         with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_DEFLATED) as zout:

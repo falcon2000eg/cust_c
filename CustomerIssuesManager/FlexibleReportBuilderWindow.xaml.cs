@@ -111,6 +111,17 @@ public partial class FlexibleReportBuilderWindow : Window
         PreviewKeyDown += FlexibleReportBuilderWindow_PreviewKeyDown;
     }
 
+    internal bool HasActiveDatabaseOperation => _isExporting;
+
+    internal void PrepareForDatabaseRestoreClose()
+    {
+        CancelActivePreview();
+        if (!_isExporting && !_isClosed)
+        {
+            Close();
+        }
+    }
+
     public async Task ReloadAfterDatabaseRestoreAsync()
     {
         if (_isClosed)
