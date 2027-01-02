@@ -211,7 +211,16 @@ namespace CustomerIssuesManager
                 UpdateCaseActionControlsState();
             };
             CorrespondencesPanel.CorrespondenceDoubleClicked += async (_, _) =>
-                await EditSelectedCorrespondenceAsync(showSelectionWarning: false);
+            {
+                try
+                {
+                    await EditSelectedCorrespondenceAsync(showSelectionWarning: false);
+                }
+                catch (Exception ex)
+                {
+                    _notificationService?.ShowError("خطأ في فتح المراسلة", ex.Message);
+                }
+            };
 
             AuditLogPanel.ViewDetailsRequested += (_, _) => OpenSelectedCaseAuditDetails();
             AuditLogPanel.AuditLogSelectionChanged += (_, _) =>
@@ -235,9 +244,16 @@ namespace CustomerIssuesManager
             CaseActionsPanel.Initialize(caseActionService, employeeService, _currentUserSession, timeProvider);
             CaseActionsPanel.ActionsChanged += async (_, _) =>
             {
-                if (_editorViewModel.SelectedCase is { Id: > 0 } currentCase && !_isRestoringDatabase)
+                try
                 {
-                    await LoadCaseRelatedCollectionsAsync(currentCase.Id);
+                    if (_editorViewModel.SelectedCase is { Id: > 0 } currentCase && !_isRestoringDatabase)
+                    {
+                        await LoadCaseRelatedCollectionsAsync(currentCase.Id);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _notificationService?.ShowError("خطأ في تحديث إجراءات الشكوى", ex.Message);
                 }
             };
 
@@ -251,9 +267,16 @@ namespace CustomerIssuesManager
                 timeProvider);
             TechnicalDetailsPanel.TechnicalDetailsChanged += async (_, _) =>
             {
-                if (_editorViewModel.SelectedCase is { Id: > 0 } currentCase && !_isRestoringDatabase)
+                try
                 {
-                    await LoadCaseRelatedCollectionsAsync(currentCase.Id);
+                    if (_editorViewModel.SelectedCase is { Id: > 0 } currentCase && !_isRestoringDatabase)
+                    {
+                        await LoadCaseRelatedCollectionsAsync(currentCase.Id);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _notificationService?.ShowError("خطأ في تحديث البيانات الفنية", ex.Message);
                 }
             };
         }
@@ -2594,12 +2617,19 @@ namespace CustomerIssuesManager
 
         private async void RefreshData()
         {
-            if (!await ConfirmUnsavedChangesBeforeNavigationAsync())
+            try
             {
-                return;
-            }
+                if (!await ConfirmUnsavedChangesBeforeNavigationAsync())
+                {
+                    return;
+                }
 
-            await RefreshCasesPreservingFiltersAsync(StatusReady);
+                await RefreshCasesPreservingFiltersAsync(StatusReady);
+            }
+            catch (Exception ex)
+            {
+                _notificationService?.ShowError("خطأ في تحديث البيانات", ex.Message);
+            }
         }
 
         private CaseFormInput ReadFormInput(bool allowUnchangedLegacySubscriberNumber)
@@ -5774,11 +5804,25 @@ namespace CustomerIssuesManager
                 _currentUserSession.SessionChanged -= CurrentUserSession_SessionChanged;
             }
 
-            _timer?.Stop();
+            if (_timer != null)
+            {
+                _timer.Stop();
+                _timer.Tick -= Timer_Tick;
+            }
             if (_quickSearchDebounceTimer != null)
             {
                 _quickSearchDebounceTimer.Stop();
                 _quickSearchDebounceTimer.Tick -= QuickSearchDebounceTimer_Tick;
+            }
+            if (_caseDataLoadLock.CurrentCount > 0)
+            {
+                try
+                {
+                    _caseDataLoadLock.Dispose();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
             }
             base.OnClosed(e);
 

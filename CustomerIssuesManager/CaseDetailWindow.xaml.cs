@@ -194,8 +194,20 @@ public partial class CaseDetailWindow : Window
             CaseActionsPanel.Initialize(_caseActionService, _employeeService, _currentUserSession, _timeProvider);
             CaseActionsPanel.ActionsChanged += async (_, _) =>
             {
-                HasChildChanges = true;
-                await ReloadSavedChildCollectionsAsync();
+                try
+                {
+                    HasChildChanges = true;
+                    await ReloadSavedChildCollectionsAsync();
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"CaseDetailWindow.ActionsChanged error: {ex.Message}");
+                    WpfMessageBox.Show(
+                        $"تعذر تحديث بيانات السجل الزمني:\n{ex.Message}",
+                        "خطأ في التحديث",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Error);
+                }
             };
         }
 
@@ -207,8 +219,20 @@ public partial class CaseDetailWindow : Window
             _timeProvider);
         TechnicalDetailsPanel.TechnicalDetailsChanged += async (_, _) =>
         {
-            HasChildChanges = true;
-            await ReloadSavedChildCollectionsAsync();
+            try
+            {
+                HasChildChanges = true;
+                await ReloadSavedChildCollectionsAsync();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"CaseDetailWindow.TechnicalDetailsChanged error: {ex.Message}");
+                WpfMessageBox.Show(
+                    $"تعذر تحديث البيانات الفنية:\n{ex.Message}",
+                    "خطأ في التحديث",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
         };
     }
 

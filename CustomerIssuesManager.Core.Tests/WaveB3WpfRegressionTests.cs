@@ -124,4 +124,19 @@ public class WaveB3WpfRegressionTests
         Assert.Contains("else if (RelatedCasesPanel != null)", source);
         Assert.Contains("RelatedCasesPanel.Clear();", source);
     }
+
+    [Fact]
+    public void MainWindowAndCaseDetail_ProtectAsyncVoidHandlersAndUnsubscribeTimer_Aud029()
+    {
+        var mainSource = ReadRepoFile("CustomerIssuesManager/MainWindow.xaml.cs");
+        Assert.Contains("_timer.Tick -= Timer_Tick;", mainSource);
+        Assert.Contains("خطأ في تحديث إجراءات الشكوى", mainSource);
+        Assert.Contains("خطأ في تحديث البيانات الفنية", mainSource);
+        Assert.Contains("خطأ في فتح المراسلة", mainSource);
+        Assert.Contains("خطأ في تحديث البيانات", mainSource);
+
+        var detailSource = ReadRepoFile("CustomerIssuesManager/CaseDetailWindow.xaml.cs");
+        Assert.Contains("CaseDetailWindow.ActionsChanged error", detailSource);
+        Assert.Contains("CaseDetailWindow.TechnicalDetailsChanged error", detailSource);
+    }
 }
