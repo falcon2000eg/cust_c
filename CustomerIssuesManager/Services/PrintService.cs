@@ -765,7 +765,7 @@ namespace CustomerIssuesManager.Services
             var agingTable = CreateStyledTable(new[] { 3.2, 1.4, 1.4 });
             agingTable.RowGroups.Add(CreateHeaderRowGroup("الشريحة العمرية", "عدد الحالات النشطة", "النسبة من النشطة"));
             var agingRows = new TableRowGroup();
-            var agingEntries = new (string Label, int Count)[]
+            var agingEntries = new List<(string Label, int Count)>
             {
                 (CaseAgingHelper.UnderOneYear, statistics.ActiveCasesUnderOneYear),
                 (CaseAgingHelper.OneToThreeYears, statistics.ActiveCasesOneToThreeYears),
@@ -773,7 +773,12 @@ namespace CustomerIssuesManager.Services
                 (CaseAgingHelper.OverFiveYears, statistics.ActiveCasesOverFiveYears)
             };
 
-            for (int i = 0; i < agingEntries.Length; i++)
+            if (statistics.ActiveCasesUnknownAge > 0)
+            {
+                agingEntries.Add(("غير محدد التاريخ", statistics.ActiveCasesUnknownAge));
+            }
+
+            for (int i = 0; i < agingEntries.Count; i++)
             {
                 var (label, count) = agingEntries[i];
                 var row = new TableRow

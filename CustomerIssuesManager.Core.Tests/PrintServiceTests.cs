@@ -525,6 +525,36 @@ public sealed class PrintServiceTests : IDisposable
         });
     }
 
+    [Fact]
+    public void BuildStatisticsReportDocument_ShowsUnknownAgeRowOnlyWhenPositive_Aud021()
+    {
+        RunOnStaThread(() =>
+        {
+            using var context = CreateInitializedContext();
+            var printService = new PrintService(new CaseService(context), new StubDocumentPrinter(_ => PrintResult.Success()));
+
+            var statsWithUnknown = new CaseStatistics
+            {
+                TotalCases = 2,
+                ActiveCases = 2,
+                ActiveCasesUnderOneYear = 1,
+                ActiveCasesUnknownAge = 1
+            };
+            var textWith = ExtractPlainText(printService.BuildStatisticsReportDocument(statsWithUnknown));
+            Assert.Contains("غير محدد التاريخ", textWith);
+
+            var statsWithoutUnknown = new CaseStatistics
+            {
+                TotalCases = 1,
+                ActiveCases = 1,
+                ActiveCasesUnderOneYear = 1,
+                ActiveCasesUnknownAge = 0
+            };
+            var textWithout = ExtractPlainText(printService.BuildStatisticsReportDocument(statsWithoutUnknown));
+            Assert.DoesNotContain("غير محدد التاريخ", textWithout);
+        });
+    }
+
     private AppDbContext CreateInitializedContext()
     {
         var dbPath = Path.Combine(_tempDir, $"print_{Guid.NewGuid():N}.db");

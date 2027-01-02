@@ -316,6 +316,19 @@ namespace CustomerIssuesManager
                         if (AgingOneToThreeYearsLabel != null) AgingOneToThreeYearsLabel.Text = statistics.ActiveCasesOneToThreeYears.ToString();
                         if (AgingThreeToFiveYearsLabel != null) AgingThreeToFiveYearsLabel.Text = statistics.ActiveCasesThreeToFiveYears.ToString();
                         if (AgingOverFiveYearsLabel != null) AgingOverFiveYearsLabel.Text = statistics.ActiveCasesOverFiveYears.ToString();
+                        if (AgingUnknownAgeBanner != null && AgingUnknownAgeLabel != null)
+                        {
+                            if (statistics.ActiveCasesUnknownAge > 0)
+                            {
+                                AgingUnknownAgeLabel.Text = $"شكاوى نشطة غير محددة التاريخ: {statistics.ActiveCasesUnknownAge} شكوى (لا تملك تاريخ استلام أو إنشاء صالحاً).";
+                                AgingUnknownAgeBanner.Visibility = Visibility.Visible;
+                            }
+                            else
+                            {
+                                AgingUnknownAgeLabel.Text = string.Empty;
+                                AgingUnknownAgeBanner.Visibility = Visibility.Collapsed;
+                            }
+                        }
 
                         if (PendingRepliesSummaryLabel != null)
                         {

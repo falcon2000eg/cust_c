@@ -302,8 +302,9 @@ namespace CustomerIssuesManager
 
             var years = new List<string> { CaseFilterHelper.AllSentinel };
             years.AddRange(_allCases
-                .Where(c => c.CreatedDate.HasValue && c.CreatedDate.Value != DateTime.MinValue && c.CreatedDate.Value.Year > 1)
-                .Select(c => c.CreatedDate!.Value.Year)
+                .Select(c => CaseAgingHelper.GetEffectiveCaseDate(c.ReceivedDate, c.CreatedDate))
+                .Where(d => d.HasValue)
+                .Select(d => d!.Value.Year)
                 .Distinct()
                 .OrderByDescending(y => y)
                 .Select(y => y.ToString()));

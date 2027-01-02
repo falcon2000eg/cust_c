@@ -488,6 +488,21 @@
                     </Button>
                 </Grid>
 
+                <Border x:Name="AgingUnknownAgeBanner"
+                        Visibility="Collapsed"
+                        Margin="5,8,5,0"
+                        Padding="12,8"
+                        CornerRadius="6"
+                        Background="{StaticResource SurfaceCardBrush}"
+                        BorderBrush="{StaticResource BorderSubtleBrush}"
+                        BorderThickness="1">
+                    <TextBlock x:Name="AgingUnknownAgeLabel"
+                               Text=""
+                               Style="{StaticResource MutedTextStyle}"
+                               FontSize="{StaticResource FontSizeCaption}"
+                               TextWrapping="Wrap"/>
+                </Border>
+
                 <!-- Detailed Information -->
                 <TextBlock Text="📈 معلومات تفصيلية ومتابعة الردود" Style="{StaticResource PageHeaderDarkTextStyle}" Margin="0,20,0,10"/>
 
