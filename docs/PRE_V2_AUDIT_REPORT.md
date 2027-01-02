@@ -1,19 +1,19 @@
 # Pre-v2.0 Stabilization — Deep Code & Bug Audit Report (`docs/PRE_V2_AUDIT_REPORT.md`)
 
-> **Status:** **PASS A COMPLETE — SUB-PASSES A1–A4 COMPLETED (`365 / 365` files = 100%)** (`174/174` `CustomerIssuesManager.Core` + `138/138` `CustomerIssuesManager` WPF + `49/49` `CustomerIssuesManager.Core.Tests` + `2/2` `packaging/` + `2/2` `scripts/`; **40 findings logged: `AUD-001`–`AUD-040`**). **STOP GATE:** Awaiting user review & approval before updating `docs/PRE_V2_STABILIZATION_PLAN.md` and starting Phase 3 (Batch B Bug Fixes).  
-> **Branch:** `stabilize/pre-v2.0-review` · **Baseline Commit:** `f8d9a239574be683bf8fda3b8a545b1d235e6021` · **Code Mutability:** Strictly Read-Only (zero code/XAML/schema/package edits during Pass A).
+> **Status:** **PASS A COMPLETE (`365 / 365` files = 100% at `d92e355`; `40` findings: `AUD-001`–`AUD-040`) · PHASE 3 / WAVE `B1` COMPLETE (`7/7` Critical + High fixes verified at `506/506` passing Release tests × 2 consecutive runs, `0` warnings, `0` errors; Wave `B2` next).**  
+> **Branch:** `stabilize/pre-v2.0-review` · **Baseline Commit:** `f8d9a239574be683bf8fda3b8a545b1d235e6021` · **Pass A Commit:** `d92e355` · **Locked Guardrails:** `22` immutable migrations (`0` `PendingModelChangesWarning`), `0` new NuGet packages.
 
 ---
 
 ## Section 1 — Top 10 Most Serious Findings (Final Ranked List After Pass A)
 
-1. **`AUD-009` | `Critical` | `Confirmed by code reading` | `BackupService.cs:1605-1721`, `SettingsService.cs:544-598`, `SettingsWindow.xaml.cs:367-397, 1938-1970`** — Full ZIP restore moves and permanently deletes `DataRootPath` (active DB, `settings.json`, `Backups/`, and safety ZIP) if `CustomAttachmentsFolder` overlaps it, and fails across volumes on drive roots.
-2. **`AUD-001` | `High` | `Reproduced` | `BackupService.cs:3047-3108`, `LegacyDataMigrationService.cs:427, 467`** — `SqliteConnection.BackupDatabase` runs without `busy_timeout`/retry plus 26 global `ClearAllPools()` calls, causing intermittent `SQLite Error 5: 'database is locked'` failures.
-3. **`AUD-002` | `High` | `Reproduced` | `Sprint30CPerformanceOptimizationTests.cs:643-655`** — `Progress<ExportProgressInfo>` ThreadPool callbacks race with `using var cts` disposal, throwing unhandled `ObjectDisposedException` and crashing `testhost.exe` (verified safe in WPF progress dialogs).
-4. **`AUD-010` | `High` | `Confirmed by code reading` | `CaseService.cs:841-1006, 3437-3482`** — `UpdateCaseAsync` lacks a DB transaction and calls `ResolveOrCreateCustomerForCaseAsync` (`SaveChangesAsync`) mid-mutation, committing unversioned/unaudited partial `Case` edits and orphaned `Customer` rows on failure/conflict.
-5. **`AUD-011` | `High` | `Confirmed by code reading` | `CaseMeterFaultService.cs:48-68, 460-476`** — `MapToDto` calls `ComputeFaultDays` unguarded on read, crashing complaint fault loading with unhandled `ArgumentException` under workstation clock skew.
-6. **`AUD-012` | `High` | `Confirmed by code reading` | `BackupService.cs:3065-3100, 2865-2995, 3707-3880`** — WAL-flagged `.db` backups spawn stray `.db-wal`/`.db-shm` sidecars in `Backups/` and falsely fail validation as "corrupted" on read-only network shares/USB media.
-7. **`AUD-013` | `High` | `Confirmed by code reading` | `SettingsService.cs:111-399, 439-598`** — Omits `EnsureAdmin()` on settings export, skips `ValidateSettings()`/clamping/`SettingsChanged` on JSON import, and mutates singleton `_settings`/`_validationErrors` without thread locking.
+1. **`AUD-009` | `Critical` | `Fixed in B1` (`dc767f5`) | `BackupService.cs:1605-1721`, `SettingsService.cs:544-598`, `SettingsWindow.xaml.cs:367-397, 1938-1970`** — Full ZIP restore moves and permanently deletes `DataRootPath` (active DB, `settings.json`, `Backups/`, and safety ZIP) if `CustomAttachmentsFolder` overlaps it, and fails across volumes on drive roots.
+2. **`AUD-001` | `High` | `Fixed in B1` (`7526970`) | `BackupService.cs:3047-3108`, `LegacyDataMigrationService.cs:427, 467`** — `SqliteConnection.BackupDatabase` runs without `busy_timeout`/retry plus 26 global `ClearAllPools()` calls, causing intermittent `SQLite Error 5: 'database is locked'` failures.
+3. **`AUD-002` | `High` | `Fixed in B1` (`51b0771`) | `Sprint30CPerformanceOptimizationTests.cs:643-655`** — `Progress<ExportProgressInfo>` ThreadPool callbacks race with `using var cts` disposal, throwing unhandled `ObjectDisposedException` and crashing `testhost.exe` (verified safe in WPF progress dialogs).
+4. **`AUD-010` | `High` | `Fixed in B1` (`489985a`) | `CaseService.cs:841-1006, 3437-3482`** — `UpdateCaseAsync` lacks a DB transaction and calls `ResolveOrCreateCustomerForCaseAsync` (`SaveChangesAsync`) mid-mutation, committing unversioned/unaudited partial `Case` edits and orphaned `Customer` rows on failure/conflict.
+5. **`AUD-011` | `High` | `Fixed in B1` (`8eb4594`) | `CaseMeterFaultService.cs:48-68, 460-476`** — `MapToDto` calls `ComputeFaultDays` unguarded on read, crashing complaint fault loading with unhandled `ArgumentException` under workstation clock skew.
+6. **`AUD-012` | `High` | `Fixed in B1` (`4f38346`, `7e8b374`) | `BackupService.cs:3065-3100, 2865-2995, 3707-3880`** — WAL-flagged `.db` backups spawn stray `.db-wal`/`.db-shm` sidecars in `Backups/` and falsely fail validation as "corrupted" on read-only network shares/USB media.
+7. **`AUD-013` | `High` | `Fixed in B1` (`bae4305`) | `SettingsService.cs:111-399, 439-598`** — Omits `EnsureAdmin()` on settings export, skips `ValidateSettings()`/clamping/`SettingsChanged` on JSON import, and mutates singleton `_settings`/`_validationErrors` without thread locking.
 8. **`AUD-030` | `Medium` | `Confirmed by code reading` | `CaseDetailWindow.xaml.cs:2945-2954`, `MainWindow.xaml.cs:773-776, 841-868, 3448`** — `CaseDetailWindow.SaveButton_Click` sets `_bypassCloseGuard = true` and silently discards unsaved Tab 6 technical edits; `MainWindow` `Save`/`Ctrl+S` skips Tab 6 while reporting success; `Ctrl+Up/Down` ignores active filters.
 9. **`AUD-014` | `Medium` | `Confirmed by code reading` | `SupportBundleService.cs:29-30, 153, 303-315, 465-481`** — `Pbkdf2HashRegex` misses actual `v1$PBKDF2-SHA256$600000$...` password hashes in logs, `VerifyBundleContainsZeroForbiddenEntries` omits `portable.mode`, and summary omits all 9 `v1.3`/`v2.0` tables.
 10. **`AUD-018` | `Medium` | `Confirmed by code reading` | `WordTemplateService.cs:416-484`** — Non-atomic letter generation leaves orphaned files and allocates duplicate official yearly correspondence numbers (`YearlySequenceNumber`) on retry after step 3/4 failure.
@@ -50,6 +50,7 @@
 
 #### `AUD-009` — Catastrophic Data-Loss Hazard on Full ZIP Restore When `CustomAttachmentsFolder` Overlaps `DataRootPath` or Is Set to a Drive Root
 - **ID:** `AUD-009`
+- **Resolution Status:** **`Fixed in B1`** (`dc767f5` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Critical` · Likelihood: `Low` (requires Admin misconfiguring `CustomAttachmentsFolder` to the app data directory or a parent directory, then running Full ZIP Restore)
 - **Dimension:** 2 (Data Integrity) & 10 (Environment & Deployment)
@@ -72,6 +73,7 @@
 
 #### `AUD-001` — Intermittent `SQLite Error 5: 'database is locked'` in `BackupService.CreateSqliteBackupFileAsync` (+ Sibling `LegacyDataMigrationService` & Global `ClearAllPools()` Contention)
 - **ID:** `AUD-001`
+- **Resolution Status:** **`Fixed in B1`** (`7526970` · `2027-01-02`)
 - **Label:** **`Reproduced`**
 - **Severity & Likelihood:** Severity: `High` · Likelihood: `Medium`
 - **Dimension:** 5 (Failure Modes) & 4 (Engineering & Architecture / Concurrency)
@@ -88,6 +90,7 @@
 
 #### `AUD-002` — Process Crash (`testhost.exe`) from `Progress<T>` ThreadPool Callback Racing with `CancellationTokenSource.Dispose()`
 - **ID:** `AUD-002`
+- **Resolution Status:** **`Fixed in B1`** (`51b0771` · `2027-01-02`)
 - **Label:** **`Reproduced`**
 - **Severity & Likelihood:** Severity: `High` · Likelihood: `Medium`
 - **Dimension:** 4 (Engineering & Architecture / Concurrency) & 11 (Maintainability / Test Suite)
@@ -102,6 +105,7 @@
 
 #### `AUD-010` — Non-Transactional Partial Commit in `CaseService.UpdateCaseAsync` via `ResolveOrCreateCustomerForCaseAsync`
 - **ID:** `AUD-010`
+- **Resolution Status:** **`Fixed in B1`** (`489985a` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `High` · Likelihood: `Medium`
 - **Dimension:** 2 (Data Integrity) & 4 (Engineering & Architecture)
@@ -119,6 +123,7 @@
 
 #### `AUD-011` — Unhandled `ArgumentException` Crash on Read in `CaseMeterFaultService.GetFaultsForCaseAsync` Under Clock Skew
 - **ID:** `AUD-011`
+- **Resolution Status:** **`Fixed in B1`** (`8eb4594` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `High` · Likelihood: `Medium`
 - **Dimension:** 1 (Logic & Edge Cases) & 6 (Error Handling)
@@ -133,6 +138,7 @@
 
 #### `AUD-012` — WAL-Flagged `.db` Backups Spawn Stray `.db-wal`/`.db-shm` Sidecars in `Backups/` and Fail Validation on Read-Only Shares
 - **ID:** `AUD-012`
+- **Resolution Status:** **`Fixed in B1`** (`4f38346`, `7e8b374` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`** *(corroborated by `backup_*.db-wal`/`.db-shm` files observed in pre-flight read-only directory listing)*
 - **Severity & Likelihood:** Severity: `High` · Likelihood: `Medium`
 - **Dimension:** 5 (Failure Modes) & 10 (Environment & Deployment)
@@ -149,6 +155,7 @@
 
 #### `AUD-013` — `SettingsService` Missing Admin Guard on Export, Unvalidated JSON Import Poisoning, and Thread-Unsafe `_settings` State
 - **ID:** `AUD-013`
+- **Resolution Status:** **`Fixed in B1`** (`bae4305` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `High` · Likelihood: `Medium`
 - **Dimension:** 7 (Security) & 4 (Engineering & Architecture)

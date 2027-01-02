@@ -1,9 +1,9 @@
 # Pre-v2.0.0 Stabilization — Live Review Progress & Coverage Tracker (REVIEW_PROGRESS.md)
 
 - **Branch:** `stabilize/pre-v2.0-review` (from clean `main` at `f8d9a23`, post-Sprint 39 merge `42856ae`; Pass A completed at `d92e355`)
-- **Current Pass:** Phase 3 — Pass B / Wave `B1` (Critical & High Bug Fixes: `AUD-009`, `AUD-001`, `AUD-002`, `AUD-010`, `AUD-011`, `AUD-012`, `AUD-013`)
-- **Locked Guardrails:** Zero new EF Core migrations (22 immutable migrations), zero new NuGet packages, `CustomerIssuesManager.Core` 100% WPF-free, 1 small focused commit per bug, test-first, `%LocalAppData%\CustomerIssuesManager` untouched.
-- **Resume Checkpoint:** **Phase 1 & Phase 2 (Pass A) COMPLETE (`365 / 365` files; `AUD-001`–`AUD-040` at `d92e355`).** User approved Pass A triage (`AUD-005` service-guard tests in `B2` / schema change deferred to `v3.0`; `AUD-025` deferred to Pass E) and Pass B wave split (`B1` → `B2` → `B3`). **Active:** Executing Wave `B1`.
+- **Current Pass:** Phase 3 — Pass B / **Wave `B1` COMPLETE** (`7/7` Critical & High fixes verified at `506/506` passing Release tests × 2 consecutive runs, `0` warnings, `0` errors) → **Wave `B2` Next**
+- **Locked Guardrails:** Zero new EF Core migrations (22 immutable migrations verified untouched), zero new NuGet packages, `CustomerIssuesManager.Core` 100% WPF-free, 1 small focused commit per bug, test-first, `%LocalAppData%\CustomerIssuesManager` untouched.
+- **Resume Checkpoint:** **Wave `B1` COMPLETE (`dc767f5`..`7e8b374`; `506/506` Release tests passing twice consecutively; `0` warnings).** **STOP GATE:** Stopped cleanly at the Wave `B1` gate. Ready for Wave `B2` (`Core` Medium/Low fixes + `AUD-005` service-guard regression tests) when initiated.
 
 ---
 
@@ -26,15 +26,15 @@
   - [x] **Sub-Pass A3-b2 — 25 Remaining Admin/Utility/Progress/Auth Windows & Dialogs (`50` files, `10,695` lines)** *(Completed 2027-01-02 — `312 / 365` files; `138 / 138` WPF — 100% of Core + WPF audited; `AUD-037`–`AUD-039` logged and `AUD-002`/`AUD-006`/`AUD-036` expanded in `docs/PRE_V2_AUDIT_REPORT.md`)*
 - [x] **Sub-Pass A4 — Audit `CustomerIssuesManager.Core.Tests` (49), `packaging/` (2), `scripts/` (2) + Mandatory Second Pass & Final Report Consolidation** *(Completed 2027-01-02 — `365 / 365` files = 100%; `AUD-040` logged and `AUD-002`/`AUD-006`/`AUD-016`/`AUD-031`/`AUD-038` expanded; full 4-section consolidation of `docs/PRE_V2_AUDIT_REPORT.md`)*
 - [x] **Stop Gate — User Review & Approval Before Updating `docs/PRE_V2_STABILIZATION_PLAN.md` & Starting Phase 3 (Batch B Bug Fixes)** *(Approved 2027-01-02: `AUD-005` schema deferred to `v3.0` with service-guard tests in `B2`; `AUD-025` deferred to Pass E; Pass B split into `B1` → `B2` → `B3`)*
-- [~] **Phase 3 — Pass B / Wave B1: Critical & High Bug Fixes (`AUD-009`, `AUD-001`, `AUD-002`, `AUD-010`, `AUD-011`, `AUD-012`, `AUD-013`)**
-  - [ ] `AUD-009` (`Critical`) — `CustomAttachmentsFolder` overlap & cross-volume restore data-loss guard
-  - [ ] `AUD-001` (`High`, `Reproduced`) — `SqliteConnection.BackupDatabase` lock contention (`busy_timeout` + retry + pool hygiene)
-  - [ ] `AUD-002` (`High`, `Reproduced`) — `Progress<T>` ThreadPool callback vs. `cts.Dispose()` race in tests
-  - [ ] `AUD-010` (`High`) — Transactional `CaseService.UpdateCaseAsync` + atomic customer resolution
-  - [ ] `AUD-011` (`High`) — Clock-skew guard in `CaseMeterFaultService.MapToDto`
-  - [ ] `AUD-012` (`High`) — WAL-flagged `.db` backup checkpointing & read-only validation safety
-  - [ ] `AUD-013` (`High`) — `SettingsService` Admin RBAC, import validation/clamping & thread safety
-- [ ] **Phase 3 — Pass B / Wave B2: `Core` Medium/Low Fixes + `AUD-005` Service-Guard Tests** *(Not started — blocked until `B1` gate closes)*
+- [x] **Phase 3 — Pass B / Wave B1: Critical & High Bug Fixes (`AUD-009`, `AUD-001`, `AUD-002`, `AUD-010`, `AUD-011`, `AUD-012`, `AUD-013`)** *(Completed 2027-01-02 — Release Build `0` warnings / `0` errors; `506/506` passing Release tests × 2 consecutive runs; `22` migrations untouched; `%LocalAppData%\CustomerIssuesManager` untouched)*
+  - [x] `AUD-009` (`Critical`) — `CustomAttachmentsFolder` overlap & cross-volume restore data-loss guard (`dc767f5`)
+  - [x] `AUD-001` (`High`, `Reproduced`) — `SqliteConnection.BackupDatabase` lock contention (`busy_timeout` + retry + pool hygiene) (`7526970`)
+  - [x] `AUD-002` (`High`, `Reproduced`) — `Progress<T>` ThreadPool callback vs. `cts.Dispose()` race in tests (`51b0771`)
+  - [x] `AUD-010` (`High`) — Transactional `CaseService.UpdateCaseAsync` + atomic customer resolution (`489985a`)
+  - [x] `AUD-011` (`High`) — Clock-skew guard in `CaseMeterFaultService.MapToDto` (`8eb4594`)
+  - [x] `AUD-012` (`High`) — WAL-flagged `.db` backup checkpointing & read-only validation safety (`4f38346`, `7e8b374`)
+  - [x] `AUD-013` (`High`) — `SettingsService` Admin RBAC, import validation/clamping & thread safety (`bae4305`)
+- [ ] **Phase 3 — Pass B / Wave B2: `Core` Medium/Low Fixes + `AUD-005` Service-Guard Tests** *(Next — awaiting start after `B1` stop gate)*
 - [ ] **Phase 3 — Pass B / Wave B3: `WPF` + `scripts/` Medium/Low Fixes** *(Not started — blocked until `B2` gate closes)*
 
 ---
@@ -49,6 +49,10 @@
 | Release Tests (Run 3) | `dotnet test CustomerIssuesManager.sln -c Release --no-build` | **Aborted at 331** (`Sprint30CPerformanceOptimizationTests.cs:648` `ObjectDisposedException` on `Progress<T>` ThreadPool callback — Reproduced) |
 | NuGet Vulnerability Audit | `dotnet list CustomerIssuesManager.sln package --vulnerable --include-transitive` | **0 Vulnerable Packages** (online against `api.nuget.org`) |
 | `%LocalAppData%` Isolation | `%LocalAppData%\CustomerIssuesManager` pre/post file list, sizes, UTC timestamps | **100% Untouched** (42/42 files identical) |
+| **Post-Wave `B1` Release Build** | `dotnet build CustomerIssuesManager.sln -c Release --no-incremental` | **0 Warnings, 0 Errors** (`37.59s`, `2027-01-02`) |
+| **Post-Wave `B1` Release Tests (Run 1)** | `dotnet test CustomerIssuesManager.sln -c Release --no-build` | **506 / 506 Passed** (`0` failed, `0` skipped, `1m 23s`) |
+| **Post-Wave `B1` Release Tests (Run 2)** | `dotnet test CustomerIssuesManager.sln -c Release --no-build` | **506 / 506 Passed** (`0` failed, `0` skipped, `1m 19s`) |
+| **Post-Wave `B1` Migrations & Isolation** | `CustomerIssuesManager.Core/Migrations/` & `%LocalAppData%\CustomerIssuesManager` | **22/22 Untouched** (`0` diffs) · **42/42 Files Identical** (SHA-256 unchanged) |
 
 ---
 
