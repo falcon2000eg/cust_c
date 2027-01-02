@@ -1197,6 +1197,10 @@ public partial class CaseDetailWindow : Window
         {
             AttachmentDetailsContextMenuItem.IsEnabled = hasSavedAttachmentSelection;
         }
+        if (EditAttachmentDescriptionContextMenuItem != null)
+        {
+            EditAttachmentDescriptionContextMenuItem.IsEnabled = hasSavedAttachmentSelection;
+        }
         if (RemoveAttachmentButton != null)
         {
             RemoveAttachmentButton.IsEnabled = hasAttachmentSelection;

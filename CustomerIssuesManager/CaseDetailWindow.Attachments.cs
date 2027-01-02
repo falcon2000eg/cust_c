@@ -498,10 +498,15 @@ public partial class CaseDetailWindow
 
     private async void AttachmentDetailsButton_Click(object sender, RoutedEventArgs e)
     {
-        await OpenSelectedAttachmentDetailsAsync(showSelectionWarning: true);
+        await OpenSelectedAttachmentDetailsAsync(showSelectionWarning: true, focusDescriptionOnOpen: false);
     }
 
-    private async Task OpenSelectedAttachmentDetailsAsync(bool showSelectionWarning)
+    private async void EditAttachmentDescriptionContextMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        await OpenSelectedAttachmentDetailsAsync(showSelectionWarning: true, focusDescriptionOnOpen: true);
+    }
+
+    private async Task OpenSelectedAttachmentDetailsAsync(bool showSelectionWarning, bool focusDescriptionOnOpen = false)
     {
         if (!IsEditMode || _isProcessingChildAction)
         {
@@ -528,16 +533,23 @@ public partial class CaseDetailWindow
                 attachment,
                 _fileManagerService,
                 _caseService,
-                _currentCase?.CustomerName)
+                _currentCase?.CustomerName,
+                actorId: App.CurrentUser?.Id,
+                focusDescriptionOnOpen: focusDescriptionOnOpen)
             {
                 Owner = this
             };
             detailsWindow.ShowDialog();
 
-            if (detailsWindow.AttachmentMoved)
+            if (detailsWindow.AttachmentMoved || detailsWindow.HasChanges)
             {
                 HasChildChanges = true;
                 await ReloadSavedChildCollectionsAsync();
+
+                if (!detailsWindow.AttachmentMoved && detailsWindow.HasChanges)
+                {
+                    _notificationService.ShowSuccess("تم تحديث وصف المرفق بنجاح.");
+                }
             }
         }
         catch (Exception ex)

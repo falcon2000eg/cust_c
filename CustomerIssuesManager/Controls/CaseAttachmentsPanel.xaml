@@ -177,6 +177,11 @@
                                 <Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconInfoGeometry}"/>
                             </MenuItem.Icon>
                         </MenuItem>
+                        <MenuItem x:Name="EditDescriptionMenuItem" Header="تعديل الوصف" Click="EditDescriptionMenuItem_Click">
+                            <MenuItem.Icon>
+                                <Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconEditGeometry}"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
                         <MenuItem Header="نقل لشكوى أخرى" Click="MoveAttachmentButton_Click">
                             <MenuItem.Icon>
                                 <Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconMoveGeometry}"/>

@@ -1,10 +1,13 @@
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using WpfKeyEventArgs = System.Windows.Input.KeyEventArgs;
@@ -18,16 +21,41 @@ public partial class AttachmentDetailsWindow : Window
     private readonly IFileManagerService _fileManagerService;
     private readonly ICaseService? _caseService;
     private readonly string? _sourceCaseCustomerName;
+    private readonly int? _actorId;
+    private readonly bool _focusDescriptionOnOpen;
+
+    private bool _isUiReady;
+    private bool _isLoading;
+    private bool _isSavingDescription;
+    private bool _bypassCloseGuard;
+    private string? _savedNormalizedDescription;
 
     public bool AttachmentMoved { get; private set; }
     public Case? MovedToCase { get; private set; }
+    public bool HasChanges { get; private set; }
+    public string? UpdatedDescription { get; private set; }
+
+    private bool CanEditDescription => _caseService != null && _attachment.Id > 0;
+
+    private bool HasUnsavedDescriptionChanges =>
+        CanEditDescription &&
+        !string.Equals(NormalizeDescription(DescriptionTextBox?.Text), _savedNormalizedDescription, StringComparison.Ordinal);
 
     public AttachmentDetailsWindow(
         Attachment attachment,
         IFileManagerService fileManagerService,
         ICaseService? caseService = null,
-        string? sourceCaseCustomerName = null)
-        : this(attachment, fileManagerService, caseService, sourceCaseCustomerName, testResources: null)
+        string? sourceCaseCustomerName = null,
+        int? actorId = null,
+        bool focusDescriptionOnOpen = false)
+        : this(
+            attachment,
+            fileManagerService,
+            caseService,
+            sourceCaseCustomerName,
+            testResources: null,
+            actorId: actorId,
+            focusDescriptionOnOpen: focusDescriptionOnOpen)
     {
     }
 
@@ -36,13 +64,16 @@ public partial class AttachmentDetailsWindow : Window
         IFileManagerService fileManagerService,
         ICaseService? caseService,
         string? sourceCaseCustomerName,
-        ResourceDictionary? testResources)
+        ResourceDictionary? testResources,
+        int? actorId = null,
+        bool focusDescriptionOnOpen = false)
     {
         if (testResources != null)
         {
             Resources.MergedDictionaries.Add(testResources);
         }
 
+        _isLoading = true;
         using (StaTestResourceContext.Push(testResources))
         {
             InitializeComponent();
@@ -52,10 +83,57 @@ public partial class AttachmentDetailsWindow : Window
         _fileManagerService = fileManagerService ?? throw new ArgumentNullException(nameof(fileManagerService));
         _caseService = caseService;
         _sourceCaseCustomerName = sourceCaseCustomerName;
+        _actorId = actorId;
+        _focusDescriptionOnOpen = focusDescriptionOnOpen;
+
+        InitializeDescriptionEditor();
+        _isLoading = false;
+        _isUiReady = true;
 
         SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
         Loaded += AttachmentDetailsWindow_Loaded;
         PreviewKeyDown += AttachmentDetailsWindow_PreviewKeyDown;
+    }
+
+    private static string? NormalizeDescription(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private void InitializeDescriptionEditor()
+    {
+        _savedNormalizedDescription = NormalizeDescription(_attachment.Description);
+        UpdatedDescription = _savedNormalizedDescription;
+
+        DescriptionTextBox.MaxLength = CaseService.MaxAttachmentDescriptionLength;
+        DescriptionTextBox.Text = _savedNormalizedDescription ?? string.Empty;
+
+        if (CanEditDescription)
+        {
+            DescriptionTextBox.IsReadOnly = false;
+            SaveDescriptionButton.Visibility = Visibility.Visible;
+            DescriptionStatusTextBlock.Text = string.Empty;
+        }
+        else
+        {
+            DescriptionTextBox.IsReadOnly = true;
+            DescriptionTextBox.Background = TryFindResource("SurfaceMainBrush") as System.Windows.Media.Brush
+                ?? DescriptionTextBox.Background;
+            SaveDescriptionButton.Visibility = Visibility.Collapsed;
+            DescriptionStatusTextBlock.Text = "وضع العرض فقط";
+        }
+
+        UpdateDescriptionUiState();
+    }
+
+    private void UpdateDescriptionUiState()
+    {
+        int currentLength = DescriptionTextBox.Text?.Length ?? 0;
+        DescriptionLengthTextBlock.Text = $"{currentLength} / {CaseService.MaxAttachmentDescriptionLength}";
+
+        bool isDirty = HasUnsavedDescriptionChanges;
+        SaveDescriptionButton.IsEnabled = CanEditDescription && isDirty && !_isSavingDescription;
+        SaveDescriptionButton.ToolTip = isDirty
+            ? "حفظ التعديلات على وصف المرفق (Ctrl+S)"
+            : "عدّل الوصف أولاً لتفعيل الحفظ (Ctrl+S)";
     }
 
     private void AttachmentDetailsWindow_Loaded(object sender, RoutedEventArgs e)
@@ -65,14 +143,145 @@ public partial class AttachmentDetailsWindow : Window
             ? Visibility.Visible
             : Visibility.Collapsed;
         LoadAttachmentMetadata();
+
+        if (_focusDescriptionOnOpen && CanEditDescription)
+        {
+            DescriptionTextBox.Focus();
+            DescriptionTextBox.CaretIndex = DescriptionTextBox.Text?.Length ?? 0;
+        }
     }
 
     private void AttachmentDetailsWindow_PreviewKeyDown(object sender, WpfKeyEventArgs e)
     {
+        if (e.Key == Key.S && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            if (CanEditDescription && HasUnsavedDescriptionChanges && !_isSavingDescription)
+            {
+                e.Handled = true;
+                _ = SaveDescriptionAsync();
+            }
+            return;
+        }
+
         if (e.Key == Key.Escape)
         {
             e.Handled = true;
             Close();
+        }
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (_isSavingDescription)
+        {
+            e.Cancel = true;
+            base.OnClosing(e);
+            return;
+        }
+
+        if (!_bypassCloseGuard && HasUnsavedDescriptionChanges)
+        {
+            bool discardAndClose = ArabicConfirmDialog.Confirm(
+                this,
+                "تعديلات غير محفوظة",
+                "لديك تعديلات غير محفوظة على وصف المرفق. هل تريد إغلاق النافذة وتجاهل هذه التعديلات؟",
+                confirmButtonText: "تجاهل والإغلاق",
+                cancelButtonText: "البقاء للتعديل",
+                tone: ArabicConfirmTone.Warning,
+                isDestructive: false);
+
+            if (!discardAndClose)
+            {
+                e.Cancel = true;
+                base.OnClosing(e);
+                return;
+            }
+        }
+
+        base.OnClosing(e);
+    }
+
+    private void DescriptionTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_isUiReady || _isLoading)
+        {
+            return;
+        }
+
+        if (CanEditDescription && HasUnsavedDescriptionChanges)
+        {
+            DescriptionStatusTextBlock.Text = "توجد تعديلات غير محفوظة";
+            DescriptionStatusTextBlock.Foreground = TryFindResource("WarningBannerTextBrush") as System.Windows.Media.Brush
+                ?? DescriptionStatusTextBlock.Foreground;
+        }
+        else if (CanEditDescription)
+        {
+            DescriptionStatusTextBlock.Text = string.Empty;
+            DescriptionStatusTextBlock.Foreground = TryFindResource("TextMutedBrush") as System.Windows.Media.Brush
+                ?? DescriptionStatusTextBlock.Foreground;
+        }
+
+        UpdateDescriptionUiState();
+    }
+
+    private async void SaveDescriptionButton_Click(object sender, RoutedEventArgs e)
+    {
+        await SaveDescriptionAsync();
+    }
+
+    internal async Task<bool> SaveDescriptionAsync()
+    {
+        if (!CanEditDescription || _caseService == null || _isSavingDescription || !HasUnsavedDescriptionChanges)
+        {
+            return false;
+        }
+
+        _isSavingDescription = true;
+        UpdateDescriptionUiState();
+        DescriptionTextBox.IsReadOnly = true;
+
+        try
+        {
+            int? resolvedActorId = _actorId ?? App.CurrentUser?.Id;
+            var updated = await _caseService.UpdateAttachmentDescriptionAsync(
+                _attachment.Id,
+                DescriptionTextBox.Text,
+                resolvedActorId);
+
+            _attachment.Description = updated.Description;
+            _savedNormalizedDescription = NormalizeDescription(updated.Description);
+            UpdatedDescription = updated.Description;
+            HasChanges = true;
+
+            _isLoading = true;
+            try
+            {
+                DescriptionTextBox.Text = updated.Description ?? string.Empty;
+            }
+            finally
+            {
+                _isLoading = false;
+            }
+
+            DescriptionStatusTextBlock.Text = "تم حفظ وصف المرفق بنجاح";
+            DescriptionStatusTextBlock.Foreground = TryFindResource("SuccessBrush") as System.Windows.Media.Brush
+                ?? DescriptionStatusTextBlock.Foreground;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            WpfMessageBox.Show(
+                $"تعذر حفظ وصف المرفق:\n{ex.Message}",
+                "خطأ في حفظ الوصف",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return false;
+        }
+        finally
+        {
+            _isSavingDescription = false;
+            DescriptionTextBox.IsReadOnly = !CanEditDescription;
+            UpdateDescriptionUiState();
         }
     }
 
@@ -130,10 +339,6 @@ public partial class AttachmentDetailsWindow : Window
             ? _attachment.UploadedBy.Name.Trim()
             : (!string.IsNullOrWhiteSpace(_attachment.UploadedByName) ? _attachment.UploadedByName.Trim() : "غير محدد");
 
-        string displayDescription = string.IsNullOrWhiteSpace(description)
-            ? "لا يوجد وصف"
-            : description;
-
         string displayPath = !string.IsNullOrWhiteSpace(liveInfo?.FilePath)
             ? liveInfo.FilePath
             : (string.IsNullOrWhiteSpace(savedPath) ? "لا يوجد مسار محفوظ" : savedPath);
@@ -144,7 +349,6 @@ public partial class AttachmentDetailsWindow : Window
         FileSizeTextBlock.Text = displaySize;
         UploadDateTextBlock.Text = displayUploadDate;
         UploadedByTextBlock.Text = displayUploader;
-        DescriptionTextBlock.Text = displayDescription;
         FullPathTextBox.Text = displayPath;
 
         UpdateFilePresenceState(liveInfo != null);
@@ -316,6 +520,8 @@ public partial class AttachmentDetailsWindow : Window
             {
                 AttachmentMoved = true;
                 MovedToCase = moveDialog.SelectedTargetCase;
+                HasChanges = true;
+                _bypassCloseGuard = true;
                 Close();
             }
         }

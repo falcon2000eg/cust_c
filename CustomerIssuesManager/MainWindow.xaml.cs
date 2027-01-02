@@ -189,6 +189,7 @@ namespace CustomerIssuesManager
             AttachmentsPanel.OpenFileRequested += OpenAttachmentFileButton_Click;
             AttachmentsPanel.OpenLocationRequested += OpenAttachmentLocationButton_Click;
             AttachmentsPanel.DetailsRequested += AttachmentDetailsButton_Click;
+            AttachmentsPanel.EditDescriptionRequested += EditAttachmentDescriptionButton_Click;
             AttachmentsPanel.MoveRequested += MoveAttachmentButton_Click;
             AttachmentsPanel.OpenCaseFolderRequested += OpenCaseFolderButton_Click;
             AttachmentsPanel.BackupZipRequested += BackupAttachmentsZipButton_Click;
@@ -2837,6 +2838,11 @@ namespace CustomerIssuesManager
 
         protected override void OnClosed(EventArgs e)
         {
+            if (AttachmentsPanel != null)
+            {
+                AttachmentsPanel.EditDescriptionRequested -= EditAttachmentDescriptionButton_Click;
+            }
+
             if (_currentUserSession != null)
             {
                 _currentUserSession.SessionChanged -= CurrentUserSession_SessionChanged;

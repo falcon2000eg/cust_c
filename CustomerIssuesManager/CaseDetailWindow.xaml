@@ -553,6 +553,9 @@
                                     <MenuItem x:Name="AttachmentDetailsContextMenuItem" Header="تفاصيل المرفق" Click="AttachmentDetailsButton_Click">
                                         <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconInfoGeometry}"/></MenuItem.Icon>
                                     </MenuItem>
+                                    <MenuItem x:Name="EditAttachmentDescriptionContextMenuItem" Header="تعديل الوصف" Click="EditAttachmentDescriptionContextMenuItem_Click">
+                                        <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconEditGeometry}"/></MenuItem.Icon>
+                                    </MenuItem>
                                     <Separator/>
                                     <MenuItem x:Name="LinkToCorrespondenceMenuItem" Header="ربط بمراسلة">
                                         <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconRelatedCasesGeometry}"/></MenuItem.Icon>

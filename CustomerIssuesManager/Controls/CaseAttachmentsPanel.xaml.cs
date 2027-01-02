@@ -35,6 +35,7 @@ public partial class CaseAttachmentsPanel : System.Windows.Controls.UserControl
     public event EventHandler? OpenFileRequested;
     public event EventHandler? OpenLocationRequested;
     public event EventHandler? DetailsRequested;
+    public event EventHandler? EditDescriptionRequested;
     public event EventHandler? MoveRequested;
     public event EventHandler? OpenCaseFolderRequested;
     public event EventHandler? BackupZipRequested;
@@ -119,6 +120,7 @@ public partial class CaseAttachmentsPanel : System.Windows.Controls.UserControl
     private void OpenAttachmentFileButton_Click(object sender, RoutedEventArgs e) => OpenFileRequested?.Invoke(this, EventArgs.Empty);
     private void OpenAttachmentLocationButton_Click(object sender, RoutedEventArgs e) => OpenLocationRequested?.Invoke(this, EventArgs.Empty);
     private void AttachmentDetailsButton_Click(object sender, RoutedEventArgs e) => DetailsRequested?.Invoke(this, EventArgs.Empty);
+    private void EditDescriptionMenuItem_Click(object sender, RoutedEventArgs e) => EditDescriptionRequested?.Invoke(this, EventArgs.Empty);
     private void MoveAttachmentButton_Click(object sender, RoutedEventArgs e) => MoveRequested?.Invoke(this, EventArgs.Empty);
     private void OpenCaseFolderButton_Click(object sender, RoutedEventArgs e) => OpenCaseFolderRequested?.Invoke(this, EventArgs.Empty);
     private void BackupAttachmentsZipButton_Click(object sender, RoutedEventArgs e) => BackupZipRequested?.Invoke(this, EventArgs.Empty);
@@ -127,6 +129,10 @@ public partial class CaseAttachmentsPanel : System.Windows.Controls.UserControl
     private void AttachmentsDataGrid_ContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
         var selected = SelectedAttachment;
+        if (EditDescriptionMenuItem != null)
+        {
+            EditDescriptionMenuItem.IsEnabled = selected != null;
+        }
         if (UnlinkFromCorrespondenceMenuItem != null)
         {
             UnlinkFromCorrespondenceMenuItem.IsEnabled = selected?.IsLinkedToCorrespondence == true;

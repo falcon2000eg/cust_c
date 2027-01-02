@@ -682,10 +682,15 @@ namespace CustomerIssuesManager
 
         private void AttachmentDetailsButton_Click(object? sender, EventArgs e)
         {
-            _ = OpenSelectedAttachmentDetailsAsync(showSelectionWarning: true);
+            _ = OpenSelectedAttachmentDetailsAsync(showSelectionWarning: true, focusDescriptionOnOpen: false);
         }
 
-        private async Task OpenSelectedAttachmentDetailsAsync(bool showSelectionWarning)
+        private void EditAttachmentDescriptionButton_Click(object? sender, EventArgs e)
+        {
+            _ = OpenSelectedAttachmentDetailsAsync(showSelectionWarning: true, focusDescriptionOnOpen: true);
+        }
+
+        private async Task OpenSelectedAttachmentDetailsAsync(bool showSelectionWarning, bool focusDescriptionOnOpen = false)
         {
             if (_isOpeningAttachmentDetails) return;
 
@@ -705,7 +710,9 @@ namespace CustomerIssuesManager
                     attachment,
                     _attachmentsViewModel.FileManager,
                     _caseService,
-                    _editorViewModel.SelectedCase?.CustomerName)
+                    _editorViewModel.SelectedCase?.CustomerName,
+                    actorId: App.CurrentUser?.Id,
+                    focusDescriptionOnOpen: focusDescriptionOnOpen)
                 {
                     Owner = this
                 };
@@ -720,6 +727,13 @@ namespace CustomerIssuesManager
                     _notificationService.ShowSuccess(
                         "تم نقل المرفق بنجاح",
                         $"تم نقل المرفق '{attachment.FileName}' إلى الشكوى رقم {targetCase.Id} ({targetCase.CustomerName}).");
+                }
+                else if (detailsWindow.HasChanges)
+                {
+                    await RefreshCaseDataAsync();
+                    UpdateCaseActionControlsState();
+                    SetStatus(StatusSaved);
+                    _notificationService.ShowSuccess("تم تحديث وصف المرفق بنجاح.");
                 }
             }
             catch (Exception ex)
