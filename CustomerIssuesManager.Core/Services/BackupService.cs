@@ -62,6 +62,11 @@ public class BackupService : IBackupService
     private const int MinimumSqliteFileSizeBytes = 100;
     private const int MaxFileOperationRetries = 6;
     private const int FileRetryDelayStepMs = 100;
+    private const int BackupConnectionDefaultTimeoutSeconds = 15;
+    private const int BackupBusyTimeoutMilliseconds = 3000;
+    private const int CancellableBackupBusyTimeoutMilliseconds = 500;
+    private const int MaxBackupLockRetries = 6;
+    private const int InitialBackupLockRetryDelayMs = 100;
     private const int DaysPerWeek = 7;
     private const int MaxPreviewUnmatchedFolders = 5;
     private const int UniqueSuffixLength = 6;
@@ -955,7 +960,6 @@ public class BackupService : IBackupService
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
             await TryDeleteFileWithRetryQuietlyAsync(tempZipPath);
             TryDeleteDirectoryQuietly(stagingDir);
         }
@@ -1088,10 +1092,6 @@ public class BackupService : IBackupService
         catch (Exception ex)
         {
             _loggingService?.LogWarning($"Unable to inspect missing attachments during full backup: {ex.Message}");
-        }
-        finally
-        {
-            SqliteConnection.ClearAllPools();
         }
 
         return missing;
@@ -2597,10 +2597,8 @@ public class BackupService : IBackupService
 
                 if (string.Equals(Path.GetExtension(sourceBackupPath), ".db", StringComparison.OrdinalIgnoreCase))
                 {
-                    SqliteConnection.ClearAllPools();
                     VerifyTempSqliteBackupHeader(tempDestPath);
                     VerifyTempSqliteBackupIntegrity(tempDestPath);
-                    SqliteConnection.ClearAllPools();
                     await DeleteSidecarFilesWithRetryAsync(tempDestPath, cancellationToken);
                 }
 
@@ -2608,7 +2606,6 @@ public class BackupService : IBackupService
             }
             finally
             {
-                SqliteConnection.ClearAllPools();
                 await TryDeleteFileWithRetryQuietlyAsync(tempDestPath);
                 await TryDeleteSidecarFilesWithRetryQuietlyAsync(tempDestPath);
             }
@@ -2827,7 +2824,6 @@ public class BackupService : IBackupService
         finally
         {
             TryDeleteDirectoryQuietly(tempVerifyRoot);
-            SqliteConnection.ClearAllPools();
         }
     }
 
@@ -2989,10 +2985,6 @@ public class BackupService : IBackupService
             return BackupValidationResult.Invalid(
                 $"تعذر فتح ملف النسخة الاحتياطية للفحص: {ex.Message}");
         }
-        finally
-        {
-            SqliteConnection.ClearAllPools();
-        }
     }
 
     private async Task<string> CreatePreRestoreSafetyBackupAsync(string currentDatabasePath)
@@ -3071,6 +3063,7 @@ public class BackupService : IBackupService
         {
             DataSource = sourceDatabasePath,
             Mode = sourceOpenMode,
+            DefaultTimeout = BackupConnectionDefaultTimeoutSeconds,
             Pooling = false
         }.ToString();
 
@@ -3078,32 +3071,48 @@ public class BackupService : IBackupService
         {
             DataSource = tempBackupPath,
             Mode = SqliteOpenMode.ReadWriteCreate,
+            DefaultTimeout = BackupConnectionDefaultTimeoutSeconds,
             Pooling = false
         }.ToString();
 
         try
         {
-            using (var sourceConnection = new SqliteConnection(sourceConnectionString))
-            using (var destinationConnection = new SqliteConnection(destinationConnectionString))
+            for (var attempt = 1; attempt <= MaxBackupLockRetries; attempt++)
             {
-                sourceConnection.Open();
-                destinationConnection.Open();
                 cancellationToken.ThrowIfCancellationRequested();
-                sourceConnection.BackupDatabase(destinationConnection);
 
-                SqliteConnection.ClearPool(destinationConnection);
-                SqliteConnection.ClearPool(sourceConnection);
+                try
+                {
+                    using var sourceConnection = new SqliteConnection(sourceConnectionString);
+                    using var destinationConnection = new SqliteConnection(destinationConnectionString);
+
+                    var busyTimeoutMs = cancellationToken.CanBeCanceled
+                        ? CancellableBackupBusyTimeoutMilliseconds
+                        : BackupBusyTimeoutMilliseconds;
+                    sourceConnection.Open();
+                    destinationConnection.Open();
+                    ConfigureBusyTimeout(sourceConnection, busyTimeoutMs);
+                    ConfigureBusyTimeout(destinationConnection, busyTimeoutMs);
+
+                    cancellationToken.ThrowIfCancellationRequested();
+                    sourceConnection.BackupDatabase(destinationConnection);
+                    break;
+                }
+                catch (SqliteException ex) when (IsTransientSqliteLockError(ex) && attempt < MaxBackupLockRetries)
+                {
+                    await TryDeleteFileWithRetryQuietlyAsync(tempBackupPath);
+                    await TryDeleteSidecarFilesWithRetryQuietlyAsync(tempBackupPath);
+
+                    var delayMs = InitialBackupLockRetryDelayMs * (1 << (attempt - 1));
+                    await Task.Delay(delayMs, cancellationToken);
+                }
             }
 
-            // Ensure native SQLite handles are fully released on Windows before verifying and moving
-            SqliteConnection.ClearAllPools();
             cancellationToken.ThrowIfCancellationRequested();
 
             VerifyTempSqliteBackupHeader(tempBackupPath);
             VerifyTempSqliteBackupIntegrity(tempBackupPath, cancellationToken);
 
-            // Release read-only verification handle before deleting sidecars and moving atomically
-            SqliteConnection.ClearAllPools();
             cancellationToken.ThrowIfCancellationRequested();
 
             // Delete any companion files generated next to the temp file (or existing destination)
@@ -3115,15 +3124,22 @@ public class BackupService : IBackupService
         }
         catch
         {
-            SqliteConnection.ClearAllPools();
             await TryDeleteFileWithRetryQuietlyAsync(tempBackupPath);
             await TryDeleteSidecarFilesWithRetryQuietlyAsync(tempBackupPath);
             throw;
         }
-        finally
-        {
-            SqliteConnection.ClearAllPools();
-        }
+    }
+
+    private static bool IsTransientSqliteLockError(SqliteException ex) =>
+        ex.SqliteErrorCode is 5 or 6;
+
+    private static void ConfigureBusyTimeout(
+        SqliteConnection connection,
+        int busyTimeoutMilliseconds = BackupBusyTimeoutMilliseconds)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = $"PRAGMA busy_timeout = {busyTimeoutMilliseconds};";
+        cmd.ExecuteNonQuery();
     }
 
     private static void VerifyTempSqliteBackupIntegrity(
@@ -3135,36 +3151,31 @@ public class BackupService : IBackupService
         {
             DataSource = tempBackupPath,
             Mode = SqliteOpenMode.ReadOnly,
+            DefaultTimeout = BackupConnectionDefaultTimeoutSeconds,
             Pooling = false
         }.ToString();
 
-        try
+        using var conn = new SqliteConnection(cs);
+        conn.Open();
+        ConfigureBusyTimeout(conn);
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = checkPragma;
+
+        var results = new List<string>();
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
         {
-            using var conn = new SqliteConnection(cs);
-            conn.Open();
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = checkPragma;
-
-            var results = new List<string>();
-            using var reader = cmd.ExecuteReader();
-            while (reader.Read())
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!reader.IsDBNull(0))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!reader.IsDBNull(0))
-                {
-                    results.Add(reader.GetString(0));
-                }
-            }
-
-            if (results.Count != 1 || !string.Equals(results[0], "ok", StringComparison.OrdinalIgnoreCase))
-            {
-                throw new IOException(
-                    $"النسخة الاحتياطية المنشأة لم تجتز فحص السلامة ({checkPragma}) وتم رفضها لحماية النسخ الاحتياطية السليمة.");
+                results.Add(reader.GetString(0));
             }
         }
-        finally
+
+        if (results.Count != 1 || !string.Equals(results[0], "ok", StringComparison.OrdinalIgnoreCase))
         {
-            SqliteConnection.ClearAllPools();
+            throw new IOException(
+                $"النسخة الاحتياطية المنشأة لم تجتز فحص السلامة ({checkPragma}) وتم رفضها لحماية النسخ الاحتياطية السليمة.");
         }
     }
 
@@ -4039,10 +4050,6 @@ public class BackupService : IBackupService
         catch (Exception ex)
         {
             _loggingService?.LogWarning($"Unable to inspect sequence snapshot from '{sqliteDbPath}': {ex.Message}");
-        }
-        finally
-        {
-            SqliteConnection.ClearAllPools();
         }
 
         return new DatabaseSequenceSnapshot(

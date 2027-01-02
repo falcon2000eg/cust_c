@@ -267,4 +267,97 @@ public class StabilizationWaveB1Tests : IDisposable
     }
 
     #endregion
+
+    #region AUD-001 — SQLite BackupDatabase Lock Contention (busy_timeout + retry + cancellation)
+
+    [Fact]
+    public async Task Aud001_BackupDatabase_SucceedsUnderTransientExclusiveLock_AndHonorsCancellation()
+    {
+        var root = Path.Combine(_tempRoot, "aud001_lock_contention");
+        var dbPath = Path.Combine(root, "CustomerIssues.db");
+        var backupDir = Path.Combine(root, "Backups");
+        Directory.CreateDirectory(root);
+        Directory.CreateDirectory(backupDir);
+
+        var session = CreateAdminSession();
+        var factory = new SimpleDbContextFactory(dbPath);
+        var backupService = new BackupService(dbPath, backupDir, currentUserSession: session, contextFactory: factory);
+        var migrationService = new DatabaseMigrationService(backupService, factory);
+        await migrationService.InitializeDatabaseAsync(backupDir);
+        SqliteConnection.ClearAllPools();
+
+        // Force rollback journal mode (DELETE) so BEGIN EXCLUSIVE reliably triggers SQLite Error 5 (SQLITE_BUSY)
+        // during sqlite3_backup_step on the unpatched BackupDatabase call.
+        var lockCs = new SqliteConnectionStringBuilder
+        {
+            DataSource = dbPath,
+            Mode = SqliteOpenMode.ReadWrite,
+            Pooling = false
+        }.ToString();
+
+        using (var setupConn = new SqliteConnection(lockCs))
+        {
+            setupConn.Open();
+            using var modeCmd = setupConn.CreateCommand();
+            modeCmd.CommandText = "PRAGMA journal_mode=DELETE;";
+            modeCmd.ExecuteNonQuery();
+        }
+
+        // 1. Hold a transient SQLite EXCLUSIVE lock (~350 ms) while backup starts;
+        //    with busy_timeout + bounded exponential backoff retry, backup MUST succeed cleanly.
+        using (var lockConn = new SqliteConnection(lockCs))
+        {
+            lockConn.Open();
+            using (var beginCmd = lockConn.CreateCommand())
+            {
+                beginCmd.CommandText = "BEGIN EXCLUSIVE;";
+                beginCmd.ExecuteNonQuery();
+            }
+
+            var releaseTask = Task.Run(async () =>
+            {
+                await Task.Delay(350);
+                using var commitCmd = lockConn.CreateCommand();
+                commitCmd.CommandText = "COMMIT;";
+                commitCmd.ExecuteNonQuery();
+            });
+
+            await backupService.CreateBackupAsync();
+            await releaseTask;
+
+            var createdBackupPath = Directory.GetFiles(backupDir, "backup_*.db").Single();
+            Assert.True(File.Exists(createdBackupPath));
+            var validation = await backupService.ValidateBackupFileAsync(createdBackupPath);
+            Assert.True(validation.IsValid, validation.ErrorMessage);
+        }
+
+        // 2. While an EXCLUSIVE lock is held indefinitely, CancellationToken MUST abort retry backoff promptly.
+        using (var heldLockConn = new SqliteConnection(lockCs))
+        {
+            heldLockConn.Open();
+            using (var beginCmd = heldLockConn.CreateCommand())
+            {
+                beginCmd.CommandText = "BEGIN EXCLUSIVE;";
+                beginCmd.ExecuteNonQuery();
+            }
+
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(250));
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                    backupService.CreateFullBackupAsync(destinationZipPath: null, progress: null, cancellationToken: cts.Token));
+                sw.Stop();
+                Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"Cancellation took too long: {sw.Elapsed}");
+            }
+            finally
+            {
+                using var rollbackCmd = heldLockConn.CreateCommand();
+                rollbackCmd.CommandText = "ROLLBACK;";
+                rollbackCmd.ExecuteNonQuery();
+            }
+        }
+    }
+
+    #endregion
 }
