@@ -339,7 +339,7 @@ public partial class LoginWindow : Window
 
     private void ExitButton_Click(object sender, RoutedEventArgs e)
     {
-        WpfApplication.Current.Shutdown();
+        WpfApplication.Current?.Shutdown();
     }
 
     protected override void OnClosed(EventArgs e)
@@ -348,7 +348,7 @@ public partial class LoginWindow : Window
 
         if (!_loginSucceeded)
         {
-            WpfApplication.Current.Shutdown();
+            WpfApplication.Current?.Shutdown();
         }
     }
 }
