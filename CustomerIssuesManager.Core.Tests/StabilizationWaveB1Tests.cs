@@ -554,4 +554,172 @@ public class StabilizationWaveB1Tests : IDisposable
     }
 
     #endregion
+
+    #region AUD-012 — WAL-Flagged .db Backup Checkpointing & Read-Only Validation Safety
+
+    [Fact]
+    public async Task Aud012_NewBackupFromWalDatabase_FinalizesAsNonWal_AndSpawnsZeroSidecarsOnValidation()
+    {
+        var root = Path.Combine(_tempRoot, "aud012_wal_backup");
+        var dbPath = Path.Combine(root, "CustomerIssues.db");
+        var backupDir = Path.Combine(root, "Backups");
+        var attachmentsDir = Path.Combine(root, "Attachments");
+        Directory.CreateDirectory(root);
+        Directory.CreateDirectory(backupDir);
+        Directory.CreateDirectory(attachmentsDir);
+
+        var session = CreateAdminSession();
+        var factory = new SimpleDbContextFactory(dbPath);
+        var fileManager = new FileManagerService(attachmentsDir, session);
+        var backupService = new BackupService(dbPath, backupDir, currentUserSession: session, contextFactory: factory);
+        var migrationService = new DatabaseMigrationService(backupService, factory);
+        await migrationService.InitializeDatabaseAsync(backupDir);
+        SqliteConnection.ClearAllPools();
+
+        // Put live DB into WAL mode and write a complaint so active WAL frames exist
+        await using (var walCtx = factory.CreateDbContext())
+        {
+            await walCtx.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;");
+            await walCtx.Database.CloseConnectionAsync();
+        }
+        SqliteConnection.ClearAllPools();
+
+        var caseService = new CaseService(factory, fileManager, session);
+        await caseService.CreateCaseAsync(new Case
+        {
+            CustomerName = "عميل اختبار WAL",
+            SubscriberNumber = "01/09/15/15/01/01/00",
+            CategoryId = 1,
+            Category = null!,
+            Status = CaseStatuses.New,
+            CreatedById = 1,
+            CreatedBy = null!
+        }, 1);
+
+        await backupService.CreateBackupAsync();
+        var backupPath = Directory.GetFiles(backupDir, "backup_*.db").Single();
+
+        // SQLite header bytes 18 & 19 MUST be 1 (rollback/DELETE journal mode), NOT 2 (WAL)
+        var header = new byte[20];
+        using (var fs = new FileStream(backupPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            var read = fs.Read(header, 0, header.Length);
+            Assert.Equal(20, read);
+        }
+
+        Assert.Equal((byte)1, header[18]);
+        Assert.Equal((byte)1, header[19]);
+
+        // Validating and inspecting the backup MUST NOT spawn stray -wal / -shm sidecars in Backups/
+        var validation = await backupService.ValidateBackupFileAsync(backupPath);
+        Assert.True(validation.IsValid, validation.ErrorMessage);
+
+        var impact = await backupService.InspectRestoreImpactAsync(backupPath);
+        Assert.True(impact.BackupCasesCount >= 1);
+
+        Assert.Empty(Directory.GetFiles(backupDir, "*-wal"));
+        Assert.Empty(Directory.GetFiles(backupDir, "*-shm"));
+    }
+
+    [Fact]
+    public async Task Aud012_LegacyWalFlaggedBackup_InReadOnlyDirectory_ValidatesInspectsAndLeavesZeroTempOrSidecarFiles()
+    {
+        var root = Path.Combine(_tempRoot, "aud012_readonly_wal");
+        var dbPath = Path.Combine(root, "CustomerIssues.db");
+        var backupDir = Path.Combine(root, "Backups");
+        var attachmentsDir = Path.Combine(root, "Attachments");
+        var readOnlyShareDir = Path.Combine(root, "ReadOnlyShare");
+        Directory.CreateDirectory(root);
+        Directory.CreateDirectory(backupDir);
+        Directory.CreateDirectory(attachmentsDir);
+        Directory.CreateDirectory(readOnlyShareDir);
+
+        var session = CreateAdminSession();
+        var factory = new SimpleDbContextFactory(dbPath);
+        var fileManager = new FileManagerService(attachmentsDir, session);
+        var backupService = new BackupService(dbPath, backupDir, currentUserSession: session, contextFactory: factory);
+        var migrationService = new DatabaseMigrationService(backupService, factory);
+        await migrationService.InitializeDatabaseAsync(backupDir);
+        SqliteConnection.ClearAllPools();
+
+        var caseService = new CaseService(factory, fileManager, session);
+        await caseService.CreateCaseAsync(new Case
+        {
+            CustomerName = "عميل نسخة قديمة WAL",
+            SubscriberNumber = "01/09/15/15/01/01/00",
+            CategoryId = 1,
+            Category = null!,
+            Status = CaseStatuses.New,
+            CreatedById = 1,
+            CreatedBy = null!
+        }, 1);
+
+        // Build a legacy WAL-flagged standalone .db copy (header bytes 18=2, 19=2) inside ReadOnlyShare
+        var legacyWalDbPath = Path.Combine(readOnlyShareDir, "legacy_wal_backup.db");
+        var srcCs = new SqliteConnectionStringBuilder { DataSource = dbPath, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString();
+        var dstCs = new SqliteConnectionStringBuilder { DataSource = legacyWalDbPath, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false }.ToString();
+        using (var srcConn = new SqliteConnection(srcCs))
+        using (var dstConn = new SqliteConnection(dstCs))
+        {
+            srcConn.Open();
+            using (var walCmd = srcConn.CreateCommand())
+            {
+                walCmd.CommandText = "PRAGMA journal_mode=WAL; PRAGMA wal_checkpoint(TRUNCATE);";
+                walCmd.ExecuteNonQuery();
+            }
+            dstConn.Open();
+            srcConn.BackupDatabase(dstConn);
+        }
+
+        // Confirm the legacy artifact genuinely has WAL header flags (2, 2)
+        var legacyHeader = new byte[20];
+        using (var fs = new FileStream(legacyWalDbPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            _ = fs.Read(legacyHeader, 0, legacyHeader.Length);
+        }
+        Assert.Equal((byte)2, legacyHeader[18]);
+        Assert.Equal((byte)2, legacyHeader[19]);
+
+        // Mark file read-only AND deny write/create permissions on the directory to simulate a read-only share/USB
+        File.SetAttributes(legacyWalDbPath, FileAttributes.ReadOnly);
+        var currentUser = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+        var denyWriteRule = new System.Security.AccessControl.FileSystemAccessRule(
+            currentUser,
+            System.Security.AccessControl.FileSystemRights.CreateFiles |
+            System.Security.AccessControl.FileSystemRights.WriteData |
+            System.Security.AccessControl.FileSystemRights.AppendData,
+            System.Security.AccessControl.AccessControlType.Deny);
+
+        var dirInfo = new DirectoryInfo(readOnlyShareDir);
+        var acl = dirInfo.GetAccessControl();
+        acl.AddAccessRule(denyWriteRule);
+        dirInfo.SetAccessControl(acl);
+
+        var tempInspectDirsBefore = Directory.GetDirectories(Path.GetTempPath(), "cim_ro_inspect_*");
+
+        try
+        {
+            var validation = await backupService.ValidateBackupFileAsync(legacyWalDbPath);
+            Assert.True(validation.IsValid, validation.ErrorMessage);
+
+            var impact = await backupService.InspectRestoreImpactAsync(legacyWalDbPath);
+            Assert.True(impact.BackupCasesCount >= 1);
+
+            // Zero sidecars in the read-only folder and zero leftover temp inspection directories in %TEMP%
+            Assert.Empty(Directory.GetFiles(readOnlyShareDir, "*-wal"));
+            Assert.Empty(Directory.GetFiles(readOnlyShareDir, "*-shm"));
+
+            var tempInspectDirsAfter = Directory.GetDirectories(Path.GetTempPath(), "cim_ro_inspect_*");
+            Assert.Equal(tempInspectDirsBefore.Length, tempInspectDirsAfter.Length);
+        }
+        finally
+        {
+            var restoreAcl = dirInfo.GetAccessControl();
+            restoreAcl.RemoveAccessRule(denyWriteRule);
+            dirInfo.SetAccessControl(restoreAcl);
+            File.SetAttributes(legacyWalDbPath, FileAttributes.Normal);
+        }
+    }
+
+    #endregion
 }

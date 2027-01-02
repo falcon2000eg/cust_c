@@ -2878,98 +2878,91 @@ public class BackupService : IBackupService
                 $"تعذر قراءة ملف النسخة الاحتياطية المختار. تأكد أن الملف غير مفتوح في برنامج آخر.\nالتفاصيل: {ex.Message}");
         }
 
-        var readOnlyConnectionString = new SqliteConnectionStringBuilder
-        {
-            DataSource = fullBackupPath,
-            Mode = SqliteOpenMode.ReadOnly,
-            Pooling = false
-        }.ToString();
-
         try
         {
-            using var connection = new SqliteConnection(readOnlyConnectionString);
-            connection.Open();
-
-            // 1. Verify full SQLite B-tree and page integrity
-            var integrityResults = new List<string>();
-            using (var integrityCmd = connection.CreateCommand())
+            return ExecuteWithReadOnlySqliteInspection(fullBackupPath, cancellationToken, connection =>
             {
-                integrityCmd.CommandText = "PRAGMA integrity_check;";
-                using var reader = integrityCmd.ExecuteReader();
-                while (reader.Read())
+                // 1. Verify full SQLite B-tree and page integrity
+                var integrityResults = new List<string>();
+                using (var integrityCmd = connection.CreateCommand())
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (!reader.IsDBNull(0))
+                    integrityCmd.CommandText = "PRAGMA integrity_check;";
+                    using var reader = integrityCmd.ExecuteReader();
+                    while (reader.Read())
                     {
-                        integrityResults.Add(reader.GetString(0));
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (!reader.IsDBNull(0))
+                        {
+                            integrityResults.Add(reader.GetString(0));
+                        }
                     }
                 }
-            }
 
-            if (integrityResults.Count != 1 ||
-                !string.Equals(integrityResults[0], "ok", StringComparison.OrdinalIgnoreCase))
-            {
-                return BackupValidationResult.Invalid(
-                    "ملف النسخة الاحتياطية تالف ولم يجتز فحص سلامة قاعدة البيانات (PRAGMA integrity_check).");
-            }
-
-            // 2. Verify required core application tables exist
-            var tables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            using (var tablesCmd = connection.CreateCommand())
-            {
-                tablesCmd.CommandText = "SELECT name FROM sqlite_master WHERE type = 'table';";
-                using var reader = tablesCmd.ExecuteReader();
-                while (reader.Read())
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (!reader.IsDBNull(0))
-                    {
-                        tables.Add(reader.GetString(0));
-                    }
-                }
-            }
-
-            var missingTables = RequiredCoreTables
-                .Where(required => !tables.Contains(required))
-                .ToList();
-
-            if (missingTables.Count > 0)
-            {
-                return BackupValidationResult.Invalid(
-                    $"ملف قاعدة البيانات المختار لا يخص هذا النظام أو غير مكتمل (الجداول الأساسية المفقودة: {string.Join("، ", missingTables)}).");
-            }
-
-            // 3. Confirm each core table can actually be read
-            foreach (var tableName in RequiredCoreTables)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                using var probeCmd = connection.CreateCommand();
-                probeCmd.CommandText = $"SELECT 1 FROM \"{tableName}\" LIMIT 1;";
-                probeCmd.ExecuteScalar();
-            }
-
-            // 4. R1 — Forward-schema downgrade guard: reject backups from newer versions containing unknown migrations
-            var (hasHistoryTable, appliedMigrationIds) = ReadAppliedMigrationIds(connection, cancellationToken);
-            if (hasHistoryTable && appliedMigrationIds.Count > 0)
-            {
-                var knownIds = KnownMigrationIds.Value;
-                var unknownMigrations = appliedMigrationIds
-                    .Except(knownIds, StringComparer.OrdinalIgnoreCase)
-                    .OrderBy(id => id, StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-
-                if (unknownMigrations.Count > 0)
+                if (integrityResults.Count != 1 ||
+                    !string.Equals(integrityResults[0], "ok", StringComparison.OrdinalIgnoreCase))
                 {
                     return BackupValidationResult.Invalid(
-                        $"لا يمكن استعادة هذه النسخة الاحتياطية لأنها مُنشأة بإصدار أحدث من البرنامج وتحتوي على ترقيات مخطط غير مدعومة في هذا الإصدار ({unknownMigrations.Count}). " +
-                        "يرجى ترقية البرنامج إلى أحدث إصدار أولاً ثم إعادة محاولة الاستعادة.");
+                        "ملف النسخة الاحتياطية تالف ولم يجتز فحص سلامة قاعدة البيانات (PRAGMA integrity_check).");
                 }
-            }
 
-            return BackupValidationResult.Valid(
-                isFullZipBackup: false,
-                attachmentCount: 0,
-                summaryDetails: "ملف قاعدة بيانات SQLite سليم واجتاز فحص PRAGMA integrity_check.");
+                // 2. Verify required core application tables exist
+                var tables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                using (var tablesCmd = connection.CreateCommand())
+                {
+                    tablesCmd.CommandText = "SELECT name FROM sqlite_master WHERE type = 'table';";
+                    using var reader = tablesCmd.ExecuteReader();
+                    while (reader.Read())
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (!reader.IsDBNull(0))
+                        {
+                            tables.Add(reader.GetString(0));
+                        }
+                    }
+                }
+
+                var missingTables = RequiredCoreTables
+                    .Where(required => !tables.Contains(required))
+                    .ToList();
+
+                if (missingTables.Count > 0)
+                {
+                    return BackupValidationResult.Invalid(
+                        $"ملف قاعدة البيانات المختار لا يخص هذا النظام أو غير مكتمل (الجداول الأساسية المفقودة: {string.Join("، ", missingTables)}).");
+                }
+
+                // 3. Confirm each core table can actually be read
+                foreach (var tableName in RequiredCoreTables)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    using var probeCmd = connection.CreateCommand();
+                    probeCmd.CommandText = $"SELECT 1 FROM \"{tableName}\" LIMIT 1;";
+                    probeCmd.ExecuteScalar();
+                }
+
+                // 4. R1 — Forward-schema downgrade guard: reject backups from newer versions containing unknown migrations
+                var (hasHistoryTable, appliedMigrationIds) = ReadAppliedMigrationIds(connection, cancellationToken);
+                if (hasHistoryTable && appliedMigrationIds.Count > 0)
+                {
+                    var knownIds = KnownMigrationIds.Value;
+                    var unknownMigrations = appliedMigrationIds
+                        .Except(knownIds, StringComparer.OrdinalIgnoreCase)
+                        .OrderBy(id => id, StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+
+                    if (unknownMigrations.Count > 0)
+                    {
+                        return BackupValidationResult.Invalid(
+                            $"لا يمكن استعادة هذه النسخة الاحتياطية لأنها مُنشأة بإصدار أحدث من البرنامج وتحتوي على ترقيات مخطط غير مدعومة في هذا الإصدار ({unknownMigrations.Count}). " +
+                            "يرجى ترقية البرنامج إلى أحدث إصدار أولاً ثم إعادة محاولة الاستعادة.");
+                    }
+                }
+
+                return BackupValidationResult.Valid(
+                    isFullZipBackup: false,
+                    attachmentCount: 0,
+                    summaryDetails: "ملف قاعدة بيانات SQLite سليم واجتاز فحص PRAGMA integrity_check.");
+            });
         }
         catch (OperationCanceledException)
         {
@@ -3058,25 +3051,34 @@ public class BackupService : IBackupService
         // Write to a temporary file inside the target directory first so failed/interrupted backups
         // can NEVER leave 0-byte .db files, partial files, or stray journals behind.
         var tempBackupPath = $"{destinationBackupPath}.{Guid.NewGuid():N}.tmp";
-
-        var sourceConnectionString = new SqliteConnectionStringBuilder
-        {
-            DataSource = sourceDatabasePath,
-            Mode = sourceOpenMode,
-            DefaultTimeout = BackupConnectionDefaultTimeoutSeconds,
-            Pooling = false
-        }.ToString();
-
-        var destinationConnectionString = new SqliteConnectionStringBuilder
-        {
-            DataSource = tempBackupPath,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-            DefaultTimeout = BackupConnectionDefaultTimeoutSeconds,
-            Pooling = false
-        }.ToString();
+        string? isolatedSourceTempDir = null;
+        var effectiveSourcePath = sourceDatabasePath;
 
         try
         {
+            // If reading a WAL-flagged backup in ReadOnly mode (e.g. restoring from a read-only share/USB),
+            // stage an isolated copy in %TEMP% so SQLite never tries to create -shm in the read-only source folder.
+            if (sourceOpenMode == SqliteOpenMode.ReadOnly && HasWalHeaderFlag(sourceDatabasePath))
+            {
+                (isolatedSourceTempDir, effectiveSourcePath) = CreateIsolatedSqliteInspectionCopy(sourceDatabasePath, cancellationToken);
+            }
+
+            var sourceConnectionString = new SqliteConnectionStringBuilder
+            {
+                DataSource = effectiveSourcePath,
+                Mode = sourceOpenMode,
+                DefaultTimeout = BackupConnectionDefaultTimeoutSeconds,
+                Pooling = false
+            }.ToString();
+
+            var destinationConnectionString = new SqliteConnectionStringBuilder
+            {
+                DataSource = tempBackupPath,
+                Mode = SqliteOpenMode.ReadWriteCreate,
+                DefaultTimeout = BackupConnectionDefaultTimeoutSeconds,
+                Pooling = false
+            }.ToString();
+
             for (var attempt = 1; attempt <= MaxBackupLockRetries; attempt++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -3096,6 +3098,15 @@ public class BackupService : IBackupService
 
                     cancellationToken.ThrowIfCancellationRequested();
                     sourceConnection.BackupDatabase(destinationConnection);
+
+                    // AUD-012: Finalize standalone backup in non-WAL rollback journal mode (header bytes 18 & 19 = 1)
+                    // so validating/inspecting backups never spawns stray -wal/-shm sidecars or fails on read-only media.
+                    using (var finalizeCmd = destinationConnection.CreateCommand())
+                    {
+                        finalizeCmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE;";
+                        finalizeCmd.ExecuteNonQuery();
+                    }
+
                     break;
                 }
                 catch (SqliteException ex) when (IsTransientSqliteLockError(ex) && attempt < MaxBackupLockRetries)
@@ -3127,6 +3138,169 @@ public class BackupService : IBackupService
             await TryDeleteFileWithRetryQuietlyAsync(tempBackupPath);
             await TryDeleteSidecarFilesWithRetryQuietlyAsync(tempBackupPath);
             throw;
+        }
+        finally
+        {
+            if (!string.IsNullOrWhiteSpace(isolatedSourceTempDir))
+            {
+                DeleteTempInspectionDirectoryQuietly(isolatedSourceTempDir);
+            }
+        }
+    }
+
+    private static bool HasWalHeaderFlag(string sqliteFilePath)
+    {
+        try
+        {
+            if (!File.Exists(sqliteFilePath))
+            {
+                return false;
+            }
+
+            var header = new byte[20];
+            using var fs = new FileStream(sqliteFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            var bytesRead = fs.Read(header, 0, header.Length);
+            return bytesRead >= 20 && (header[18] == 2 || header[19] == 2);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static (string TempDirectory, string TempDbPath) CreateIsolatedSqliteInspectionCopy(
+        string sourceSqlitePath,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"cim_ro_inspect_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            var tempDbPath = Path.Combine(tempDir, "inspect.db");
+            File.Copy(sourceSqlitePath, tempDbPath, overwrite: true);
+            File.SetAttributes(tempDbPath, FileAttributes.Normal);
+
+            var sourceWalPath = sourceSqlitePath + "-wal";
+            if (File.Exists(sourceWalPath))
+            {
+                var tempWalPath = tempDbPath + "-wal";
+                File.Copy(sourceWalPath, tempWalPath, overwrite: true);
+                File.SetAttributes(tempWalPath, FileAttributes.Normal);
+            }
+
+            return (tempDir, tempDbPath);
+        }
+        catch
+        {
+            DeleteTempInspectionDirectoryQuietly(tempDir);
+            throw;
+        }
+    }
+
+    private static T ExecuteWithReadOnlySqliteInspection<T>(
+        string sqliteFilePath,
+        CancellationToken cancellationToken,
+        Func<SqliteConnection, T> action)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!HasWalHeaderFlag(sqliteFilePath))
+        {
+            try
+            {
+                var directCs = new SqliteConnectionStringBuilder
+                {
+                    DataSource = sqliteFilePath,
+                    Mode = SqliteOpenMode.ReadOnly,
+                    DefaultTimeout = BackupConnectionDefaultTimeoutSeconds,
+                    Pooling = false
+                }.ToString();
+
+                using var directConnection = new SqliteConnection(directCs);
+                directConnection.Open();
+                ConfigureBusyTimeout(directConnection);
+                return action(directConnection);
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode is 8 or 14)
+            {
+                // Fall back to isolated temp copy when read-only media/permissions block direct open
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Fall back to isolated temp copy
+            }
+        }
+
+        string? tempDir = null;
+        try
+        {
+            (tempDir, var tempDbPath) = CreateIsolatedSqliteInspectionCopy(sqliteFilePath, cancellationToken);
+
+            var isolatedCs = new SqliteConnectionStringBuilder
+            {
+                DataSource = tempDbPath,
+                Mode = SqliteOpenMode.ReadOnly,
+                DefaultTimeout = BackupConnectionDefaultTimeoutSeconds,
+                Pooling = false
+            }.ToString();
+
+            using var isolatedConnection = new SqliteConnection(isolatedCs);
+            isolatedConnection.Open();
+            ConfigureBusyTimeout(isolatedConnection);
+            return action(isolatedConnection);
+        }
+        finally
+        {
+            if (!string.IsNullOrWhiteSpace(tempDir))
+            {
+                DeleteTempInspectionDirectoryQuietly(tempDir);
+            }
+        }
+    }
+
+    private static void DeleteTempInspectionDirectoryQuietly(string tempDir)
+    {
+        if (string.IsNullOrWhiteSpace(tempDir) || !Directory.Exists(tempDir))
+        {
+            return;
+        }
+
+        for (var attempt = 1; attempt <= MaxFileOperationRetries; attempt++)
+        {
+            try
+            {
+                if (!Directory.Exists(tempDir))
+                {
+                    return;
+                }
+
+                foreach (var file in Directory.EnumerateFiles(tempDir, "*", SearchOption.AllDirectories))
+                {
+                    try
+                    {
+                        File.SetAttributes(file, FileAttributes.Normal);
+                    }
+                    catch
+                    {
+                        // Best effort
+                    }
+                }
+
+                Directory.Delete(tempDir, recursive: true);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt == MaxFileOperationRetries)
+                {
+                    return;
+                }
+
+                Thread.Sleep(attempt * 50);
+            }
         }
     }
 
@@ -3889,13 +4063,6 @@ public class BackupService : IBackupService
         string sqliteDbPath,
         CancellationToken cancellationToken)
     {
-        var cs = new SqliteConnectionStringBuilder
-        {
-            DataSource = sqliteDbPath,
-            Mode = SqliteOpenMode.ReadOnly,
-            Pooling = false
-        }.ToString();
-
         var caseIds = new HashSet<int>();
         int casesCount = 0;
         int corrsCount = 0;
@@ -3906,146 +4073,148 @@ public class BackupService : IBackupService
 
         try
         {
-            using var conn = new SqliteConnection(cs);
-            conn.Open();
-
-            // Inspect applied vs known migrations using exact case-insensitive set difference (R2)
-            var knownIds = KnownMigrationIds.Value;
-            var (hasHistoryTable, appliedIds) = ReadAppliedMigrationIds(conn, cancellationToken);
-            if (hasHistoryTable)
+            ExecuteWithReadOnlySqliteInspection(sqliteDbPath, cancellationToken, conn =>
             {
-                appliedMigrationsCount = appliedIds.Count;
-                pendingMigrationsCount = knownIds
-                    .Except(appliedIds, StringComparer.OrdinalIgnoreCase)
-                    .Count();
-            }
-            else if (SqliteTableExists(conn, "Cases"))
-            {
-                // Legacy pre-EF-history DB: estimate post-bootstrap pending migrations accurately
-                var bootstrappedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                // Inspect applied vs known migrations using exact case-insensitive set difference (R2)
+                var knownIds = KnownMigrationIds.Value;
+                var (hasHistoryTable, appliedIds) = ReadAppliedMigrationIds(conn, cancellationToken);
+                if (hasHistoryTable)
                 {
-                    DatabaseMigrationService.InitialCreateMigrationId,
-                    DatabaseMigrationService.AddEnhancedCategoriesMigrationId
-                };
-
-                if (SqliteTableExists(conn, "Attachments") &&
-                    SqliteColumnExists(conn, "Attachments", "FileSize"))
+                    appliedMigrationsCount = appliedIds.Count;
+                    pendingMigrationsCount = knownIds
+                        .Except(appliedIds, StringComparer.OrdinalIgnoreCase)
+                        .Count();
+                }
+                else if (SqliteTableExists(conn, "Cases"))
                 {
-                    var syncId = knownIds.FirstOrDefault(m =>
-                        m.EndsWith(DatabaseMigrationService.SyncExistingSchemaMigrationSuffix, StringComparison.OrdinalIgnoreCase));
-                    if (!string.IsNullOrWhiteSpace(syncId))
+                    // Legacy pre-EF-history DB: estimate post-bootstrap pending migrations accurately
+                    var bootstrappedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
                     {
-                        bootstrappedIds.Add(syncId);
+                        DatabaseMigrationService.InitialCreateMigrationId,
+                        DatabaseMigrationService.AddEnhancedCategoriesMigrationId
+                    };
+
+                    if (SqliteTableExists(conn, "Attachments") &&
+                        SqliteColumnExists(conn, "Attachments", "FileSize"))
+                    {
+                        var syncId = knownIds.FirstOrDefault(m =>
+                            m.EndsWith(DatabaseMigrationService.SyncExistingSchemaMigrationSuffix, StringComparison.OrdinalIgnoreCase));
+                        if (!string.IsNullOrWhiteSpace(syncId))
+                        {
+                            bootstrappedIds.Add(syncId);
+                        }
+                    }
+
+                    appliedMigrationsCount = 0;
+                    pendingMigrationsCount = knownIds
+                        .Except(bootstrappedIds, StringComparer.OrdinalIgnoreCase)
+                        .Count();
+                }
+
+                // Read ALL Cases (including soft-deleted Recycle Bin cases) so their attachment folders are NEVER treated as unmatched
+                if (SqliteTableExists(conn, "Cases"))
+                {
+                    using (var idCmd = conn.CreateCommand())
+                    {
+                        idCmd.CommandText = """SELECT "Id" FROM "Cases";""";
+                        using var reader = idCmd.ExecuteReader();
+                        while (reader.Read())
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            if (!reader.IsDBNull(0))
+                            {
+                                caseIds.Add(reader.GetInt32(0));
+                                casesCount++;
+                            }
+                        }
+                    }
+
+                    if (SqliteColumnExists(conn, "Cases", "CaseNumber"))
+                    {
+                        using var maxCaseCmd = conn.CreateCommand();
+                        maxCaseCmd.CommandText = """
+                            SELECT "CaseNumber"
+                            FROM "Cases"
+                            WHERE "CaseNumber" IS NOT NULL AND trim("CaseNumber") <> ''
+                            ORDER BY trim("CaseNumber") DESC
+                            LIMIT 1;
+                            """;
+                        var raw = maxCaseCmd.ExecuteScalar() as string;
+                        if (!string.IsNullOrWhiteSpace(raw))
+                        {
+                            latestCaseNumber = raw.Trim();
+                        }
                     }
                 }
 
-                appliedMigrationsCount = 0;
-                pendingMigrationsCount = knownIds
-                    .Except(bootstrappedIds, StringComparer.OrdinalIgnoreCase)
-                    .Count();
-            }
-
-            // Read ALL Cases (including soft-deleted Recycle Bin cases) so their attachment folders are NEVER treated as unmatched
-            if (SqliteTableExists(conn, "Cases"))
-            {
-                using (var idCmd = conn.CreateCommand())
+                // Read ALL Correspondences (including soft-deleted)
+                if (SqliteTableExists(conn, "Correspondences"))
                 {
-                    idCmd.CommandText = """SELECT "Id" FROM "Cases";""";
-                    using var reader = idCmd.ExecuteReader();
+                    using (var countCmd = conn.CreateCommand())
+                    {
+                        countCmd.CommandText = """SELECT COUNT(*) FROM "Correspondences";""";
+                        corrsCount = Convert.ToInt32(countCmd.ExecuteScalar() ?? 0, CultureInfo.InvariantCulture);
+                    }
+
+                    if (SqliteColumnExists(conn, "Correspondences", "YearlySequenceNumber"))
+                    {
+                        using var maxCorrCmd = conn.CreateCommand();
+                        maxCorrCmd.CommandText = """
+                            SELECT "YearlySequenceNumber"
+                            FROM "Correspondences"
+                            WHERE "YearlySequenceNumber" IS NOT NULL AND trim("YearlySequenceNumber") <> ''
+                            ORDER BY trim("YearlySequenceNumber") DESC
+                            LIMIT 1;
+                            """;
+                        var raw = maxCorrCmd.ExecuteScalar() as string;
+                        if (!string.IsNullOrWhiteSpace(raw))
+                        {
+                            latestCorrNumber = raw.Trim();
+                        }
+                    }
+                }
+
+                // Also inspect SequenceCounters (if present) so deleted high-watermarks are reflected in the pre-restore warning
+                if (SqliteTableExists(conn, "SequenceCounters"))
+                {
+                    using var seqCmd = conn.CreateCommand();
+                    seqCmd.CommandText = """SELECT "SequenceKey", "Year", "LastValue" FROM "SequenceCounters";""";
+                    using var reader = seqCmd.ExecuteReader();
                     while (reader.Read())
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        if (!reader.IsDBNull(0))
+                        var key = reader.IsDBNull(0) ? string.Empty : reader.GetString(0);
+                        var year = reader.IsDBNull(1) ? 0 : reader.GetInt32(1);
+                        var lastVal = reader.IsDBNull(2) ? 0 : reader.GetInt32(2);
+
+                        if (lastVal <= 0)
                         {
-                            caseIds.Add(reader.GetInt32(0));
-                            casesCount++;
+                            continue;
+                        }
+
+                        if (key.StartsWith("CASE:", StringComparison.OrdinalIgnoreCase) && key.Length == 12)
+                        {
+                            // CASE:YYYY-MM -> YYYY-MM-NNNN
+                            var ymPart = key[5..];
+                            var candidate = string.Create(CultureInfo.InvariantCulture, $"{ymPart}-{lastVal:D4}");
+                            if (CompareSequenceDisplay(candidate, latestCaseNumber) > 0)
+                            {
+                                latestCaseNumber = candidate;
+                            }
+                        }
+                        else if (key.StartsWith("CORR:", StringComparison.OrdinalIgnoreCase) && year > 1900)
+                        {
+                            var candidate = string.Create(CultureInfo.InvariantCulture, $"{year:D4}-{lastVal:D4}");
+                            if (CompareSequenceDisplay(candidate, latestCorrNumber) > 0)
+                            {
+                                latestCorrNumber = candidate;
+                            }
                         }
                     }
                 }
 
-                if (SqliteColumnExists(conn, "Cases", "CaseNumber"))
-                {
-                    using var maxCaseCmd = conn.CreateCommand();
-                    maxCaseCmd.CommandText = """
-                        SELECT "CaseNumber"
-                        FROM "Cases"
-                        WHERE "CaseNumber" IS NOT NULL AND trim("CaseNumber") <> ''
-                        ORDER BY trim("CaseNumber") DESC
-                        LIMIT 1;
-                        """;
-                    var raw = maxCaseCmd.ExecuteScalar() as string;
-                    if (!string.IsNullOrWhiteSpace(raw))
-                    {
-                        latestCaseNumber = raw.Trim();
-                    }
-                }
-            }
-
-            // Read ALL Correspondences (including soft-deleted)
-            if (SqliteTableExists(conn, "Correspondences"))
-            {
-                using (var countCmd = conn.CreateCommand())
-                {
-                    countCmd.CommandText = """SELECT COUNT(*) FROM "Correspondences";""";
-                    corrsCount = Convert.ToInt32(countCmd.ExecuteScalar() ?? 0, CultureInfo.InvariantCulture);
-                }
-
-                if (SqliteColumnExists(conn, "Correspondences", "YearlySequenceNumber"))
-                {
-                    using var maxCorrCmd = conn.CreateCommand();
-                    maxCorrCmd.CommandText = """
-                        SELECT "YearlySequenceNumber"
-                        FROM "Correspondences"
-                        WHERE "YearlySequenceNumber" IS NOT NULL AND trim("YearlySequenceNumber") <> ''
-                        ORDER BY trim("YearlySequenceNumber") DESC
-                        LIMIT 1;
-                        """;
-                    var raw = maxCorrCmd.ExecuteScalar() as string;
-                    if (!string.IsNullOrWhiteSpace(raw))
-                    {
-                        latestCorrNumber = raw.Trim();
-                    }
-                }
-            }
-
-            // Also inspect SequenceCounters (if present) so deleted high-watermarks are reflected in the pre-restore warning
-            if (SqliteTableExists(conn, "SequenceCounters"))
-            {
-                using var seqCmd = conn.CreateCommand();
-                seqCmd.CommandText = """SELECT "SequenceKey", "Year", "LastValue" FROM "SequenceCounters";""";
-                using var reader = seqCmd.ExecuteReader();
-                while (reader.Read())
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var key = reader.IsDBNull(0) ? string.Empty : reader.GetString(0);
-                    var year = reader.IsDBNull(1) ? 0 : reader.GetInt32(1);
-                    var lastVal = reader.IsDBNull(2) ? 0 : reader.GetInt32(2);
-
-                    if (lastVal <= 0)
-                    {
-                        continue;
-                    }
-
-                    if (key.StartsWith("CASE:", StringComparison.OrdinalIgnoreCase) && key.Length == 12)
-                    {
-                        // CASE:YYYY-MM -> YYYY-MM-NNNN
-                        var ymPart = key[5..];
-                        var candidate = string.Create(CultureInfo.InvariantCulture, $"{ymPart}-{lastVal:D4}");
-                        if (CompareSequenceDisplay(candidate, latestCaseNumber) > 0)
-                        {
-                            latestCaseNumber = candidate;
-                        }
-                    }
-                    else if (key.StartsWith("CORR:", StringComparison.OrdinalIgnoreCase) && year > 1900)
-                    {
-                        var candidate = string.Create(CultureInfo.InvariantCulture, $"{year:D4}-{lastVal:D4}");
-                        if (CompareSequenceDisplay(candidate, latestCorrNumber) > 0)
-                        {
-                            latestCorrNumber = candidate;
-                        }
-                    }
-                }
-            }
+                return true;
+            });
         }
         catch (Exception ex)
         {
