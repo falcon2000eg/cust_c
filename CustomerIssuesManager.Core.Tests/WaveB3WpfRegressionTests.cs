@@ -189,4 +189,26 @@ public class WaveB3WpfRegressionTests
         var refreshIdx = import.IndexOf("await RunPreviewAsync(_currentPreview.SourceFilePath);", StringComparison.Ordinal);
         Assert.True(disposeIdx >= 0 && refreshIdx > disposeIdx);
     }
+
+    [Fact]
+    public void RecycleBinAdminWindowsAndSubscriberProfile_GuardBusyClosePreserveFilterAndValidatePhone_Aud036()
+    {
+        var recycle = ReadRepoFile("CustomerIssuesManager/RecycleBinWindow.xaml.cs");
+        Assert.Contains("if (e.Key == Key.Escape && !_isBusy)", recycle);
+        Assert.Contains("await LoadRecycleBinAsync(manageBusyFlag: false);", recycle);
+
+        var cats = ReadRepoFile("CustomerIssuesManager/ManageCategoriesWindow.xaml.cs");
+        Assert.Contains("_isActionInProgress = true;", cats);
+        Assert.Contains("FindParent<DataGridRow>", cats);
+
+        var emps = ReadRepoFile("CustomerIssuesManager/ManageEmployeesWindow.xaml.cs");
+        Assert.Contains("ApplyEmployeesSearchFilter", emps);
+        Assert.Contains("_pendingDemotionClose", emps);
+
+        var lookups = ReadRepoFile("CustomerIssuesManager/ManageLookupsWindow.xaml.cs");
+        Assert.Contains("_isLoadingTab", lookups);
+
+        var profile = ReadRepoFile("CustomerIssuesManager/SubscriberProfileWindow.xaml.cs");
+        Assert.Contains("ValidationHelper.ValidatePhoneNumber(EditPhoneTextBox, isRequired: false)", profile);
+    }
 }

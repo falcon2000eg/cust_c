@@ -91,6 +91,12 @@ public partial class ManageLookupsWindow : Window
                 return;
             }
 
+            if (_isLoadingTab)
+            {
+                _pendingDemotionClose = true;
+                return;
+            }
+
             _isClosingDueToDemotion = true;
             Close();
         }
@@ -137,6 +143,9 @@ public partial class ManageLookupsWindow : Window
         await EnsureTabLoadedAsync(GetSelectedLookupKind(), forceReload: false);
     }
 
+    private bool _isLoadingTab;
+    private bool _pendingDemotionClose;
+
     private async Task EnsureTabLoadedAsync(LookupEntityKind kind, bool forceReload)
     {
         if (!forceReload && _loadedKinds.Contains(kind))
@@ -146,8 +155,21 @@ public partial class ManageLookupsWindow : Window
 
         if (_editors.TryGetValue(kind, out var editor))
         {
-            _loadedKinds.Add(kind);
-            await editor.LoadItemsAsync();
+            _isLoadingTab = true;
+            try
+            {
+                await editor.LoadItemsAsync();
+                _loadedKinds.Add(kind);
+            }
+            finally
+            {
+                _isLoadingTab = false;
+                if (_pendingDemotionClose && !_currentUserSession.IsAdmin && !_isClosingDueToDemotion && IsLoaded)
+                {
+                    _isClosingDueToDemotion = true;
+                    Close();
+                }
+            }
         }
     }
 

@@ -64,6 +64,12 @@ public partial class ManageCategoriesWindow : Window
                 return;
             }
 
+            if (_isActionInProgress)
+            {
+                _pendingDemotionClose = true;
+                return;
+            }
+
             _isClosingDueToDemotion = true;
             Close();
         }
@@ -97,7 +103,7 @@ public partial class ManageCategoriesWindow : Window
 
     private void ManageCategoriesWindow_PreviewKeyDown(object sender, WpfKeyEventArgs e)
     {
-        if (e.Key == Key.Escape)
+        if (e.Key == Key.Escape && !_isActionInProgress)
         {
             if (CategoryFormPanel.Visibility == Visibility.Visible)
             {
@@ -110,6 +116,8 @@ public partial class ManageCategoriesWindow : Window
             Close();
         }
     }
+
+    private bool _pendingDemotionClose;
 
     public async Task ReloadAfterDatabaseRestoreAsync()
     {
@@ -296,10 +304,33 @@ public partial class ManageCategoriesWindow : Window
 
     private void CategoriesDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
+        if (FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+        {
+            return;
+        }
+
         if (CategoriesDataGrid.SelectedItem is CategorySummary selected)
         {
             ShowForm(selected);
         }
+    }
+
+    private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject
+    {
+        var current = child;
+        while (current != null)
+        {
+            if (current is T target)
+            {
+                return target;
+            }
+
+            current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
+        }
+
+        return null;
     }
 
     private void CategoriesDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -378,6 +409,7 @@ public partial class ManageCategoriesWindow : Window
         var isActive = IsActiveCheckBox.IsChecked ?? true;
         var actorId = _currentUserSession.CurrentUserId;
 
+        _isActionInProgress = true;
         try
         {
             using (BusyScope.Enter(SaveCategoryButton, CancelFormButton))
@@ -405,6 +437,15 @@ public partial class ManageCategoriesWindow : Window
         catch (Exception ex)
         {
             _notificationService.ShowNotification($"خطأ أثناء حفظ التصنيف: {ex.Message}", NotificationType.Error);
+        }
+        finally
+        {
+            _isActionInProgress = false;
+            if (_pendingDemotionClose && !_currentUserSession.IsAdmin && !_isClosingDueToDemotion && IsLoaded)
+            {
+                _isClosingDueToDemotion = true;
+                Close();
+            }
         }
     }
 

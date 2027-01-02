@@ -94,6 +94,12 @@ public partial class RecycleBinWindow : Window
                 return;
             }
 
+            if (_isBusy)
+            {
+                _pendingDemotionClose = true;
+                return;
+            }
+
             _isClosingDueToDemotion = true;
             Close();
         }
@@ -127,12 +133,14 @@ public partial class RecycleBinWindow : Window
 
     private void RecycleBinWindow_PreviewKeyDown(object sender, WpfKeyEventArgs e)
     {
-        if (e.Key == Key.Escape)
+        if (e.Key == Key.Escape && !_isBusy)
         {
             e.Handled = true;
             Close();
         }
     }
+
+    private bool _pendingDemotionClose;
 
     public async Task ReloadAfterDatabaseRestoreAsync()
     {
@@ -141,15 +149,18 @@ public partial class RecycleBinWindow : Window
 
     private bool IsCasesTabActive => RecycleBinTabControl?.SelectedIndex == 0;
 
-    private async Task LoadRecycleBinAsync()
+    private async Task LoadRecycleBinAsync(bool manageBusyFlag = true)
     {
         if (!_currentUserSession.IsAdmin)
         {
             return;
         }
 
-        _isBusy = true;
-        UpdateActionButtonsState();
+        if (manageBusyFlag)
+        {
+            _isBusy = true;
+            UpdateActionButtonsState();
+        }
 
         try
         {
@@ -180,10 +191,19 @@ public partial class RecycleBinWindow : Window
         }
         finally
         {
-            _isBusy = false;
-            if (IsLoaded)
+            if (manageBusyFlag)
             {
-                UpdateActionButtonsState();
+                _isBusy = false;
+                if (IsLoaded)
+                {
+                    UpdateActionButtonsState();
+                }
+
+                if (_pendingDemotionClose && !_currentUserSession.IsAdmin && !_isClosingDueToDemotion && IsLoaded)
+                {
+                    _isClosingDueToDemotion = true;
+                    Close();
+                }
             }
         }
     }
@@ -585,7 +605,7 @@ public partial class RecycleBinWindow : Window
                 await action();
             }
 
-            await LoadRecycleBinAsync();
+            await LoadRecycleBinAsync(manageBusyFlag: false);
 
             if (System.Windows.Application.Current is App currentApp)
             {
@@ -611,6 +631,12 @@ public partial class RecycleBinWindow : Window
             if (IsLoaded)
             {
                 UpdateActionButtonsState();
+            }
+
+            if (_pendingDemotionClose && !_currentUserSession.IsAdmin && !_isClosingDueToDemotion && IsLoaded)
+            {
+                _isClosingDueToDemotion = true;
+                Close();
             }
         }
     }

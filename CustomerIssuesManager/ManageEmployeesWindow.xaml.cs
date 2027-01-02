@@ -65,6 +65,12 @@ namespace CustomerIssuesManager
                     return;
                 }
 
+                if (_isActionInProgress)
+                {
+                    _pendingDemotionClose = true;
+                    return;
+                }
+
                 _isClosingDueToDemotion = true;
                 Close();
             }
@@ -160,20 +166,15 @@ namespace CustomerIssuesManager
             UpdateSelectionActionButtons();
         }
 
+        private bool _pendingDemotionClose;
+
         private async Task LoadEmployees()
         {
             using var _ = BusyScope.Enter(RefreshEmployeesButton);
             try
             {
                 _allEmployees = (await _employeeService.GetAllEmployeesAsync()).ToList();
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    var snapshot = new List<Employee>(_allEmployees);
-                    EmployeesDataGrid.ItemsSource = null;
-                    EmployeesDataGrid.ItemsSource = snapshot;
-                    UpdateEmployeesEmptyState(snapshot.Count);
-                    UpdateSelectionActionButtons();
-                });
+                await Dispatcher.InvokeAsync(ApplyEmployeesSearchFilter);
             }
             catch (Exception ex)
             {
@@ -532,6 +533,11 @@ namespace CustomerIssuesManager
             finally
             {
                 _isActionInProgress = false;
+                if (_pendingDemotionClose && !_currentUserSession.IsAdmin && !_isClosingDueToDemotion && IsLoaded)
+                {
+                    _isClosingDueToDemotion = true;
+                    Close();
+                }
             }
         }
 
@@ -545,22 +551,27 @@ namespace CustomerIssuesManager
             EmployeeFormPanel.Visibility = Visibility.Collapsed;
         }
 
+        private void ApplyEmployeesSearchFilter()
+        {
+            var normalizedTerm = ArabicTextNormalizer.Normalize(SearchTextBox?.Text);
+            var filteredEmployees = string.IsNullOrEmpty(normalizedTerm)
+                ? new List<Employee>(_allEmployees)
+                : _allEmployees.Where(emp =>
+                    ArabicTextNormalizer.ContainsPreNormalized(emp.Name, normalizedTerm) ||
+                    ArabicTextNormalizer.ContainsPreNormalized(emp.Position, normalizedTerm) ||
+                    ArabicTextNormalizer.ContainsPreNormalized(emp.PerformanceNumber, normalizedTerm)
+                ).ToList();
+
+            EmployeesDataGrid.ItemsSource = filteredEmployees;
+            UpdateEmployeesEmptyState(filteredEmployees.Count);
+            UpdateSelectionActionButtons();
+        }
+
         private void SearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
         {
             try
             {
-                var normalizedTerm = ArabicTextNormalizer.Normalize(SearchTextBox.Text);
-                var filteredEmployees = string.IsNullOrEmpty(normalizedTerm)
-                    ? new List<Employee>(_allEmployees)
-                    : _allEmployees.Where(emp =>
-                        ArabicTextNormalizer.ContainsPreNormalized(emp.Name, normalizedTerm) ||
-                        ArabicTextNormalizer.ContainsPreNormalized(emp.Position, normalizedTerm) ||
-                        ArabicTextNormalizer.ContainsPreNormalized(emp.PerformanceNumber, normalizedTerm)
-                    ).ToList();
-
-                EmployeesDataGrid.ItemsSource = filteredEmployees;
-                UpdateEmployeesEmptyState(filteredEmployees.Count);
-                UpdateSelectionActionButtons();
+                ApplyEmployeesSearchFilter();
             }
             catch (Exception ex)
             {

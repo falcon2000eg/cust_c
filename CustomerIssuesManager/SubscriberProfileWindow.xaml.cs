@@ -314,6 +314,12 @@ public partial class SubscriberProfileWindow : Window
             return;
         }
 
+        if (!ValidationHelper.ValidatePhoneNumber(EditPhoneTextBox, isRequired: false))
+        {
+            EditPhoneTextBox.Focus();
+            return;
+        }
+
         var subscriberNumber = _profile?.DisplaySubscriberNumber ?? _subscriberNumber ?? string.Empty;
         if (string.IsNullOrWhiteSpace(subscriberNumber))
         {
