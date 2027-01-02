@@ -43,6 +43,20 @@
                 </StackPanel>
             </Button>
 
+            <Button x:Name="OpenPaperOriginalButton"
+                    Style="{StaticResource SecondaryButtonStyle}"
+                    IsEnabled="False"
+                    ToolTipService.ShowOnDisabled="True"
+                    Margin="0,2,8,2"
+                    AutomationProperties.Name="فتح الأصل الورقي للمراسلة"
+                    ToolTip="اختر مراسلة تحتوي على أصل ورقي مرتبط لفتحه"
+                    Click="OpenPaperOriginalButton_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconAttachGeometry}" Margin="0,0,6,0"/>
+                    <TextBlock Text="فتح الأصل الورقي" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
             <Button x:Name="DeleteCorrespondenceButton"
                     Style="{StaticResource DangerButtonStyle}"
                     IsEnabled="False"
@@ -103,6 +117,55 @@
                     <DataGridTextColumn Header="المستلم" Binding="{Binding Receiver, TargetNullValue=''}" Width="120" MinWidth="110" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
                     <DataGridTextColumn Header="المحتوى" Binding="{Binding MessageContent}" Width="*" MinWidth="220" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
                     <DataGridTextColumn Header="تاريخ الإرسال" Binding="{Binding SentDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=DateTime}" Width="138" MinWidth="134" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTemplateColumn Header="الأصل الورقي" SortMemberPath="AttachmentsCount" Width="92" MinWidth="82">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Button x:Name="RowOpenPaperOriginalButton"
+                                            Style="{StaticResource QuickIconButtonStyle}"
+                                            Padding="6,2"
+                                            Tag="{Binding}"
+                                            ToolTip="فتح الأصل الورقي المرتبط بهذه المراسلة"
+                                            Click="RowOpenPaperOriginalButton_Click">
+                                        <Button.Visibility>
+                                            <Binding Path="HasAttachments">
+                                                <Binding.Converter>
+                                                    <BooleanToVisibilityConverter/>
+                                                </Binding.Converter>
+                                            </Binding>
+                                        </Button.Visibility>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}"
+                                                  Width="12" Height="12"
+                                                  Data="{StaticResource IconAttachGeometry}"
+                                                  Fill="{StaticResource PrimaryBrush}"
+                                                  Margin="0,0,4,0"/>
+                                            <TextBlock Text="{Binding AttachmentsCount}"
+                                                       Foreground="{StaticResource PrimaryBrush}"
+                                                       FontWeight="Bold"
+                                                       FontSize="{StaticResource FontSizeCaption}"
+                                                       VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <TextBlock Text="—"
+                                               Foreground="{StaticResource TextMutedBrush}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasAttachments}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                     <DataGridTextColumn Header="تحتاج رد" Binding="{Binding RequiresReplyDisplay}" Width="80" MinWidth="76"/>
                     <DataGridTextColumn Header="الرد المتوقع" Binding="{Binding ExpectedReplyDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="108" MinWidth="104" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                     <DataGridTextColumn Header="تاريخ الاستلام" Binding="{Binding DateReceived, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="110" MinWidth="104" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>

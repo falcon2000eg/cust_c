@@ -182,6 +182,7 @@ namespace CustomerIssuesManager
                 !_loadingService.IsLoading &&
                 !_editorViewModel.IsSaving &&
                 !_isRestoringDatabase;
+            AttachmentsPanel.GetAvailableCorrespondences = () => _correspondencesViewModel.Correspondences;
             AttachmentsPanel.AttachRequested += AttachButton_Click;
             AttachmentsPanel.PasteClipboardImageRequested += PasteClipboardImageButton_Click;
             AttachmentsPanel.OpenFileRequested += OpenAttachmentFileButton_Click;
@@ -191,6 +192,8 @@ namespace CustomerIssuesManager
             AttachmentsPanel.OpenCaseFolderRequested += OpenCaseFolderButton_Click;
             AttachmentsPanel.BackupZipRequested += BackupAttachmentsZipButton_Click;
             AttachmentsPanel.DeleteRequested += DeleteAttachmentButton_Click;
+            AttachmentsPanel.LinkToCorrespondenceRequested += AttachmentsPanel_LinkToCorrespondenceRequested;
+            AttachmentsPanel.UnlinkFromCorrespondenceRequested += AttachmentsPanel_UnlinkFromCorrespondenceRequested;
             AttachmentsPanel.AttachmentSelectionChanged += (_, _) =>
             {
                 _attachmentsViewModel.SelectedAttachment = AttachmentsPanel.SelectedAttachment;
@@ -205,6 +208,7 @@ namespace CustomerIssuesManager
             CorrespondencesPanel.EditRequested += EditCorrespondenceButton_Click;
             CorrespondencesPanel.DeleteRequested += DeleteCorrespondenceButton_Click;
             CorrespondencesPanel.ExportPdfRequested += ExportCaseCorrespondencesPdf_Click;
+            CorrespondencesPanel.OpenPaperOriginalRequested += CorrespondencesPanel_OpenPaperOriginalRequested;
             CorrespondencesPanel.CorrespondenceSelectionChanged += (_, _) =>
             {
                 _correspondencesViewModel.SelectedCorrespondence = CorrespondencesPanel.SelectedCorrespondence;
