@@ -732,4 +732,56 @@ public class PreV2WaveB2CoreTests : IDisposable
         await pdfService.GenerateStatisticsReportAsync(stats, statsPdfPath);
         Assert.True(File.Exists(statsPdfPath) && new FileInfo(statsPdfPath).Length > 0);
     }
+
+    [Fact]
+    public async Task AUD022_CustomerLinkAndDelete_BumpsCaseRowVersionAndPreventsStaleResurrection()
+    {
+        var options = CreateIsolatedSqliteOptions("aud022.db", out _);
+        int empId;
+        int catId;
+        await using (var ctx = new AppDbContext(options))
+        {
+            await ctx.Database.MigrateAsync();
+            var emp = new Employee { Name = "مدير", PerformanceNumber = "ADM-022", Role = EmployeeRoles.Admin, IsActive = true };
+            var cat = new IssueCategory { CategoryName = "تصنيف", IsActive = true };
+            ctx.Employees.Add(emp);
+            ctx.IssueCategories.Add(cat);
+            await ctx.SaveChangesAsync();
+            empId = emp.Id;
+            catId = cat.Id;
+        }
+
+        var factory = new SimpleDbContextFactory(options);
+        var session = new CurrentUserSession();
+        session.SetCurrentUser(new Employee { Id = empId, Name = "مدير", PerformanceNumber = "ADM-022", Role = EmployeeRoles.Admin, IsActive = true });
+        var caseService = new CaseService(factory, currentUserSession: session);
+
+        var createdCase = await caseService.CreateCaseAsync(new Case
+        {
+            CustomerName = "عميل مشترك",
+            SubscriberNumber = "01/02/03/04/05/06/22",
+            CategoryId = catId,
+            Category = null!,
+            Status = CaseStatuses.New,
+            CreatedById = empId,
+            CreatedBy = null!
+        }, empId);
+
+        Assert.NotNull(createdCase.CustomerId);
+        int staleRowVersion = createdCase.RowVersion;
+
+        // Admin deletes the Customer -> must bump linked Case.RowVersion
+        await caseService.DeleteCustomerAsync(createdCase.CustomerId!.Value, empId);
+
+        var reloaded = await caseService.GetCaseByIdAsync(createdCase.Id);
+        Assert.Null(reloaded.CustomerId);
+        Assert.Equal(staleRowVersion + 1, reloaded.RowVersion);
+
+        // Stale editor holding old RowVersion must get CaseConcurrencyConflictException instead of resurrecting deleted Customer
+        createdCase.Title = "تعديل من نافذة قديمة";
+        await Assert.ThrowsAsync<CaseConcurrencyConflictException>(() =>
+            caseService.UpdateCaseAsync(createdCase, empId));
+
+        Assert.Null(await caseService.GetCustomerBySubscriberNumberAsync("01/02/03/04/05/06/22"));
+    }
 }

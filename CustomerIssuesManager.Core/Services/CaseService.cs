@@ -3624,92 +3624,117 @@ namespace CustomerIssuesManager.Core.Services
                 throw new ArgumentException($"رقم المشترك طويل جداً (الحد الأقصى {MaxSubscriberNumberLength} حرفاً).", nameof(customer));
             }
 
-            await using var lease = await AcquireContextAsync();
-            var context = lease.Context;
-
-            var exists = await context.Customers
-                .AsNoTracking()
-                .AnyAsync(cu => cu.NormalizedSubscriberNumber == normalizedSub);
-            if (exists)
+            string lockKey;
+            await using (var probeLease = await AcquireContextAsync())
             {
-                throw new InvalidOperationException($"يوجد بالفعل مشترك مسجّل بنفس رقم المشترك ({displaySub}).");
+                lockKey = CaseDatabaseLocks.GetDatabaseLockKey(probeLease.Context);
             }
 
-            var actor = await ResolveAuditActorAsync(context, actorId);
-            var now = _timeProvider.GetLocalNow().DateTime;
-
-            var entity = new Customer
-            {
-                CustomerName = trimmedName,
-                SubscriberNumber = displaySub,
-                NormalizedSubscriberNumber = normalizedSub,
-                Phone = NormalizeOptionalTextWithMaxLength(customer.Phone, MaxCustomerPhoneLength, "رقم الهاتف"),
-                Address = NormalizeOptionalTextWithMaxLength(customer.Address, MaxCustomerAddressLength, "العنوان"),
-                Notes = NormalizeOptionalTextWithMaxLength(customer.Notes, MaxCustomerNotesLength, "الملاحظات"),
-                CreatedDate = now,
-                CreatedById = actor?.Id
-            };
-
-            var startedTransaction = context.Database.CurrentTransaction == null;
-            await using var transaction = startedTransaction
-                ? await context.Database.BeginTransactionAsync()
-                : null;
-
+            var dbLock = CaseDatabaseLocks.CustomerOperationLocks.GetOrAdd(lockKey, _ => new SemaphoreSlim(1, 1));
+            await dbLock.WaitAsync();
             try
             {
-                context.Customers.Add(entity);
-                await context.SaveChangesAsync();
+                await using var lease = await AcquireContextAsync();
+                var context = lease.Context;
 
-                // Auto-link any existing unlinked cases matching this normalized subscriber number
-                var candidateUnlinkedCases = await ApplySubscriberNumberSqlFilter(
-                        context.Cases.Where(c => c.CustomerId == null),
-                        displaySub)
-                    .ToListAsync();
-
-                foreach (var c in candidateUnlinkedCases)
+                var exists = await context.Customers
+                    .AsNoTracking()
+                    .AnyAsync(cu => cu.NormalizedSubscriberNumber == normalizedSub);
+                if (exists)
                 {
-                    if (string.Equals(
-                        SubscriberNumberFormatter.NormalizeForLookup(c.SubscriberNumber),
-                        normalizedSub,
-                        StringComparison.Ordinal))
+                    throw new InvalidOperationException($"يوجد بالفعل مشترك مسجّل بنفس رقم المشترك ({displaySub}).");
+                }
+
+                var actor = await ResolveAuditActorAsync(context, actorId);
+                var now = _timeProvider.GetLocalNow().DateTime;
+
+                var entity = new Customer
+                {
+                    CustomerName = trimmedName,
+                    SubscriberNumber = displaySub,
+                    NormalizedSubscriberNumber = normalizedSub,
+                    Phone = NormalizeOptionalTextWithMaxLength(customer.Phone, MaxCustomerPhoneLength, "رقم الهاتف"),
+                    Address = NormalizeOptionalTextWithMaxLength(customer.Address, MaxCustomerAddressLength, "العنوان"),
+                    Notes = NormalizeOptionalTextWithMaxLength(customer.Notes, MaxCustomerNotesLength, "الملاحظات"),
+                    CreatedDate = now,
+                    CreatedById = actor?.Id
+                };
+
+                var startedTransaction = context.Database.CurrentTransaction == null;
+                await using var transaction = startedTransaction
+                    ? await context.Database.BeginTransactionAsync()
+                    : null;
+
+                try
+                {
+                    context.Customers.Add(entity);
+                    await context.SaveChangesAsync();
+
+                    // Auto-link any existing unlinked cases matching this normalized subscriber number
+                    var candidateUnlinkedCases = await ApplySubscriberNumberSqlFilter(
+                            context.Cases.Where(c => c.CustomerId == null),
+                            displaySub)
+                        .ToListAsync();
+
+                    foreach (var c in candidateUnlinkedCases)
                     {
-                        c.CustomerId = entity.Id;
+                        if (string.Equals(
+                            SubscriberNumberFormatter.NormalizeForLookup(c.SubscriberNumber),
+                            normalizedSub,
+                            StringComparison.Ordinal))
+                        {
+                            c.CustomerId = entity.Id;
+                            c.RowVersion += 1;
+                        }
                     }
-                }
 
-                if (actor != null)
-                {
-                    context.AuditLogs.Add(new AuditLog
+                    if (actor != null)
                     {
-                        CaseId = null,
-                        ActionType = "إضافة مشترك",
-                        ActionDescription = $"تمت إضافة المشترك '{entity.CustomerName}' برقم ({entity.SubscriberNumber}) بواسطة {actor.Name}",
-                        PerformedById = actor.Id,
-                        PerformedBy = null!,
-                        PerformedByName = actor.Name,
-                        Timestamp = now,
-                        OldValues = null,
-                        NewValues = SerializeCustomerAuditSnapshot(entity)
-                    });
+                        context.AuditLogs.Add(new AuditLog
+                        {
+                            CaseId = null,
+                            ActionType = "إضافة مشترك",
+                            ActionDescription = $"تمت إضافة المشترك '{entity.CustomerName}' برقم ({entity.SubscriberNumber}) بواسطة {actor.Name}",
+                            PerformedById = actor.Id,
+                            PerformedBy = null!,
+                            PerformedByName = actor.Name,
+                            Timestamp = now,
+                            OldValues = null,
+                            NewValues = SerializeCustomerAuditSnapshot(entity)
+                        });
+                    }
+
+                    await context.SaveChangesAsync();
+
+                    if (transaction != null)
+                    {
+                        await transaction.CommitAsync();
+                    }
+
+                    return entity;
                 }
-
-                await context.SaveChangesAsync();
-
-                if (transaction != null)
+                catch (DbUpdateException dbEx) when (IsSqliteUniqueConstraintViolation(dbEx))
                 {
-                    await transaction.CommitAsync();
+                    await TransactionRollbackHelper.RollbackSafelyAsync(
+                        transaction,
+                        dbEx,
+                        nameof(CreateCustomerAsync),
+                        _loggingService);
+                    throw new InvalidOperationException($"يوجد بالفعل مشترك مسجّل بنفس رقم المشترك ({displaySub}).", dbEx);
                 }
-
-                return entity;
+                catch (Exception ex)
+                {
+                    await TransactionRollbackHelper.RollbackSafelyAsync(
+                        transaction,
+                        ex,
+                        nameof(CreateCustomerAsync),
+                        _loggingService);
+                    throw;
+                }
             }
-            catch (Exception ex)
+            finally
             {
-                await TransactionRollbackHelper.RollbackSafelyAsync(
-                    transaction,
-                    ex,
-                    nameof(CreateCustomerAsync),
-                    _loggingService);
-                throw;
+                dbLock.Release();
             }
         }
 
@@ -3744,73 +3769,115 @@ namespace CustomerIssuesManager.Core.Services
                 throw new ArgumentException($"رقم المشترك طويل جداً (الحد الأقصى {MaxSubscriberNumberLength} حرفاً).", nameof(customer));
             }
 
-            await using var lease = await AcquireContextAsync();
-            var context = lease.Context;
-
-            var existing = await context.Customers.FirstOrDefaultAsync(cu => cu.Id == customer.Id)
-                ?? throw new KeyNotFoundException($"المشترك رقم {customer.Id} غير موجود.");
-
-            var duplicateExists = await context.Customers
-                .AsNoTracking()
-                .AnyAsync(cu => cu.Id != customer.Id && cu.NormalizedSubscriberNumber == normalizedSub);
-            if (duplicateExists)
+            string lockKey;
+            await using (var probeLease = await AcquireContextAsync())
             {
-                throw new InvalidOperationException($"يوجد بالفعل مشترك آخر مسجّل بنفس رقم المشترك ({displaySub}).");
+                lockKey = CaseDatabaseLocks.GetDatabaseLockKey(probeLease.Context);
             }
 
-            var actor = await ResolveAuditActorAsync(context, actorId);
-            var now = _timeProvider.GetLocalNow().DateTime;
-            var oldSnapshotJson = SerializeCustomerAuditSnapshot(existing);
-
-            var startedTransaction = context.Database.CurrentTransaction == null;
-            await using var transaction = startedTransaction
-                ? await context.Database.BeginTransactionAsync()
-                : null;
-
+            var dbLock = CaseDatabaseLocks.CustomerOperationLocks.GetOrAdd(lockKey, _ => new SemaphoreSlim(1, 1));
+            await dbLock.WaitAsync();
             try
             {
-                existing.CustomerName = trimmedName;
-                existing.SubscriberNumber = displaySub;
-                existing.NormalizedSubscriberNumber = normalizedSub;
-                existing.Phone = NormalizeOptionalTextWithMaxLength(customer.Phone, MaxCustomerPhoneLength, "رقم الهاتف");
-                existing.Address = NormalizeOptionalTextWithMaxLength(customer.Address, MaxCustomerAddressLength, "العنوان");
-                existing.Notes = NormalizeOptionalTextWithMaxLength(customer.Notes, MaxCustomerNotesLength, "الملاحظات");
-                existing.ModifiedDate = now;
-                existing.ModifiedById = actor?.Id;
+                await using var lease = await AcquireContextAsync();
+                var context = lease.Context;
 
-                if (actor != null)
+                var existing = await context.Customers.FirstOrDefaultAsync(cu => cu.Id == customer.Id)
+                    ?? throw new KeyNotFoundException($"المشترك رقم {customer.Id} غير موجود.");
+
+                var duplicateExists = await context.Customers
+                    .AsNoTracking()
+                    .AnyAsync(cu => cu.Id != customer.Id && cu.NormalizedSubscriberNumber == normalizedSub);
+                if (duplicateExists)
                 {
-                    context.AuditLogs.Add(new AuditLog
+                    throw new InvalidOperationException($"يوجد بالفعل مشترك آخر مسجّل بنفس رقم المشترك ({displaySub}).");
+                }
+
+                var actor = await ResolveAuditActorAsync(context, actorId);
+                var now = _timeProvider.GetLocalNow().DateTime;
+                var oldSnapshotJson = SerializeCustomerAuditSnapshot(existing);
+
+                var startedTransaction = context.Database.CurrentTransaction == null;
+                await using var transaction = startedTransaction
+                    ? await context.Database.BeginTransactionAsync()
+                    : null;
+
+                try
+                {
+                    existing.CustomerName = trimmedName;
+                    existing.SubscriberNumber = displaySub;
+                    existing.NormalizedSubscriberNumber = normalizedSub;
+                    existing.Phone = NormalizeOptionalTextWithMaxLength(customer.Phone, MaxCustomerPhoneLength, "رقم الهاتف");
+                    existing.Address = NormalizeOptionalTextWithMaxLength(customer.Address, MaxCustomerAddressLength, "العنوان");
+                    existing.Notes = NormalizeOptionalTextWithMaxLength(customer.Notes, MaxCustomerNotesLength, "الملاحظات");
+                    existing.ModifiedDate = now;
+                    existing.ModifiedById = actor?.Id;
+
+                    // Auto-link any existing unlinked cases matching the updated normalized subscriber number
+                    var candidateUnlinkedCases = await ApplySubscriberNumberSqlFilter(
+                            context.Cases.Where(c => c.CustomerId == null),
+                            displaySub)
+                        .ToListAsync();
+
+                    foreach (var c in candidateUnlinkedCases)
                     {
-                        CaseId = null,
-                        ActionType = "تعديل مشترك",
-                        ActionDescription = $"تم تعديل بيانات المشترك '{existing.CustomerName}' ({existing.SubscriberNumber}) بواسطة {actor.Name}",
-                        PerformedById = actor.Id,
-                        PerformedBy = null!,
-                        PerformedByName = actor.Name,
-                        Timestamp = now,
-                        OldValues = oldSnapshotJson,
-                        NewValues = SerializeCustomerAuditSnapshot(existing)
-                    });
+                        if (string.Equals(
+                            SubscriberNumberFormatter.NormalizeForLookup(c.SubscriberNumber),
+                            normalizedSub,
+                            StringComparison.Ordinal))
+                        {
+                            c.CustomerId = existing.Id;
+                            c.RowVersion += 1;
+                        }
+                    }
+
+                    if (actor != null)
+                    {
+                        context.AuditLogs.Add(new AuditLog
+                        {
+                            CaseId = null,
+                            ActionType = "تعديل مشترك",
+                            ActionDescription = $"تم تعديل بيانات المشترك '{existing.CustomerName}' ({existing.SubscriberNumber}) بواسطة {actor.Name}",
+                            PerformedById = actor.Id,
+                            PerformedBy = null!,
+                            PerformedByName = actor.Name,
+                            Timestamp = now,
+                            OldValues = oldSnapshotJson,
+                            NewValues = SerializeCustomerAuditSnapshot(existing)
+                        });
+                    }
+
+                    await context.SaveChangesAsync();
+
+                    if (transaction != null)
+                    {
+                        await transaction.CommitAsync();
+                    }
+
+                    return existing;
                 }
-
-                await context.SaveChangesAsync();
-
-                if (transaction != null)
+                catch (DbUpdateException dbEx) when (IsSqliteUniqueConstraintViolation(dbEx))
                 {
-                    await transaction.CommitAsync();
+                    await TransactionRollbackHelper.RollbackSafelyAsync(
+                        transaction,
+                        dbEx,
+                        nameof(UpdateCustomerAsync),
+                        _loggingService);
+                    throw new InvalidOperationException($"يوجد بالفعل مشترك آخر مسجّل بنفس رقم المشترك ({displaySub}).", dbEx);
                 }
-
-                return existing;
+                catch (Exception ex)
+                {
+                    await TransactionRollbackHelper.RollbackSafelyAsync(
+                        transaction,
+                        ex,
+                        nameof(UpdateCustomerAsync),
+                        _loggingService);
+                    throw;
+                }
             }
-            catch (Exception ex)
+            finally
             {
-                await TransactionRollbackHelper.RollbackSafelyAsync(
-                    transaction,
-                    ex,
-                    nameof(UpdateCustomerAsync),
-                    _loggingService);
-                throw;
+                dbLock.Release();
             }
         }
 
@@ -3845,6 +3912,7 @@ namespace CustomerIssuesManager.Core.Services
                 foreach (var c in linkedCases)
                 {
                     c.CustomerId = null;
+                    c.RowVersion += 1;
                 }
 
                 context.Customers.Remove(existing);
@@ -3881,6 +3949,12 @@ namespace CustomerIssuesManager.Core.Services
                     _loggingService);
                 throw;
             }
+        }
+
+        private static bool IsSqliteUniqueConstraintViolation(DbUpdateException ex)
+        {
+            return ex.InnerException is Microsoft.Data.Sqlite.SqliteException sqliteEx &&
+                   (sqliteEx.SqliteErrorCode == 19 || sqliteEx.SqliteExtendedErrorCode == 2067);
         }
 
         public async Task<SubscriberProfileSummary?> GetSubscriberProfileByCustomerIdAsync(int customerId)
