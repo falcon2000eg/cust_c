@@ -1,16 +1,24 @@
 # PROJECT_STATE.md — CustomerIssuesManager (`cust_c`)
 
-**Last Updated:** 2027-01-01  
+**Last Updated:** 2027-01-02  
 **Workspace:** `C:\Projects\cust_c` (Read-only legacy reference: `C:\Projects\cust_test5` — protected, never modify)  
 **Target Stack:** `.NET 10` LTS (`net10.0-windows`) · WPF (C#) · SQLite · **EF Core 10** (`10.0.16`)  
 **License:** **Apache-2.0** (`LICENSE` + bundled `NOTICE`, including `DocumentFormat.OpenXml 3.1.1` MIT)  
 **Immutable Historical Tags:** **`v1.0.0`** (`d46dfdd`, 328 tests, 16 migrations) · **`v1.0.1`** (361 tests, 17 migrations)  
-**Latest Published GitHub Release:** **`v1.3.0`** (Latest — published 2027-01-01; `Setup.exe`, `portable.zip`, `UserGuide-v1.3.0.pdf`, `SHA256SUMS.txt`)  
-**Current `main` Baseline (Phases 0–5 & `v1.3.0` Release Completed):**
+**Latest Published GitHub Release:** **`v1.3.0`** (Latest — published 2027-01-01; `433/433` tests, `19` migrations; `Setup.exe`, `portable.zip`, `UserGuide-v1.3.0.pdf`, `SHA256SUMS.txt`)  
+**Current `main` Baseline (Post-Sprint 39, Pre-`v2.0.0` Feature Freeze):**
 - `dotnet build CustomerIssuesManager.sln -c Release --no-incremental`: **0 warnings, 0 errors**
-- `dotnet test CustomerIssuesManager.sln -c Release --no-build`: **`433 / 433` passing** (verified twice consecutively, `%LocalAppData%\CustomerIssuesManager` untouched)
+- `dotnet test CustomerIssuesManager.sln -c Release --no-build`: **`495 / 495` passing** (pre-stabilization baseline; `433/433` at published `v1.3.0`)
 - **Opt-in `T28` 20k Benchmark:** `CUST_C_RUN_BENCHMARKS=1` + `--filter "Category=Benchmark"` verified Cold & Warm on `test-baseline-20k` (20,000 complaints / 40,000 correspondences; full report in `docs/performance-benchmark-30c.md`)
-- **EF Core 10 Migrations:** **`19`** (latest: `20261231203156_AddCaseActionsAndCategorySla`, 0 `PendingModelChangesWarning`)
+- **EF Core 10 Migrations:** **`22` immutable migrations** (`#20`–`#22` added in Sprints 35–37; latest: `20270101120342_AddCaseTamperingAndSubscriberTransfers`, `0` `PendingModelChangesWarning`)
+
+**Active Pre-`v2.0.0` Stabilization Branch (`stabilize/pre-v2.0-review` — Automated Phases 1–8 Complete; Pending Human Manual Gate & Merge):**
+- **Verified Build & Test Gate (at `dbb7066`, unchanged by docs-only Wave `F2`):** `dotnet build -c Release --no-incremental` (**0 warnings, 0 errors**) · **`550 / 550` passing Release tests × 2 consecutive runs** (`38/38` WPF windows/dialogs + `11/11` panels STA-covered, `24/24` DI-verified, `0` NuGet vulnerabilities, `22/22` migrations untouched with `HasPendingModelChanges() == false`, `%LocalAppData%\CustomerIssuesManager` untouched `37/37` SHA-256).
+- **Stabilization Reports & Roadmap:** [docs/PRE_V2_STABILIZATION_PLAN.md](docs/PRE_V2_STABILIZATION_PLAN.md) · [REVIEW_PROGRESS.md](REVIEW_PROGRESS.md) · [docs/PRE_V2_FINAL_REPORT.md](docs/PRE_V2_FINAL_REPORT.md) · [docs/ROADMAP_V3.md](docs/ROADMAP_V3.md)
+- **Pending Human Operator Gates (Explicitly Unchecked — NOT Complete Yet):**
+  - `[ ]` Consolidated manual Windows verification (`docs/PRE_V2_FINAL_REPORT.md` Section 4: `1366×768` & `1920×1080` at `100%/125%/150%` DPI, RTL, Print/Reports dropdowns & RBAC, Microsoft Word/Excel/PDF/physical printing, and backup/restore smoke checks).
+  - `[ ]` Final human review & `--no-ff` merge of `stabilize/pre-v2.0-review` into `main`.
+  - `[ ]` Independent **`Sprint 40`** (`v2.0.0` version bump `1.3.0 → 2.0.0`, `AppVersionHelper.cs` fallback alignment, `packaging/installer.iss` `AppVersion`/`AppNameArabic` with verified `UTF-8 BOM + CRLF` & permanent `AppId`, `packaging/build-release.ps1`, post-script `artifacts/release-notes-v2.0.0.md`, In-Place Upgrade check, and GitHub Release).
 ---
 
 ## 1. Completed Milestones (Merged on `main`)
@@ -95,14 +103,22 @@
 - **Explicit Exclusions (`ADR-02`, `ADR-03`):** **No Database Encryption (`SQLCipher`)** and **No Dark Mode**.
 - **Office Priority (`ADR-05`):** Editable Word (`.docx`, validated with `OpenXmlValidator == 0` errors) and Excel (`.xlsx`, strict Formula-Injection protection across all sheets) are primary; retain `QuestPDF` & WPF `FlowDocument` printing without PDF-only expansions.
 - **Measured Performance Only (`ADR-07`):** No speculative performance rewrites without Cold/Warm before-and-after measurements.
-- **Core / App Architecture Facts:** 2-role RBAC (`Admin` / `Employee` only), compiler-enforced WPF-free `CustomerIssuesManager.Core`, single unambiguous `public` constructor on every DI-registered service/ViewModel/dialog, real `App.ConfigureServices` DI validation test (`ValidateScopes = true, ValidateOnBuild = true`) + STA instantiation & `InitializeComponent()` event-ordering safety tests on new WPF windows/dialogs, 19 immutable EF Core 10 migrations (never edit existing migrations), `SubscriberNumber` 14-digit convention (never invent meanings for the 7 groups), `packaging/*.iss` UTF-8 BOM + `CRLF`, and strict repo hygiene (no `.db`, `output.txt`, `scratch/`, logs, or release artifacts).
+- **Core / App Architecture Facts:** 2-role RBAC (`Admin` / `Employee` only), compiler-enforced WPF-free `CustomerIssuesManager.Core`, single unambiguous `public` constructor on every DI-registered service/ViewModel/dialog, real `App.ConfigureServices` DI validation test (`ValidateScopes = true, ValidateOnBuild = true`) + STA instantiation & `InitializeComponent()` event-ordering safety tests on WPF windows/dialogs (`38/38` windows + `11/11` panels on `stabilize/pre-v2.0-review`), **22 immutable EF Core 10 migrations** on current `main` / pre-`v2.0.0` (`19` on published `v1.3.0`; never edit existing migrations), `SubscriberNumber` 14-digit convention (never invent meanings for the 7 groups), `packaging/*.iss` UTF-8 BOM + `CRLF`, and strict repo hygiene (no `.db`, `output.txt`, `scratch/`, logs, or release artifacts).
 
 ---
 
-## 3. Next Planned Work (Post-`v1.3.0` — Optional Backlog)
+## 3. Pre-`v2.0.0` Milestones (Sprints 34–39 & Stabilization) & Post-`v2.0.0` Roadmap
 
-All planned Phases 0–5 and verification gates (`T1`–`T31`) of `MASTER_IMPROVEMENT_PLAN.md` are **100% completed and shipped in `v1.3.0`**.
+### Completed on `main` (Sprints 34–39 — Pre-`v2.0.0` Feature Set, `495/495` Tests, `22` Migrations)
+- **Sprint `34` (`docs/v2-gap-audit`):** Read-only `v2.0` design blueprint (`docs/v2-design-audit.md`).
+- **Sprints `35–37` (Migrations `#20`–`#22`):** Admin-managed lookup lists (`BusinessActivities`, `MeterCodes`, `MeterFaultTypes`, `TamperingTypes`), complaint subscriber/meter fields, meter faults (`1:N`), reading errors (`1:0..1`), meter tampering (`1:0..1`), and chronological subscriber-number transfers (`1:0..1`).
+- **Sprint `38`:** Flexible Excel Report Builder (`FlexibleExcelReportService`, `FlexibleReportFieldCatalog`, ClosedXML + SAX streaming, `FlexibleReportBuilderWindow`).
+- **Sprint `39`:** Restore/upgrade safety hardening (`R1`–`R5`), `WordRtlDocumentBuilder` border-order fix, and refreshed `v2.0.0` 19-page Arabic User Guide (`docs/CustomerIssuesManager-UserGuide-v2.0.0.docx` / `.pdf`).
 
-- **Maintenance & Field Feedback (`v1.3.x`):** Address any real-world operational feedback or hotfixes on top of the `v1.3.0` baseline (`433/433` tests, `19` migrations).
-- **Optional Future Backlog (`v1.4+` — Only If Operationally Needed):**
-  - Optional gas-utility extensions (EF Core Migration #20): mandatory closing reason (`ClosingReason` for newly closed complaints while keeping historical closed rows readable), meter reading history table, and non-blocking per-category required documents checklist. *(Geographic parsing of the 7 `SubscriberNumber` groups remains permanently deferred unless officially documented.)*
+### Completed Automated Stabilization on `stabilize/pre-v2.0-review` (Phases 1–8 — `550/550` Tests)
+- **Batches `A`–`F2`:** Full 365-file audit (`40` findings `AUD-001`–`AUD-040`), Waves `B1`–`B3` fixes (`39` closed + `AUD-005` service-guarded & schema deferred to `v3.0`), Batch `C` pure refactoring (`10` oversized files split into `36` partials), Batch `D` UI simplification & dedicated Print/Reports dropdown menus, Batch `E` 10-channel output coverage parity (`AUD-025` closed, `OpenXmlValidator == 0`, OWASP 6-trigger), Wave `F1` complete STA/DI/gates coverage (`38/38` windows, `11/11` panels, `550/550` × 2) + `docs/PRE_V2_FINAL_REPORT.md`, and Wave `F2` `docs/ROADMAP_V3.md`.
+
+### Next Planned Work
+- **`[ ]` Manual Windows Verification, Final Review & `--no-ff` Merge → `main`:** Complete `docs/PRE_V2_FINAL_REPORT.md` Section 4 on Windows before merging `stabilize/pre-v2.0-review`.
+- **`[ ]` Independent `Sprint 40` (`v2.0.0` Release Packaging & Publication):** Execute the `Sprint 40` checklist documented in `docs/ROADMAP_V3.md` Section 4 on a dedicated release branch after merging to `main`.
+- **Post-`v2.0.0` Future Backlog (`v2.x` / `v3.0` / `Locked Out-of-Scope`):** Maintained exclusively in [`docs/ROADMAP_V3.md`](docs/ROADMAP_V3.md) (zero implementation before `v2.0.0` release).
