@@ -1417,7 +1417,7 @@ namespace CustomerIssuesManager
                 if (stats == null)
                 {
                     WpfMessageBox.Show(
-                        "بيانات الإحصائيات مش جاهزة دلوقتي. برجاء الضغط على تحديث والمحاولة مرة تانية.",
+                        "بيانات الإحصائيات غير جاهزة حالياً. يرجى الضغط على «تحديث» والمحاولة مرة أخرى.",
                         "تنبيه",
                         MessageBoxButton.OK,
                         MessageBoxImage.Information);
@@ -1625,7 +1625,7 @@ namespace CustomerIssuesManager
                 if (stats == null)
                 {
                     WpfMessageBox.Show(
-                        "بيانات الإحصائيات مش جاهزة دلوقتي. برجاء الضغط على تحديث والمحاولة مرة تانية.",
+                        "بيانات الإحصائيات غير جاهزة حالياً. يرجى الضغط على «تحديث» والمحاولة مرة أخرى.",
                         "تنبيه",
                         MessageBoxButton.OK,
                         MessageBoxImage.Information);

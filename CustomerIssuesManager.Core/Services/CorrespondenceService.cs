@@ -320,11 +320,11 @@ public class CorrespondenceService : ICorrespondenceService
             .Include(c => c.CreatedBy)
             .FirstOrDefaultAsync(c => c.Id == correspondenceToUpdate.Id);
         if (original == null)
-            throw new ArgumentException($"Correspondence with ID {correspondenceToUpdate.Id} not found", nameof(correspondenceToUpdate));
+            throw new ArgumentException($"لم يتم العثور على المراسلة رقم {correspondenceToUpdate.Id}.", nameof(correspondenceToUpdate));
 
         var modifier = await context.Employees.FindAsync(modifierId);
         if (modifier == null)
-            throw new ArgumentException($"Employee with ID {modifierId} not found", nameof(modifierId));
+            throw new ArgumentException($"لم يتم العثور على الموظف رقم {modifierId}.", nameof(modifierId));
 
         int targetAuthorId = original.CreatedById;
         string? targetAuthorName = original.CreatedBy?.Name;

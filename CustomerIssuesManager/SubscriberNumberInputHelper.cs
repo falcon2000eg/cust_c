@@ -112,7 +112,7 @@ public static class SubscriberNumberInputHelper
 
         var displayNumber = SubscriberNumberFormatter.FormatForDisplay(subscriberNumber);
         var sb = new StringBuilder();
-        sb.AppendLine($"رقم المشترك ({displayNumber}) مسجل قبل كده في {matchingCases.Count} حالة سابقة:");
+        sb.AppendLine($"رقم المشترك ({displayNumber}) مسجل مسبقاً في {matchingCases.Count} شكوى سابقة:");
         sb.AppendLine();
 
         const int maxDetailsToShow = 5;

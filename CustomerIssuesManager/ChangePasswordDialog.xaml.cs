@@ -70,7 +70,7 @@ public partial class ChangePasswordDialog : Window
                 CurrentPasswordPanel.Visibility = Visibility.Collapsed;
                 InfoBannerBorder.Visibility = Visibility.Visible;
                 InfoBannerTextBlock.Text =
-                    "ده أول تسجيل دخول للحساب ده. يرجى اختيار كلمة مرور جديدة وتأكيدها للمتابعة.";
+                    "هذا هو تسجيل الدخول الأول لهذا الحساب. يرجى اختيار كلمة مرور جديدة وتأكيدها للمتابعة.";
                 SaveButton.Content = "✅ حفظ كلمة المرور والدخول";
                 break;
 

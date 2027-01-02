@@ -189,10 +189,10 @@ public partial class ManageCategoriesWindow : Window
             bool canDelete = hasSelection && selected!.CaseCount == 0;
             DeleteCategoryButton.IsEnabled = canDelete;
             DeleteCategoryButton.ToolTip = !hasSelection
-                ? "اختر تصنيفاً غير مرتبط بمشاكل لحذفه"
+                ? "اختر تصنيفاً غير مرتبط بشكاوى لحذفه"
                 : canDelete
                     ? $"حذف التصنيف '{selected!.CategoryName}' نهائياً"
-                    : $"لا يمكن حذف التصنيف '{selected!.CategoryName}' لأنه مرتبط بـ {selected.CaseCount} مشكلة — يمكنك تعطيله بدلاً من الحذف";
+                    : $"لا يمكن حذف التصنيف '{selected!.CategoryName}' لأنه مرتبط بـ {selected.CaseCount} شكوى — يمكنك تعطيله بدلاً من الحذف";
         }
     }
 

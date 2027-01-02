@@ -1085,7 +1085,7 @@ public class BackupService : IBackupService
                 if (string.IsNullOrWhiteSpace(resolvedPath) || !File.Exists(resolvedPath))
                 {
                     var label = !string.IsNullOrWhiteSpace(fileName) ? fileName : storedPath;
-                    missing.Add($"قضية #{caseId}: {label}");
+                    missing.Add($"شكوى #{caseId}: {label}");
                 }
             }
         }
@@ -3676,7 +3676,7 @@ public class BackupService : IBackupService
         {
             if (string.IsNullOrWhiteSpace(safetyBackupPath) || !File.Exists(safetyBackupPath))
             {
-                var missingMessage = $"Safety backup file not found for atomic rollback: '{safetyBackupPath}'.";
+                var missingMessage = $"ملف النسخة الاحتياطية الآمنة غير موجود لإجراء التراجع الذرّي: '{safetyBackupPath}'.";
                 _loggingService?.LogError(missingMessage, new FileNotFoundException(missingMessage, safetyBackupPath));
                 return false;
             }

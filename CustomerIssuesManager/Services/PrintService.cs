@@ -222,7 +222,7 @@ namespace CustomerIssuesManager.Services
             var caseData = await _caseService.GetCaseByIdAsync(caseId);
             if (caseData == null)
             {
-                return PrintResult.Failed("تعذر العثور على بيانات المشكلة المطلوبة للطباعة.");
+                return PrintResult.Failed("تعذر العثور على بيانات الشكوى المطلوبة للطباعة.");
             }
 
             return await PrintCaseAsync(caseData);
@@ -232,12 +232,12 @@ namespace CustomerIssuesManager.Services
         {
             if (caseData == null)
             {
-                return Task.FromResult(PrintResult.Failed("لا توجد بيانات مشكلة متاحة للطباعة."));
+                return Task.FromResult(PrintResult.Failed("لا توجد بيانات شكوى متاحة للطباعة."));
             }
 
             string jobTitle = string.IsNullOrWhiteSpace(caseData.CustomerName)
-                ? $"تقرير مشكلة رقم {caseData.Id}"
-                : $"تقرير مشكلة - {caseData.CustomerName}";
+                ? $"تقرير شكوى رقم {caseData.Id}"
+                : $"تقرير شكوى - {caseData.CustomerName}";
 
             return InvokeOnUiThreadAsync(() => ExecutePrintSafe(
                 (_, _) => BuildCaseReportDocument(caseData),
@@ -301,7 +301,7 @@ namespace CustomerIssuesManager.Services
             var caseData = await _caseService.GetCaseByIdAsync(caseId);
             if (caseData == null)
             {
-                throw new ArgumentException("لم يتم العثور على المشكلة المطلوبة.", nameof(caseId));
+                throw new ArgumentException("لم يتم العثور على الشكوى المطلوبة.", nameof(caseId));
             }
 
             return await InvokeOnUiThreadAsync(() => BuildCaseReportDocument(caseData));
@@ -333,7 +333,7 @@ namespace CustomerIssuesManager.Services
                 KeepTogether = true,
                 KeepWithNext = true
             };
-            titleParagraph.Inlines.Add(new Run("تقرير تفصيلي لحالة عميل"));
+            titleParagraph.Inlines.Add(new Run("تقرير تفصيلي لشكوى عميل"));
             var headerCaseDisplay = !string.IsNullOrWhiteSpace(caseData.CaseNumber)
                 ? caseData.CaseNumber.Trim()
                 : (caseData.Id > 0 ? caseData.Id.ToString(CultureInfo.InvariantCulture) : null);
@@ -375,14 +375,14 @@ namespace CustomerIssuesManager.Services
                 "رقم المشترك", subscriberDisplay, !string.IsNullOrWhiteSpace(formattedSubscriber)));
 
             basicGroup.Rows.Add(CreateFullWidthKeyValueRow(
-                "عنوان القضية", FormatText(caseData.Title, "—"), false));
+                "موضوع الشكوى", FormatText(caseData.Title, "—"), false));
 
             basicGroup.Rows.Add(CreateKeyValuePairRow(
                 "رقم الهاتف", FormatText(caseData.Phone), !string.IsNullOrWhiteSpace(caseData.Phone),
-                "تصنيف المشكلة", FormatText(caseData.Category?.CategoryName), false));
+                "تصنيف الشكوى", FormatText(caseData.Category?.CategoryName), false));
 
             basicGroup.Rows.Add(CreateKeyValuePairRow(
-                "حالة المشكلة", FormatText(caseData.Status), false,
+                "حالة الشكوى", FormatText(caseData.Status), false,
                 "الأولوية", CasePriorities.Normalize(caseData.Priority), false));
 
             basicGroup.Rows.Add(CreateKeyValuePairRow(
@@ -409,14 +409,14 @@ namespace CustomerIssuesManager.Services
                 "تاريخ الحل", FormatDate(caseData.SolvedDate, includeTime: true), IsValidDate(caseData.SolvedDate)));
 
             basicGroup.Rows.Add(CreateFullWidthKeyValueRow(
-                "العنوان", FormatText(caseData.Address), false));
+                "عنوان السكن", FormatText(caseData.Address), false));
 
             basicTable.RowGroups.Add(basicGroup);
             doc.Blocks.Add(basicTable);
 
             // Problem description & actions taken
-            doc.Blocks.Add(CreateSectionHeading("وصف المشكلة"));
-            doc.Blocks.Add(CreateContentBox(FormatText(caseData.ProblemDescription, "لا يوجد وصف مسجل للمشكلة.")));
+            doc.Blocks.Add(CreateSectionHeading("وصف الشكوى"));
+            doc.Blocks.Add(CreateContentBox(FormatText(caseData.ProblemDescription, "لا يوجد وصف مسجل للشكوى.")));
 
             doc.Blocks.Add(CreateSectionHeading("الإجراءات المتخذة"));
             doc.Blocks.Add(CreateContentBox(FormatText(caseData.ActionsTaken, "لا توجد إجراءات مسجلة حتى الآن.")));
@@ -431,7 +431,7 @@ namespace CustomerIssuesManager.Services
 
             if (correspondences.Count == 0)
             {
-                doc.Blocks.Add(CreateMutedParagraph("لا توجد مراسلات مسجلة لهذه المشكلة."));
+                doc.Blocks.Add(CreateMutedParagraph("لا توجد مراسلات مسجلة لهذه الشكوى."));
             }
             else
             {
@@ -470,7 +470,7 @@ namespace CustomerIssuesManager.Services
 
             if (attachments.Count == 0)
             {
-                doc.Blocks.Add(CreateMutedParagraph("لا توجد مرفقات مسجلة لهذه المشكلة."));
+                doc.Blocks.Add(CreateMutedParagraph("لا توجد مرفقات مسجلة لهذه الشكوى."));
             }
             else
             {
@@ -508,7 +508,7 @@ namespace CustomerIssuesManager.Services
 
             if (auditLogs.Count == 0)
             {
-                doc.Blocks.Add(CreateMutedParagraph("لا يوجد سجل تعديلات لهذه المشكلة."));
+                doc.Blocks.Add(CreateMutedParagraph("لا يوجد سجل تعديلات لهذه الشكوى."));
             }
             else
             {
@@ -602,7 +602,7 @@ namespace CustomerIssuesManager.Services
                 "#",
                 "رقم الشكوى",
                 "اسم العميل",
-                "عنوان القضية",
+                "موضوع الشكوى",
                 "رقم المشترك",
                 "التصنيف",
                 "الحالة",
@@ -747,7 +747,7 @@ namespace CustomerIssuesManager.Services
 
             kpiGroup.Rows.Add(CreateKeyValuePairRow(
                 "الموظف الأكثر نشاطاً", activeEmployeeText, false,
-                "تاريخ آخر مشكلة", lastCaseDateText, IsValidDate(statistics.LastCaseDate)));
+                "تاريخ آخر شكوى", lastCaseDateText, IsValidDate(statistics.LastCaseDate)));
 
             kpiGroup.Rows.Add(CreateKeyValuePairRow(
                 "إجمالي المرفقات", statistics.TotalAttachments.ToString(CultureInfo.InvariantCulture), true,
@@ -761,7 +761,7 @@ namespace CustomerIssuesManager.Services
             doc.Blocks.Add(kpiTable);
 
             // Section 2.5: Active Case Aging Breakdown (UI-P1-7)
-            doc.Blocks.Add(CreateSectionHeading("توزيع عمر الحالات النشطة (Aging)"));
+            doc.Blocks.Add(CreateSectionHeading("توزيع عمر الشكاوى النشطة"));
             var agingTable = CreateStyledTable(new[] { 3.2, 1.4, 1.4 });
             agingTable.RowGroups.Add(CreateHeaderRowGroup("الشريحة العمرية", "عدد الحالات النشطة", "النسبة من النشطة"));
             var agingRows = new TableRowGroup();
@@ -1246,10 +1246,10 @@ namespace CustomerIssuesManager.Services
             foreach (var caseItem in caseList)
             {
                 report.AppendLine($"اسم العميل: {caseItem.CustomerName}");
-                report.AppendLine($"عنوان القضية: {FormatText(caseItem.Title, "—")}");
+                report.AppendLine($"موضوع الشكوى: {FormatText(caseItem.Title, "—")}");
                 report.AppendLine($"رقم المشترك: {SubscriberNumberFormatter.FormatForDisplay(caseItem.SubscriberNumber)}");
-                report.AppendLine($"تصنيف المشكلة: {caseItem.Category?.CategoryName ?? ""}");
-                report.AppendLine($"حالة المشكلة: {caseItem.Status}");
+                report.AppendLine($"تصنيف الشكوى: {caseItem.Category?.CategoryName ?? ""}");
+                report.AppendLine($"حالة الشكوى: {caseItem.Status}");
                 report.AppendLine($"الأولوية: {CasePriorities.Normalize(caseItem.Priority)}");
                 report.AppendLine($"تاريخ الإنشاء: {FormatDate(caseItem.CreatedDate, includeTime: true)}");
                 report.AppendLine($"أنشئ بواسطة: {caseItem.CreatedBy?.Name ?? ""}");

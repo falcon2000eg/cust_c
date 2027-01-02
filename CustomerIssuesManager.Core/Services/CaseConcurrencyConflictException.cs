@@ -8,7 +8,7 @@ namespace CustomerIssuesManager.Core.Services;
 public sealed class CaseConcurrencyConflictException : Exception
 {
     public const string DefaultArabicMessage =
-        "البيانات اتغيرت من نافذة أو جلسة تانية قبل ما تحفظ. اضغط «تحديث البيانات» علشان تجيب أحدث نسخة وما تضيعش التعديلات التانية.";
+        "تم تعديل البيانات من نافذة أو جلسة أخرى قبل الحفظ. يرجى الضغط على «إعادة تحميل» لجلب أحدث نسخة وتجنّب فقدان التعديلات الأخرى.";
 
     public int CaseId { get; }
     public int ExpectedRowVersion { get; }

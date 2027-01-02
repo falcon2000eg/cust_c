@@ -424,8 +424,8 @@ namespace CustomerIssuesManager.Core.Services
                         ComposeBannerHeader(
                             header,
                             title: !string.IsNullOrWhiteSpace(headerCaseDisplay)
-                                ? $"تقرير تفصيلي لحالة عميل — رقم الشكوى: {headerCaseDisplay}"
-                                : "تقرير تفصيلي لحالة عميل",
+                                ? $"تقرير تفصيلي لشكوى عميل — رقم الشكوى: {headerCaseDisplay}"
+                                : "تقرير تفصيلي لشكوى عميل",
                             subtitle: $"اسم العميل: {FormatText(caseData.CustomerName)}",
                             generatedAt: generatedAt);
                     });
@@ -455,14 +455,14 @@ namespace CustomerIssuesManager.Core.Services
                                 "رقم المشترك", formattedSubscriber, hasSubscriber);
 
                             AddFullWidthKeyValueRow(table,
-                                "عنوان القضية", FormatText(caseData.Title, "—"), false);
+                                "موضوع الشكوى", FormatText(caseData.Title, "—"), false);
 
                             AddKeyValueRow(table,
                                 "رقم الهاتف", FormatText(caseData.Phone), !string.IsNullOrWhiteSpace(caseData.Phone),
-                                "تصنيف المشكلة", FormatText(caseData.Category?.CategoryName), false);
+                                "تصنيف الشكوى", FormatText(caseData.Category?.CategoryName), false);
 
                             AddKeyValueRow(table,
-                                "حالة المشكلة", FormatText(caseData.Status), false,
+                                "حالة الشكوى", FormatText(caseData.Status), false,
                                 "الأولوية", CasePriorities.Normalize(caseData.Priority), false);
 
                             AddKeyValueRow(table,
@@ -489,12 +489,12 @@ namespace CustomerIssuesManager.Core.Services
                                 "تاريخ الحل", FormatDate(caseData.SolvedDate, includeTime: true), IsValidDate(caseData.SolvedDate));
 
                             AddFullWidthKeyValueRow(table,
-                                "العنوان", FormatText(caseData.Address), false);
+                                "عنوان السكن", FormatText(caseData.Address), false);
                         });
 
                         // Problem Description (never wrapped in ShowEntire so multi-page text paginates cleanly)
-                        col.Item().Element(e => ComposeSectionHeading(e, "وصف المشكلة"));
-                        col.Item().Element(e => ComposeContentBox(e, FormatText(caseData.ProblemDescription, "لا يوجد وصف مسجل للمشكلة.")));
+                        col.Item().Element(e => ComposeSectionHeading(e, "وصف الشكوى"));
+                        col.Item().Element(e => ComposeContentBox(e, FormatText(caseData.ProblemDescription, "لا يوجد وصف مسجل للشكوى.")));
 
                         // Actions Taken (never wrapped in ShowEntire so multi-page text paginates cleanly)
                         col.Item().Element(e => ComposeSectionHeading(e, "الإجراءات المتخذة"));
@@ -504,7 +504,7 @@ namespace CustomerIssuesManager.Core.Services
                         col.Item().Element(e => ComposeSectionHeading(e, $"المراسلات ({correspondences.Count.ToString(CultureInfo.InvariantCulture)})"));
                         if (correspondences.Count == 0)
                         {
-                            col.Item().Text("لا توجد مراسلات مسجلة لهذه المشكلة.").FontSize(9.5f).FontColor(MutedTextHex);
+                            col.Item().Text("لا توجد مراسلات مسجلة لهذه الشكوى.").FontSize(9.5f).FontColor(MutedTextHex);
                         }
                         else
                         {
@@ -546,7 +546,7 @@ namespace CustomerIssuesManager.Core.Services
                         col.Item().Element(e => ComposeSectionHeading(e, $"المرفقات ({attachments.Count.ToString(CultureInfo.InvariantCulture)})"));
                         if (attachments.Count == 0)
                         {
-                            col.Item().Text("لا توجد مرفقات مسجلة لهذه المشكلة.").FontSize(9.5f).FontColor(MutedTextHex);
+                            col.Item().Text("لا توجد مرفقات مسجلة لهذه الشكوى.").FontSize(9.5f).FontColor(MutedTextHex);
                         }
                         else
                         {
@@ -662,7 +662,7 @@ namespace CustomerIssuesManager.Core.Services
                                     columns.RelativeColumn(0.35f); // #
                                     columns.RelativeColumn(1.25f); // رقم الشكوى (fits 12-char YYYY-MM-NNNN cleanly)
                                     columns.RelativeColumn(1.35f); // اسم العميل
-                                    columns.RelativeColumn(1.50f); // عنوان القضية
+                                    columns.RelativeColumn(1.50f); // موضوع الشكوى
                                     columns.RelativeColumn(1.75f); // رقم المشترك
                                     columns.RelativeColumn(1.05f); // التصنيف
                                     columns.RelativeColumn(0.80f); // الحالة
@@ -679,7 +679,7 @@ namespace CustomerIssuesManager.Core.Services
                                     AddTableHeaderCell(header, "#");
                                     AddTableHeaderCell(header, "رقم الشكوى");
                                     AddTableHeaderCell(header, "اسم العميل");
-                                    AddTableHeaderCell(header, "عنوان القضية");
+                                    AddTableHeaderCell(header, "موضوع الشكوى");
                                     AddTableHeaderCell(header, "رقم المشترك");
                                     AddTableHeaderCell(header, "التصنيف");
                                     AddTableHeaderCell(header, "الحالة");
@@ -980,7 +980,7 @@ namespace CustomerIssuesManager.Core.Services
 
                             AddKeyValueRow(table,
                                 "الموظف الأكثر نشاطاً", activeEmployeeText, false,
-                                "تاريخ آخر مشكلة", lastCaseDateText, IsValidDate(statistics.LastCaseDate));
+                                "تاريخ آخر شكوى", lastCaseDateText, IsValidDate(statistics.LastCaseDate));
 
                             AddKeyValueRow(table,
                                 "إجمالي المرفقات", statistics.TotalAttachments.ToString(CultureInfo.InvariantCulture), true,

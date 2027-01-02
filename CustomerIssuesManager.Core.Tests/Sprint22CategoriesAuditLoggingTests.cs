@@ -619,7 +619,7 @@ public class Sprint22CategoriesAuditLoggingTests : IDisposable
         Assert.Equal(0xBF, rawBytes[2]);
 
         var content = Encoding.UTF8.GetString(rawBytes, 3, rawBytes.Length - 3);
-        Assert.Contains("التاريخ,نوع الإجراء,رقم القضية,نفذ بواسطة,الوصف,ملخص التغييرات", content);
+        Assert.Contains("التاريخ,نوع الإجراء,رقم الشكوى,نفذ بواسطة,الوصف,ملخص التغييرات", content);
         Assert.Contains("'=CMD|' /C calc'!A0", content);
         Assert.Contains("'+AdminUser", content);
         Assert.Equal("'-123", AuditLogDiffHelper.FormatCsvField("-123"));

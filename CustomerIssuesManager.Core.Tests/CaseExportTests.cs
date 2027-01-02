@@ -19,8 +19,8 @@ public class CaseExportTests : IDisposable
         "رقم الشكوى",
         "اسم العميل",
         "رقم المشترك",
-        "تصنيف المشكلة",
-        "حالة المشكلة",
+        "تصنيف الشكوى",
+        "حالة الشكوى",
         "الأولوية",
         "تاريخ الإضافة",
         "آخر تعديل",
@@ -30,9 +30,9 @@ public class CaseExportTests : IDisposable
         "رقم الهاتف",
         "تاريخ الاستلام",
         "تاريخ الحل",
-        "عنوان القضية",
-        "العنوان",
-        "وصف المشكلة",
+        "موضوع الشكوى",
+        "عنوان السكن",
+        "وصف الشكوى",
         "الإجراءات المتخذة",
         "آخر قراءة عداد",
         "تاريخ آخر قراءة",
@@ -212,20 +212,20 @@ public class CaseExportTests : IDisposable
             "انقطاع خدمة",
             CaseStatuses.Solved,
             "عاجلة",
-            "2025-03-15 10:30",
-            "2025-03-16 14:45",
+            "2025/03/15 10:30",
+            "2025/03/16 14:45",
             "أحمد سمير",
             "ندى عادل",
             "سلمى طارق",
             "01098765432",
-            "2025-03-14",
-            "2025-03-16 15:00",
+            "2025/03/14",
+            "2025/03/16 15:00",
             "شكوى انقطاع غاز متكرر",
             "شارع التحرير - الدقي",
             "انقطاع الغاز منذ يومين",
             "تم إرسال فني الصيانة",
             "1450.5",
-            "2025-03-10",
+            "2025/03/10",
             "320.75"
         }, rows[1]);
     }
@@ -288,20 +288,20 @@ public class CaseExportTests : IDisposable
             "انقطاع خدمة",
             CaseStatuses.Solved,
             "عاجلة",
-            "2025-03-15 10:30",
-            "2025-03-16 14:45",
+            "2025/03/15 10:30",
+            "2025/03/16 14:45",
             "أحمد سمير",
             "ندى عادل",
             "سلمى طارق",
             "01098765432",
-            "2025-03-14",
-            "2025-03-16 15:00",
+            "2025/03/14",
+            "2025/03/16 15:00",
             "شكوى انقطاع غاز متكرر",
             "شارع التحرير - الدقي",
             "انقطاع الغاز منذ يومين",
             "تم إرسال فني الصيانة",
             "1450.5",
-            "2025-03-10",
+            "2025/03/10",
             "320.75"
         };
 
@@ -546,7 +546,7 @@ public class CaseExportTests : IDisposable
         Assert.Equal("هبة الله", ws.Cell(2, 10).GetString());
         Assert.Equal(string.Empty, ws.Cell(2, 11).GetString());
         Assert.Equal("01112223334", ws.Cell(2, 12).GetString());
-        Assert.Equal("2025-03-31", ws.Cell(2, 13).GetString());
+        Assert.Equal("2025/03/31", ws.Cell(2, 13).GetString());
         Assert.Equal(string.Empty, ws.Cell(2, 14).GetString());
     }
 
@@ -732,8 +732,8 @@ public class CaseExportTests : IDisposable
             Assert.Equal("دينا سامي", ws.Cell(2, 10).GetString());
             Assert.Equal(string.Empty, ws.Cell(2, 11).GetString());
             Assert.Equal("01223344556", ws.Cell(2, 12).GetString());
-            Assert.Equal("2025-05-30", ws.Cell(2, 13).GetString());
-            Assert.Equal("2025-06-02", ws.Cell(2, 14).GetString());
+            Assert.Equal("2025/05/30", ws.Cell(2, 13).GetString());
+            Assert.Equal("2025/06/02", ws.Cell(2, 14).GetString());
         }
 
         var csvRows = ReadCsvRows(csvPath);
@@ -832,6 +832,6 @@ public class CaseExportTests : IDisposable
         Assert.Equal(string.Empty, CaseService.FormatExportDate(null));
         Assert.Equal(string.Empty, CaseService.FormatExportDate(DateTime.MinValue));
         Assert.Equal(string.Empty, CaseService.FormatExportDate(new DateTime(1, 12, 31, 23, 59, 0)));
-        Assert.Equal("2025-08-20", CaseService.FormatExportDate(new DateTime(2025, 8, 20)));
+        Assert.Equal("2025/08/20", CaseService.FormatExportDate(new DateTime(2025, 8, 20)));
     }
 }

@@ -64,8 +64,8 @@ public class CaseExportService : ICaseExportService
         "رقم الشكوى",
         "اسم العميل",
         "رقم المشترك",
-        "تصنيف المشكلة",
-        "حالة المشكلة",
+        "تصنيف الشكوى",
+        "حالة الشكوى",
         "الأولوية",
         "تاريخ الإضافة",
         "آخر تعديل",
@@ -75,9 +75,9 @@ public class CaseExportService : ICaseExportService
         "رقم الهاتف",
         "تاريخ الاستلام",
         "تاريخ الحل",
-        "عنوان القضية",
-        "العنوان",
-        "وصف المشكلة",
+        "موضوع الشكوى",
+        "عنوان السكن",
+        "وصف الشكوى",
         "الإجراءات المتخذة",
         "آخر قراءة عداد",
         "تاريخ آخر قراءة",
@@ -136,22 +136,22 @@ public class CaseExportService : ICaseExportService
         }
 
         if (caseData == null)
-            throw new ArgumentException("Case not found", nameof(caseId));
+            throw new ArgumentException("لم يتم العثور على الشكوى المطلوبة.", nameof(caseId));
 
         var report = new StringBuilder();
-        report.AppendLine("========== تقرير حالة عميل ==========");
+        report.AppendLine("========== تقرير شكوى عميل ==========");
         report.AppendLine();
-        report.AppendLine("--- بيانات المشكلة ---");
+        report.AppendLine("--- بيانات الشكوى ---");
         report.AppendLine($"رقم الشكوى: {CaseNumberHelper.GetDisplayNumber(caseData)}");
         report.AppendLine($"اسم العميل: {caseData.CustomerName}");
-        report.AppendLine($"عنوان القضية: {(string.IsNullOrWhiteSpace(caseData.Title) ? "—" : caseData.Title.Trim())}");
+        report.AppendLine($"موضوع الشكوى: {(string.IsNullOrWhiteSpace(caseData.Title) ? "—" : caseData.Title.Trim())}");
         report.AppendLine($"رقم المشترك: {SubscriberNumberFormatter.FormatForDisplay(caseData.SubscriberNumber)}");
         report.AppendLine($"الهاتف: {caseData.Phone ?? ""}");
-        report.AppendLine($"العنوان: {caseData.Address ?? ""}");
-        report.AppendLine($"تصنيف المشكلة: {caseData.Category?.CategoryName ?? ""}");
-        report.AppendLine($"حالة المشكلة: {caseData.Status}");
+        report.AppendLine($"عنوان السكن: {caseData.Address ?? ""}");
+        report.AppendLine($"تصنيف الشكوى: {caseData.Category?.CategoryName ?? ""}");
+        report.AppendLine($"حالة الشكوى: {caseData.Status}");
         report.AppendLine($"الأولوية: {CasePriorities.Normalize(caseData.Priority)}");
-        report.AppendLine($"وصف المشكلة: {caseData.ProblemDescription ?? ""}");
+        report.AppendLine($"وصف الشكوى: {caseData.ProblemDescription ?? ""}");
         report.AppendLine($"الإجراءات المتخذة: {caseData.ActionsTaken ?? ""}");
         report.AppendLine($"آخر قراءة عداد: {caseData.LastMeterReading}");
         report.AppendLine($"تاريخ آخر قراءة: {caseData.LastReadingDate}");
@@ -417,7 +417,7 @@ public class CaseExportService : ICaseExportService
                     }
 
                     using var workbook = new XLWorkbook();
-                    var worksheet = workbook.Worksheets.Add("الحالات");
+                    var worksheet = workbook.Worksheets.Add("الشكاوى");
                     WriteCasesWorksheet(
                         worksheet,
                         ExportHeaders,
@@ -640,7 +640,7 @@ public class CaseExportService : ICaseExportService
             "عمر الحالة (يوم)",
             "الشريحة العمرية",
             "الموظف المسؤول",
-            "عنوان القضية"
+            "موضوع الشكوى"
         };
 
         await Task.Run(() =>
@@ -835,8 +835,8 @@ public class CaseExportService : ICaseExportService
         }
 
         return date.Value.TimeOfDay == TimeSpan.Zero
-            ? date.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            : date.Value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+            ? date.Value.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture)
+            : date.Value.ToString("yyyy/MM/dd HH:mm", CultureInfo.InvariantCulture);
     }
 
     internal static bool NeedsExactCountFormula(string? value)

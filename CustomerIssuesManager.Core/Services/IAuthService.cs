@@ -34,7 +34,7 @@ public sealed class AuthResult
     {
         Status = AuthStatus.RequiresInitialPasswordSetup,
         Employee = employee,
-        ErrorMessage = "الحساب ده لسه مالوش كلمة مرور. اطلب من مدير النظام تعيين كلمة مرور مؤقتة من شاشة «إدارة الموظفين»."
+        ErrorMessage = "لا توجد كلمة مرور مُعينة لهذا الحساب حالياً. يرجى طلب تعيين كلمة مرور مؤقتة من مدير النظام عبر شاشة «إدارة الموظفين»."
     };
 
     public static AuthResult RequirePasswordChange(Employee employee) => new()

@@ -208,7 +208,7 @@ public partial class LoginWindow : Window
 
         if (selectedEmployee.RequiresInitialPasswordSetup)
         {
-            ShowError("الحساب ده لسه مالوش كلمة مرور. اطلب من مدير النظام تعيين كلمة مرور مؤقتة من شاشة «إدارة الموظفين».");
+            ShowError("لا توجد كلمة مرور مُعينة لهذا الحساب حالياً. يرجى طلب تعيين كلمة مرور مؤقتة من مدير النظام عبر شاشة «إدارة الموظفين».");
             return;
         }
 
@@ -236,7 +236,7 @@ public partial class LoginWindow : Window
 
                 case AuthStatus.RequiresInitialPasswordSetup:
                     PasswordBox.Clear();
-                    ShowError(result.ErrorMessage ?? "الحساب ده لسه مالوش كلمة مرور. اطلب من مدير النظام تعيين كلمة مرور مؤقتة من شاشة «إدارة الموظفين».");
+                    ShowError(result.ErrorMessage ?? "لا توجد كلمة مرور مُعينة لهذا الحساب حالياً. يرجى طلب تعيين كلمة مرور مؤقتة من مدير النظام عبر شاشة «إدارة الموظفين».");
                     await LoadActiveEmployeesAsync(selectedEmployee.Id);
                     break;
 

@@ -263,4 +263,26 @@ public class WaveB3WpfRegressionTests
         Assert.Contains("caseService.GetCaseStatisticsAsync()", source);
         Assert.DoesNotContain("caseService.GetAllCasesAsync()", source);
     }
+
+    [Fact]
+    public void Adr01_NoColloquialOrBannedUserFacingStringsRemain_Aud006()
+    {
+        Assert.DoesNotContain("الحساب ده", ReadRepoFile("CustomerIssuesManager.Core/Services/IAuthService.cs"));
+        Assert.Contains("إعادة تحميل", ReadRepoFile("CustomerIssuesManager.Core/Services/CaseConcurrencyConflictException.cs"));
+        Assert.DoesNotContain("تحديث البيانات", ReadRepoFile("CustomerIssuesManager.Core/Services/CaseConcurrencyConflictException.cs"));
+        Assert.DoesNotContain("الملف مش موجود", ReadRepoFile("CustomerIssuesManager.Core/Services/FileManagerService.cs"));
+        Assert.DoesNotContain("قضية #", ReadRepoFile("CustomerIssuesManager.Core/Services/BackupService.cs"));
+        Assert.DoesNotContain("رقم القضية", ReadRepoFile("CustomerIssuesManager.Core/Services/AuditLogDiffHelper.cs"));
+        Assert.DoesNotContain("الحساب ده", ReadRepoFile("CustomerIssuesManager/LoginWindow.xaml.cs"));
+        Assert.DoesNotContain("ده أول تسجيل", ReadRepoFile("CustomerIssuesManager/ChangePasswordDialog.xaml.cs"));
+        Assert.DoesNotContain("حصل خطأ", ReadRepoFile("CustomerIssuesManager/AuditLogWindow.xaml.cs"));
+        Assert.DoesNotContain("المراسلة دي", ReadRepoFile("CustomerIssuesManager/PendingCorrespondencesWindow.xaml.cs"));
+        Assert.DoesNotContain("غير مرتبط بمشاكل", ReadRepoFile("CustomerIssuesManager/ManageCategoriesWindow.xaml.cs"));
+        Assert.DoesNotContain("تقرير حالة العميل:", ReadRepoFile("CustomerIssuesManager/PrintPreviewWindow.xaml.cs"));
+        Assert.DoesNotContain("مسجل قبل كده", ReadRepoFile("CustomerIssuesManager/SubscriberNumberInputHelper.cs"));
+        Assert.DoesNotContain("مش جاهزة دلوقتي", ReadRepoFile("CustomerIssuesManager/DashboardWindow.xaml.cs"));
+        Assert.DoesNotContain("لازم يكون", ReadRepoFile("CustomerIssuesManager/SettingsWindow.xaml.cs"));
+        Assert.DoesNotContain("المرفق ده", ReadRepoFile("CustomerIssuesManager/AttachmentQuickActionHelper.cs"));
+        Assert.DoesNotContain("المرفق ده", ReadRepoFile("CustomerIssuesManager/AttachmentDetailsWindow.xaml.cs"));
+    }
 }

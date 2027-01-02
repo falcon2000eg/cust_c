@@ -155,7 +155,7 @@ public partial class AttachmentDetailsWindow : Window
         {
             UpdateFilePresenceState(false);
             WpfMessageBox.Show(
-                "المرفق ده ملوش مسار ملف محفوظ.",
+                "لا يوجد مسار ملف محفوظ لهذا المرفق.",
                 "تعذر فتح الملف",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
@@ -177,8 +177,8 @@ public partial class AttachmentDetailsWindow : Window
         if (!fileExists)
         {
             WpfMessageBox.Show(
-                $"مش قادرين نلاقي الملف '{_attachment.FileName}'.\n\n" +
-                "ممكن يكون الملف اتمسح أو اتنقل من مكانه، أو كان محفوظ على فلاشة أو قرص خارجي مش متوصل دلوقتي.\n\n" +
+                $"تعذر العثور على الملف '{_attachment.FileName}'.\n\n" +
+                "قد يكون الملف قد حُذف أو نُقل من مكانه، أو كان محفوظاً على وسيط تخزين خارجي غير متصل حالياً.\n\n" +
                 $"المسار المحفوظ:\n{resolvedPath}",
                 "الملف غير موجود",
                 MessageBoxButton.OK,
@@ -212,7 +212,7 @@ public partial class AttachmentDetailsWindow : Window
         {
             UpdateFilePresenceState(false);
             WpfMessageBox.Show(
-                "المرفق ده ملوش مسار محفوظ لفتح مجلده.",
+                "لا يوجد مسار محفوظ لهذا المرفق لفتح مجلده.",
                 "تعذر فتح المجلد",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
@@ -248,7 +248,7 @@ public partial class AttachmentDetailsWindow : Window
             }
 
             WpfMessageBox.Show(
-                $"تعذر فتح المجلد لأن الملف ومجلده مش موجودين حالياً على الجهاز.\n\nالمسار المحفوظ:\n{resolvedPath}",
+                $"تعذر فتح المجلد لأن الملف ومجلده غير موجودين حالياً على الجهاز.\n\nالمسار المحفوظ:\n{resolvedPath}",
                 "المجلد غير موجود",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);

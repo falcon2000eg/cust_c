@@ -406,7 +406,7 @@ public partial class AuditLogWindow : Window
         }
         catch (Exception ex)
         {
-            WpfMessageBox.Show($"حصل خطأ أثناء تصدير سجل التدقيق:\n{ex.Message}", "خطأ في التصدير", MessageBoxButton.OK, MessageBoxImage.Error);
+            WpfMessageBox.Show($"حدث خطأ أثناء تصدير سجل التدقيق:\n{ex.Message}", "خطأ في التصدير", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

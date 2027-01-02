@@ -835,7 +835,7 @@ namespace CustomerIssuesManager
             if (validationEx != null)
             {
                 WpfMessageBox.Show(
-                    $"حصل خطأ أثناء فحص الملف:\n{validationEx.Message}",
+                    $"حدث خطأ أثناء فحص الملف:\n{validationEx.Message}",
                     "خطأ في الفحص",
                     WpfMessageBoxButton.OK,
                     WpfMessageBoxImage.Error);
@@ -948,7 +948,7 @@ namespace CustomerIssuesManager
             if (validationException != null)
             {
                 WpfMessageBox.Show(
-                    $"حصل خطأ أثناء فحص ملف النسخة الاحتياطية:\n{validationException.Message}",
+                    $"حدث خطأ أثناء فحص ملف النسخة الاحتياطية:\n{validationException.Message}",
                     "خطأ في فحص النسخة الاحتياطية",
                     WpfMessageBoxButton.OK,
                     WpfMessageBoxImage.Error);
@@ -959,7 +959,7 @@ namespace CustomerIssuesManager
             if (restorePreview == null || validationResult == null || !validationResult.IsValid)
             {
                 WpfMessageBox.Show(
-                    validationResult?.ErrorMessage ?? "الملف المختار مش ملف قاعدة بيانات SQLite سليم ولا يمكن استعادته.",
+                    validationResult?.ErrorMessage ?? "الملف المختار ليس ملف قاعدة بيانات SQLite سليماً ولا يمكن استعادته.",
                     "ملف نسخة احتياطية غير صالح",
                     WpfMessageBoxButton.OK,
                     WpfMessageBoxImage.Error);
@@ -2000,17 +2000,17 @@ namespace CustomerIssuesManager
 
                 if (!TryParseStrictInt(BackupCountTextBox.Text, out int backupCount) || backupCount < 1 || backupCount > 100)
                 {
-                    validationErrors.Add("• الحد الأقصى للنسخ السريعة لازم يكون رقم صحيح بين 1 و 100.");
+                    validationErrors.Add("• يجب أن يكون الحد الأقصى للنسخ السريعة عدداً صحيحاً بين 1 و 100.");
                 }
 
                 if (!TryParseStrictInt(BackupRetentionTextBox.Text, out int backupRetention) || backupRetention < 1 || backupRetention > 365)
                 {
-                    validationErrors.Add("• فترة الاحتفاظ اليومي بالنسخ الاحتياطية لازم تكون رقم صحيح بين 1 و 365 يوم.");
+                    validationErrors.Add("• يجب أن تكون فترة الاحتفاظ اليومي بالنسخ الاحتياطية عدداً صحيحاً بين 1 و 365 يوماً.");
                 }
 
                 if (!TryParseStrictInt(WeeklyBackupRetentionTextBox.Text, out int weeklyRetentionWeeks) || weeklyRetentionWeeks < 0 || weeklyRetentionWeeks > 104)
                 {
-                    validationErrors.Add("• فترة الاحتفاظ الأسبوعي لازم تكون رقم صحيح بين 0 و 104 أسبوع.");
+                    validationErrors.Add("• يجب أن تكون فترة الاحتفاظ الأسبوعي عدداً صحيحاً بين 0 و 104 أسابيع.");
                 }
 
                 if (validationErrors.Count > 0)

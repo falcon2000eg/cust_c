@@ -553,11 +553,11 @@ namespace CustomerIssuesManager.Core.Services
 
                     var creator = await context.Employees.FindAsync(creatorId);
                     if (creator == null)
-                        throw new ArgumentException($"Employee with ID {creatorId} not found", nameof(creatorId));
+                        throw new ArgumentException($"لم يتم العثور على الموظف رقم {creatorId}.", nameof(creatorId));
 
                     var category = await context.IssueCategories.FindAsync(newCase.CategoryId);
                     if (category == null)
-                        throw new ArgumentException($"Category with ID {newCase.CategoryId} not found", nameof(newCase));
+                        throw new ArgumentException($"لم يتم العثور على التصنيف رقم {newCase.CategoryId}.", nameof(newCase));
                     if (!category.IsActive)
                         throw new InvalidOperationException("تصنيف الشكوى المحدد غير نشط حالياً. يرجى اختيار تصنيف نشط.");
 
@@ -586,7 +586,7 @@ namespace CustomerIssuesManager.Core.Services
                     {
                         responsibleEmployee = await context.Employees.FindAsync(newCase.ResponsibleEmployeeId.Value);
                         if (responsibleEmployee == null)
-                            throw new ArgumentException($"Employee with ID {newCase.ResponsibleEmployeeId.Value} not found", nameof(newCase));
+                            throw new ArgumentException($"لم يتم العثور على الموظف رقم {newCase.ResponsibleEmployeeId.Value}.", nameof(newCase));
                         if (!responsibleEmployee.IsActive)
                             throw new InvalidOperationException("الموظف المسؤول المحدد غير نشط حالياً. يرجى اختيار موظف نشط.");
                     }
@@ -688,7 +688,7 @@ namespace CustomerIssuesManager.Core.Services
                             Case = newCase,
                             CaseId = newCase.Id,
                             ActionType = "إنشاء",
-                            ActionDescription = $"تم إنشاء مشكلة جديدة رقم {newCase.CaseNumber} للعميل: {newCase.CustomerName}",
+                            ActionDescription = $"تم إنشاء شكوى جديدة رقم {newCase.CaseNumber} للعميل: {newCase.CustomerName}",
                             PerformedById = creatorId,
                             PerformedBy = creator,
                             PerformedByName = creator.Name,
@@ -747,7 +747,7 @@ namespace CustomerIssuesManager.Core.Services
                     }
                 }
 
-                throw new InvalidOperationException("تعذر حفظ المشكلة وتوليد رقم شكوى فريد بعد عدة محاولات.");
+                throw new InvalidOperationException("تعذر حفظ الشكوى وتوليد رقم شكوى فريد بعد عدة محاولات.");
             }
             finally
             {
@@ -790,7 +790,7 @@ namespace CustomerIssuesManager.Core.Services
                     .AsNoTracking()
                     .Include(c => c.ResponsibleEmployee)
                     .FirstOrDefaultAsync(c => c.Id == caseToUpdate.Id)
-                    ?? throw new ArgumentException($"Case with ID {caseToUpdate.Id} not found", nameof(caseToUpdate));
+                    ?? throw new ArgumentException($"لم يتم العثور على الشكوى رقم {caseToUpdate.Id}.", nameof(caseToUpdate));
 
                 var receivedDateCheck = CaseDateValidator.ValidateNotFutureDate(
                     caseToUpdate.ReceivedDate,
@@ -811,7 +811,7 @@ namespace CustomerIssuesManager.Core.Services
                 }
 
                 modifier = await context.Employees.FindAsync(modifierId)
-                    ?? throw new ArgumentException($"Employee with ID {modifierId} not found", nameof(modifierId));
+                    ?? throw new ArgumentException($"لم يتم العثور على الموظف رقم {modifierId}.", nameof(modifierId));
 
                 if (string.IsNullOrWhiteSpace(caseToUpdate.CustomerName))
                 {
@@ -833,7 +833,7 @@ namespace CustomerIssuesManager.Core.Services
                 }
 
                 var category = await context.IssueCategories.FindAsync(caseToUpdate.CategoryId)
-                    ?? throw new ArgumentException($"Category with ID {caseToUpdate.CategoryId} not found", nameof(caseToUpdate));
+                    ?? throw new ArgumentException($"لم يتم العثور على التصنيف رقم {caseToUpdate.CategoryId}.", nameof(caseToUpdate));
                 if (caseToUpdate.CategoryId != originalCase.CategoryId && !category.IsActive)
                 {
                     throw new InvalidOperationException("تصنيف الشكوى المحدد غير نشط حالياً. يرجى اختيار تصنيف نشط.");
@@ -891,7 +891,7 @@ namespace CustomerIssuesManager.Core.Services
                 {
                     newResponsibleEmployee = await context.Employees.FindAsync(caseToUpdate.ResponsibleEmployeeId.Value);
                     if (newResponsibleEmployee == null)
-                        throw new ArgumentException($"Employee with ID {caseToUpdate.ResponsibleEmployeeId.Value} not found", nameof(caseToUpdate));
+                        throw new ArgumentException($"لم يتم العثور على الموظف رقم {caseToUpdate.ResponsibleEmployeeId.Value}.", nameof(caseToUpdate));
 
                     bool isChangedResponsible = caseToUpdate.ResponsibleEmployeeId != originalCase.ResponsibleEmployeeId;
                     if (isChangedResponsible && !newResponsibleEmployee.IsActive)
@@ -910,7 +910,7 @@ namespace CustomerIssuesManager.Core.Services
                         existing.RowVersion);
                 }
 
-                normalizedTitle = NormalizeOptionalTextWithMaxLength(caseToUpdate.Title, MaxCaseTitleLength, "عنوان القضية");
+                normalizedTitle = NormalizeOptionalTextWithMaxLength(caseToUpdate.Title, MaxCaseTitleLength, "موضوع الشكوى");
                 var originalPriority = CasePriorities.Normalize(originalCase.Priority);
                 normalizedNewPriority = CasePriorities.Normalize(caseToUpdate.Priority);
                 now = _timeProvider.GetLocalNow().DateTime;
@@ -1024,7 +1024,7 @@ namespace CustomerIssuesManager.Core.Services
                     Case = existing,
                     CaseId = existing.Id,
                     ActionType = "تعديل",
-                    ActionDescription = $"تم تعديل المشكلة الخاصة بالعميل: {existing.CustomerName}",
+                    ActionDescription = $"تم تعديل الشكوى الخاصة بالعميل: {existing.CustomerName}",
                     PerformedById = modifierId,
                     PerformedBy = modifier,
                     PerformedByName = modifier.Name,
@@ -1041,7 +1041,7 @@ namespace CustomerIssuesManager.Core.Services
                         Case = existing,
                         CaseId = existing.Id,
                         ActionType = "تغيير الأولوية",
-                        ActionDescription = $"تم تغيير أولوية المشكلة من '{originalPriority}' إلى '{normalizedNewPriority}'",
+                        ActionDescription = $"تم تغيير أولوية الشكوى من '{originalPriority}' إلى '{normalizedNewPriority}'",
                         PerformedById = modifierId,
                         PerformedBy = modifier,
                         PerformedByName = modifier.Name,
@@ -1163,11 +1163,11 @@ namespace CustomerIssuesManager.Core.Services
                 var caseToDelete = await context.Cases
                     .FirstOrDefaultAsync(c => c.Id == caseId);
                 if (caseToDelete == null)
-                    throw new ArgumentException($"Case with ID {caseId} not found", nameof(caseId));
+                    throw new ArgumentException($"لم يتم العثور على الشكوى رقم {caseId}.", nameof(caseId));
 
                 var deleter = await context.Employees.FindAsync(deleterId);
                 if (deleter == null)
-                    throw new ArgumentException($"Employee with ID {deleterId} not found", nameof(deleterId));
+                    throw new ArgumentException($"لم يتم العثور على الموظف رقم {deleterId}.", nameof(deleterId));
 
                 var oldValues = SerializeCaseAuditSnapshot(caseToDelete);
                 var now = _timeProvider.GetLocalNow().DateTime;
@@ -1182,7 +1182,7 @@ namespace CustomerIssuesManager.Core.Services
                 {
                     CaseId = caseToDelete.Id,
                     ActionType = "نقل إلى سلة المحذوفات",
-                    ActionDescription = $"تم نقل المشكلة رقم {CaseNumberHelper.GetDisplayNumber(caseToDelete)} للعميل '{caseToDelete.CustomerName}' إلى سلة المحذوفات",
+                    ActionDescription = $"تم نقل الشكوى رقم {CaseNumberHelper.GetDisplayNumber(caseToDelete)} للعميل '{caseToDelete.CustomerName}' إلى سلة المحذوفات",
                     PerformedById = deleterId,
                     PerformedBy = deleter,
                     PerformedByName = deleter.Name,
@@ -1249,7 +1249,7 @@ namespace CustomerIssuesManager.Core.Services
                     .AnyAsync(c => c.Id == attachment.CaseId);
                 if (!targetCaseExists)
                 {
-                    throw new ArgumentException($"القضية رقم {attachment.CaseId} غير موجودة أو موجودة حالياً في سلة المحذوفات.", nameof(attachment));
+                    throw new ArgumentException($"الشكوى رقم {attachment.CaseId} غير موجودة أو موجودة حالياً في سلة المحذوفات.", nameof(attachment));
                 }
 
                 attachment.Case = null;
@@ -1280,7 +1280,7 @@ namespace CustomerIssuesManager.Core.Services
                     {
                         CaseId = attachment.CaseId,
                         ActionType = "إضافة مرفق",
-                        ActionDescription = $"تمت إضافة المرفق '{attachment.FileName}' ({(isManagedCopy ? "نسخ لمجلد القضية" : "ربط بالملف الأصلي")})",
+                        ActionDescription = $"تمت إضافة المرفق '{attachment.FileName}' ({(isManagedCopy ? "نسخ لمجلد الشكوى" : "ربط بالملف الأصلي")})",
                         PerformedById = resolvedActor.Id,
                         PerformedBy = null!,
                         PerformedByName = resolvedActor.Name,
@@ -1329,7 +1329,7 @@ namespace CustomerIssuesManager.Core.Services
                 throw new ArgumentException("رقم المرفق غير صالح.", nameof(attachmentId));
 
             if (targetCaseId <= 0)
-                throw new ArgumentException("رقم القضية المستهدفة غير صالح.", nameof(targetCaseId));
+                throw new ArgumentException("رقم الشكوى المستهدفة غير صالح.", nameof(targetCaseId));
 
             await using var lease = await AcquireContextAsync();
             var context = lease.Context;
@@ -1341,7 +1341,7 @@ namespace CustomerIssuesManager.Core.Services
 
             int sourceCaseId = attachment.CaseId;
             if (sourceCaseId == targetCaseId)
-                throw new InvalidOperationException("لا يمكن نقل المرفق إلى نفس القضية الحالية.");
+                throw new InvalidOperationException("لا يمكن نقل المرفق إلى نفس الشكوى الحالية.");
 
             var sourceCase = await context.Cases
                 .AsNoTracking()
@@ -1351,7 +1351,7 @@ namespace CustomerIssuesManager.Core.Services
                 .AsNoTracking()
                 .FirstOrDefaultAsync(c => c.Id == targetCaseId);
             if (targetCase == null)
-                throw new ArgumentException($"القضية المستهدفة رقم {targetCaseId} غير موجودة.", nameof(targetCaseId));
+                throw new ArgumentException($"الشكوى المستهدفة رقم {targetCaseId} غير موجودة.", nameof(targetCaseId));
 
             var modifier = await context.Employees.FindAsync(modifierId);
             if (modifier == null)
@@ -1368,7 +1368,7 @@ namespace CustomerIssuesManager.Core.Services
             if (isManagedFile && (string.IsNullOrWhiteSpace(resolvedOriginalPhysicalPath) || !File.Exists(resolvedOriginalPhysicalPath)))
             {
                 throw new FileNotFoundException(
-                    $"تعذر نقل المرفق '{originalFileName}' لأن الملف الأصلي غير موجود حالياً داخل مجلد مرفقات القضية.",
+                    $"تعذر نقل المرفق '{originalFileName}' لأن الملف الأصلي غير موجود حالياً داخل مجلد مرفقات الشكوى.",
                     resolvedOriginalPhysicalPath);
             }
 
@@ -1397,10 +1397,10 @@ namespace CustomerIssuesManager.Core.Services
                 var now = _timeProvider.GetLocalNow().DateTime;
                 string sourceCustomerName = !string.IsNullOrWhiteSpace(sourceCase?.CustomerName)
                     ? sourceCase.CustomerName
-                    : $"قضية #{sourceCaseId}";
+                    : $"شكوى #{sourceCaseId}";
                 string targetCustomerName = !string.IsNullOrWhiteSpace(targetCase.CustomerName)
                     ? targetCase.CustomerName
-                    : $"قضية #{targetCaseId}";
+                    : $"شكوى #{targetCaseId}";
 
                 // Serialize flat anonymous DTOs only (never EF entities with navigation properties)
                 string oldValuesJson = JsonSerializer.Serialize(new
@@ -1425,7 +1425,7 @@ namespace CustomerIssuesManager.Core.Services
                 {
                     CaseId = sourceCaseId,
                     ActionType = "نقل مرفق",
-                    ActionDescription = $"تم نقل المرفق '{originalFileName}' إلى القضية رقم {targetCaseId} ({targetCustomerName})",
+                    ActionDescription = $"تم نقل المرفق '{originalFileName}' إلى الشكوى رقم {targetCaseId} ({targetCustomerName})",
                     PerformedById = modifierId,
                     PerformedBy = modifier,
                     PerformedByName = modifier.Name,
@@ -1438,7 +1438,7 @@ namespace CustomerIssuesManager.Core.Services
                 {
                     CaseId = targetCaseId,
                     ActionType = "نقل مرفق",
-                    ActionDescription = $"تم نقل المرفق '{finalFileName}' من القضية رقم {sourceCaseId} ({sourceCustomerName})",
+                    ActionDescription = $"تم نقل المرفق '{finalFileName}' من الشكوى رقم {sourceCaseId} ({sourceCustomerName})",
                     PerformedById = modifierId,
                     PerformedBy = modifier,
                     PerformedByName = modifier.Name,
@@ -2017,7 +2017,7 @@ namespace CustomerIssuesManager.Core.Services
                         if (activeLinkedCount == 0 && deletedLinkedCount > 0)
                         {
                             throw new InvalidOperationException(
-                                $"لا يمكن حذف التصنيف '{existing.CategoryName}' لأنه مرتبط بـ {deletedLinkedCount} مشكلة موجودة حالياً في سلة المحذوفات. يُنصح بتعطيله (أرشفته) أو تفريغ سلة المحذوفات أولاً.");
+                                $"لا يمكن حذف التصنيف '{existing.CategoryName}' لأنه مرتبط بـ {deletedLinkedCount} شكوى موجودة حالياً في سلة المحذوفات. يُنصح بتعطيله (أرشفته) أو تفريغ سلة المحذوفات أولاً.");
                         }
 
                         var recycleNote = deletedLinkedCount > 0
@@ -2025,7 +2025,7 @@ namespace CustomerIssuesManager.Core.Services
                             : string.Empty;
 
                         throw new InvalidOperationException(
-                            $"لا يمكن حذف التصنيف '{existing.CategoryName}' لأنه مرتبط بـ {totalLinkedCount} مشكلة حالياً{recycleNote}. يُنصح بتعطيله (أرشفته) بدلاً من الحذف للحفاظ على المشاكل القديمة.");
+                            $"لا يمكن حذف التصنيف '{existing.CategoryName}' لأنه مرتبط بـ {totalLinkedCount} شكوى حالياً{recycleNote}. يُنصح بتعطيله (أرشفته) بدلاً من الحذف للحفاظ على الشكاوى القديمة.");
                     }
 
                     if (existing.IsActive)
@@ -3434,7 +3434,7 @@ namespace CustomerIssuesManager.Core.Services
                 var resolvedSource = fileManager.ResolveAttachmentPath(currentStoredPath);
                 if (string.IsNullOrWhiteSpace(resolvedSource) || !File.Exists(resolvedSource))
                 {
-                    result.MissingOrFailedFiles.Add($"قضية #{attachment.CaseId} — {label}: الملف الأصلي غير موجود على الجهاز ({currentStoredPath})");
+                    result.MissingOrFailedFiles.Add($"شكوى #{attachment.CaseId} — {label}: الملف الأصلي غير موجود على الجهاز ({currentStoredPath})");
                     continue;
                 }
 

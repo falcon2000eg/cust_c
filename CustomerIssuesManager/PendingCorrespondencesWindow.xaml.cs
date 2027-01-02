@@ -348,7 +348,7 @@ public partial class PendingCorrespondencesWindow : Window
             if (targetCorrespondence == null)
             {
                 WpfMessageBox.Show(
-                    "المراسلة دي مش موجودة حالياً في قاعدة البيانات، ممكن تكون اتحذفت.",
+                    "هذه المراسلة غير موجودة حالياً في قاعدة البيانات، وقد تكون قد حُذفت.",
                     "المراسلة غير موجودة",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);

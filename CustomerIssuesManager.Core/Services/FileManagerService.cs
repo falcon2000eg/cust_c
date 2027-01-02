@@ -769,7 +769,7 @@ namespace CustomerIssuesManager.Core.Services
             }
 
             return OperationResult.Warning(
-                "الملف مش موجود في المسار المحفوظ. ممكن يكون اتمسح أو اتنقل أو كان على فلاشة/قرص خارجي مش متوصل دلوقتي.",
+                "الملف غير موجود في المسار المحفوظ. قد يكون قد حُذف أو نُقل أو كان محفوظاً على وسيط تخزين خارجي غير متصل حالياً.",
                 "الملف غير موجود");
         }
 
@@ -1195,7 +1195,7 @@ namespace CustomerIssuesManager.Core.Services
                 throw new ArgumentException("مسار الملف المطلوب نقله غير صالح.", nameof(sourcePath));
 
             if (targetCaseId <= 0)
-                throw new ArgumentOutOfRangeException(nameof(targetCaseId), "رقم القضية المستهدفة غير صالح.");
+                throw new ArgumentOutOfRangeException(nameof(targetCaseId), "رقم الشكوى المستهدفة غير صالح.");
 
             string normalizedSource = ResolveAttachmentPath(sourcePath);
             if (string.IsNullOrWhiteSpace(normalizedSource) || !File.Exists(normalizedSource))

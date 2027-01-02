@@ -439,6 +439,8 @@ public static class CaseFilterHelper
             case "رقم العداد":
                 return SearchNormalizationHelper.MatchesMeterNumberPreNormalized(meterNumber, normSearch, ctx.NormalizedMeterToken);
             case "التصنيف":
+            case "تصنيف الشكوى":
+            case "تصنيف المشكلة":
                 return ArabicTextNormalizer.ContainsPreNormalized(categoryName, normSearch);
             case "حالة الشكوى":
             case "حالة المشكلة":

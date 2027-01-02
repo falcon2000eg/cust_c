@@ -67,7 +67,7 @@ public sealed class PrintServiceTests : IDisposable
             Assert.Equal(new Thickness(PrintService.DefaultPageMargin), doc.PagePadding);
 
             var allText = ExtractPlainText(doc);
-            Assert.Contains("تقرير تفصيلي لحالة عميل", allText);
+            Assert.Contains("تقرير تفصيلي لشكوى عميل", allText);
             Assert.Contains("أحمد محمود علي", allText);
             Assert.Contains("01/09/15/15/01/01/00", allText);
             Assert.Contains("2026/001", allText);
@@ -437,7 +437,7 @@ public sealed class PrintServiceTests : IDisposable
             Assert.Contains("2026", allText);
             Assert.Contains("2025", allText);
 
-            Assert.Contains("توزيع عمر الحالات النشطة", allText);
+            Assert.Contains("توزيع عمر الشكاوى النشطة", allText);
 
             var tables = doc.Blocks.OfType<Table>().ToList();
             Assert.Equal(5, tables.Count);

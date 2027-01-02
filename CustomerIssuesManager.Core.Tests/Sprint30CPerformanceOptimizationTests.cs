@@ -575,7 +575,7 @@ public sealed class Sprint30CPerformanceOptimizationTests : IDisposable
             var validator = new OpenXmlValidator(FileFormatVersions.Office2019);
             Assert.Empty(validator.Validate(doc));
             var sheet = Assert.Single(doc.WorkbookPart!.Workbook.Sheets!.Elements<DocumentFormat.OpenXml.Spreadsheet.Sheet>());
-            Assert.Equal("الحالات", sheet.Name!.Value);
+            Assert.Equal("الشكاوى", sheet.Name!.Value);
         }
 
         var stdCompactPath = Path.Combine(_tempRoot, "streamed_std_compact.xlsx");
@@ -586,9 +586,9 @@ public sealed class Sprint30CPerformanceOptimizationTests : IDisposable
                 cases.Take(20).ToList(),
                 new[]
                 {
-                    "رقم الشكوى", "اسم العميل", "رقم المشترك", "تصنيف المشكلة", "حالة المشكلة", "الأولوية",
+                    "رقم الشكوى", "اسم العميل", "رقم المشترك", "تصنيف الشكوى", "حالة الشكوى", "الأولوية",
                     "تاريخ الإضافة", "آخر تعديل", "أنشئ بواسطة", "عدل بواسطة", "الموظف المسؤول", "رقم الهاتف",
-                    "تاريخ الاستلام", "تاريخ الحل", "عنوان القضية", "العنوان", "وصف المشكلة", "الإجراءات المتخذة",
+                    "تاريخ الاستلام", "تاريخ الحل", "موضوع الشكوى", "عنوان السكن", "وصف الشكوى", "الإجراءات المتخذة",
                     "آخر قراءة عداد", "تاريخ آخر قراءة", "مبلغ المديونية"
                 },
                 progress: null,
@@ -597,10 +597,10 @@ public sealed class Sprint30CPerformanceOptimizationTests : IDisposable
 
         using (var wb = new XLWorkbook(stdCompactPath))
         {
-            var sheet = wb.Worksheet("الحالات");
+            var sheet = wb.Worksheet("الشكاوى");
             Assert.True(sheet.RightToLeft);
             Assert.Equal(21, sheet.LastRowUsed()!.RowNumber());
-            Assert.Equal("2026-06-10", sheet.Cell(2, 7).GetString());
+            Assert.Equal("2026/06/10", sheet.Cell(2, 7).GetString());
             for (int r = 2; r <= 7; r++)
             {
                 Assert.True(sheet.Cell(r, 2).Style.IncludeQuotePrefix);

@@ -31,7 +31,7 @@ namespace CustomerIssuesManager
             _generatedAt = DateTime.Now;
             _reportTitle = string.IsNullOrWhiteSpace(caseToPrint.CustomerName)
                 ? $"تقرير شكوى رقم {caseToPrint.Id}"
-                : $"تقرير حالة العميل: {caseToPrint.CustomerName}";
+                : $"تقرير شكوى العميل: {caseToPrint.CustomerName}";
 
             PreviewSubtitleTextBlock.Text = _reportTitle;
             LoadPrintPreview();

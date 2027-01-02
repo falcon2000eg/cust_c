@@ -179,11 +179,11 @@ public class RecycleBinService : IRecycleBinService
             var deletedCase = await context.Cases
                 .IgnoreQueryFilters()
                 .FirstOrDefaultAsync(c => c.Id == caseId)
-                ?? throw new KeyNotFoundException($"المشكلة رقم {caseId} غير موجودة.");
+                ?? throw new KeyNotFoundException($"الشكوى رقم {caseId} غير موجودة.");
 
             if (!deletedCase.IsDeleted)
             {
-                throw new InvalidOperationException("هذه المشكلة ليست محذوفة ولا تحتاج إلى استرجاع.");
+                throw new InvalidOperationException("هذه الشكوى ليست محذوفة ولا تحتاج إلى استرجاع.");
             }
 
             var now = _timeProvider.GetLocalNow().DateTime;
@@ -205,7 +205,7 @@ public class RecycleBinService : IRecycleBinService
                 {
                     CaseId = deletedCase.Id,
                     ActionType = "استرجاع من سلة المحذوفات",
-                    ActionDescription = $"تم استرجاع المشكلة رقم {CaseNumberHelper.GetDisplayNumber(deletedCase)} للعميل '{deletedCase.CustomerName}' من سلة المحذوفات بواسطة {resolvedActor.Name}",
+                    ActionDescription = $"تم استرجاع الشكوى رقم {CaseNumberHelper.GetDisplayNumber(deletedCase)} للعميل '{deletedCase.CustomerName}' من سلة المحذوفات بواسطة {resolvedActor.Name}",
                     PerformedById = resolvedActor.Id,
                     PerformedBy = null!,
                     PerformedByName = resolvedActor.Name,
@@ -371,12 +371,12 @@ public class RecycleBinService : IRecycleBinService
                     .Include(c => c.Attachments)
                     .Include(c => c.Correspondences)
                     .FirstOrDefaultAsync(c => c.Id == caseId)
-                    ?? throw new KeyNotFoundException($"المشكلة رقم {caseId} غير موجودة.");
+                    ?? throw new KeyNotFoundException($"الشكوى رقم {caseId} غير موجودة.");
 
                 if (!caseEntity.IsDeleted)
                 {
                     throw new InvalidOperationException(
-                        "يجب نقل المشكلة إلى سلة المحذوفات أولاً قبل تنفيذ الحذف النهائي.");
+                        "يجب نقل الشكوى إلى سلة المحذوفات أولاً قبل تنفيذ الحذف النهائي.");
                 }
 
                 deletedAttachmentsCount = caseEntity.Attachments.Count;
@@ -412,7 +412,7 @@ public class RecycleBinService : IRecycleBinService
                     {
                         CaseId = null,
                         ActionType = "حذف نهائي",
-                        ActionDescription = $"تم الحذف النهائي للمشكلة رقم {CaseNumberHelper.GetDisplayNumber(caseEntity)} للعميل '{caseEntity.CustomerName}' من سلة المحذوفات بواسطة {resolvedActor.Name}",
+                        ActionDescription = $"تم الحذف النهائي للشكوى رقم {CaseNumberHelper.GetDisplayNumber(caseEntity)} للعميل '{caseEntity.CustomerName}' من سلة المحذوفات بواسطة {resolvedActor.Name}",
                         PerformedById = resolvedActor.Id,
                         PerformedBy = null!,
                         PerformedByName = resolvedActor.Name,
