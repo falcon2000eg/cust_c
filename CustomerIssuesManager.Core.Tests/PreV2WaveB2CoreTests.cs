@@ -1,6 +1,9 @@
 using System.Globalization;
+using System.IO.Compression;
+using System.Text.Json;
 using CustomerIssuesManager.Core.Data;
 using CustomerIssuesManager.Core.Models;
+using CustomerIssuesManager.Core.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -182,5 +185,66 @@ public class PreV2WaveB2CoreTests : IDisposable
         };
         Assert.False(corr.IsExpectedReplyOverdueOn(new DateTime(2027, 1, 10)));
         Assert.True(corr.IsExpectedReplyOverdueOn(new DateTime(2027, 1, 11)));
+    }
+
+    private sealed class SimpleDbContextFactory : IDbContextFactory<AppDbContext>
+    {
+        private readonly DbContextOptions<AppDbContext> _options;
+        public SimpleDbContextFactory(DbContextOptions<AppDbContext> options) => _options = options;
+        public AppDbContext CreateDbContext() => new AppDbContext(_options);
+    }
+
+    [Fact]
+    public async Task AUD014_SupportBundle_RedactsAppPbkdf2HashAndIncludesAllV2TableCounts()
+    {
+        var rawLog = "Error hashing user credential: v1$PBKDF2-SHA256$600000$c2FsdA==$aGFzaA== end";
+        var sanitized = SupportBundleSanitizer.SanitizeLogText(rawLog);
+        Assert.DoesNotContain("PBKDF2-SHA256", sanitized, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("c2FsdA==", sanitized, StringComparison.Ordinal);
+        Assert.Contains("[REDACTED_HASH]", sanitized, StringComparison.Ordinal);
+
+        var options = CreateIsolatedSqliteOptions("aud014.db", out var dbPath);
+        await using (var ctx = new AppDbContext(options))
+        {
+            await ctx.Database.MigrateAsync();
+        }
+
+        var factory = new SimpleDbContextFactory(options);
+        var session = new CurrentUserSession();
+        session.SetCurrentUser(new Employee { Id = 1, Name = "مدير النظام", PerformanceNumber = "1", Role = EmployeeRoles.Admin, IsActive = true });
+
+        var isolatedApp = Path.Combine(_tempRoot, "aud014_app");
+        var isolatedLocal = Path.Combine(_tempRoot, "aud014_local");
+        Directory.CreateDirectory(isolatedApp);
+        Directory.CreateDirectory(isolatedLocal);
+        using var scope = DatabasePathResolver.UseTestPathOverrides(isolatedApp, isolatedLocal);
+
+        var settingsPath = Path.Combine(isolatedLocal, "CustomerIssuesManager", "settings.json");
+        var settings = new SettingsService(settingsPath, session);
+        settings.SetDatabasePath(dbPath);
+        var fileManager = new FileManagerService(settings, session);
+        var health = new AttachmentsHealthService(factory, fileManager, session);
+        var bundleService = new SupportBundleService(factory, settings, fileManager, health, session);
+
+        var zipPath = Path.Combine(_tempRoot, "support_aud014.zip");
+        var result = await bundleService.CreateSupportBundleAsync(zipPath, appVersion: "");
+        Assert.True(File.Exists(result.ZipFilePath));
+
+        using var archive = ZipFile.OpenRead(result.ZipFilePath);
+        var diagEntry = archive.GetEntry("diagnostics-summary.json");
+        Assert.NotNull(diagEntry);
+        using var reader = new StreamReader(diagEntry!.Open());
+        using var doc = JsonDocument.Parse(await reader.ReadToEndAsync());
+        Assert.Equal("2.0.0", doc.RootElement.GetProperty("appVersion").GetString());
+        var counts = doc.RootElement.GetProperty("tableRowCounts");
+        Assert.True(counts.TryGetProperty("caseActions", out _));
+        Assert.True(counts.TryGetProperty("businessActivities", out _));
+        Assert.True(counts.TryGetProperty("meterCodes", out _));
+        Assert.True(counts.TryGetProperty("meterFaultTypes", out _));
+        Assert.True(counts.TryGetProperty("tamperingTypes", out _));
+        Assert.True(counts.TryGetProperty("caseMeterFaults", out _));
+        Assert.True(counts.TryGetProperty("caseMeterReadingErrors", out _));
+        Assert.True(counts.TryGetProperty("caseMeterTamperings", out _));
+        Assert.True(counts.TryGetProperty("caseSubscriberTransfers", out _));
     }
 }
