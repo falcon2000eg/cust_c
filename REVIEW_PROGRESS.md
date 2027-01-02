@@ -3,7 +3,7 @@
 - **Branch:** `stabilize/pre-v2.0-review` (from clean `main` at `f8d9a23`, post-Sprint 39 merge `42856ae`)
 - **Current Pass:** Pass A — Strict Read-Only Inventory & Deep Code Audit (`0` code/XAML/schema/package edits)
 - **Allowed Modified Files in Pass A:** `REVIEW_PROGRESS.md`, `docs/PRE_V2_INVENTORY.md`, `docs/PRE_V2_AUDIT_REPORT.md`
-- **Resume Checkpoint:** **Sub-Pass A2-b Completed (174 / 365 files deep-audited — 100% of `CustomerIssuesManager.Core`; `AUD-001`–`AUD-025` logged in `docs/PRE_V2_AUDIT_REPORT.md`).** Next step on resume: **Sub-Pass A3** (deep file-by-file audit of `CustomerIssuesManager` WPF project, 138 files, appending WPF `AUD-xxx` entries directly into `docs/PRE_V2_AUDIT_REPORT.md`).
+- **Resume Checkpoint:** **Sub-Pass A3-a Completed (238 / 365 files deep-audited — 100% of `CustomerIssuesManager.Core` + 64 / 138 `CustomerIssuesManager` WPF shell/ViewModels/services/controls/styles/converters/helpers; `AUD-001`–`AUD-031` logged in `docs/PRE_V2_AUDIT_REPORT.md`).** Next step on resume: **Sub-Pass A3-b** (deep file-by-file audit of the remaining 74 `CustomerIssuesManager` secondary Windows & Dialogs, appending WPF `AUD-xxx` entries directly into `docs/PRE_V2_AUDIT_REPORT.md`).
 
 ---
 
@@ -20,7 +20,8 @@
   - Verified 100% WPF-free `.csproj`, valid Cairo TrueType fonts (`00 01 00 00`) + SIL OFL 1.1 license, all 17 `AppDbContext` entities & global query filters (zero soft-delete leakage across all 8 complaint-scoped entities), zero `ExecuteUpdate`/`ExecuteDelete` calls bypassing `SaveChanges`, 22/22 `.Designer.cs` migration ID parity, exact `BuildModel` parity between `#22 Designer` and `AppDbContextModelSnapshot.cs`, and SQLite upgrade safety across `#16/#17/#18/#19 → #22`.
   - Normalized `AUD-001` & `AUD-002` to **`Reproduced`** and logged 6 new findings in `docs/PRE_V2_AUDIT_REPORT.md`: **`AUD-003`**–**`AUD-006`** (`Confirmed by code reading`, Medium), **`AUD-007`** (`Potential (Latent)`, Medium), and **`AUD-008`** (`Potential (Latent)`, Low).
 - [x] **Sub-Pass A2-b — Phase 2 Deep File-by-File Audit of `CustomerIssuesManager.Core/Services/` (87 files)** *(Completed 2027-01-02 — `174 / 174` Core files audited; `AUD-009`–`AUD-025` logged and `AUD-001`/`AUD-005`/`AUD-006` expanded in `docs/PRE_V2_AUDIT_REPORT.md`)*
-- [ ] **Sub-Pass A3 — Phase 2 Deep File-by-File Audit of `CustomerIssuesManager` WPF Project (138 files)**
+- [x] **Sub-Pass A3-a — Phase 2 Deep File-by-File Audit of `CustomerIssuesManager` WPF Shell, Lifecycle, ViewModels, Services, Controls, Styles, Converters & Helpers (64 / 138 files)** *(Completed 2027-01-02 — `238 / 365` files audited; `AUD-026`–`AUD-031` logged and `AUD-006`/`AUD-015`/`AUD-019`/`AUD-021`/`AUD-025` expanded in `docs/PRE_V2_AUDIT_REPORT.md`)*
+- [ ] **Sub-Pass A3-b — Phase 2 Deep File-by-File Audit of `CustomerIssuesManager` Secondary Windows & Dialogs (74 / 138 files)**
 - [ ] **Sub-Pass A4 — Audit `CustomerIssuesManager.Core.Tests` (49), `packaging/` (2), `scripts/` (2) + Mandatory Second Pass & Final Report Consolidation**
 - [ ] **Stop Gate — User Review & Approval Before Phase 3 (Batch B Bug Fixes)**
 
@@ -39,7 +40,7 @@
 
 ---
 
-## 3. File-by-File Audit Coverage Register (174 / 365 Deep-Audited; 365 / 365 Inventoried)
+## 3. File-by-File Audit Coverage Register (238 / 365 Deep-Audited; 365 / 365 Inventoried)
 
 ### `CustomerIssuesManager.Core` (174 / 174 Deep-Audited)
 
@@ -220,7 +221,7 @@
 | 173 | `[x]` | `CustomerIssuesManager.Core/Services/WordRtlDocumentBuilder.cs` | 498 | Sprint 39 schema-valid OpenXML RTL builder (`TableBorders` canonical child order `Top,Left,Bottom,Right,InsideH,InsideV`, `BiDi`, `RightToLeftText`, XML char sanitization). |
 | 174 | `[x]` | `CustomerIssuesManager.Core/Services/WordTemplateService.cs` | 749 | Run-coalescing `.docx` template letter generator; non-atomic correspondence/copy/attachment pipeline risks orphaned files & duplicate sequence numbers (`AUD-018`) and lacks v2 placeholders (`AUD-025`). |
 
-### `CustomerIssuesManager` (138 files)
+### `CustomerIssuesManager` (64 / 138 Deep-Audited)
 
 | # | Status | File Path | Lines | Specific Audit Observation |
 | :-: | :---: | :--- | :---: | :--- |
@@ -230,75 +231,75 @@
 | 4 | `[ ]` | `CustomerIssuesManager/AdvancedSearchWindow.xaml.cs` | 357 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 5 | `[ ]` | `CustomerIssuesManager/AllCasesWindow.xaml` | 417 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 6 | `[ ]` | `CustomerIssuesManager/AllCasesWindow.xaml.cs` | 1172 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 7 | `[ ]` | `CustomerIssuesManager/app.manifest` | 26 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 8 | `[ ]` | `CustomerIssuesManager/App.xaml` | 23 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 9 | `[ ]` | `CustomerIssuesManager/App.xaml.cs` | 1585 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 10 | `[ ]` | `CustomerIssuesManager/AppVersionHelper.cs` | 34 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 7 | `[x]` | `CustomerIssuesManager/app.manifest` | 26 | Clean `asInvoker` + `PerMonitorV2` DPI manifest; `assemblyIdentity version="1.3.0.0"` pending Sprint 40 release bump. |
+| 8 | `[x]` | `CustomerIssuesManager/App.xaml` | 23 | Clean merged `Styles/AppTheme.xaml` + 8 global converters; zero missing resource keys. |
+| 9 | `[x]` | `CustomerIssuesManager/App.xaml.cs` | 1585 | Solid DI (`ValidateScopes`/`ValidateOnBuild`) & `R3` restore flow; `SwitchUserAsync`/forced-logout miss `CaseDetailWindow` dirty/force-close, `ShutdownMode` recovery & restore re-entrancy guard (`AUD-027`). |
+| 10 | `[x]` | `CustomerIssuesManager/AppVersionHelper.cs` | 34 | Clean informational/assembly version reader stripping `+commit` suffix; fallback string `"1.0.1"` is minor cosmetic only. |
 | 11 | `[ ]` | `CustomerIssuesManager/ArabicConfirmDialog.xaml` | 101 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 12 | `[ ]` | `CustomerIssuesManager/ArabicConfirmDialog.xaml.cs` | 258 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 13 | `[ ]` | `CustomerIssuesManager/AssemblyInfo.cs` | 10 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 14 | `[ ]` | `CustomerIssuesManager/Assets/app.ico` | Binary (18029 B) | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 13 | `[x]` | `CustomerIssuesManager/AssemblyInfo.cs` | 10 | Standard WPF `ThemeInfo` assembly attribute; zero defects. |
+| 14 | `[x]` | `CustomerIssuesManager/Assets/app.ico` | Binary (18029 B) | Valid ICO binary (`00 00 01 00`, 4 images, 18,029 B) wired as `<ApplicationIcon>` in `.csproj`. |
 | 15 | `[ ]` | `CustomerIssuesManager/AttachmentCopyProgressDialog.xaml` | 95 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 16 | `[ ]` | `CustomerIssuesManager/AttachmentCopyProgressDialog.xaml.cs` | 159 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 17 | `[ ]` | `CustomerIssuesManager/AttachmentDetailsWindow.xaml` | 146 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 18 | `[ ]` | `CustomerIssuesManager/AttachmentDetailsWindow.xaml.cs` | 317 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 19 | `[ ]` | `CustomerIssuesManager/AttachmentModeDialog.xaml` | 125 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 20 | `[ ]` | `CustomerIssuesManager/AttachmentModeDialog.xaml.cs` | 135 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 21 | `[ ]` | `CustomerIssuesManager/AttachmentQuickActionHelper.cs` | 536 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 22 | `[ ]` | `CustomerIssuesManager/AttachmentZipBackupHelper.cs` | 219 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 21 | `[x]` | `CustomerIssuesManager/AttachmentQuickActionHelper.cs` | 536 | Solid batch copy/rollback & large-image guard; user-facing missing-file alerts use colloquial Egyptian Arabic (`AUD-006`). |
+| 22 | `[x]` | `CustomerIssuesManager/AttachmentZipBackupHelper.cs` | 219 | Clean case-attachments ZIP helper with `BusyScope` & missing-file summary; minor raw `"⚠"` glyph in dialog text (Phase 5 hygiene). |
 | 23 | `[ ]` | `CustomerIssuesManager/AuditLogDetailsDialog.xaml` | 218 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 24 | `[ ]` | `CustomerIssuesManager/AuditLogDetailsDialog.xaml.cs` | 170 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 25 | `[ ]` | `CustomerIssuesManager/AuditLogWindow.xaml` | 246 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 26 | `[ ]` | `CustomerIssuesManager/AuditLogWindow.xaml.cs` | 418 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 27 | `[ ]` | `CustomerIssuesManager/BackupProgressDialog.xaml` | 89 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 28 | `[ ]` | `CustomerIssuesManager/BackupProgressDialog.xaml.cs` | 158 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 29 | `[ ]` | `CustomerIssuesManager/BusyScope.cs` | 106 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 29 | `[x]` | `CustomerIssuesManager/BusyScope.cs` | 106 | Clean ref-counted nestable wait-cursor & control-disable scope restoring original `IsEnabled` states on `Dispose`; zero defects. |
 | 30 | `[ ]` | `CustomerIssuesManager/CaseDetailWindow.xaml` | 822 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 31 | `[ ]` | `CustomerIssuesManager/CaseDetailWindow.xaml.cs` | 3462 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 32 | `[ ]` | `CustomerIssuesManager/CategoryPickerOption.cs` | 88 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 32 | `[x]` | `CustomerIssuesManager/CategoryPickerOption.cs` | 88 | Clean active-only picker preserving deactivated legacy categories as `"{Name} (غير نشط)"`; zero defects. |
 | 33 | `[ ]` | `CustomerIssuesManager/ChangePasswordDialog.xaml` | 119 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 34 | `[ ]` | `CustomerIssuesManager/ChangePasswordDialog.xaml.cs` | 231 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 35 | `[ ]` | `CustomerIssuesManager/Controls/CaseActionsTimelinePanel.xaml` | 272 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 36 | `[ ]` | `CustomerIssuesManager/Controls/CaseActionsTimelinePanel.xaml.cs` | 578 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 37 | `[ ]` | `CustomerIssuesManager/Controls/CaseAttachmentsPanel.xaml` | 225 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 38 | `[ ]` | `CustomerIssuesManager/Controls/CaseAttachmentsPanel.xaml.cs` | 206 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 39 | `[ ]` | `CustomerIssuesManager/Controls/CaseAuditLogPanel.xaml` | 69 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 40 | `[ ]` | `CustomerIssuesManager/Controls/CaseAuditLogPanel.xaml.cs` | 107 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 41 | `[ ]` | `CustomerIssuesManager/Controls/CaseCorrespondencesPanel.xaml` | 132 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 42 | `[ ]` | `CustomerIssuesManager/Controls/CaseCorrespondencesPanel.xaml.cs` | 142 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 43 | `[ ]` | `CustomerIssuesManager/Controls/CaseMeterFaultsPanel.xaml` | 362 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 44 | `[ ]` | `CustomerIssuesManager/Controls/CaseMeterFaultsPanel.xaml.cs` | 695 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 45 | `[ ]` | `CustomerIssuesManager/Controls/CaseReadingErrorPanel.xaml` | 233 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 46 | `[ ]` | `CustomerIssuesManager/Controls/CaseReadingErrorPanel.xaml.cs` | 436 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 47 | `[ ]` | `CustomerIssuesManager/Controls/CaseSubscriberTransferPanel.xaml` | 296 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 48 | `[ ]` | `CustomerIssuesManager/Controls/CaseSubscriberTransferPanel.xaml.cs` | 445 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 49 | `[ ]` | `CustomerIssuesManager/Controls/CaseTamperingPanel.xaml` | 160 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 50 | `[ ]` | `CustomerIssuesManager/Controls/CaseTamperingPanel.xaml.cs` | 413 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 51 | `[ ]` | `CustomerIssuesManager/Controls/CaseTechnicalDetailsPanel.xaml` | 46 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 52 | `[ ]` | `CustomerIssuesManager/Controls/CaseTechnicalDetailsPanel.xaml.cs` | 158 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 53 | `[ ]` | `CustomerIssuesManager/Controls/LookupListEditorControl.xaml` | 240 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 54 | `[ ]` | `CustomerIssuesManager/Controls/LookupListEditorControl.xaml.cs` | 465 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 55 | `[ ]` | `CustomerIssuesManager/Controls/RelatedCasesPanel.xaml` | 127 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 56 | `[ ]` | `CustomerIssuesManager/Controls/RelatedCasesPanel.xaml.cs` | 126 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 57 | `[ ]` | `CustomerIssuesManager/Converters/CaseMonthGroupConverter.cs` | 19 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 58 | `[ ]` | `CustomerIssuesManager/Converters/CaseMonthGroupHeaderConverter.cs` | 19 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 59 | `[ ]` | `CustomerIssuesManager/Converters/CaseSlaBadgeConverter.cs` | 106 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 60 | `[ ]` | `CustomerIssuesManager/Converters/ColorCodeToBrushConverter.cs` | 114 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 61 | `[ ]` | `CustomerIssuesManager/Converters/PriorityToColorConverter.cs` | 49 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 62 | `[ ]` | `CustomerIssuesManager/Converters/SafeDateDisplayConverter.cs` | 31 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 63 | `[ ]` | `CustomerIssuesManager/Converters/StatusToColorConverter.cs` | 61 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 64 | `[ ]` | `CustomerIssuesManager/Converters/SubscriberNumberDisplayConverter.cs` | 20 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 35 | `[x]` | `CustomerIssuesManager/Controls/CaseActionsTimelinePanel.xaml` | 272 | Clean RTL timeline grid + collapsible inline form & legacy `ActionsTaken` banner; semantic red strictly on delete; `ADR-01` compliant. |
+| 36 | `[x]` | `CustomerIssuesManager/Controls/CaseActionsTimelinePanel.xaml.cs` | 578 | `RefreshActionsButton_Click` `async void` lacks `try/catch`, `SaveActionButton_Click` omits `originalStoredValue` (`AUD-016`), and dirty inline form isn't wired to parent navigation guard (`AUD-031`). |
+| 37 | `[x]` | `CustomerIssuesManager/Controls/CaseAttachmentsPanel.xaml` | 225 | Clean RTL attachments grid, drag-drop border, context menu & empty state; semantic red strictly on delete; `ADR-01` compliant. |
+| 38 | `[x]` | `CustomerIssuesManager/Controls/CaseAttachmentsPanel.xaml.cs` | 206 | Clean pure-event UserControl with `CanAcceptFileDrop` guard, `FindParent<DataGridRow>` double-click check, and `StaTestResourceContext`; zero defects. |
+| 39 | `[x]` | `CustomerIssuesManager/Controls/CaseAuditLogPanel.xaml` | 69 | Clean RTL audit log DataGrid with expandable row details & empty state; `ADR-01` compliant. |
+| 40 | `[x]` | `CustomerIssuesManager/Controls/CaseAuditLogPanel.xaml.cs` | 107 | Clean pure-event UserControl with `FindParent<DataGridRow>` double-click guard and `StaTestResourceContext`; zero defects. |
+| 41 | `[x]` | `CustomerIssuesManager/Controls/CaseCorrespondencesPanel.xaml` | 132 | Clean RTL correspondences DataGrid with expandable message/reply details, `SafeDateDisplayConverter`, and semantic red strictly on delete. |
+| 42 | `[x]` | `CustomerIssuesManager/Controls/CaseCorrespondencesPanel.xaml.cs` | 142 | Clean pure-event UserControl with `SelectAndScrollTo`, `FindParent<DataGridRow>` guard, and `StaTestResourceContext`; zero defects. |
+| 43 | `[x]` | `CustomerIssuesManager/Controls/CaseMeterFaultsPanel.xaml` | 362 | Clean v2.0 RTL faults summary banner, collapsible inline form (`DatePickerArabicBehavior`) & DataGrid; semantic red strictly on delete. |
+| 44 | `[x]` | `CustomerIssuesManager/Controls/CaseMeterFaultsPanel.xaml.cs` | 695 | Solid inactive-lookup preservation & `_loadVersion` guard; `RefreshFaultsButton_Click` & `ShowFormAsync` `async void` callers omit `try/catch` (`AUD-031`). |
+| 45 | `[x]` | `CustomerIssuesManager/Controls/CaseReadingErrorPanel.xaml` | 233 | Clean v2.0 live-computed summary cards + 1:0..1 reading-error form (`DatePickerArabicBehavior`, semantic red strictly on delete). |
+| 46 | `[x]` | `CustomerIssuesManager/Controls/CaseReadingErrorPanel.xaml.cs` | 436 | Solid live decimal/duration calculator, `_loadVersion` race guard, dirty tracking & full `try/catch` on save/delete/load; zero defects. |
+| 47 | `[x]` | `CustomerIssuesManager/Controls/CaseSubscriberTransferPanel.xaml` | 296 | Clean v2.0 1:0..1 subscriber-transfer form + chronological transfer history mini-grid (`SafeDateDisplayConverter`, semantic red strictly on delete). |
+| 48 | `[x]` | `CustomerIssuesManager/Controls/CaseSubscriberTransferPanel.xaml.cs` | 445 | Solid dirty tracking, `_loadVersion` stale-history guard, pre-populated subscriber number & full `try/catch` on save/delete/load; zero defects. |
+| 49 | `[x]` | `CustomerIssuesManager/Controls/CaseTamperingPanel.xaml` | 160 | Clean v2.0 1:0..1 tampering form with empty-lookup admin guidance banner and zero financial/fine fields; semantic red strictly on delete. |
+| 50 | `[x]` | `CustomerIssuesManager/Controls/CaseTamperingPanel.xaml.cs` | 413 | Solid parallel lookup+record loading, inactive-lookup preservation, `_loadVersion` guard & full `try/catch`; zero defects. |
+| 51 | `[x]` | `CustomerIssuesManager/Controls/CaseTechnicalDetailsPanel.xaml` | 46 | Clean 4-sub-tab v2.0 technical details container + unsaved-case empty-state overlay; `ADR-01` compliant. |
+| 52 | `[x]` | `CustomerIssuesManager/Controls/CaseTechnicalDetailsPanel.xaml.cs` | 158 | Clean orchestrator aggregating `HasUnsavedChanges`, `LoadForCaseAsync`, `RefreshLookupsAsync`, `TrySavePendingChangesAsync` & `DiscardUnsavedChanges`; zero defects. |
+| 53 | `[x]` | `CustomerIssuesManager/Controls/LookupListEditorControl.xaml` | 240 | Clean reusable admin lookup editor toolbar, inline form, status badges & search bar; `ADR-01` compliant. |
+| 54 | `[x]` | `CustomerIssuesManager/Controls/LookupListEditorControl.xaml.cs` | 465 | Solid Admin RBAC guards, Arabic-normalized search, non-destructive toggle & `BusyScope`; minor: `MouseDoubleClick` lacks `DataGridRow` parent check. |
+| 55 | `[x]` | `CustomerIssuesManager/Controls/RelatedCasesPanel.xaml` | 127 | Clean collapsible RTL related-complaints expander & DataGrid with status badges and row details; `ADR-01` compliant. |
+| 56 | `[x]` | `CustomerIssuesManager/Controls/RelatedCasesPanel.xaml.cs` | 126 | Clean pure-event UserControl with `FindParent<DataGridRow>` & Enter activation; never populated on normal `MainWindow` selection (`AUD-028`). |
+| 57 | `[x]` | `CustomerIssuesManager/Converters/CaseMonthGroupConverter.cs` | 19 | Thin converter delegating to `CaseNumberHelper.GetMonthGroupKey`; zero defects. |
+| 58 | `[x]` | `CustomerIssuesManager/Converters/CaseMonthGroupHeaderConverter.cs` | 19 | Thin converter delegating to `CaseNumberHelper.FormatMonthGroupHeader`; zero defects. |
+| 59 | `[x]` | `CustomerIssuesManager/Converters/CaseSlaBadgeConverter.cs` | 106 | Clean high-contrast SLA badge converter using frozen brushes and `CaseSlaHelper.Evaluate`; zero defects. |
+| 60 | `[x]` | `CustomerIssuesManager/Converters/ColorCodeToBrushConverter.cs` | 114 | Thread-safe `ConcurrentDictionary` hex-to-frozen-brush converter with automatic WCAG AA contrast adjustment; zero defects. |
+| 61 | `[x]` | `CustomerIssuesManager/Converters/PriorityToColorConverter.cs` | 49 | Clean frozen-brush priority converter (`>= 5.0:1` contrast with white); zero defects. |
+| 62 | `[x]` | `CustomerIssuesManager/Converters/SafeDateDisplayConverter.cs` | 31 | Clean `yyyy/MM/dd` date/time converter delegating to `DateDisplayFormatter`; zero defects. |
+| 63 | `[x]` | `CustomerIssuesManager/Converters/StatusToColorConverter.cs` | 61 | Clean frozen-brush workflow-status converter (`>= 5.0:1` contrast with white); zero defects. |
+| 64 | `[x]` | `CustomerIssuesManager/Converters/SubscriberNumberDisplayConverter.cs` | 20 | Thin converter delegating to `SubscriberNumberFormatter.FormatForDisplay`; zero defects. |
 | 65 | `[ ]` | `CustomerIssuesManager/CorrespondenceDialog.xaml` | 306 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 66 | `[ ]` | `CustomerIssuesManager/CorrespondenceDialog.xaml.cs` | 486 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 67 | `[ ]` | `CustomerIssuesManager/CustomerIssuesManager.csproj` | 36 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 67 | `[x]` | `CustomerIssuesManager/CustomerIssuesManager.csproj` | 36 | Clean `net10.0-windows` WPF project; version `1.3.0` pending Sprint 40 bump; non-UI `<Title>`/`<Description>` retain «مشاكل». |
 | 68 | `[ ]` | `CustomerIssuesManager/CustomersWindow.xaml` | 287 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 69 | `[ ]` | `CustomerIssuesManager/CustomersWindow.xaml.cs` | 526 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 70 | `[ ]` | `CustomerIssuesManager/DashboardWindow.xaml` | 706 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 71 | `[ ]` | `CustomerIssuesManager/DashboardWindow.xaml.cs` | 1892 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 72 | `[ ]` | `CustomerIssuesManager/DatePickerArabicBehavior.cs` | 378 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 72 | `[x]` | `CustomerIssuesManager/DatePickerArabicBehavior.cs` | 378 | Solid `yyyy/MM/dd` attached behavior with `ConditionalWeakTable`, re-entrancy guard & `Unloaded` cleanup; zero defects. |
 | 73 | `[ ]` | `CustomerIssuesManager/DiagnosticWindow.xaml` | 261 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 74 | `[ ]` | `CustomerIssuesManager/DiagnosticWindow.xaml.cs` | 361 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 75 | `[ ]` | `CustomerIssuesManager/EmployeePickerOption.cs` | 202 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 75 | `[x]` | `CustomerIssuesManager/EmployeePickerOption.cs` | 202 | Clean active-employee picker preserving deactivated legacy assignees/authors as `"{Name} (غير نشط)"`; zero defects. |
 | 76 | `[ ]` | `CustomerIssuesManager/ExcelImportWindow.xaml` | 394 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 77 | `[ ]` | `CustomerIssuesManager/ExcelImportWindow.xaml.cs` | 521 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 78 | `[ ]` | `CustomerIssuesManager/ExitBackupStatusWindow.xaml` | 49 | *(Inventoried in A1; deep Phase 2 audit pending)* |
@@ -315,9 +316,9 @@
 | 89 | `[ ]` | `CustomerIssuesManager/LargeAttachmentWarningDialog.xaml.cs` | 91 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 90 | `[ ]` | `CustomerIssuesManager/LoginWindow.xaml` | 152 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 91 | `[ ]` | `CustomerIssuesManager/LoginWindow.xaml.cs` | 336 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 92 | `[ ]` | `CustomerIssuesManager/LookupPickerOption.cs` | 102 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 93 | `[ ]` | `CustomerIssuesManager/MainWindow.xaml` | 1647 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 94 | `[ ]` | `CustomerIssuesManager/MainWindow.xaml.cs` | 5724 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 92 | `[x]` | `CustomerIssuesManager/LookupPickerOption.cs` | 102 | Clean v2.0 lookup & subscriber-type picker preserving inactive legacy items as `"{Name} (غير نشط)"`; zero defects. |
+| 93 | `[x]` | `CustomerIssuesManager/MainWindow.xaml` | 1647 | Clean RTL/DPI layout, semantic red strictly on destructive delete, `ADR-01` compliant; duplicated toolbar/menu export & navigation actions queued for Phase 5 UI simplification. |
+| 94 | `[x]` | `CustomerIssuesManager/MainWindow.xaml.cs` | 5724 | `RelatedCasesPanel` never populated/cleared on selection (`AUD-028`), unprotected `async void` lambdas & timer leak (`AUD-029`), `Ctrl+S`/Save ignores Tab 6 & `Ctrl+Up/Down` ignores filters (`AUD-030`); top Phase 4 split candidate. |
 | 95 | `[ ]` | `CustomerIssuesManager/ManageCategoriesWindow.xaml` | 339 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 96 | `[ ]` | `CustomerIssuesManager/ManageCategoriesWindow.xaml.cs` | 561 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 97 | `[ ]` | `CustomerIssuesManager/ManageEmployeesWindow.xaml` | 284 | *(Inventoried in A1; deep Phase 2 audit pending)* |
@@ -336,32 +337,32 @@
 | 110 | `[ ]` | `CustomerIssuesManager/PrintPreviewWindow.xaml.cs` | 183 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 111 | `[ ]` | `CustomerIssuesManager/RecycleBinWindow.xaml` | 264 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 112 | `[ ]` | `CustomerIssuesManager/RecycleBinWindow.xaml.cs` | 622 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 113 | `[ ]` | `CustomerIssuesManager/Services/AttachmentImageHelper.cs` | 275 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 114 | `[ ]` | `CustomerIssuesManager/Services/ClipboardHelper.cs` | 51 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 115 | `[ ]` | `CustomerIssuesManager/Services/IPrintService.cs` | 63 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 116 | `[ ]` | `CustomerIssuesManager/Services/LoadingService.cs` | 267 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 117 | `[ ]` | `CustomerIssuesManager/Services/NotificationService.cs` | 421 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 118 | `[ ]` | `CustomerIssuesManager/Services/PrintService.cs` | 1257 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 113 | `[x]` | `CustomerIssuesManager/Services/AttachmentImageHelper.cs` | 275 | Clean WPF-only image compression & clipboard capture with `BitmapCacheOption.OnLoad`/`Freeze()` (zero file locks); zero defects. |
+| 114 | `[x]` | `CustomerIssuesManager/Services/ClipboardHelper.cs` | 51 | Clean Windows clipboard retry helper guarding transient `COMException`/`ExternalException`; zero defects. |
+| 115 | `[x]` | `CustomerIssuesManager/Services/IPrintService.cs` | 63 | Clean `PrintStatus`, `PrintResult`, and `IPrintService` contract; zero defects. |
+| 116 | `[x]` | `CustomerIssuesManager/Services/LoadingService.cs` | 267 | Clean ref-counted loading overlay with `Closed` cleanup & `BusyScope`; uses raw `"⏳"` emoji (Phase 5 icon hygiene note). |
+| 117 | `[x]` | `CustomerIssuesManager/Services/NotificationService.cs` | 421 | Clean WCAG AA toast service with `Closed` timer cleanup & LiveRegion a11y; uses raw Unicode emojis (`✅❌⚠ℹ`, Phase 5 icon hygiene note). |
+| 118 | `[x]` | `CustomerIssuesManager/Services/PrintService.cs` | 1257 | Solid RTL `FlowDocument` layout & print error mapping; shares `ADR-01` drift (`AUD-006`), missing `!IsDeleted` (`AUD-019`), missing `ActiveCasesUnknownAge` (`AUD-021`), and missing `v2.0` fields (`AUD-025` / Phase 6). |
 | 119 | `[ ]` | `CustomerIssuesManager/SettingsWindow.xaml` | 743 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 120 | `[ ]` | `CustomerIssuesManager/SettingsWindow.xaml.cs` | 2198 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 121 | `[ ]` | `CustomerIssuesManager/ShortcutsWindow.xaml` | 260 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 122 | `[ ]` | `CustomerIssuesManager/ShortcutsWindow.xaml.cs` | 30 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 123 | `[ ]` | `CustomerIssuesManager/SplashScreen.xaml` | 60 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 124 | `[ ]` | `CustomerIssuesManager/SplashScreen.xaml.cs` | 20 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 125 | `[ ]` | `CustomerIssuesManager/ss.ico` | Binary (67646 B) | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 126 | `[ ]` | `CustomerIssuesManager/StaTestResourceContext.cs` | 56 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 127 | `[ ]` | `CustomerIssuesManager/Styles/AppTheme.xaml` | 810 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 128 | `[ ]` | `CustomerIssuesManager/SubscriberNumberInputHelper.cs` | 393 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 125 | `[x]` | `CustomerIssuesManager/ss.ico` | Binary (67646 B) | Valid ICO binary (`00 00 01 00`, 1 image, 67,646 B); unused root icon asset (Phase 4 dead-asset cleanup candidate). |
+| 126 | `[x]` | `CustomerIssuesManager/StaTestResourceContext.cs` | 56 | Clean `[ThreadStatic]` headless-STA resource scope completely inactive when `Application.Current != null`; zero defects. |
+| 127 | `[x]` | `CustomerIssuesManager/Styles/AppTheme.xaml` | 810 | Clean WCAG AA palette, `FontSize*` tokens, crisp vector `StreamGeometry` icons, global `DatePicker` Arabic watermark («اختر تاريخاً»), zero raw emojis, semantic red strictly on destructive styles. |
+| 128 | `[x]` | `CustomerIssuesManager/SubscriberNumberInputHelper.cs` | 393 | Solid 7x2 slash masking & legacy preservation; `ConfirmDuplicateSubscriberNumber` uses colloquial Egyptian Arabic + «حالة» (`AUD-006`) and passes `owner: null`. |
 | 129 | `[ ]` | `CustomerIssuesManager/SubscriberProfileWindow.xaml` | 451 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 130 | `[ ]` | `CustomerIssuesManager/SubscriberProfileWindow.xaml.cs` | 549 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 131 | `[ ]` | `CustomerIssuesManager/ValidationHelper.cs` | 459 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 132 | `[ ]` | `CustomerIssuesManager/ViewModels/CaseAttachmentsViewModel.cs` | 151 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 133 | `[ ]` | `CustomerIssuesManager/ViewModels/CaseCorrespondencesViewModel.cs` | 191 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 134 | `[ ]` | `CustomerIssuesManager/ViewModels/CaseEditorViewModel.cs` | 672 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 135 | `[ ]` | `CustomerIssuesManager/ViewModels/CaseExportPrintCoordinator.cs` | 380 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 136 | `[ ]` | `CustomerIssuesManager/ViewModels/CaseListFilterViewModel.cs` | 1149 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 137 | `[ ]` | `CustomerIssuesManager/ViewModels/ViewModelBase.cs` | 31 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 138 | `[ ]` | `CustomerIssuesManager/WindowBoundsHelper.cs` | 429 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 131 | `[x]` | `CustomerIssuesManager/ValidationHelper.cs` | 459 | Solid inline error + ToolTip save/restore (`ConditionalWeakTable`) + `Assertive` LiveRegion helper using frozen brushes; zero defects. |
+| 132 | `[x]` | `CustomerIssuesManager/ViewModels/CaseAttachmentsViewModel.cs` | 151 | Clean attachment state & managed-vs-linked delete ViewModel; deletes DB row first and surfaces file-lock warning; zero defects. |
+| 133 | `[x]` | `CustomerIssuesManager/ViewModels/CaseCorrespondencesViewModel.cs` | 191 | Clean correspondences/audit-log ViewModel; relies on EF global filter (no in-memory `!c.IsDeleted` guard); zero defects. |
+| 134 | `[x]` | `CustomerIssuesManager/ViewModels/CaseEditorViewModel.cs` | 672 | Solid form validation, legacy phone/subscriber/date preservation, detached payload & `RowVersion` wiring; minor Arabic gender typo («حالة الشكوى مطلوب»). |
+| 135 | `[x]` | `CustomerIssuesManager/ViewModels/CaseExportPrintCoordinator.cs` | 380 | Clean export/print/dossier coordinator with proper audit logging and extension enforcement; zero defects. |
+| 136 | `[x]` | `CustomerIssuesManager/ViewModels/CaseListFilterViewModel.cs` | 1149 | Fast pre-compiled filter/sort ViewModel; `ComputeQuickFilterChipCounts*` counts `CurrentMonth` by `CreatedDate` while filter uses `ReceivedDate ?? CreatedDate` (`AUD-015`). |
+| 137 | `[x]` | `CustomerIssuesManager/ViewModels/ViewModelBase.cs` | 31 | Minimal, dependency-free `INotifyPropertyChanged` base class; zero defects. |
+| 138 | `[x]` | `CustomerIssuesManager/WindowBoundsHelper.cs` | 429 | Solid PerMonitorV2 multi-monitor work-area clamp using `ConditionalWeakTable` and full handler unsubscription on `Closed`; zero defects. |
 
 ### `CustomerIssuesManager.Core.Tests` (49 files)
 
