@@ -51,6 +51,7 @@ public sealed class WordExportService : IWordExportService
             var hasSubscriber = !string.IsNullOrWhiteSpace(subscriberDisplay);
 
             var correspondences = (caseData.Correspondences ?? Enumerable.Empty<Correspondence>())
+                .Where(c => c != null && !c.IsDeleted)
                 .OrderBy(c => c.SentDate)
                 .ThenBy(c => c.YearlySequenceNumber, StringComparer.Ordinal)
                 .ToList();

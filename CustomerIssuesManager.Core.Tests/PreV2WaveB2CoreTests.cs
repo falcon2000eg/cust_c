@@ -585,4 +585,70 @@ public class PreV2WaveB2CoreTests : IDisposable
             Assert.Empty(Directory.GetFiles(caseFolder));
         }
     }
+
+    [Fact]
+    public async Task AUD019_PdfWordAndDossierReports_ExcludeSoftDeletedInMemoryCorrespondences()
+    {
+        var caseWithDeletedCorr = new Case
+        {
+            Id = 99,
+            CaseNumber = "2027-01-0099",
+            CustomerName = "عميل اختبار المراسلات",
+            Title = "موضوع الاختبار",
+            CategoryId = 1,
+            Category = new IssueCategory { Id = 1, CategoryName = "تصنيف" },
+            Status = CaseStatuses.New,
+            CreatedById = 1,
+            CreatedBy = new Employee { Id = 1, Name = "موظف", PerformanceNumber = "1" },
+            Correspondences = new List<Correspondence>
+            {
+                new Correspondence
+                {
+                    Id = 1,
+                    CaseId = 99,
+                    YearlySequenceNumber = "2027-0001",
+                    Sender = "جهة نشطة",
+                    MessageContent = "محتوى مراسلة نشطة مرئية",
+                    SentDate = new DateTime(2027, 1, 5),
+                    IsDeleted = false
+                },
+                new Correspondence
+                {
+                    Id = 2,
+                    CaseId = 99,
+                    YearlySequenceNumber = "2027-0002",
+                    Sender = "جهة محذوفة",
+                    MessageContent = "SECRET_DELETED_CORRESPONDENCE_MARKER",
+                    SentDate = new DateTime(2027, 1, 6),
+                    IsDeleted = true
+                }
+            }
+        };
+
+        // 1. Word export must omit deleted correspondence
+        var wordService = new WordExportService();
+        var docxPath = Path.Combine(_tempRoot, "aud019_card.docx");
+        await wordService.ExportCaseCardToWordAsync(caseWithDeletedCorr, docxPath);
+        using (var doc = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(docxPath, false))
+        {
+            var bodyText = doc.MainDocumentPart!.Document!.InnerText;
+            Assert.Contains("محتوى مراسلة نشطة مرئية", bodyText, StringComparison.Ordinal);
+            Assert.DoesNotContain("SECRET_DELETED_CORRESPONDENCE_MARKER", bodyText, StringComparison.Ordinal);
+            Assert.DoesNotContain("2027-0002", bodyText, StringComparison.Ordinal);
+        }
+
+        // 2. Dossier ZIP must report only 1 active correspondence
+        var fileManager = new FileManagerService(Path.Combine(_tempRoot, "aud019_att"));
+        var caseServiceProxy = System.Reflection.DispatchProxy.Create<ICaseService, FailingAttachmentCaseServiceProxy>();
+        var dossierService = new CaseDossierExportService(caseServiceProxy, wordService, fileManager, new CurrentUserSession());
+        var zipPath = Path.Combine(_tempRoot, "aud019_dossier.zip");
+        var dossierResult = await dossierService.ExportCaseDossierToZipAsync(caseWithDeletedCorr, zipPath);
+        Assert.Equal(1, dossierResult.CorrespondencesCount);
+
+        // 3. PDF single-case & correspondences exports succeed cleanly with filtered list
+        var pdfService = new PdfReportService();
+        var pdfPath = Path.Combine(_tempRoot, "aud019_case.pdf");
+        await pdfService.GenerateSingleCaseReportAsync(caseWithDeletedCorr, pdfPath);
+        Assert.True(File.Exists(pdfPath) && new FileInfo(pdfPath).Length > 0);
+    }
 }

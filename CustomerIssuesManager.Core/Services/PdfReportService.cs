@@ -401,6 +401,7 @@ namespace CustomerIssuesManager.Core.Services
             var hasSubscriber = !string.IsNullOrWhiteSpace(SubscriberNumberFormatter.FormatForDisplay(caseData.SubscriberNumber));
 
             var correspondences = (caseData.Correspondences ?? Enumerable.Empty<Correspondence>())
+                .Where(c => c != null && !c.IsDeleted)
                 .OrderBy(c => c.YearlySequenceNumber, StringComparer.Ordinal)
                 .ThenBy(c => c.SentDate)
                 .ToList();
@@ -741,6 +742,7 @@ namespace CustomerIssuesManager.Core.Services
             }
 
             var ordered = correspondences
+                .Where(c => c != null && !c.IsDeleted)
                 .OrderByDescending(c => c.SentDate)
                 .ThenByDescending(c => c.YearlySequenceNumber, StringComparer.Ordinal)
                 .ToList();

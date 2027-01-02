@@ -94,6 +94,7 @@ public sealed class CaseDossierExportService : ICaseDossierExportService
         var safeCaseNumberToken = SanitizeFileNameSegment(caseNumberDisplay, fallback: $"Case_{fullCase.Id}");
 
         var correspondences = (fullCase.Correspondences ?? Enumerable.Empty<Correspondence>())
+            .Where(c => c != null && !c.IsDeleted)
             .OrderBy(c => c.SentDate)
             .ThenBy(c => c.YearlySequenceNumber, StringComparer.Ordinal)
             .ToList();
