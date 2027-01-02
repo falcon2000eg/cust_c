@@ -1128,31 +1128,38 @@ public partial class CaseDetailWindow : Window
                 ? "فتح مجلد مرفقات هذه الشكوى على الجهاز"
                 : "احفظ الشكوى أولاً لفتح مجلد مرفقاتها";
         }
-        if (CopyCaseSummaryButton != null)
+        if (CaseDetailExportMenuItem != null)
         {
-            CopyCaseSummaryButton.IsEnabled = hasSavedCase;
-            CopyCaseSummaryButton.ToolTip = hasSavedCase
+            CaseDetailExportMenuItem.IsEnabled = hasSavedCase;
+            CaseDetailExportMenuItem.ToolTip = hasSavedCase
+                ? "نسخ ملخص الشكوى وتصديرها بصيغ Word وZIP"
+                : "احفظ الشكوى أولاً لإتاحة نسخ الملخص والتصدير";
+        }
+        if (CopyCaseSummaryMenuItem != null)
+        {
+            CopyCaseSummaryMenuItem.IsEnabled = hasSavedCase;
+            CopyCaseSummaryMenuItem.ToolTip = hasSavedCase
                 ? "نسخ ملخص الشكوى المنسّق إلى الحافظة"
                 : "احفظ الشكوى أولاً لنسخ ملخصها إلى الحافظة";
         }
-        if (ExportCaseWordButton != null)
+        if (ExportCaseWordMenuItem != null)
         {
-            ExportCaseWordButton.IsEnabled = hasSavedCase;
-            ExportCaseWordButton.ToolTip = hasSavedCase
+            ExportCaseWordMenuItem.IsEnabled = hasSavedCase;
+            ExportCaseWordMenuItem.ToolTip = hasSavedCase
                 ? "تصدير بطاقة الشكوى بصيغة Word (.docx) قابلة للتعديل"
                 : "احفظ الشكوى أولاً لتصدير بطاقتها بصيغة Word";
         }
-        if (GenerateCaseLetterButton != null)
+        if (GenerateCaseLetterMenuItem != null)
         {
-            GenerateCaseLetterButton.IsEnabled = hasSavedCase;
-            GenerateCaseLetterButton.ToolTip = hasSavedCase
+            GenerateCaseLetterMenuItem.IsEnabled = hasSavedCase;
+            GenerateCaseLetterMenuItem.ToolTip = hasSavedCase
                 ? "إنشاء خطاب Word من قالب مع خيار التسجيل التلقائي في المراسلات"
                 : "احفظ الشكوى أولاً لإنشاء خطاب من قالب";
         }
-        if (ExportCaseDossierButton != null)
+        if (ExportCaseDossierMenuItem != null)
         {
-            ExportCaseDossierButton.IsEnabled = hasSavedCase;
-            ExportCaseDossierButton.ToolTip = hasSavedCase
+            ExportCaseDossierMenuItem.IsEnabled = hasSavedCase;
+            ExportCaseDossierMenuItem.ToolTip = hasSavedCase
                 ? "تصدير ملف الشكوى الشامل (بطاقة Word + المراسلات + المرفقات) في حزمة ZIP"
                 : "احفظ الشكوى أولاً لتصدير ملفها الشامل";
         }
@@ -1193,7 +1200,10 @@ public partial class CaseDetailWindow : Window
         if (RemoveAttachmentButton != null)
         {
             RemoveAttachmentButton.IsEnabled = hasAttachmentSelection;
-            RemoveAttachmentButton.Content = hasSavedCase ? "🗑 حذف مرفق" : "🗑 إزالة";
+            if (RemoveAttachmentButtonTextBlock != null)
+            {
+                RemoveAttachmentButtonTextBlock.Text = hasSavedCase ? "حذف مرفق" : "إزالة";
+            }
             RemoveAttachmentButton.ToolTip = !hasAttachmentSelection
                 ? "اختر مرفقاً من الجدول لحذفه أو إزالته"
                 : hasSavedCase
@@ -1203,7 +1213,7 @@ public partial class CaseDetailWindow : Window
         if (RemoveAttachmentContextMenuItem != null)
         {
             RemoveAttachmentContextMenuItem.IsEnabled = hasAttachmentSelection;
-            RemoveAttachmentContextMenuItem.Header = hasSavedCase ? "🗑 حذف مرفق" : "🗑 إزالة";
+            RemoveAttachmentContextMenuItem.Header = hasSavedCase ? "حذف مرفق" : "إزالة";
         }
         if (AddCorrespondenceButton != null)
         {

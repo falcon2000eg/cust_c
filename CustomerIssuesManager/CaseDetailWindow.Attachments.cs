@@ -35,12 +35,12 @@ public partial class CaseDetailWindow
         if (isNewCase)
         {
             AttachmentsEmptyStateTitleTextBlock.Text = "لا توجد مرفقات مجهزة بعد";
-            AttachmentsEmptyStateHintTextBlock.Text = "اضغط «📎 إضافة مرفق» أو اسحب الملفات وأفلتها هنا لتجهيزها وإضافتها تلقائياً عند حفظ الشكوى.";
+            AttachmentsEmptyStateHintTextBlock.Text = "اضغط «إضافة مرفق» أو اسحب الملفات وأفلتها هنا لتجهيزها وإضافتها تلقائياً عند حفظ الشكوى.";
         }
         else
         {
             AttachmentsEmptyStateTitleTextBlock.Text = "لا توجد مرفقات مسجلة لهذه الشكوى";
-            AttachmentsEmptyStateHintTextBlock.Text = "يمكنك إضافة ملفات من زر «📎 إضافة مرفق» بالأعلى أو سحبها وإفلاتها هنا مباشرة.";
+            AttachmentsEmptyStateHintTextBlock.Text = "يمكنك إضافة ملفات من زر «إضافة مرفق» بالأعلى أو سحبها وإفلاتها هنا مباشرة.";
         }
 
         AttachmentsEmptyStatePanel.Visibility = Visibility.Visible;

@@ -12,7 +12,7 @@
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="13"
+        FontSize="{StaticResource FontSizeBody}"
         Background="{StaticResource SurfaceMainBrush}">
     <Grid Margin="14">
         <Grid.RowDefinitions>
@@ -47,7 +47,7 @@
                                FlowDirection="LeftToRight"
                                FontFamily="{StaticResource AppMonoFontFamily}"
                                FontWeight="Bold"
-                               FontSize="13"
+                               FontSize="{StaticResource FontSizeBody}"
                                Foreground="{StaticResource PrimaryBrush}"/>
                 </Border>
                 <Border x:Name="SlaHeaderBadgeBorder"
@@ -80,7 +80,7 @@
                             <TextBlock x:Name="FormValidationSummaryTextBlock"
                                        Foreground="{StaticResource DangerBrush}"
                                        FontWeight="SemiBold"
-                                       FontSize="12.5"
+                                       FontSize="{StaticResource FontSizeBodyCompact}"
                                        TextWrapping="Wrap"
                                        AutomationProperties.LiveSetting="Assertive"/>
                         </Border>
@@ -132,16 +132,20 @@
                                              local:ValidationHelper.InlineErrorTarget="{Binding ElementName=SubscriberNumberErrorText}"/>
                                     <Button Grid.Column="1"
                                             x:Name="ViewSubscriberProfileButton"
-                                            Content="👤 ملف المشترك"
                                             Style="{StaticResource SecondaryButtonStyle}"
                                             Padding="10,4"
-                                            FontSize="12"
+                                            FontSize="{StaticResource FontSizeCaption}"
                                             Margin="6,0,0,0"
                                             IsEnabled="False"
                                             ToolTipService.ShowOnDisabled="True"
                                             AutomationProperties.Name="عرض ملف المشترك"
                                             ToolTip="أدخل رقم المشترك لعرض ملف المشترك وسجل شكاواه"
-                                            Click="ViewSubscriberProfileButton_Click"/>
+                                            Click="ViewSubscriberProfileButton_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconUserGeometry}" Margin="0,0,5,0"/>
+                                            <TextBlock Text="ملف المشترك" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
                                 </Grid>
                                 <TextBlock x:Name="SubscriberNumberErrorText" Style="{StaticResource InlineValidationErrorTextStyle}"/>
                             </StackPanel>
@@ -438,12 +442,16 @@
                                HorizontalAlignment="Right"
                                Margin="0,0,0,8">
                         <Button x:Name="AddAttachmentButton"
-                                Content="📎 إضافة مرفق"
                                 Style="{StaticResource PrimaryButtonStyle}"
                                 AutomationProperties.Name="إضافة مرفق للشكوى"
                                 ToolTip="اختيار ملف أو عدة ملفات لإرفاقها (أو اسحبها وأفلتها بالأسفل)"
                                 Margin="0,2,6,2"
-                                Click="AddAttachmentButton_Click"/>
+                                Click="AddAttachmentButton_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconAttachGeometry}" Margin="0,0,5,0"/>
+                                <TextBlock Text="إضافة مرفق" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="PasteClipboardImageButton"
                                 Style="{StaticResource AccentButtonStyle}"
                                 AutomationProperties.Name="لصق صورة من الحافظة"
@@ -456,50 +464,70 @@
                             </StackPanel>
                         </Button>
                         <Button x:Name="OpenAttachmentFileButton"
-                                Content="📄 فتح الملف"
                                 Style="{StaticResource SuccessButtonStyle}"
                                 IsEnabled="False"
                                 ToolTipService.ShowOnDisabled="True"
                                 AutomationProperties.Name="فتح الملف المحدد"
                                 ToolTip="اختر مرفقاً من الجدول لفتحه (Enter)"
                                 Margin="0,2,6,2"
-                                Click="OpenAttachmentFileButton_Click"/>
+                                Click="OpenAttachmentFileButton_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconOpenFileGeometry}" Margin="0,0,5,0"/>
+                                <TextBlock Text="فتح الملف" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="OpenAttachmentLocationButton"
-                                Content="📂 فتح موقع الملف"
                                 Style="{StaticResource SecondaryButtonStyle}"
                                 IsEnabled="False"
                                 ToolTipService.ShowOnDisabled="True"
                                 AutomationProperties.Name="فتح موقع الملف المحدد"
                                 ToolTip="اختر مرفقاً من الجدول لفتح موقعه في المستكشف"
                                 Margin="0,2,6,2"
-                                Click="OpenAttachmentLocationButton_Click"/>
+                                Click="OpenAttachmentLocationButton_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconFolderOpenGeometry}" Margin="0,0,5,0"/>
+                                <TextBlock Text="فتح موقع الملف" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="AttachmentDetailsButton"
-                                Content="ℹ تفاصيل المرفق"
                                 Style="{StaticResource SecondaryButtonStyle}"
                                 IsEnabled="False"
                                 ToolTipService.ShowOnDisabled="True"
                                 AutomationProperties.Name="عرض تفاصيل المرفق"
                                 ToolTip="اختر مرفقاً محفوظاً لعرض تفاصيله ومساره"
                                 Margin="0,2,6,2"
-                                Click="AttachmentDetailsButton_Click"/>
+                                Click="AttachmentDetailsButton_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconInfoGeometry}" Margin="0,0,5,0"/>
+                                <TextBlock Text="تفاصيل المرفق" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="BackupAttachmentsZipButton"
-                                Content="🗜 نسخ المرفقات (ZIP)"
                                 Style="{StaticResource AccentButtonStyle}"
                                 IsEnabled="False"
                                 ToolTipService.ShowOnDisabled="True"
                                 AutomationProperties.Name="نسخ جميع مرفقات الشكوى في ملف ZIP"
                                 ToolTip="حفظ جميع مرفقات هذه الشكوى في ملف مضغوط ZIP"
                                 Margin="0,2,6,2"
-                                Click="BackupAttachmentsZipButton_Click"/>
+                                Click="BackupAttachmentsZipButton_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconZipGeometry}" Margin="0,0,5,0"/>
+                                <TextBlock Text="نسخ المرفقات (ZIP)" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="RemoveAttachmentButton"
-                                Content="🗑 حذف مرفق"
                                 Style="{StaticResource DangerButtonStyle}"
                                 IsEnabled="False"
                                 ToolTipService.ShowOnDisabled="True"
                                 AutomationProperties.Name="حذف المرفق المحدد"
                                 ToolTip="اختر مرفقاً من الجدول لحذفه أو إزالته"
                                 Margin="0,2,0,2"
-                                Click="RemoveAttachmentButton_Click"/>
+                                Click="RemoveAttachmentButton_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconDeleteGeometry}" Margin="0,0,5,0"/>
+                                <TextBlock x:Name="RemoveAttachmentButtonTextBlock" Text="حذف مرفق" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                     </WrapPanel>
 
                     <Grid Grid.Row="1">
@@ -515,11 +543,19 @@
                                   MouseDoubleClick="AttachmentsDataGrid_MouseDoubleClick">
                             <DataGrid.ContextMenu>
                                 <ContextMenu FlowDirection="RightToLeft">
-                                    <MenuItem Header="📄 فتح الملف" Click="OpenAttachmentFileButton_Click"/>
-                                    <MenuItem Header="📂 فتح موقع الملف" Click="OpenAttachmentLocationButton_Click"/>
-                                    <MenuItem x:Name="AttachmentDetailsContextMenuItem" Header="ℹ تفاصيل المرفق" Click="AttachmentDetailsButton_Click"/>
+                                    <MenuItem Header="فتح الملف" Click="OpenAttachmentFileButton_Click">
+                                        <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconOpenFileGeometry}"/></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Header="فتح موقع الملف" Click="OpenAttachmentLocationButton_Click">
+                                        <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconFolderOpenGeometry}"/></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem x:Name="AttachmentDetailsContextMenuItem" Header="تفاصيل المرفق" Click="AttachmentDetailsButton_Click">
+                                        <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconInfoGeometry}"/></MenuItem.Icon>
+                                    </MenuItem>
                                     <Separator/>
-                                    <MenuItem x:Name="RemoveAttachmentContextMenuItem" Header="🗑 حذف مرفق" Click="RemoveAttachmentButton_Click"/>
+                                    <MenuItem x:Name="RemoveAttachmentContextMenuItem" Header="حذف مرفق" Foreground="{StaticResource DangerBrush}" Click="RemoveAttachmentButton_Click">
+                                        <MenuItem.Icon><Path Style="{StaticResource AppDangerMenuIconPathStyle}" Data="{StaticResource IconDeleteGeometry}"/></MenuItem.Icon>
+                                    </MenuItem>
                                 </ContextMenu>
                             </DataGrid.ContextMenu>
                             <DataGrid.Columns>
@@ -539,12 +575,14 @@
                                 Drop="AttachmentsDropTarget_Drop"
                                 Margin="1,28,1,1">
                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <TextBlock Text="📎" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                                <Path Style="{StaticResource AppEmptyStateIconPathStyle}"
+                                      Data="{StaticResource IconAttachGeometry}"
+                                      Margin="0,0,0,6"/>
                                 <TextBlock x:Name="AttachmentsEmptyStateTitleTextBlock"
                                            Text="لا توجد مرفقات لهذه الشكوى"
                                            Style="{StaticResource EmptyStateTitleStyle}"/>
                                 <TextBlock x:Name="AttachmentsEmptyStateHintTextBlock"
-                                           Text="يمكنك إضافة ملفات من زر «📎 إضافة مرفق» أو سحبها وإفلاتها هنا."
+                                           Text="يمكنك إضافة ملفات من زر «إضافة مرفق» أو سحبها وإفلاتها هنا."
                                            Style="{StaticResource EmptyStateHintStyle}"/>
                             </StackPanel>
                         </Border>
@@ -564,23 +602,31 @@
                                HorizontalAlignment="Right"
                                Margin="0,0,0,8">
                         <Button x:Name="AddCorrespondenceButton"
-                                Content="✉ إضافة مراسلة"
                                 Style="{StaticResource PrimaryButtonStyle}"
                                 IsEnabled="False"
                                 ToolTipService.ShowOnDisabled="True"
                                 AutomationProperties.Name="إضافة مراسلة جديدة"
                                 ToolTip="إضافة مراسلة جديدة برقم سنوي تلقائي (متاح بعد حفظ الشكوى)"
                                 Margin="0,2,6,2"
-                                Click="AddCorrespondenceButton_Click"/>
+                                Click="AddCorrespondenceButton_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconMailGeometry}" Margin="0,0,5,0"/>
+                                <TextBlock Text="إضافة مراسلة" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="EditCorrespondenceButton"
-                                Content="✏ تعديل مراسلة"
                                 Style="{StaticResource WarningButtonStyle}"
                                 IsEnabled="False"
                                 ToolTipService.ShowOnDisabled="True"
                                 AutomationProperties.Name="تعديل المراسلة المحددة"
                                 ToolTip="اختر مراسلة من الجدول لتعديلها أو تسجيل الرد"
                                 Margin="0,2,0,2"
-                                Click="EditCorrespondenceButton_Click"/>
+                                Click="EditCorrespondenceButton_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconEditGeometry}" Margin="0,0,5,0"/>
+                                <TextBlock Text="تعديل مراسلة" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                     </WrapPanel>
 
                     <Grid Grid.Row="1">
@@ -628,7 +674,9 @@
                                 Style="{StaticResource EmptyStateOverlayStyle}"
                                 Margin="1,28,1,1">
                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <TextBlock Text="✉" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                                <Path Style="{StaticResource AppEmptyStateIconPathStyle}"
+                                      Data="{StaticResource IconMailGeometry}"
+                                      Margin="0,0,0,6"/>
                                 <TextBlock x:Name="CorrespondencesEmptyStateTitleTextBlock"
                                            Text="لا توجد مراسلات لهذه الشكوى"
                                            Style="{StaticResource EmptyStateTitleStyle}"/>
@@ -650,13 +698,17 @@
 
                     <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,8">
                         <Button x:Name="ViewAuditLogDetailsButton"
-                                Content="👁 عرض تفاصيل الحركة"
                                 Style="{StaticResource PrimaryButtonStyle}"
                                 IsEnabled="False"
                                 ToolTipService.ShowOnDisabled="True"
                                 AutomationProperties.Name="عرض تفاصيل حركة سجل التدقيق"
                                 ToolTip="اختر حركة من سجل التدقيق لعرض فروق القيم القديمة والجديدة"
-                                Click="ViewAuditLogDetailsButton_Click"/>
+                                Click="ViewAuditLogDetailsButton_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconViewGeometry}" Margin="0,0,5,0"/>
+                                <TextBlock Text="عرض تفاصيل الحركة" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
 
                     <Grid Grid.Row="1">
@@ -688,7 +740,9 @@
                                 Style="{StaticResource EmptyStateOverlayStyle}"
                                 Margin="1,28,1,1">
                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <TextBlock Text="🕒" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                                <Path Style="{StaticResource AppEmptyStateIconPathStyle}"
+                                      Data="{StaticResource IconAuditHistoryGeometry}"
+                                      Margin="0,0,0,6"/>
                                 <TextBlock x:Name="AuditLogEmptyStateTitleTextBlock"
                                            Text="لا يوجد سجل تدقيق بعد"
                                            Style="{StaticResource EmptyStateTitleStyle}"/>
@@ -716,16 +770,19 @@
 
             <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button x:Name="SaveButton"
-                        Content="💾 حفظ"
                         Padding="20,7"
                         Margin="0,2,8,2"
                         TabIndex="15"
                         Style="{StaticResource SaveButton}"
                         AutomationProperties.Name="حفظ بيانات الشكوى"
                         ToolTip="حفظ بيانات الشكوى وإغلاق النافذة"
-                        Click="SaveButton_Click"/>
+                        Click="SaveButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconSaveGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="حفظ" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="SaveAndAddNewButton"
-                        Content="➕ حفظ وإضافة جديدة"
                         Padding="14,7"
                         Margin="0,2,8,2"
                         TabIndex="16"
@@ -733,7 +790,12 @@
                         Visibility="Collapsed"
                         AutomationProperties.Name="حفظ الشكوى وإضافة شكوى جديدة"
                         ToolTip="حفظ الشكوى الحالية وتجهيز نموذج فارغ فوراً لإدخال شكوى جديدة متتابعة"
-                        Click="SaveAndAddNewButton_Click"/>
+                        Click="SaveAndAddNewButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconAddGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="حفظ وإضافة جديدة" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="CancelButton"
                         Content="إلغاء"
                         Padding="20,7"
@@ -746,62 +808,73 @@
             </WrapPanel>
 
             <WrapPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
-                <Button x:Name="CopyCaseSummaryButton"
-                        Style="{StaticResource SecondaryButtonStyle}"
-                        Padding="11,7"
-                        Margin="6,2,0,2"
-                        IsEnabled="False"
-                        ToolTipService.ShowOnDisabled="True"
-                        AutomationProperties.Name="نسخ ملخص الشكوى"
-                        ToolTip="نسخ ملخص الشكوى المنسّق إلى الحافظة (متاح بعد حفظ الشكوى)"
-                        Click="CopyCaseSummaryButton_Click">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconCopySummaryGeometry}" Margin="0,0,5,0"/>
-                        <TextBlock Text="نسخ الملخص" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </Button>
-                <Button x:Name="ExportCaseWordButton"
-                        Style="{StaticResource PrimaryButtonStyle}"
-                        Padding="11,7"
-                        Margin="6,2,0,2"
-                        IsEnabled="False"
-                        ToolTipService.ShowOnDisabled="True"
-                        AutomationProperties.Name="تصدير بطاقة الشكوى بصيغة Word"
-                        ToolTip="تصدير بطاقة الشكوى بصيغة Word (.docx) قابلة للتعديل (متاح بعد حفظ الشكوى)"
-                        Click="ExportCaseWordButton_Click">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconWordGeometry}" Margin="0,0,5,0"/>
-                        <TextBlock Text="بطاقة Word" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </Button>
-                <Button x:Name="GenerateCaseLetterButton"
-                        Style="{StaticResource AccentButtonStyle}"
-                        Padding="11,7"
-                        Margin="6,2,0,2"
-                        IsEnabled="False"
-                        ToolTipService.ShowOnDisabled="True"
-                        AutomationProperties.Name="إنشاء خطاب Word من قالب"
-                        ToolTip="إنشاء خطاب Word من قالب قابل للتعديل مع خيار التسجيل كمراسلة (متاح بعد حفظ الشكوى)"
-                        Click="GenerateCaseLetterButton_Click">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconTemplateGeometry}" Margin="0,0,5,0"/>
-                        <TextBlock Text="خطاب من قالب" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </Button>
-                <Button x:Name="ExportCaseDossierButton"
-                        Style="{StaticResource SuccessButtonStyle}"
-                        Padding="11,7"
-                        Margin="6,2,0,2"
-                        IsEnabled="False"
-                        ToolTipService.ShowOnDisabled="True"
-                        AutomationProperties.Name="تصدير ملف الشكوى الشامل"
-                        ToolTip="تصدير ملف الشكوى الشامل (بطاقة Word + المراسلات + المرفقات) في حزمة ZIP (متاح بعد حفظ الشكوى)"
-                        Click="ExportCaseDossierButton_Click">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconDossierGeometry}" Margin="0,0,5,0"/>
-                        <TextBlock Text="ملف الشكوى (ZIP)" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </Button>
+                <!-- Standalone Export & Reports Menu (D2.4) -->
+                <Menu VerticalAlignment="Center"
+                      Background="Transparent"
+                      Margin="6,2,0,2"
+                      FontFamily="{StaticResource AppFontFamily}"
+                      FontSize="{StaticResource FontSizeBody}">
+                    <MenuItem x:Name="CaseDetailExportMenuItem"
+                              Style="{StaticResource ToolbarDropdownMenuItemStyle}"
+                              IsEnabled="False"
+                              ToolTipService.ShowOnDisabled="True"
+                              AutomationProperties.Name="التصدير والتقارير"
+                              ToolTip="احفظ الشكوى أولاً لإتاحة نسخ الملخص والتصدير">
+                        <MenuItem.Header>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource AppCompactIconPathStyle}"
+                                      Data="{StaticResource IconExportGeometry}"
+                                      Fill="{StaticResource HeaderTextBrush}"
+                                      Margin="0,0,6,0"/>
+                                <TextBlock Text="التصدير والتقارير" Foreground="{StaticResource HeaderTextBrush}" VerticalAlignment="Center"/>
+                                <Path Style="{StaticResource AppCompactIconPathStyle}"
+                                      Width="11" Height="11"
+                                      Data="{StaticResource IconChevronDownGeometry}"
+                                      Fill="{StaticResource HeaderTextBrush}"
+                                      Margin="5,1,0,0"/>
+                            </StackPanel>
+                        </MenuItem.Header>
+
+                        <MenuItem x:Name="CopyCaseSummaryMenuItem"
+                                  Header="نسخ ملخص الشكوى"
+                                  Foreground="{StaticResource TextPrimaryBrush}"
+                                  IsEnabled="False"
+                                  ToolTipService.ShowOnDisabled="True"
+                                  ToolTip="احفظ الشكوى أولاً لنسخ ملخصها إلى الحافظة"
+                                  Click="CopyCaseSummaryButton_Click">
+                            <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconCopySummaryGeometry}"/></MenuItem.Icon>
+                        </MenuItem>
+                        <Separator/>
+                        <MenuItem x:Name="ExportCaseWordMenuItem"
+                                  Header="تصدير بطاقة الشكوى (Word)"
+                                  Foreground="{StaticResource TextPrimaryBrush}"
+                                  IsEnabled="False"
+                                  ToolTipService.ShowOnDisabled="True"
+                                  ToolTip="احفظ الشكوى أولاً لتصدير بطاقتها بصيغة Word"
+                                  Click="ExportCaseWordButton_Click">
+                            <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconWordGeometry}"/></MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem x:Name="GenerateCaseLetterMenuItem"
+                                  Header="إنشاء خطاب Word من قالب..."
+                                  Foreground="{StaticResource TextPrimaryBrush}"
+                                  IsEnabled="False"
+                                  ToolTipService.ShowOnDisabled="True"
+                                  ToolTip="احفظ الشكوى أولاً لإنشاء خطاب من قالب"
+                                  Click="GenerateCaseLetterButton_Click">
+                            <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconTemplateGeometry}"/></MenuItem.Icon>
+                        </MenuItem>
+                        <Separator/>
+                        <MenuItem x:Name="ExportCaseDossierMenuItem"
+                                  Header="تصدير ملف الشكوى الشامل (ZIP)"
+                                  Foreground="{StaticResource TextPrimaryBrush}"
+                                  IsEnabled="False"
+                                  ToolTipService.ShowOnDisabled="True"
+                                  ToolTip="احفظ الشكوى أولاً لتصدير ملفها الشامل"
+                                  Click="ExportCaseDossierButton_Click">
+                            <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconDossierGeometry}"/></MenuItem.Icon>
+                        </MenuItem>
+                    </MenuItem>
+                </Menu>
                 <Button x:Name="OpenCaseFolderButton"
                         Padding="12,7"
                         Margin="6,2,0,2"

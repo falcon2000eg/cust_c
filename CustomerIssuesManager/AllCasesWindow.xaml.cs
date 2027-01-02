@@ -314,7 +314,7 @@ namespace CustomerIssuesManager
                 List<IssueCategory> activeCategories = _activeCategories;
                 List<Employee> activeEmployees = _activeEmployees;
 
-                using (BusyScope.Enter(ExportButton, PrintButton, ImportExcelButton))
+                using (BusyScope.Enter(AllCasesReportsPrintMenuItem, ImportExcelButton))
                 {
                     cases = await _caseService.GetCaseListItemsAsync(includeSummaryDetails: true);
                     if (_currentUserSession.IsAdmin)
@@ -678,8 +678,7 @@ namespace CustomerIssuesManager
                     ClearSelectionButton,
                     ExecuteBulkActionButton,
                     BulkSoftDeleteButton,
-                    ExportButton,
-                    PrintButton,
+                    AllCasesReportsPrintMenuItem,
                     ImportExcelButton))
                 {
                     result = await operation();
@@ -1198,7 +1197,7 @@ namespace CustomerIssuesManager
             try
             {
                 List<Case> rowsToPrint;
-                using (BusyScope.Enter(PrintButton))
+                using (BusyScope.Enter(PrintMenuItem))
                 {
                     rowsToPrint = await _caseService.GetCasesByIdsForExportAsync(rowIdsToPrint);
                 }

@@ -362,7 +362,7 @@ public partial class CaseDetailWindow
         try
         {
             Case fullCase;
-            using (BusyScope.Enter(ExportCaseWordButton))
+            using (BusyScope.Enter(ExportCaseWordMenuItem))
             {
                 fullCase = await _caseService.GetCaseByIdAsync(_currentCase.Id) ?? _currentCase;
             }
@@ -389,7 +389,7 @@ public partial class CaseDetailWindow
                 filePath += ".docx";
             }
 
-            using (BusyScope.Enter(ExportCaseWordButton))
+            using (BusyScope.Enter(ExportCaseWordMenuItem))
             {
                 await _wordExportService.ExportCaseCardToWordAsync(fullCase, filePath);
                 await _caseService.LogSystemAuditAsync(
@@ -425,7 +425,7 @@ public partial class CaseDetailWindow
         try
         {
             Case fullCase;
-            using (BusyScope.Enter(GenerateCaseLetterButton))
+            using (BusyScope.Enter(GenerateCaseLetterMenuItem))
             {
                 fullCase = await _caseService.GetCaseByIdAsync(_currentCase.Id) ?? _currentCase;
             }
@@ -475,7 +475,7 @@ public partial class CaseDetailWindow
         try
         {
             Case fullCase;
-            using (BusyScope.Enter(ExportCaseDossierButton))
+            using (BusyScope.Enter(ExportCaseDossierMenuItem))
             {
                 fullCase = await _caseService.GetCaseByIdAsync(_currentCase.Id) ?? _currentCase;
             }

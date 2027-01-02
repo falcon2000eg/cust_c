@@ -207,7 +207,7 @@ public partial class CaseDetailWindow
         else
         {
             CorrespondencesEmptyStateTitleTextBlock.Text = "لا توجد مراسلات مسجلة لهذه الشكوى";
-            CorrespondencesEmptyStateHintTextBlock.Text = "يمكنك إضافة مراسلة جديدة من زر «✉ إضافة مراسلة» بالأعلى.";
+            CorrespondencesEmptyStateHintTextBlock.Text = "يمكنك إضافة مراسلة جديدة من زر «إضافة مراسلة» بالأعلى.";
         }
 
         CorrespondencesEmptyStatePanel.Visibility = Visibility.Visible;
