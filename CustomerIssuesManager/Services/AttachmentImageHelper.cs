@@ -87,6 +87,18 @@ public static class AttachmentImageHelper
         return false;
     }
 
+    public static byte[] EncodeBitmapSourceToPngBytes(BitmapSource image)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(image));
+
+        using var ms = new MemoryStream();
+        encoder.Save(ms);
+        return ms.ToArray();
+    }
+
     public static string SaveClipboardImageToTempPng(
         BitmapSource image,
         TimeProvider? timeProvider = null,
