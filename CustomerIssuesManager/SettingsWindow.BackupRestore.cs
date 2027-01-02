@@ -253,7 +253,7 @@ namespace CustomerIssuesManager
             try
             {
                 var progressDialog = new BackupProgressDialog(
-                    "🗜 إنشاء نسخة كاملة تشمل المرفقات (ZIP)",
+                    "إنشاء نسخة كاملة تشمل المرفقات (ZIP)",
                     (progress, token) => _backupService.CreateFullBackupAsync(destinationZipPath: null, progress, token))
                 {
                     Owner = this
@@ -321,7 +321,7 @@ namespace CustomerIssuesManager
                 if (fullResult.MissingAttachmentFiles.Count > 0)
                 {
                     var preview = string.Join("\n", fullResult.MissingAttachmentFiles.Take(8).Select(m => $"• {m}"));
-                    message += $"\n\n⚠ تنبيه: يوجد {fullResult.MissingAttachmentFiles.Count} مرفق مسجّل غير موجود على الجهاز:\n{preview}";
+                    message += $"\n\n[تنبيه] يوجد {fullResult.MissingAttachmentFiles.Count} مرفق مسجّل غير موجود على الجهاز:\n{preview}";
                 }
 
                 WpfMessageBox.Show(
@@ -393,7 +393,7 @@ namespace CustomerIssuesManager
             if (validationResult?.IsValid == true)
             {
                 WpfMessageBox.Show(
-                    $"✅ ملف النسخة الاحتياطية سليم وجاهز للاستعادة.\n\n" +
+                    $"[نجاح] ملف النسخة الاحتياطية سليم وجاهز للاستعادة.\n\n" +
                     $"• الملف: {Path.GetFileName(openFileDialog.FileName)}\n" +
                     $"• التفاصيل: {validationResult.SummaryDetails ?? "اجتاز فحص السلامة بنجاح."}",
                     "نتيجة فحص النسخة الاحتياطية",
@@ -403,7 +403,7 @@ namespace CustomerIssuesManager
             else
             {
                 WpfMessageBox.Show(
-                    $"❌ ملف النسخة الاحتياطية غير صالح أو تالف:\n\n{validationResult?.ErrorMessage}",
+                    $"[خطأ] ملف النسخة الاحتياطية غير صالح أو تالف:\n\n{validationResult?.ErrorMessage}",
                     "فشل فحص النسخة الاحتياطية",
                     WpfMessageBoxButton.OK,
                     WpfMessageBoxImage.Error);

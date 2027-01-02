@@ -47,8 +47,38 @@ namespace CustomerIssuesManager
             IServiceProvider? serviceProvider = null,
             IAttachmentsHealthService? attachmentsHealthService = null,
             ISupportBundleService? supportBundleService = null)
+            : this(
+                backupService,
+                fileManagerService,
+                settingsService,
+                databaseMaintenanceService,
+                serviceProvider,
+                attachmentsHealthService,
+                supportBundleService,
+                appResources: null)
         {
-            InitializeComponent();
+        }
+
+        internal SettingsWindow(
+            IBackupService backupService,
+            IFileManagerService fileManagerService,
+            ISettingsService settingsService,
+            IDatabaseMaintenanceService databaseMaintenanceService,
+            IServiceProvider? serviceProvider,
+            IAttachmentsHealthService? attachmentsHealthService,
+            ISupportBundleService? supportBundleService,
+            ResourceDictionary? appResources)
+        {
+            if (appResources != null)
+            {
+                Resources.MergedDictionaries.Add(appResources);
+            }
+
+            using (StaTestResourceContext.Push(appResources))
+            {
+                InitializeComponent();
+            }
+
             _backupService = backupService;
             _fileManagerService = fileManagerService;
             _settingsService = settingsService;
@@ -231,7 +261,7 @@ namespace CustomerIssuesManager
                 var health = _backupService.GetBackupHealthStatus();
                 if (health.HasWarning && !string.IsNullOrWhiteSpace(health.WarningMessage))
                 {
-                    BackupHealthSummaryTextBlock.Text = $"⚠ تنبيه النسخ الاحتياطي:\n{health.WarningMessage}";
+                    BackupHealthSummaryTextBlock.Text = $"[تنبيه] النسخ الاحتياطي:\n{health.WarningMessage}";
                     BackupHealthSummaryTextBlock.Foreground = new System.Windows.Media.SolidColorBrush(
                         (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#B45309"));
                     return;
@@ -246,7 +276,7 @@ namespace CustomerIssuesManager
                         : "  |  النسخة الثانية: مفعّلة")
                     : string.Empty;
 
-                BackupHealthSummaryTextBlock.Text = $"✅ حالة النسخ الاحتياطي سليمة — آخر نسخة ناجحة: {lastLocalText}{secondaryPart}";
+                BackupHealthSummaryTextBlock.Text = $"[نجاح] حالة النسخ الاحتياطي سليمة — آخر نسخة ناجحة: {lastLocalText}{secondaryPart}";
                 BackupHealthSummaryTextBlock.Foreground = new System.Windows.Media.SolidColorBrush(
                     (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#15803D"));
             }
@@ -576,7 +606,7 @@ namespace CustomerIssuesManager
 
                             if (moveResult.FailedFiles.Count > 0)
                             {
-                                moveSummary += $"\n\n⚠ تعذر نقل {moveResult.FailedFiles.Count} ملف:\n" +
+                                moveSummary += $"\n\n[تنبيه] تعذر نقل {moveResult.FailedFiles.Count} ملف:\n" +
                                     string.Join("\n", moveResult.FailedFiles.Take(8).Select(f => $"• {f}"));
                             }
 
