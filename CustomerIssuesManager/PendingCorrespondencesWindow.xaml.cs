@@ -1,5 +1,6 @@
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
+using CustomerIssuesManager.Services;
 using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
@@ -240,7 +241,8 @@ public partial class PendingCorrespondencesWindow : Window
 
     private void UpdateActionButtonsState()
     {
-        bool hasSelection = PendingDataGrid?.SelectedItem is PendingCorrespondenceItem;
+        var selected = PendingDataGrid?.SelectedItem as PendingCorrespondenceItem;
+        bool hasSelection = selected != null;
         bool canAct = hasSelection && !_isLoading && !_isRecordingReply;
         if (OpenCaseButton != null)
         {
@@ -249,6 +251,15 @@ public partial class PendingCorrespondencesWindow : Window
         if (RecordReplyButton != null)
         {
             RecordReplyButton.IsEnabled = canAct;
+        }
+        if (OpenPaperOriginalButton != null)
+        {
+            bool hasPaper = canAct && selected!.HasAttachments &&
+                            _serviceProvider.GetService<IFileManagerService>() != null;
+            OpenPaperOriginalButton.IsEnabled = hasPaper;
+            OpenPaperOriginalButton.ToolTip = hasPaper
+                ? $"فتح الأصل الورقي المرتبط بهذه المراسلة ({selected!.AttachmentsCount})"
+                : "اختر مراسلة تحتوي على أصل ورقي مرتبط لفتحه";
         }
     }
 
@@ -389,7 +400,14 @@ public partial class PendingCorrespondencesWindow : Window
                 return;
             }
 
+            var fileManagerService = _serviceProvider.GetService<IFileManagerService>();
             var dialog = new CorrespondenceDialog(_correspondenceService, _employeeService);
+            dialog.ConfigureAttachmentSupport(
+                selected.CaseId,
+                _caseService,
+                fileManagerService,
+                currentUserId.Value,
+                fullCase?.Attachments?.ToList());
             dialog.LoadForEdit(targetCorrespondence);
             dialog.Owner = this;
 
@@ -411,16 +429,40 @@ public partial class PendingCorrespondencesWindow : Window
                     ExpectedReplyDate = dialog.ExpectedReplyDate
                 };
 
-                using (BusyScope.Enter(RefreshButton, OpenCaseButton, RecordReplyButton))
+                CorrespondenceAttachmentSyncResult? syncResult = null;
+                using (BusyScope.Enter(RefreshButton, OpenCaseButton, RecordReplyButton, OpenPaperOriginalButton))
                 {
                     await _correspondenceService.UpdateCorrespondenceAsync(
                         updatedPayload,
                         currentUserId.Value,
                         dialog.SelectedAuthorEmployeeId);
+
+                    if (dialog.HasPendingAttachmentChanges && fileManagerService != null)
+                    {
+                        syncResult = await CorrespondenceAttachmentSyncHelper.ApplyPendingChangesAsync(
+                            selected.CaseId,
+                            targetCorrespondence.Id,
+                            currentUserId.Value,
+                            dialog.PendingUnlinkAttachmentIds,
+                            dialog.PendingLinkAttachmentIds,
+                            dialog.PendingNewAttachments,
+                            _caseService,
+                            fileManagerService,
+                            _serviceProvider.GetService<TimeProvider>());
+                    }
                 }
 
                 HasChanges = true;
                 await LoadPendingCorrespondencesAsync();
+
+                if (syncResult?.HasFailures == true)
+                {
+                    WpfMessageBox.Show(
+                        $"{syncResult.BuildArabicSummaryMessage()}\n\nتعذر تنفيذ بعض عمليات الأصل الورقي:\n{syncResult.BuildFailureDetailsMessage()}",
+                        "حفظ جزئي للأصل الورقي",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                }
             }
         }
         catch (Exception ex)
@@ -435,6 +477,71 @@ public partial class PendingCorrespondencesWindow : Window
         {
             _isRecordingReply = false;
             UpdateActionButtonsState();
+        }
+    }
+
+    private async void OpenPaperOriginalButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (PendingDataGrid.SelectedItem is PendingCorrespondenceItem selected && selected.HasAttachments)
+        {
+            await OpenPaperOriginalForPendingItemAsync(selected);
+        }
+    }
+
+    private async void RowOpenPaperOriginalButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button { Tag: PendingCorrespondenceItem item } && item.HasAttachments)
+        {
+            PendingDataGrid.SelectedItem = item;
+            await OpenPaperOriginalForPendingItemAsync(item);
+        }
+    }
+
+    private async Task OpenPaperOriginalForPendingItemAsync(PendingCorrespondenceItem item)
+    {
+        if (_isLoading || _isRecordingReply)
+        {
+            return;
+        }
+
+        var fileManagerService = _serviceProvider.GetService<IFileManagerService>();
+        if (fileManagerService == null)
+        {
+            WpfMessageBox.Show(
+                "خدمة فتح الملفات غير متاحة حالياً.",
+                "تنبيه",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
+
+        try
+        {
+            var attachments = await _correspondenceService.GetCorrespondenceAttachmentsAsync(item.CorrespondenceId);
+            if (attachments.Count == 0)
+            {
+                WpfMessageBox.Show(
+                    "لا يوجد أصل ورقي مرتبط بهذه المراسلة حالياً.",
+                    "لا توجد مرفقات",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                await LoadPendingCorrespondencesAsync();
+                return;
+            }
+
+            CorrespondenceAttachmentSyncHelper.OpenPaperOriginals(
+                PendingDataGrid,
+                attachments,
+                fileManagerService,
+                () => RecordReplyButton_Click(this, new RoutedEventArgs()));
+        }
+        catch (Exception ex)
+        {
+            WpfMessageBox.Show(
+                $"تعذر فتح الأصل الورقي للمراسلة:\n{ex.Message}",
+                "خطأ في فتح الملف",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
         }
     }
 

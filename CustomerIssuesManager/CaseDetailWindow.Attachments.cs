@@ -554,6 +554,147 @@ public partial class CaseDetailWindow
         }
     }
 
+    private void AttachmentsDataGrid_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        var savedAttachment = IsEditMode ? AttachmentsDataGrid.SelectedItem as Attachment : null;
+        if (UnlinkFromCorrespondenceMenuItem != null)
+        {
+            UnlinkFromCorrespondenceMenuItem.IsEnabled = savedAttachment?.IsLinkedToCorrespondence == true;
+        }
+
+        if (LinkToCorrespondenceMenuItem == null)
+        {
+            return;
+        }
+
+        LinkToCorrespondenceMenuItem.Items.Clear();
+        if (savedAttachment == null || _currentCase?.Correspondences == null)
+        {
+            LinkToCorrespondenceMenuItem.IsEnabled = false;
+            return;
+        }
+
+        var candidates = _currentCase.Correspondences
+            .Where(c => c.Id > 0 && c.Id != savedAttachment.CorrespondenceId)
+            .OrderBy(c => c.YearlySequenceNumber, StringComparer.Ordinal)
+            .ToList();
+
+        if (candidates.Count == 0)
+        {
+            LinkToCorrespondenceMenuItem.IsEnabled = false;
+            return;
+        }
+
+        LinkToCorrespondenceMenuItem.IsEnabled = true;
+        foreach (var corr in candidates)
+        {
+            var label = !string.IsNullOrWhiteSpace(corr.ManualReferenceNumber)
+                ? $"{corr.YearlySequenceNumber} ({corr.ManualReferenceNumber})"
+                : corr.YearlySequenceNumber;
+            if (!string.IsNullOrWhiteSpace(corr.Subject))
+            {
+                label += $" — {corr.Subject}";
+            }
+
+            var subItem = new MenuItem
+            {
+                Header = label,
+                ToolTip = "ربط هذا المرفق بهذه المراسلة"
+            };
+            subItem.Click += async (_, _) => await LinkAttachmentToCorrespondenceFromDetailAsync(savedAttachment, corr);
+            LinkToCorrespondenceMenuItem.Items.Add(subItem);
+        }
+    }
+
+    private async Task LinkAttachmentToCorrespondenceFromDetailAsync(Attachment attachment, Correspondence targetCorr)
+    {
+        if (!IsEditMode || _isLoading || _isSaving || _isProcessingChildAction)
+        {
+            return;
+        }
+
+        _isProcessingChildAction = true;
+        try
+        {
+            using (BusyScope.Enter(AddAttachmentButton, RemoveAttachmentButton, SaveButton))
+            {
+                await _caseService.LinkAttachmentToCorrespondenceAsync(
+                    attachment.Id,
+                    targetCorr.Id,
+                    App.CurrentUser?.Id);
+                HasChildChanges = true;
+                await ReloadSavedChildCollectionsAsync();
+            }
+
+            _notificationService.ShowSuccess(
+                $"تم ربط المرفق '{attachment.FileName}' بالمراسلة {targetCorr.YearlySequenceNumber}.");
+        }
+        catch (Exception ex)
+        {
+            WpfMessageBox.Show(
+                $"تعذر ربط المرفق بالمراسلة:\n{ex.Message}",
+                "خطأ في ربط المرفق",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+        finally
+        {
+            _isProcessingChildAction = false;
+        }
+    }
+
+    private async void UnlinkFromCorrespondenceMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsEditMode || _isLoading || _isSaving || _isProcessingChildAction)
+        {
+            return;
+        }
+
+        if (AttachmentsDataGrid.SelectedItem is not Attachment attachment || !attachment.IsLinkedToCorrespondence)
+        {
+            return;
+        }
+
+        if (!ArabicConfirmDialog.Confirm(
+            this,
+            "تأكيد فك ارتباط المرفق",
+            $"هل تريد فك ارتباط المرفق '{attachment.FileName}' عن المراسلة ({attachment.LinkedCorrespondenceDisplay})؟\n\nسيبقى الملف محفوظاً داخل مرفقات الشكوى ولن يُحذف.",
+            confirmButtonText: "نعم، فك الارتباط",
+            cancelButtonText: "إلغاء",
+            tone: ArabicConfirmTone.Question,
+            isDestructive: false))
+        {
+            return;
+        }
+
+        _isProcessingChildAction = true;
+        try
+        {
+            using (BusyScope.Enter(AddAttachmentButton, RemoveAttachmentButton, SaveButton))
+            {
+                await _caseService.UnlinkAttachmentFromCorrespondenceAsync(
+                    attachment.Id,
+                    App.CurrentUser?.Id);
+                HasChildChanges = true;
+                await ReloadSavedChildCollectionsAsync();
+            }
+
+            _notificationService.ShowSuccess($"تم فك ارتباط المرفق '{attachment.FileName}' عن المراسلة.");
+        }
+        catch (Exception ex)
+        {
+            WpfMessageBox.Show(
+                $"تعذر فك ارتباط المرفق عن المراسلة:\n{ex.Message}",
+                "خطأ في فك الارتباط",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+        finally
+        {
+            _isProcessingChildAction = false;
+        }
+    }
+
     private async void RemoveAttachmentButton_Click(object sender, RoutedEventArgs e)
     {
         if (_isLoading || _isSaving || _isProcessingChildAction)

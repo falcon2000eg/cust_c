@@ -1231,6 +1231,15 @@ public partial class CaseDetailWindow : Window
                     ? "تعديل المراسلة المحددة أو تسجيل الرد"
                     : "اختر مراسلة من الجدول لتعديلها";
         }
+        if (OpenPaperOriginalButton != null)
+        {
+            var selectedCorr = CorrespondencesDataGrid?.SelectedItem as Correspondence;
+            bool hasPaper = hasSavedCase && selectedCorr?.HasAttachments == true;
+            OpenPaperOriginalButton.IsEnabled = hasPaper;
+            OpenPaperOriginalButton.ToolTip = hasPaper
+                ? $"فتح الأصل الورقي المرتبط بهذه المراسلة ({selectedCorr!.AttachmentsCount})"
+                : "اختر مراسلة تحتوي على أصل ورقي مرتبط لفتحه";
+        }
         if (ViewAuditLogDetailsButton != null)
         {
             ViewAuditLogDetailsButton.IsEnabled = hasAuditSelection;
