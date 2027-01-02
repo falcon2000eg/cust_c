@@ -777,7 +777,7 @@ namespace CustomerIssuesManager
                     break;
 
                 case Key.S when Keyboard.Modifiers == ModifierKeys.Control:
-                    _ = SaveChangesAsync();
+                    _ = SaveFromButtonOrShortcutAsync();
                     e.Handled = true;
                     break;
 
@@ -846,14 +846,49 @@ namespace CustomerIssuesManager
             }
         }
 
+        private async Task SaveFromButtonOrShortcutAsync()
+        {
+            try
+            {
+                if (_editorViewModel.SelectedCase != null &&
+                    !_editorViewModel.HasUnsavedChanges &&
+                    TechnicalDetailsPanel?.HasUnsavedChanges == true)
+                {
+                    await SaveAllPendingChangesAsync(refreshAfterSave: true);
+                    return;
+                }
+
+                bool savedMain = await SaveChangesAsync(refreshAfterSave: true);
+                if (savedMain && TechnicalDetailsPanel?.HasUnsavedChanges == true)
+                {
+                    bool savedTech = await TechnicalDetailsPanel.TrySavePendingChangesAsync();
+                    if (!savedTech && CaseDetailsTabControl != null && TechnicalDetailsTabItem != null)
+                    {
+                        CaseDetailsTabControl.SelectedItem = TechnicalDetailsTabItem;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _notificationService?.ShowError("خطأ في حفظ التغييرات", ex.Message);
+            }
+        }
+
         private async Task NavigateToPreviousCaseAsync()
         {
             try
             {
-                int idx = _editorViewModel.SelectedCaseIndex;
-                if (idx > 0 && idx - 1 < _listFilterViewModel.AllCaseItems.Count)
+                var displayed = GetCurrentlyDisplayedCaseItems();
+                if (displayed.Count == 0)
                 {
-                    await SwitchToCaseAsync(_listFilterViewModel.AllCaseItems[idx - 1].Id);
+                    return;
+                }
+
+                int currentId = _editorViewModel.SelectedCase?.Id ?? -1;
+                int idx = displayed.FindIndex(c => c.Id == currentId);
+                if (idx > 0)
+                {
+                    await SwitchToCaseAsync(displayed[idx - 1].Id);
                 }
             }
             catch (Exception ex)
@@ -866,10 +901,17 @@ namespace CustomerIssuesManager
         {
             try
             {
-                int idx = _editorViewModel.SelectedCaseIndex;
-                if (idx >= 0 && idx < _listFilterViewModel.AllCaseItems.Count - 1)
+                var displayed = GetCurrentlyDisplayedCaseItems();
+                if (displayed.Count == 0)
                 {
-                    await SwitchToCaseAsync(_listFilterViewModel.AllCaseItems[idx + 1].Id);
+                    return;
+                }
+
+                int currentId = _editorViewModel.SelectedCase?.Id ?? -1;
+                int idx = displayed.FindIndex(c => c.Id == currentId);
+                if (idx >= 0 && idx < displayed.Count - 1)
+                {
+                    await SwitchToCaseAsync(displayed[idx + 1].Id);
                 }
             }
             catch (Exception ex)
@@ -3580,7 +3622,7 @@ namespace CustomerIssuesManager
             }
         }
 
-        private async void SaveButton_Click(object sender, RoutedEventArgs e) => await SaveChangesAsync();
+        private async void SaveButton_Click(object sender, RoutedEventArgs e) => await SaveFromButtonOrShortcutAsync();
 
         private async void PrintButton_Click(object sender, RoutedEventArgs e)
         {

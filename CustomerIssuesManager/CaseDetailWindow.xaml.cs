@@ -2954,12 +2954,41 @@ public partial class CaseDetailWindow : Window
 
     private async void SaveButton_Click(object sender, RoutedEventArgs e)
     {
-        bool saved = await SaveCaseAsync(openNewAfterSave: false);
-        if (saved && IsLoaded)
+        try
         {
-            _hasUnsavedChanges = false;
-            _bypassCloseGuard = true;
-            CloseSafely(true);
+            bool saved = await SaveCaseAsync(openNewAfterSave: false);
+            if (!saved)
+            {
+                return;
+            }
+
+            if (TechnicalDetailsPanel?.HasUnsavedChanges == true)
+            {
+                bool savedTech = await TechnicalDetailsPanel.TrySavePendingChangesAsync();
+                if (!savedTech)
+                {
+                    if (DetailTabControl != null && TechnicalDetailsTabItem != null)
+                    {
+                        DetailTabControl.SelectedItem = TechnicalDetailsTabItem;
+                    }
+                    return;
+                }
+            }
+
+            if (IsLoaded)
+            {
+                _hasUnsavedChanges = false;
+                _bypassCloseGuard = true;
+                CloseSafely(true);
+            }
+        }
+        catch (Exception ex)
+        {
+            WpfMessageBox.Show(
+                $"حدث خطأ أثناء حفظ الشكوى:\n{ex.Message}",
+                "خطأ في الحفظ",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
         }
     }
 

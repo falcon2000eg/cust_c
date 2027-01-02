@@ -58,4 +58,26 @@ public class WaveB3WpfRegressionTests
         Assert.Contains("try", dblClickBody);
         Assert.Contains("catch (Exception", dblClickBody);
     }
+
+    [Fact]
+    public void CaseDetailAndMainWindow_SaveTab6BeforeClosingAndNavigateDisplayedItems_Aud030()
+    {
+        var detailSource = ReadRepoFile("CustomerIssuesManager/CaseDetailWindow.xaml.cs");
+        var detailSaveIdx = detailSource.IndexOf("private async void SaveButton_Click(", StringComparison.Ordinal);
+        Assert.True(detailSaveIdx >= 0);
+        var detailSaveBody = detailSource.Substring(detailSaveIdx, Math.Min(1200, detailSource.Length - detailSaveIdx));
+        var trySaveIdx = detailSaveBody.IndexOf("TechnicalDetailsPanel.TrySavePendingChangesAsync()", StringComparison.Ordinal);
+        var bypassIdx = detailSaveBody.IndexOf("_bypassCloseGuard = true;", StringComparison.Ordinal);
+        Assert.True(trySaveIdx >= 0 && bypassIdx > trySaveIdx, "Tab 6 must be saved before _bypassCloseGuard = true.");
+
+        var mainSource = ReadRepoFile("CustomerIssuesManager/MainWindow.xaml.cs");
+        Assert.Contains("SaveFromButtonOrShortcutAsync()", mainSource);
+        Assert.Contains("GetCurrentlyDisplayedCaseItems()", mainSource);
+        var prevIdx = mainSource.IndexOf("private async Task NavigateToPreviousCaseAsync()", StringComparison.Ordinal);
+        var nextIdx = mainSource.IndexOf("private async Task NavigateToNextCaseAsync()", StringComparison.Ordinal);
+        Assert.True(prevIdx >= 0 && nextIdx > prevIdx);
+        var prevBody = mainSource.Substring(prevIdx, nextIdx - prevIdx);
+        Assert.DoesNotContain("_listFilterViewModel.AllCaseItems", prevBody);
+        Assert.Contains("GetCurrentlyDisplayedCaseItems()", prevBody);
+    }
 }
