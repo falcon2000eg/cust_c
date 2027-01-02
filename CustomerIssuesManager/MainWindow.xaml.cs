@@ -1994,6 +1994,7 @@ namespace CustomerIssuesManager
 
                 LoadCaseDetails(freshCase, reloadRelatedCollections: false);
                 BindCaseChildGrids(freshCase);
+                _ = LoadRelatedCasesOnlyAsync(freshCase, selectionVersion);
 
                 await Dispatcher.InvokeAsync(() =>
                 {
@@ -2135,6 +2136,11 @@ namespace CustomerIssuesManager
                 {
                     ClearCaseChildGrids();
                     _ = LoadCaseRelatedCollectionsAsync(caseItem.Id);
+                }
+                else if (RelatedCasesPanel != null)
+                {
+                    RelatedCasesPanel.Clear();
+                    RelatedCasesPanel.Visibility = Visibility.Collapsed;
                 }
 
                 _ = CaseActionsPanel.LoadForCaseAsync(caseItem);
@@ -2374,6 +2380,42 @@ namespace CustomerIssuesManager
             }
         }
 
+        private async Task LoadRelatedCasesOnlyAsync(Case caseData, int expectedSelectionVersion)
+        {
+            if (_isRestoringDatabase || caseData.Id <= 0)
+            {
+                return;
+            }
+
+            try
+            {
+                var relatedCases = await _caseService.GetRelatedCasesAsync(
+                    caseData.Id,
+                    caseData.SubscriberNumber,
+                    caseData.Phone);
+
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (_isRestoringDatabase ||
+                        expectedSelectionVersion != _selectCaseVersion ||
+                        _editorViewModel.SelectedCase?.Id != caseData.Id)
+                    {
+                        return;
+                    }
+
+                    if (RelatedCasesPanel != null)
+                    {
+                        RelatedCasesPanel.Visibility = Visibility.Visible;
+                        RelatedCasesPanel.BindRelatedCases(relatedCases);
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"LoadRelatedCasesOnlyAsync error: {ex.Message}");
+            }
+        }
+
         private async Task RefreshCaseDataAsync()
         {
             if (_isRestoringDatabase) return;
@@ -2397,6 +2439,7 @@ namespace CustomerIssuesManager
                         _editorViewModel.SetSelectedCase(updatedCase, idx);
                         LoadCaseDetails(updatedCase, reloadRelatedCollections: false);
                         BindCaseChildGrids(updatedCase);
+                        _ = LoadRelatedCasesOnlyAsync(updatedCase, _selectCaseVersion);
                         UpdateCasesList();
                     }
                     else

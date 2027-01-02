@@ -113,4 +113,15 @@ public class WaveB3WpfRegressionTests
         Assert.Contains("CaseActionsPanel?.HasUnsavedChanges", ReadRepoFile("CustomerIssuesManager/MainWindow.xaml.cs"));
         Assert.Contains("CaseActionsPanel?.HasUnsavedChanges", ReadRepoFile("CustomerIssuesManager/CaseDetailWindow.xaml.cs"));
     }
+
+    [Fact]
+    public void MainWindow_PopulatesAndClearsRelatedCasesOnSelection_Aud028()
+    {
+        var source = ReadRepoFile("CustomerIssuesManager/MainWindow.xaml.cs");
+        Assert.Contains("private async Task LoadRelatedCasesOnlyAsync(Case caseData, int expectedSelectionVersion)", source);
+        Assert.Contains("_ = LoadRelatedCasesOnlyAsync(freshCase, selectionVersion);", source);
+        Assert.Contains("_ = LoadRelatedCasesOnlyAsync(updatedCase, _selectCaseVersion);", source);
+        Assert.Contains("else if (RelatedCasesPanel != null)", source);
+        Assert.Contains("RelatedCasesPanel.Clear();", source);
+    }
 }
