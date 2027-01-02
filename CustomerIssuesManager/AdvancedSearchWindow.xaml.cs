@@ -23,8 +23,22 @@ namespace CustomerIssuesManager
         public Case? SelectedCase { get; private set; }
 
         public AdvancedSearchWindow(ICaseService caseService)
+            : this(caseService, testResources: null)
         {
-            InitializeComponent();
+        }
+
+        internal AdvancedSearchWindow(ICaseService caseService, ResourceDictionary? testResources)
+        {
+            if (testResources != null)
+            {
+                Resources.MergedDictionaries.Add(testResources);
+            }
+
+            using (StaTestResourceContext.Push(testResources))
+            {
+                InitializeComponent();
+            }
+
             _caseService = caseService;
             _notificationService = new NotificationService(this);
 

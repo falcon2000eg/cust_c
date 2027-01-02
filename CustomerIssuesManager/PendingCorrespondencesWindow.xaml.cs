@@ -40,8 +40,27 @@ public partial class PendingCorrespondencesWindow : Window
         ICorrespondenceService correspondenceService,
         IEmployeeService employeeService,
         IServiceProvider serviceProvider)
+        : this(caseService, correspondenceService, employeeService, serviceProvider, testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal PendingCorrespondencesWindow(
+        ICaseService caseService,
+        ICorrespondenceService correspondenceService,
+        IEmployeeService employeeService,
+        IServiceProvider serviceProvider,
+        ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
+
         _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
         _correspondenceService = correspondenceService ?? throw new ArgumentNullException(nameof(correspondenceService));
         _employeeService = employeeService ?? throw new ArgumentNullException(nameof(employeeService));

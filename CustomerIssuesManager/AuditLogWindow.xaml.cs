@@ -56,8 +56,26 @@ public partial class AuditLogWindow : Window
         ICaseService caseService,
         IEmployeeService employeeService,
         ICurrentUserSession currentUserSession)
+        : this(caseService, employeeService, currentUserSession, testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal AuditLogWindow(
+        ICaseService caseService,
+        IEmployeeService employeeService,
+        ICurrentUserSession currentUserSession,
+        ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
+
         _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
         _employeeService = employeeService ?? throw new ArgumentNullException(nameof(employeeService));
         _currentUserSession = currentUserSession ?? throw new ArgumentNullException(nameof(currentUserSession));

@@ -16,8 +16,22 @@ public partial class AuditLogDetailsDialog : Window
     private AuditDiffResult _currentDiff = new();
 
     public AuditLogDetailsDialog(AuditLog auditLog, string? caseDisplayLabel = null)
+        : this(auditLog, caseDisplayLabel, testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal AuditLogDetailsDialog(AuditLog auditLog, string? caseDisplayLabel, ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
+
         _auditLog = auditLog ?? throw new ArgumentNullException(nameof(auditLog));
         _caseDisplayLabel = caseDisplayLabel;
 

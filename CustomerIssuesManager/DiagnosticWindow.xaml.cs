@@ -25,8 +25,22 @@ namespace CustomerIssuesManager
         private bool _isClosingDueToDemotion;
 
         public DiagnosticWindow(IServiceProvider serviceProvider)
+            : this(serviceProvider, testResources: null)
         {
-            InitializeComponent();
+        }
+
+        internal DiagnosticWindow(IServiceProvider serviceProvider, ResourceDictionary? testResources)
+        {
+            if (testResources != null)
+            {
+                Resources.MergedDictionaries.Add(testResources);
+            }
+
+            using (StaTestResourceContext.Push(testResources))
+            {
+                InitializeComponent();
+            }
+
             _serviceProvider = serviceProvider;
             _currentUserSession = serviceProvider.GetService<ICurrentUserSession>();
             _loggingService = serviceProvider.GetService<ILoggingService>();

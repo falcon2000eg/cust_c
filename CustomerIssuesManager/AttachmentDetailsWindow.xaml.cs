@@ -27,8 +27,27 @@ public partial class AttachmentDetailsWindow : Window
         IFileManagerService fileManagerService,
         ICaseService? caseService = null,
         string? sourceCaseCustomerName = null)
+        : this(attachment, fileManagerService, caseService, sourceCaseCustomerName, testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal AttachmentDetailsWindow(
+        Attachment attachment,
+        IFileManagerService fileManagerService,
+        ICaseService? caseService,
+        string? sourceCaseCustomerName,
+        ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
+
         _attachment = attachment ?? throw new ArgumentNullException(nameof(attachment));
         _fileManagerService = fileManagerService ?? throw new ArgumentNullException(nameof(fileManagerService));
         _caseService = caseService;

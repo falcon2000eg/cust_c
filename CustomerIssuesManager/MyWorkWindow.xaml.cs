@@ -24,8 +24,25 @@ public partial class MyWorkWindow : Window
     public MyWorkWindow(
         IMyWorkQueueService myWorkQueueService,
         ICurrentUserSession currentUserSession)
+        : this(myWorkQueueService, currentUserSession, testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal MyWorkWindow(
+        IMyWorkQueueService myWorkQueueService,
+        ICurrentUserSession currentUserSession,
+        ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
+
         _myWorkQueueService = myWorkQueueService ?? throw new ArgumentNullException(nameof(myWorkQueueService));
         _currentUserSession = currentUserSession ?? throw new ArgumentNullException(nameof(currentUserSession));
 

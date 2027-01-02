@@ -32,8 +32,28 @@ namespace CustomerIssuesManager
             IPasswordHasher passwordHasher,
             ICurrentUserSession currentUserSession,
             IServiceProvider serviceProvider)
+            : this(employeeService, authService, passwordHasher, currentUserSession, serviceProvider, testResources: null)
         {
-            InitializeComponent();
+        }
+
+        internal ManageEmployeesWindow(
+            IEmployeeService employeeService,
+            IAuthService authService,
+            IPasswordHasher passwordHasher,
+            ICurrentUserSession currentUserSession,
+            IServiceProvider serviceProvider,
+            ResourceDictionary? testResources)
+        {
+            if (testResources != null)
+            {
+                Resources.MergedDictionaries.Add(testResources);
+            }
+
+            using (StaTestResourceContext.Push(testResources))
+            {
+                InitializeComponent();
+            }
+
             _employeeService = employeeService;
             _authService = authService;
             _passwordHasher = passwordHasher;

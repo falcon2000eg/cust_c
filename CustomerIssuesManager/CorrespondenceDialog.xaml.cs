@@ -47,7 +47,8 @@ namespace CustomerIssuesManager
                 correspondenceService != null
                     ? correspondenceService.GetNextYearlySequenceNumberAsync
                     : throw new ArgumentNullException(nameof(correspondenceService)),
-                employeeService)
+                employeeService,
+                testResources: null)
         {
         }
 
@@ -56,13 +57,39 @@ namespace CustomerIssuesManager
                 caseService != null
                     ? caseService.GetNextYearlySequenceNumberAsync
                     : throw new ArgumentNullException(nameof(caseService)),
-                employeeService)
+                employeeService,
+                testResources: null)
         {
         }
 
-        private CorrespondenceDialog(Func<int, Task<string>> previewNextYearlyNumberAsync, IEmployeeService employeeService)
+        internal CorrespondenceDialog(
+            ICorrespondenceService correspondenceService,
+            IEmployeeService employeeService,
+            ResourceDictionary? testResources)
+            : this(
+                correspondenceService != null
+                    ? correspondenceService.GetNextYearlySequenceNumberAsync
+                    : throw new ArgumentNullException(nameof(correspondenceService)),
+                employeeService,
+                testResources)
         {
-            InitializeComponent();
+        }
+
+        private CorrespondenceDialog(
+            Func<int, Task<string>> previewNextYearlyNumberAsync,
+            IEmployeeService employeeService,
+            ResourceDictionary? testResources)
+        {
+            if (testResources != null)
+            {
+                Resources.MergedDictionaries.Add(testResources);
+            }
+
+            using (StaTestResourceContext.Push(testResources))
+            {
+                InitializeComponent();
+            }
+
             _previewNextYearlyNumberAsync = previewNextYearlyNumberAsync ?? throw new ArgumentNullException(nameof(previewNextYearlyNumberAsync));
             _employeeService = employeeService ?? throw new ArgumentNullException(nameof(employeeService));
 

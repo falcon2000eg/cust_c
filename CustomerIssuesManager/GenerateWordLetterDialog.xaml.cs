@@ -34,8 +34,26 @@ public partial class GenerateWordLetterDialog : Window
         IEmployeeService employeeService,
         ICurrentUserSession currentUserSession,
         TimeProvider timeProvider)
+        : this(wordTemplateService, employeeService, currentUserSession, timeProvider, testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal GenerateWordLetterDialog(
+        IWordTemplateService wordTemplateService,
+        IEmployeeService employeeService,
+        ICurrentUserSession currentUserSession,
+        TimeProvider timeProvider,
+        ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
 
         _wordTemplateService = wordTemplateService ?? throw new ArgumentNullException(nameof(wordTemplateService));
         _employeeService = employeeService ?? throw new ArgumentNullException(nameof(employeeService));

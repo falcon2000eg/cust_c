@@ -20,8 +20,22 @@ namespace CustomerIssuesManager
         private bool _isPrinting;
 
         public PrintPreviewWindow(IPrintService printService, Case caseToPrint)
+            : this(printService, caseToPrint, testResources: null)
         {
-            InitializeComponent();
+        }
+
+        internal PrintPreviewWindow(IPrintService printService, Case caseToPrint, ResourceDictionary? testResources)
+        {
+            if (testResources != null)
+            {
+                Resources.MergedDictionaries.Add(testResources);
+            }
+
+            using (StaTestResourceContext.Push(testResources))
+            {
+                InitializeComponent();
+            }
+
             SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
             Loaded += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
             _printService = printService ?? throw new ArgumentNullException(nameof(printService));

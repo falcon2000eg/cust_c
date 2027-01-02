@@ -37,8 +37,29 @@ public partial class CustomersWindow : Window
         ICurrentUserSession? currentUserSession = null,
         ISettingsService? settingsService = null,
         ICaseTechnicalDetailsService? technicalDetailsService = null)
+        : this(caseService, employeeService, fileManagerService, currentUserSession, settingsService, technicalDetailsService, testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal CustomersWindow(
+        ICaseService caseService,
+        IEmployeeService employeeService,
+        IFileManagerService fileManagerService,
+        ICurrentUserSession? currentUserSession,
+        ISettingsService? settingsService,
+        ICaseTechnicalDetailsService? technicalDetailsService,
+        ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
+
         _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
         _employeeService = employeeService ?? throw new ArgumentNullException(nameof(employeeService));
         _fileManagerService = fileManagerService ?? throw new ArgumentNullException(nameof(fileManagerService));

@@ -36,8 +36,28 @@ public partial class MoveAttachmentDialog : Window
         ICaseService caseService,
         IFileManagerService fileManagerService,
         int modifierId)
+        : this(attachment, sourceCaseId, sourceCaseCustomerName, caseService, fileManagerService, modifierId, testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal MoveAttachmentDialog(
+        Attachment attachment,
+        int sourceCaseId,
+        string? sourceCaseCustomerName,
+        ICaseService caseService,
+        IFileManagerService fileManagerService,
+        int modifierId,
+        ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
 
         _attachment = attachment ?? throw new ArgumentNullException(nameof(attachment));
         _sourceCaseId = sourceCaseId;
