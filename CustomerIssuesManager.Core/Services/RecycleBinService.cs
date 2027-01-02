@@ -518,6 +518,14 @@ public class RecycleBinService : IRecycleBinService
                 _currentUserSession,
                 actorId ?? _currentUserSession?.CurrentUserId);
 
+            // Detach CorrespondenceId on any tracked Attachments in shared-context scenarios so EF mirrors ON DELETE SET NULL cleanly
+            foreach (var trackedAttachment in context.ChangeTracker.Entries<Attachment>()
+                .Where(e => e.Entity.CorrespondenceId == correspondenceId))
+            {
+                trackedAttachment.Entity.CorrespondenceId = null;
+                trackedAttachment.Entity.Correspondence = null;
+            }
+
             context.Correspondences.Remove(corr);
 
             if (resolvedActor != null)
@@ -627,6 +635,15 @@ public class RecycleBinService : IRecycleBinService
 
                 if (standaloneDeletedCorrs.Count > 0)
                 {
+                    var standaloneCorrIdSet = standaloneDeletedCorrs.Select(co => co.Id).ToHashSet();
+                    foreach (var trackedAttachment in context.ChangeTracker.Entries<Attachment>()
+                        .Where(e => e.Entity.CorrespondenceId.HasValue &&
+                                    standaloneCorrIdSet.Contains(e.Entity.CorrespondenceId.Value)))
+                    {
+                        trackedAttachment.Entity.CorrespondenceId = null;
+                        trackedAttachment.Entity.Correspondence = null;
+                    }
+
                     context.Correspondences.RemoveRange(standaloneDeletedCorrs);
                 }
 
