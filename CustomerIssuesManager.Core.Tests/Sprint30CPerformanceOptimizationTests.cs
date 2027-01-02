@@ -512,13 +512,13 @@ public sealed class Sprint30CPerformanceOptimizationTests : IDisposable
 
         // 1. Streamed KPI Excel Workbook (> 10,000 rows) — validated by BOTH OpenXmlValidator AND ClosedXML reload
         var kpiPath = Path.Combine(_tempRoot, "streamed_kpi_10001.xlsx");
-        var progressEvents = new List<ExportProgressInfo>();
+        var progressEvents = new System.Collections.Concurrent.ConcurrentQueue<ExportProgressInfo>();
         await exportService.ExportCasesWorkbookWithKpiAsync(
             cases,
             kpiPath,
             reportTitle: "=عنوان تقرير اختباري",
             filterSummary: "+نطاق اختباري",
-            progress: new Progress<ExportProgressInfo>(p => progressEvents.Add(p)));
+            progress: new InlineProgress<ExportProgressInfo>(p => progressEvents.Enqueue(p)));
 
         Assert.True(File.Exists(kpiPath));
 
@@ -641,9 +641,10 @@ public sealed class Sprint30CPerformanceOptimizationTests : IDisposable
         Directory.CreateDirectory(cancelDir);
         var cancelTarget = Path.Combine(cancelDir, "cancelled.xlsx");
         using var cts = new CancellationTokenSource();
-        var cancelProgress = new Progress<ExportProgressInfo>(p =>
+        int cancelRequested = 0;
+        var cancelProgress = new InlineProgress<ExportProgressInfo>(p =>
         {
-            if (p.ProcessedRows >= 250)
+            if (p.ProcessedRows >= 250 && Interlocked.Exchange(ref cancelRequested, 1) == 0)
             {
                 cts.Cancel();
             }
@@ -653,6 +654,11 @@ public sealed class Sprint30CPerformanceOptimizationTests : IDisposable
             exportService.ExportCasesWorkbookWithKpiAsync(cases, cancelTarget, progress: cancelProgress, cancellationToken: cts.Token));
         Assert.False(File.Exists(cancelTarget));
         Assert.Empty(Directory.GetFiles(cancelDir, "*.tmp"));
+    }
+
+    private sealed class InlineProgress<T>(Action<T> onReport) : IProgress<T>
+    {
+        public void Report(T value) => onReport(value);
     }
 
     // =========================================================================
