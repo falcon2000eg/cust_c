@@ -89,7 +89,7 @@ public partial class CaseExportService
                         worksheet,
                         ExportHeaders,
                         rows,
-                        centeredColumns: new[] { 0, 2, 4, 5, 6, 7, 11, 12, 13, 18, 19, 20 },
+                        centeredColumns: new[] { 0, 2, 4, 5, 6, 7, 11, 12, 13, 18, 19, 20, 21, 23 },
                         progress,
                         cancellationToken);
 
@@ -131,7 +131,7 @@ public partial class CaseExportService
         }, cancellationToken);
 
         cancellationToken.ThrowIfCancellationRequested();
-        await TryLogExportAuditAsync("Excel", totalRows, filePath, scope: "قائمة المشاكل");
+        await TryLogExportAuditAsync("Excel", totalRows, filePath, scope: "قائمة الشكاوى");
         return filePath;
     }
 
@@ -216,13 +216,13 @@ public partial class CaseExportService
                     // Sheet 1: Executive KPI Summary (RTL + Live Excel Formulas)
                     var kpiSheet = workbook.Worksheets.Add(KpiSummarySheetName);
 
-                    // Sheet 2: Formatted 21-Column Details Sheet (RTL + AutoFilter + Frozen Header + WrapText + Formula Injection Protection)
+                    // Sheet 2: Formatted 25-Column Details Sheet (RTL + AutoFilter + Frozen Header + WrapText + Formula Injection Protection)
                     var detailsSheet = workbook.Worksheets.Add(KpiDetailsSheetName);
                     WriteCasesWorksheet(
                         detailsSheet,
                         KpiDetailsHeaders,
                         rows,
-                        centeredColumns: new[] { 0, 2, 4, 5, 6, 7, 11, 12, 13, 18, 19, 20 },
+                        centeredColumns: new[] { 0, 2, 4, 5, 6, 7, 11, 12, 13, 18, 19, 20, 21, 23 },
                         progress,
                         cancellationToken,
                         wrappedColumns: new[] { 14, 15, 16, 17 });
@@ -304,7 +304,7 @@ public partial class CaseExportService
             "الحالة",
             "الأولوية",
             "تاريخ الاستلام / الإنشاء",
-            "عمر الحالة (يوم)",
+            "عمر الشكوى (يوم)",
             "الشريحة العمرية",
             "الموظف المسؤول",
             "موضوع الشكوى"
@@ -317,7 +317,7 @@ public partial class CaseExportService
             {
                 ProcessedRows = 0,
                 TotalRows = totalRows,
-                StageMessage = "جاري تجهيز تقرير عمر الحالات...",
+                StageMessage = "جاري تجهيز تقرير عمر الشكاوى...",
                 IsIndeterminate = totalRows == 0
             });
 
@@ -368,13 +368,13 @@ public partial class CaseExportService
                 using var workbook = new XLWorkbook();
 
                 // Sheet 1: Aging Summary
-                var summarySheet = workbook.Worksheets.Add("ملخص عمر الحالات");
+                var summarySheet = workbook.Worksheets.Add("ملخص عمر الشكاوى");
                 summarySheet.RightToLeft = true;
                 summarySheet.Style.Font.FontName = "Segoe UI";
                 summarySheet.Style.Font.FontSize = 11;
 
-                summarySheet.Cell(1, 1).Value = "الشريحة العمرية للحالات النشطة";
-                summarySheet.Cell(1, 2).Value = "عدد الحالات";
+                summarySheet.Cell(1, 1).Value = "الشريحة العمرية للشكاوى النشطة";
+                summarySheet.Cell(1, 2).Value = "عدد الشكاوى";
                 summarySheet.Cell(1, 3).Value = "النسبة من النشطة";
                 var sumHeader = summarySheet.Range(1, 1, 1, 3);
                 sumHeader.Style.Font.Bold = true;
@@ -433,7 +433,7 @@ public partial class CaseExportService
                 }
 
                 int totalRowIdx = bucketRows.Count + 2;
-                summarySheet.Cell(totalRowIdx, 1).Value = "إجمالي الحالات النشطة";
+                summarySheet.Cell(totalRowIdx, 1).Value = "إجمالي الشكاوى النشطة";
                 summarySheet.Cell(totalRowIdx, 2).Value = activeTotal.ToString(CultureInfo.InvariantCulture);
                 summarySheet.Cell(totalRowIdx, 3).Value = activeTotal > 0 ? "100.0%" : "0.0%";
                 summarySheet.Range(totalRowIdx, 1, totalRowIdx, 3).Style.Font.Bold = true;
@@ -444,7 +444,7 @@ public partial class CaseExportService
                 summarySheet.Column(3).Width = 20;
 
                 // Sheet 2: Detailed Active Cases
-                var detailsSheet = workbook.Worksheets.Add("تفاصيل الحالات النشطة");
+                var detailsSheet = workbook.Worksheets.Add("تفاصيل الشكاوى النشطة");
                 WriteCasesWorksheet(
                     detailsSheet,
                     agingHeaders,
@@ -458,7 +458,7 @@ public partial class CaseExportService
                 {
                     ProcessedRows = totalRows,
                     TotalRows = totalRows,
-                    StageMessage = "جاري حفظ ملف تقرير عمر الحالات...",
+                    StageMessage = "جاري حفظ ملف تقرير عمر الشكاوى...",
                     IsIndeterminate = true
                 });
 
@@ -490,7 +490,7 @@ public partial class CaseExportService
         }, cancellationToken);
 
         cancellationToken.ThrowIfCancellationRequested();
-        await TryLogExportAuditAsync("Excel", totalRows, filePath, scope: "تقرير عمر الحالات النشطة");
+        await TryLogExportAuditAsync("Excel", totalRows, filePath, scope: "تقرير عمر الشكاوى النشطة");
         return filePath;
     }
 
@@ -518,7 +518,11 @@ public partial class CaseExportService
             caseItem.ActionsTaken?.Trim() ?? string.Empty,
             FormatExportDecimal(caseItem.LastMeterReading),
             DateDisplayFormatter.FormatDate(caseItem.LastReadingDate),
-            FormatExportDecimal(caseItem.DebtAmount)
+            FormatExportDecimal(caseItem.DebtAmount),
+            CaseV2ExportFormatter.FormatSubscriberType(caseItem.SubscriberType, string.Empty),
+            CaseV2ExportFormatter.FormatBusinessActivity(caseItem, string.Empty),
+            CaseV2ExportFormatter.FormatMeterNumber(caseItem.MeterNumber, string.Empty),
+            CaseV2ExportFormatter.FormatMeterCode(caseItem, string.Empty)
         };
 
     private static void WriteKpiSummaryWorksheet(
@@ -754,15 +758,28 @@ public partial class CaseExportService
 
         // Section 5: Active Complaint Aging Breakdown
         WriteKpiSectionHeader(sheet, ref r, "توزيع الشكاوى النشطة حسب الشريحة العمرية", "الشريحة العمرية", "عدد الشكاوى النشطة", "النسبة");
-        int agingFirstRow = r;
-        int agingTotalRow = agingFirstRow + CaseAgingHelper.AllBuckets.Count;
-
-        for (int i = 0; i < CaseAgingHelper.AllBuckets.Count; i++)
+        var agingRowsData = new List<(string Label, int Count)>();
+        foreach (var bucket in CaseAgingHelper.AllBuckets)
         {
-            var bucket = CaseAgingHelper.AllBuckets[i];
             int count = cases.Count(c => string.Equals(CaseAgingHelper.GetActiveCaseAgingBucket(c, referenceToday), bucket, StringComparison.Ordinal));
-            WriteSafeTextCell(sheet.Cell(r, 1), bucket);
-            sheet.Cell(r, 2).Value = count;
+            agingRowsData.Add((bucket, count));
+        }
+
+        int unknownAgeCount = cases.Count(c =>
+            CaseStatuses.IsActive(c.Status) &&
+            CaseAgingHelper.GetActiveCaseAgingBucket(c, referenceToday) == null);
+        if (unknownAgeCount > 0)
+        {
+            agingRowsData.Add(("غير محدد التاريخ", unknownAgeCount));
+        }
+
+        int agingFirstRow = r;
+        int agingTotalRow = agingFirstRow + agingRowsData.Count;
+
+        for (int i = 0; i < agingRowsData.Count; i++)
+        {
+            WriteSafeTextCell(sheet.Cell(r, 1), agingRowsData[i].Label);
+            sheet.Cell(r, 2).Value = agingRowsData[i].Count;
             sheet.Cell(r, 3).FormulaA1 = $"IF(B{agingTotalRow}>0,B{r}/B{agingTotalRow},0)";
             StyleKpiDataRow(sheet, r, isZebra: i % 2 == 1);
             r++;

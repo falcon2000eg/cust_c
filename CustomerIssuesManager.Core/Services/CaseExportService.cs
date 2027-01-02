@@ -53,7 +53,11 @@ public partial class CaseExportService : ICaseExportService
         "الإجراءات المتخذة",
         "آخر قراءة عداد",
         "تاريخ آخر قراءة",
-        "مبلغ المديونية"
+        "مبلغ المديونية",
+        "نوع المشترك",
+        "النشاط التجاري",
+        "رقم العداد",
+        "كود العداد"
     };
 
     public const string KpiSummarySheetName = "ملخص المؤشرات";
@@ -81,7 +85,11 @@ public partial class CaseExportService : ICaseExportService
         "الإجراءات المتخذة",
         "آخر قراءة عداد",
         "تاريخ آخر قراءة",
-        "مبلغ المديونية"
+        "مبلغ المديونية",
+        "نوع المشترك",
+        "النشاط التجاري",
+        "رقم العداد",
+        "كود العداد"
     };
 
     private readonly IDbContextFactory<AppDbContext>? _contextFactory;
@@ -122,6 +130,8 @@ public partial class CaseExportService : ICaseExportService
                 .AsNoTracking()
                 .AsSplitQuery()
                 .Include(c => c.Category)
+                .Include(c => c.BusinessActivity)
+                .Include(c => c.MeterCode)
                 .Include(c => c.CreatedBy)
                 .Include(c => c.ModifiedBy)
                 .Include(c => c.SolvedBy)
@@ -132,6 +142,14 @@ public partial class CaseExportService : ICaseExportService
                     .ThenInclude(a => a.UploadedBy)
                 .Include(c => c.AuditLogs)
                     .ThenInclude(l => l.PerformedBy)
+                .Include(c => c.CaseActions)
+                    .ThenInclude(a => a.PerformedBy)
+                .Include(c => c.MeterFaults)
+                    .ThenInclude(f => f.FaultType)
+                .Include(c => c.MeterReadingError)
+                .Include(c => c.MeterTampering)
+                    .ThenInclude(t => t!.TamperingType)
+                .Include(c => c.SubscriberTransfer)
                 .FirstOrDefaultAsync(c => c.Id == caseId);
         }
 
@@ -153,17 +171,77 @@ public partial class CaseExportService : ICaseExportService
         report.AppendLine($"الأولوية: {CasePriorities.Normalize(caseData.Priority)}");
         report.AppendLine($"وصف الشكوى: {caseData.ProblemDescription ?? ""}");
         report.AppendLine($"الإجراءات المتخذة: {caseData.ActionsTaken ?? ""}");
-        report.AppendLine($"آخر قراءة عداد: {caseData.LastMeterReading}");
-        report.AppendLine($"تاريخ آخر قراءة: {caseData.LastReadingDate}");
-        report.AppendLine($"مبلغ الدين: {caseData.DebtAmount}");
-        report.AppendLine($"تاريخ الورود: {caseData.ReceivedDate}");
-        report.AppendLine($"تاريخ الإنشاء: {caseData.CreatedDate}");
+        report.AppendLine($"آخر قراءة عداد: {FormatExportDecimal(caseData.LastMeterReading)}");
+        report.AppendLine($"تاريخ آخر قراءة: {DateDisplayFormatter.FormatDate(caseData.LastReadingDate, "—")}");
+        report.AppendLine($"مبلغ المديونية: {(caseData.DebtAmount.HasValue ? $"{caseData.DebtAmount.Value.ToString("N2", CultureInfo.InvariantCulture)} ج.م" : "—")}");
+        report.AppendLine($"تاريخ الاستلام: {DateDisplayFormatter.FormatDate(caseData.ReceivedDate, "—")}");
+        report.AppendLine($"تاريخ الإنشاء: {DateDisplayFormatter.FormatDateTime(caseData.CreatedDate, "—")}");
         report.AppendLine($"أنشئ بواسطة: {caseData.CreatedBy?.Name ?? ""}");
-        report.AppendLine($"تاريخ التعديل: {caseData.ModifiedDate}");
+        report.AppendLine($"تاريخ التعديل: {DateDisplayFormatter.FormatDateTime(caseData.ModifiedDate, "—")}");
         report.AppendLine($"عدل بواسطة: {caseData.ModifiedBy?.Name ?? ""}");
         report.AppendLine($"الموظف المسؤول: {caseData.ResponsibleEmployee?.Name ?? "غير محدد"}");
         report.AppendLine($"تم الحل بواسطة: {caseData.SolvedBy?.Name ?? ""}");
-        report.AppendLine($"تاريخ الحل: {caseData.SolvedDate}");
+        report.AppendLine($"تاريخ الحل: {DateDisplayFormatter.FormatDateTime(caseData.SolvedDate, "—")}");
+
+        if (CaseV2ExportFormatter.HasAnySubscriberOrMeterV2Fields(caseData))
+        {
+            report.AppendLine($"نوع المشترك: {CaseV2ExportFormatter.FormatSubscriberType(caseData.SubscriberType)}");
+            report.AppendLine($"النشاط التجاري: {CaseV2ExportFormatter.FormatBusinessActivity(caseData)}");
+            report.AppendLine($"رقم العداد: {CaseV2ExportFormatter.FormatMeterNumber(caseData.MeterNumber)}");
+            report.AppendLine($"كود العداد: {CaseV2ExportFormatter.FormatMeterCode(caseData)}");
+        }
+
+        var today = _timeProvider.GetLocalNow().DateTime.Date;
+        var faults = CaseV2ExportFormatter.FormatMeterFaults(caseData, today);
+        if (faults.Count > 0)
+        {
+            report.AppendLine();
+            report.AppendLine("--- أعطال العداد ---");
+            foreach (var f in faults)
+            {
+                report.AppendLine($"نوع العطل: {f.FaultTypeName} | البداية: {f.StartDate} | العودة: {f.ReturnDateOrOngoing} | المدة: {f.DaysDisplay} | فترة المحاسبة: {f.BillingPeriod} | ملاحظات: {f.Notes}");
+            }
+        }
+
+        var readingErr = CaseV2ExportFormatter.FormatReadingError(caseData);
+        if (readingErr != null)
+        {
+            report.AppendLine();
+            report.AppendLine("--- بيانات خطأ القراءة ---");
+            report.AppendLine($"القراءة الخاطئة: {readingErr.WrongReading} | القراءة الصحيحة: {readingErr.CorrectReading} | الفرق: {readingErr.Difference} ({readingErr.Direction})");
+            report.AppendLine($"تاريخ البداية: {readingErr.StartDate} | تاريخ الصحيحة: {readingErr.CorrectDate} | المدة: {readingErr.Duration} | المتسبب: {readingErr.CausedBy}");
+            report.AppendLine($"طريقة المعالجة: {readingErr.HandlingNotes}");
+        }
+
+        var tampering = CaseV2ExportFormatter.FormatTampering(caseData);
+        if (tampering != null)
+        {
+            report.AppendLine();
+            report.AppendLine("--- بيانات العبث بالعداد ---");
+            report.AppendLine($"نوع العبث: {tampering.TamperingTypeName} | تاريخ الضبط: {tampering.DetectedDate}");
+            report.AppendLine($"التفاصيل: {tampering.Details}");
+        }
+
+        var transfer = CaseV2ExportFormatter.FormatTransfer(caseData);
+        if (transfer != null)
+        {
+            report.AppendLine();
+            report.AppendLine("--- بيانات نقل رقم المشترك ---");
+            report.AppendLine($"رقم المشترك المنقول: {transfer.TransferredSubscriberNumber} | تاريخ النقل: {transfer.TransferDate}");
+            report.AppendLine($"العميل السابق: {transfer.PreviousCustomerName} (تعاقد: {transfer.PreviousContractDate}) | العميل الجديد: {transfer.NewCustomerName} (تعاقد: {transfer.NewContractDate})");
+            report.AppendLine($"بدء الاستهلاك الفعلي: {transfer.ActualConsumptionStartDate} | ملاحظات: {transfer.Notes}");
+        }
+
+        var actions = CaseV2ExportFormatter.FormatActiveCaseActions(caseData);
+        if (actions.Count > 0)
+        {
+            report.AppendLine();
+            report.AppendLine("--- السجل الزمني للإجراءات ---");
+            foreach (var act in actions)
+            {
+                report.AppendLine($"{act.ActionDate} | {act.ActionType} | {act.PerformedByName} | {act.Notes}");
+            }
+        }
 
         report.AppendLine();
         report.AppendLine("--- المرفقات ---");
@@ -347,7 +425,7 @@ public partial class CaseExportService : ICaseExportService
         }, cancellationToken);
 
         cancellationToken.ThrowIfCancellationRequested();
-        await TryLogExportAuditAsync("CSV", totalRows, filePath, scope: "قائمة المشاكل");
+        await TryLogExportAuditAsync("CSV", totalRows, filePath, scope: "قائمة الشكاوى");
         return filePath;
     }
 
@@ -468,7 +546,11 @@ public partial class CaseExportService : ICaseExportService
             caseItem.ActionsTaken?.Trim() ?? string.Empty,
             FormatExportDecimal(caseItem.LastMeterReading),
             FormatExportDate(caseItem.LastReadingDate),
-            FormatExportDecimal(caseItem.DebtAmount)
+            FormatExportDecimal(caseItem.DebtAmount),
+            CaseV2ExportFormatter.FormatSubscriberType(caseItem.SubscriberType, string.Empty),
+            CaseV2ExportFormatter.FormatBusinessActivity(caseItem, string.Empty),
+            CaseV2ExportFormatter.FormatMeterNumber(caseItem.MeterNumber, string.Empty),
+            CaseV2ExportFormatter.FormatMeterCode(caseItem, string.Empty)
         };
 
     private static void AppendCsvField(StringBuilder sb, string? rawValue, bool isFirst)
@@ -548,6 +630,10 @@ public partial class CaseExportService : ICaseExportService
         AppendCsvField(sb, FormatExportDecimal(caseItem.LastMeterReading), isFirst: false);
         AppendCsvField(sb, FormatExportDate(caseItem.LastReadingDate), isFirst: false);
         AppendCsvField(sb, FormatExportDecimal(caseItem.DebtAmount), isFirst: false);
+        AppendCsvField(sb, CaseV2ExportFormatter.FormatSubscriberType(caseItem.SubscriberType, string.Empty), isFirst: false);
+        AppendCsvField(sb, CaseV2ExportFormatter.FormatBusinessActivity(caseItem, string.Empty), isFirst: false);
+        AppendCsvField(sb, CaseV2ExportFormatter.FormatMeterNumber(caseItem.MeterNumber, string.Empty), isFirst: false);
+        AppendCsvField(sb, CaseV2ExportFormatter.FormatMeterCode(caseItem, string.Empty), isFirst: false);
     }
 
 

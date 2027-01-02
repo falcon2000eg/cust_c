@@ -36,7 +36,11 @@ public class CaseExportTests : IDisposable
         "الإجراءات المتخذة",
         "آخر قراءة عداد",
         "تاريخ آخر قراءة",
-        "مبلغ المديونية"
+        "مبلغ المديونية",
+        "نوع المشترك",
+        "النشاط التجاري",
+        "رقم العداد",
+        "كود العداد"
     };
 
     private readonly string _tempRoot;
@@ -226,7 +230,11 @@ public class CaseExportTests : IDisposable
             "تم إرسال فني الصيانة",
             "1450.5",
             "2025/03/10",
-            "320.75"
+            "320.75",
+            "",
+            "",
+            "",
+            ""
         }, rows[1]);
     }
 
@@ -302,7 +310,11 @@ public class CaseExportTests : IDisposable
             "تم إرسال فني الصيانة",
             "1450.5",
             "2025/03/10",
-            "320.75"
+            "320.75",
+            "",
+            "",
+            "",
+            ""
         };
 
         for (int col = 1; col <= expectedValues.Length; col++)
