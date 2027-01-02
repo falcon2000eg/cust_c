@@ -1,0 +1,270 @@
+using CustomerIssuesManager.Core.Data;
+using CustomerIssuesManager.Core.Models;
+using CustomerIssuesManager.Core.Services;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Xunit;
+
+namespace CustomerIssuesManager.Core.Tests;
+
+public class StabilizationWaveB1Tests : IDisposable
+{
+    private readonly string _tempRoot;
+
+    public StabilizationWaveB1Tests()
+    {
+        _tempRoot = Path.Combine(Path.GetTempPath(), "CIM_WaveB1_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_tempRoot);
+    }
+
+    public void Dispose()
+    {
+        SqliteConnection.ClearAllPools();
+        try
+        {
+            if (Directory.Exists(_tempRoot))
+            {
+                Directory.Delete(_tempRoot, recursive: true);
+            }
+        }
+        catch
+        {
+            // Best-effort temp cleanup
+        }
+    }
+
+    private sealed class SimpleDbContextFactory : IDbContextFactory<AppDbContext>
+    {
+        private readonly DbContextOptions<AppDbContext> _options;
+
+        public SimpleDbContextFactory(string dbPath)
+        {
+            _options = new DbContextOptionsBuilder<AppDbContext>()
+                .UseSqlite(DatabasePathResolver.BuildConnectionString(dbPath))
+                .Options;
+        }
+
+        public AppDbContext CreateDbContext() => new AppDbContext(_options);
+
+        public Task<AppDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new AppDbContext(_options));
+    }
+
+    private static CurrentUserSession CreateAdminSession()
+    {
+        var session = new CurrentUserSession();
+        session.SetCurrentUser(new Employee
+        {
+            Id = 1,
+            Name = "مدير النظام",
+            PerformanceNumber = "1",
+            Role = EmployeeRoles.Admin,
+            IsActive = true
+        });
+        return session;
+    }
+
+    private static CurrentUserSession CreateEmployeeSession()
+    {
+        var session = new CurrentUserSession();
+        session.SetCurrentUser(new Employee
+        {
+            Id = 2,
+            Name = "موظف تجريبي",
+            PerformanceNumber = "2",
+            Role = EmployeeRoles.Employee,
+            IsActive = true
+        });
+        return session;
+    }
+
+    #region AUD-009 — CustomAttachmentsFolder Overlap & Cross-Volume Restore Data-Loss Guard
+
+    [Fact]
+    public void Aud009_SettingsService_RejectsOverlappingAndDriveRootCustomAttachmentsFolder_AllowsDedicatedSubfolder()
+    {
+        var root = Path.Combine(_tempRoot, "aud009_settings");
+        var appBase = Path.Combine(root, "App");
+        var localAppData = Path.Combine(root, "LocalAppData");
+        Directory.CreateDirectory(appBase);
+        Directory.CreateDirectory(localAppData);
+
+        using var pathScope = DatabasePathResolver.UseTestPathOverrides(appBase, localAppData);
+        var dataRoot = DatabasePathResolver.DataRootPath;
+        var backupsDir = DatabasePathResolver.BackupsPath;
+        var dbDir = Path.Combine(root, "CustomDbDir");
+        var customDbPath = Path.Combine(dbDir, "CustomerIssues.db");
+        Directory.CreateDirectory(dataRoot);
+        Directory.CreateDirectory(backupsDir);
+        Directory.CreateDirectory(dbDir);
+
+        var session = CreateAdminSession();
+        var settings = new SettingsService(DatabasePathResolver.SettingsFilePath, session);
+        settings.SetDatabasePath(customDbPath);
+
+        // Unsafe overlapping & drive-root paths MUST be rejected
+        var unsafePaths = new[]
+        {
+            Path.GetPathRoot(dataRoot)!,                  // Drive root (e.g. C:\)
+            dataRoot,                                     // Equals DataRootPath
+            localAppData,                                 // Ancestor of DataRootPath
+            root,                                         // Ancestor of DataRootPath & AppBase & DB dir
+            dbDir,                                        // Active DB directory
+            backupsDir,                                   // Equals Backups/
+            Path.Combine(backupsDir, "SubAttachments"),   // Descendant of Backups/
+            appBase                                       // Equals AppBaseDirectory
+        };
+
+        foreach (var unsafePath in unsafePaths)
+        {
+            Assert.Throws<ArgumentException>(() => settings.SetCustomAttachmentsFolder(unsafePath));
+        }
+
+        // Legitimate dedicated subdirectory inside DataRootPath MUST be allowed
+        var dedicatedInsideDataRoot = Path.Combine(dataRoot, "CustomAttachments");
+        settings.SetCustomAttachmentsFolder(dedicatedInsideDataRoot);
+        Assert.True(settings.ValidateSettings(), string.Join(" | ", settings.GetValidationErrors()));
+
+        // Legitimate dedicated external directory MUST be allowed
+        var dedicatedExternal = Path.Combine(_tempRoot, "ExternalDedicatedAttachments");
+        settings.SetCustomAttachmentsFolder(dedicatedExternal);
+        Assert.True(settings.ValidateSettings(), string.Join(" | ", settings.GetValidationErrors()));
+
+        // Portable mode dedicated subfolder MUST also be allowed while portable root itself is rejected
+        var portableRoot = Path.Combine(_tempRoot, "aud009_portable");
+        Directory.CreateDirectory(portableRoot);
+        File.WriteAllText(Path.Combine(portableRoot, DatabasePathResolver.PortableModeMarkerFileName), string.Empty);
+        using var portableScope = DatabasePathResolver.UseTestPathOverrides(portableRoot, localAppData);
+        var portableSettings = new SettingsService(DatabasePathResolver.SettingsFilePath, session);
+        Assert.Throws<ArgumentException>(() => portableSettings.SetCustomAttachmentsFolder(portableRoot));
+        portableSettings.SetCustomAttachmentsFolder(Path.Combine(portableRoot, "MyCustomAttachments"));
+        Assert.True(portableSettings.ValidateSettings(), string.Join(" | ", portableSettings.GetValidationErrors()));
+    }
+
+    [Fact]
+    public async Task Aud009_FullZipRestore_RejectsOverlappingAttachmentsFolder_AndPreservesDataRootIntact()
+    {
+        var root = Path.Combine(_tempRoot, "aud009_restore_guard");
+        var appBase = Path.Combine(root, "App");
+        var localAppData = Path.Combine(root, "LocalAppData");
+        Directory.CreateDirectory(appBase);
+        Directory.CreateDirectory(localAppData);
+
+        using var pathScope = DatabasePathResolver.UseTestPathOverrides(appBase, localAppData);
+        var dataRoot = DatabasePathResolver.DataRootPath;
+        var dbPath = DatabasePathResolver.DatabasePath;
+        var backupsDir = DatabasePathResolver.BackupsPath;
+        var safeAttachmentsDir = DatabasePathResolver.AttachmentsPath;
+        Directory.CreateDirectory(dataRoot);
+        Directory.CreateDirectory(backupsDir);
+        Directory.CreateDirectory(safeAttachmentsDir);
+
+        var session = CreateAdminSession();
+        var factory = new SimpleDbContextFactory(dbPath);
+        var fileManager = new FileManagerService(safeAttachmentsDir, session);
+        var safeBackupService = new BackupService(
+            dbPath,
+            backupsDir,
+            currentUserSession: session,
+            contextFactory: factory,
+            fileManagerService: fileManager,
+            attachmentsDirectory: safeAttachmentsDir);
+
+        var migrationService = new DatabaseMigrationService(safeBackupService, factory);
+        await migrationService.InitializeDatabaseAsync(backupsDir);
+        SqliteConnection.ClearAllPools();
+
+        var caseService = new CaseService(factory, fileManager, session);
+        var created = await caseService.CreateCaseAsync(new Case
+        {
+            CustomerName = "عميل حماية استعادة النسخة",
+            SubscriberNumber = "01/09/15/15/01/01/00",
+            CategoryId = 1,
+            Category = null!,
+            Status = CaseStatuses.New,
+            CreatedById = 1,
+            CreatedBy = null!
+        }, 1);
+
+        // Seed an attachment and settings.json inside DataRootPath
+        var seedFile = Path.Combine(root, "doc.txt");
+        await File.WriteAllTextAsync(seedFile, "attachment-content");
+        fileManager.CopyFileToCaseFolder(seedFile, created.Id);
+
+        var settingsMarkerPath = DatabasePathResolver.SettingsFilePath;
+        await File.WriteAllTextAsync(settingsMarkerPath, "{\"Marker\":\"KeepMeIntact\"}");
+
+        // Create a legitimate full ZIP backup first
+        var fullZip = await safeBackupService.CreateFullBackupAsync();
+        Assert.True(File.Exists(fullZip.ZipFilePath));
+
+        // Now instantiate BackupService misconfigured with attachmentsDirectory == DataRootPath (overlap!)
+        var hazardousBackupService = new BackupService(
+            dbPath,
+            backupsDir,
+            currentUserSession: session,
+            contextFactory: factory,
+            attachmentsDirectory: dataRoot);
+
+        // Restore MUST refuse before touching or deleting DataRootPath, DB, settings.json, or Backups/
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            hazardousBackupService.RestoreBackupAsync(fullZip.ZipFilePath));
+
+        Assert.True(Directory.Exists(dataRoot));
+        Assert.True(File.Exists(dbPath));
+        Assert.True(File.Exists(settingsMarkerPath));
+        Assert.Contains("KeepMeIntact", await File.ReadAllTextAsync(settingsMarkerPath));
+        Assert.True(Directory.Exists(backupsDir));
+        Assert.True(File.Exists(fullZip.ZipFilePath));
+
+        var remainingCases = await caseService.GetAllCasesAsync();
+        Assert.Contains(remainingCases, c => c.Id == created.Id);
+    }
+
+    [Fact]
+    public async Task Aud009_CrossVolumeDirectoryMoveFallback_CopiesVerifiesDeletesSource_AndCleansUpOnFailure()
+    {
+        var root = Path.Combine(_tempRoot, "aud009_cross_volume");
+        var sourceDir = Path.Combine(root, "src");
+        var nestedDir = Path.Combine(sourceDir, "Case_101");
+        Directory.CreateDirectory(nestedDir);
+        await File.WriteAllTextAsync(Path.Combine(nestedDir, "file1.txt"), "hello-world-1");
+        await File.WriteAllTextAsync(Path.Combine(nestedDir, "file2.txt"), "hello-world-2222");
+
+        // 1. Failure mid-copy MUST preserve source intact and clean up partial destination
+        var failedDestDir = Path.Combine(root, "dest_failed");
+        await Assert.ThrowsAsync<IOException>(() =>
+            BackupService.MoveDirectoryAcrossVolumesSafeAsync(
+                sourceDir,
+                failedDestDir,
+                CancellationToken.None,
+                beforeFileCopyHook: rel =>
+                {
+                    if (rel.EndsWith("file2.txt", StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new IOException("Simulated disk error mid-copy");
+                    }
+                }));
+
+        Assert.True(Directory.Exists(sourceDir));
+        Assert.True(File.Exists(Path.Combine(nestedDir, "file1.txt")));
+        Assert.True(File.Exists(Path.Combine(nestedDir, "file2.txt")));
+        Assert.False(Directory.Exists(failedDestDir));
+
+        // 2. Successful copy + verify MUST transfer all files and remove source directory
+        var okDestDir = Path.Combine(root, "dest_ok");
+        await BackupService.MoveDirectoryAcrossVolumesSafeAsync(sourceDir, okDestDir, CancellationToken.None);
+
+        Assert.False(Directory.Exists(sourceDir));
+        Assert.True(Directory.Exists(okDestDir));
+        Assert.Equal("hello-world-1", await File.ReadAllTextAsync(Path.Combine(okDestDir, "Case_101", "file1.txt")));
+        Assert.Equal("hello-world-2222", await File.ReadAllTextAsync(Path.Combine(okDestDir, "Case_101", "file2.txt")));
+    }
+
+    #endregion
+}

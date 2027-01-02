@@ -1587,7 +1587,29 @@ public class BackupService : IBackupService
         DatabasePathResolver.EnsureDatabaseDirectoryExists(targetDbPath);
         var targetDbDirectory = Path.GetDirectoryName(targetDbPath) ?? DatabasePathResolver.DataRootPath;
         var targetAttachmentsDir = ResolveManagedAttachmentsDirectory();
-        var attachmentsParentDir = Path.GetDirectoryName(targetAttachmentsDir) ?? targetDbDirectory;
+
+        // Hard pre-restore safety guard (AUD-009): never allow full ZIP restore to move/delete DataRootPath, active DB, Backups/, AppBase, or a drive root.
+        if (!SettingsService.TryValidateCustomAttachmentsFolder(
+                targetAttachmentsDir,
+                DatabasePathResolver.DataRootPath,
+                targetDbPath,
+                _backupDirectory,
+                DatabasePathResolver.AppBaseDirectory,
+                out var unsafeAttachmentsError))
+        {
+            _loggingService?.LogError(
+                $"Aborted full ZIP restore because target attachments directory '{targetAttachmentsDir}' violates isolation rules: {unsafeAttachmentsError}");
+            throw new InvalidOperationException(
+                $"تعذر تنفيذ استعادة النسخة الاحتياطية الكاملة لحماية بيانات البرنامج: {unsafeAttachmentsError}");
+        }
+
+        var attachmentsParentDir = Path.GetDirectoryName(targetAttachmentsDir);
+        if (string.IsNullOrWhiteSpace(attachmentsParentDir))
+        {
+            throw new InvalidOperationException(
+                "تعذر تنفيذ استعادة النسخة الاحتياطية الكاملة لأن مسار مجلد المرفقات لا يحتوي على مجلد أب صالح.");
+        }
+
         Directory.CreateDirectory(attachmentsParentDir);
 
         string? safetyZipPath = null;
@@ -1733,7 +1755,8 @@ public class BackupService : IBackupService
             SqliteConnection.ClearAllPools();
 
             // Restore succeeded — remove temporary rollback directory AFTER preserving any unmatched folders
-            if (liveAttachmentsMovedToRollback)
+            if (liveAttachmentsMovedToRollback &&
+                !IsProtectedSystemDirectory(previousAttachmentsRollbackDir, targetDbPath, _backupDirectory, DatabasePathResolver.DataRootPath))
             {
                 TryDeleteDirectoryQuietly(previousAttachmentsRollbackDir);
             }
@@ -3297,13 +3320,49 @@ public class BackupService : IBackupService
         }
     }
 
+    private static bool IsProtectedSystemDirectory(
+        string candidateDirectory,
+        string targetDbPath,
+        string backupDirectory,
+        string dataRootPath)
+    {
+        if (string.IsNullOrWhiteSpace(candidateDirectory))
+        {
+            return true;
+        }
+
+        var targetDbDirectory = Path.GetDirectoryName(targetDbPath);
+        return SettingsService.IsSameOrAncestorPath(candidateDirectory, dataRootPath)
+               || (!string.IsNullOrWhiteSpace(targetDbDirectory) && SettingsService.IsSameOrAncestorPath(candidateDirectory, targetDbDirectory))
+               || SettingsService.IsSameOrAncestorPath(candidateDirectory, backupDirectory)
+               || SettingsService.IsSameOrAncestorPath(candidateDirectory, DatabasePathResolver.AppBaseDirectory);
+    }
+
+    private const int ErrorNotSameDeviceHResult = unchecked((int)0x80070011);
+
     private static async Task MoveDirectoryWithRetryAsync(string sourceDir, string destinationDir, CancellationToken cancellationToken = default)
     {
+        var fullSource = Path.GetFullPath(sourceDir);
+        var fullDestination = Path.GetFullPath(destinationDir);
+        var sourceRoot = Path.GetPathRoot(fullSource);
+        var destinationRoot = Path.GetPathRoot(fullDestination);
+
+        if (!string.Equals(sourceRoot, destinationRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            await MoveDirectoryAcrossVolumesSafeAsync(fullSource, fullDestination, cancellationToken);
+            return;
+        }
+
         for (var attempt = 1; attempt <= MaxFileOperationRetries; attempt++)
         {
             try
             {
-                Directory.Move(sourceDir, destinationDir);
+                Directory.Move(fullSource, fullDestination);
+                return;
+            }
+            catch (IOException ex) when (ex.HResult == ErrorNotSameDeviceHResult)
+            {
+                await MoveDirectoryAcrossVolumesSafeAsync(fullSource, fullDestination, cancellationToken);
                 return;
             }
             catch (IOException) when (attempt < MaxFileOperationRetries)
@@ -3315,6 +3374,89 @@ public class BackupService : IBackupService
                 await Task.Delay(attempt * FileRetryDelayStepMs, cancellationToken);
             }
         }
+    }
+
+    internal static async Task MoveDirectoryAcrossVolumesSafeAsync(
+        string sourceDir,
+        string destinationDir,
+        CancellationToken cancellationToken = default,
+        Action<string>? beforeFileCopyHook = null)
+    {
+        var fullSource = Path.GetFullPath(sourceDir);
+        var fullDestination = Path.GetFullPath(destinationDir);
+
+        if (!Directory.Exists(fullSource))
+        {
+            throw new DirectoryNotFoundException($"المجلد المصدر غير موجود: {fullSource}");
+        }
+
+        if (Directory.Exists(fullDestination))
+        {
+            throw new IOException($"المجلد الوجهة موجود بالفعل: {fullDestination}");
+        }
+
+        var expectedFiles = new List<(string RelativePath, long Length)>();
+
+        try
+        {
+            Directory.CreateDirectory(fullDestination);
+
+            foreach (var subDir in Directory.EnumerateDirectories(fullSource, "*", SearchOption.AllDirectories))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var relDir = Path.GetRelativePath(fullSource, subDir);
+                Directory.CreateDirectory(Path.Combine(fullDestination, relDir));
+            }
+
+            foreach (var sourceFile in Directory.EnumerateFiles(fullSource, "*", SearchOption.AllDirectories))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var relFile = Path.GetRelativePath(fullSource, sourceFile);
+                beforeFileCopyHook?.Invoke(relFile);
+
+                var destFile = Path.Combine(fullDestination, relFile);
+                var destParent = Path.GetDirectoryName(destFile);
+                if (!string.IsNullOrWhiteSpace(destParent))
+                {
+                    Directory.CreateDirectory(destParent);
+                }
+
+                await using (var srcStream = new FileStream(sourceFile, FileMode.Open, FileAccess.Read, FileShare.Read, ZipCopyBufferSize, useAsync: true))
+                await using (var dstStream = new FileStream(destFile, FileMode.CreateNew, FileAccess.Write, FileShare.None, ZipCopyBufferSize, useAsync: true))
+                {
+                    await srcStream.CopyToAsync(dstStream, ZipCopyBufferSize, cancellationToken);
+                    await dstStream.FlushAsync(cancellationToken);
+                }
+
+                expectedFiles.Add((relFile, new FileInfo(sourceFile).Length));
+            }
+
+            // Verify every copied file exists in destination with exact byte length BEFORE deleting source
+            foreach (var (relPath, expectedLength) in expectedFiles)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var destFile = Path.Combine(fullDestination, relPath);
+                if (!File.Exists(destFile))
+                {
+                    throw new IOException($"فشل التحقق من نسخ الملف عبر الأقراص: الملف المفقود '{relPath}'.");
+                }
+
+                var actualLength = new FileInfo(destFile).Length;
+                if (actualLength != expectedLength)
+                {
+                    throw new IOException(
+                        $"فشل التحقق من حجم الملف المنسوخ '{relPath}' (المتوقع {expectedLength} بايت، الفعلي {actualLength} بايت).");
+                }
+            }
+        }
+        catch
+        {
+            TryDeleteDirectoryQuietly(fullDestination);
+            throw;
+        }
+
+        // Verification succeeded — now safely remove source directory
+        await DeleteDirectoryWithRetryAsync(fullSource, cancellationToken);
     }
 
     private static async Task DeleteDirectoryWithRetryAsync(string dirPath, CancellationToken cancellationToken = default)

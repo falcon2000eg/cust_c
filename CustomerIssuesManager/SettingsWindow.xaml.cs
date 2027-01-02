@@ -417,6 +417,22 @@ namespace CustomerIssuesManager
 
                 if (folderDialog.ShowDialog(this) == true)
                 {
+                    if (!SettingsService.TryValidateCustomAttachmentsFolder(
+                            folderDialog.FolderName,
+                            DatabasePathResolver.DataRootPath,
+                            _settingsService.GetDatabasePath(),
+                            DatabasePathResolver.BackupsPath,
+                            DatabasePathResolver.AppBaseDirectory,
+                            out var pathError))
+                    {
+                        WpfMessageBox.Show(
+                            pathError ?? "مسار مجلد المرفقات المخصص غير صالح.",
+                            "مسار غير صالح",
+                            WpfMessageBoxButton.OK,
+                            WpfMessageBoxImage.Warning);
+                        return;
+                    }
+
                     CustomAttachmentsFolderTextBox.Text = folderDialog.FolderName;
                 }
             }
@@ -1969,6 +1985,18 @@ namespace CustomerIssuesManager
 
                 string customAttachmentsFolder = CustomAttachmentsFolderTextBox.Text?.Trim() ?? string.Empty;
                 string secondaryBackupFolder = SecondaryBackupFolderTextBox.Text?.Trim() ?? string.Empty;
+
+                if (!SettingsService.TryValidateCustomAttachmentsFolder(
+                        customAttachmentsFolder,
+                        DatabasePathResolver.DataRootPath,
+                        _settingsService.GetDatabasePath(),
+                        DatabasePathResolver.BackupsPath,
+                        DatabasePathResolver.AppBaseDirectory,
+                        out var customAttachmentsError) &&
+                    !string.IsNullOrWhiteSpace(customAttachmentsError))
+                {
+                    validationErrors.Add($"• {customAttachmentsError}");
+                }
 
                 if (!TryParseStrictInt(BackupCountTextBox.Text, out int backupCount) || backupCount < 1 || backupCount > 100)
                 {

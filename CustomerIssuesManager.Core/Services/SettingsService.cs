@@ -122,6 +122,17 @@ namespace CustomerIssuesManager.Core.Services
             _currentUserSession?.EnsureAdmin();
             var oldValue = _settings.CustomAttachmentsFolder;
             var normalized = NormalizeConfiguredAttachmentsFolder(folderPath);
+            if (!TryValidateCustomAttachmentsFolder(
+                    normalized,
+                    GetSettingsBaseDirectory(),
+                    _settings.DatabasePath,
+                    DatabasePathResolver.BackupsPath,
+                    DatabasePathResolver.AppBaseDirectory,
+                    out var pathError))
+            {
+                throw new ArgumentException(pathError, nameof(folderPath));
+            }
+
             _settings.CustomAttachmentsFolder = normalized;
             SaveSettingsWithRollback(() => _settings.CustomAttachmentsFolder = oldValue);
             OnSettingsChanged("CustomAttachmentsFolder", oldValue, normalized, "Attachment");
@@ -393,7 +404,172 @@ namespace CustomerIssuesManager.Core.Services
             if (_settings.WeeklyBackupRetentionWeeks < MinWeeklyBackupRetentionWeeks || _settings.WeeklyBackupRetentionWeeks > MaxWeeklyBackupRetentionWeeks)
                 _validationErrors.Add($"فترة الاحتفاظ الأسبوعي يجب أن تكون بين {MinWeeklyBackupRetentionWeeks} و {MaxWeeklyBackupRetentionWeeks} أسبوع");
 
+            if (!TryValidateCustomAttachmentsFolder(
+                    _settings.CustomAttachmentsFolder,
+                    GetSettingsBaseDirectory(),
+                    _settings.DatabasePath,
+                    DatabasePathResolver.BackupsPath,
+                    DatabasePathResolver.AppBaseDirectory,
+                    out var attachmentsFolderError) &&
+                !string.IsNullOrWhiteSpace(attachmentsFolderError))
+            {
+                _validationErrors.Add(attachmentsFolderError);
+            }
+
             return _validationErrors.Count == 0;
+        }
+
+        public static bool TryValidateCustomAttachmentsFolder(
+            string? customAttachmentsFolder,
+            string? dataRootPath,
+            string? databasePath,
+            string? backupsDirectory,
+            string? appBaseDirectory,
+            out string? errorMessage)
+        {
+            errorMessage = null;
+            if (string.IsNullOrWhiteSpace(customAttachmentsFolder))
+            {
+                return true;
+            }
+
+            var resolvedDataRoot = string.IsNullOrWhiteSpace(dataRootPath)
+                ? DatabasePathResolver.DataRootPath
+                : dataRootPath;
+
+            string candidateFullPath;
+            try
+            {
+                var trimmed = customAttachmentsFolder.Trim();
+                candidateFullPath = Path.IsPathFullyQualified(trimmed)
+                    ? Path.GetFullPath(trimmed)
+                    : Path.GetFullPath(DatabasePathResolver.ResolveAttachmentsDirectory(trimmed, resolvedDataRoot));
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                errorMessage = "مسار مجلد المرفقات المخصص غير صالح. يرجى اختيار مسار مجلد صحيح.";
+                return false;
+            }
+
+            if (IsDriveOrFilesystemRoot(candidateFullPath))
+            {
+                errorMessage = "لا يمكن اختيار جذر القرص كمجلد مرفقات مخصص. يرجى اختيار مجلد فرعي مخصص للمرفقات فقط.";
+                return false;
+            }
+
+            if (TryNormalizeDirectoryPath(resolvedDataRoot, out var normalizedDataRoot) &&
+                IsSameOrAncestorPath(candidateFullPath, normalizedDataRoot))
+            {
+                errorMessage = "لا يمكن اختيار مجلد بيانات البرنامج الرئيسي أو أي مجلد أب له كمجلد مرفقات مخصص لحماية قاعدة البيانات والنسخ الاحتياطية.";
+                return false;
+            }
+
+            if (TryNormalizeDirectoryPath(DatabasePathResolver.DataRootPath, out var normalizedGlobalDataRoot) &&
+                IsSameOrAncestorPath(candidateFullPath, normalizedGlobalDataRoot))
+            {
+                errorMessage = "لا يمكن اختيار مجلد بيانات البرنامج الرئيسي أو أي مجلد أب له كمجلد مرفقات مخصص لحماية قاعدة البيانات والنسخ الاحتياطية.";
+                return false;
+            }
+
+            var resolvedDbPath = string.IsNullOrWhiteSpace(databasePath)
+                ? DatabasePathResolver.GetDefaultDatabasePath(resolvedDataRoot)
+                : DatabasePathResolver.ResolveDatabasePath(databasePath, resolvedDataRoot);
+            var activeDbDirectory = Path.GetDirectoryName(resolvedDbPath);
+            if (TryNormalizeDirectoryPath(activeDbDirectory, out var normalizedDbDir) &&
+                IsSameOrAncestorPath(candidateFullPath, normalizedDbDir))
+            {
+                errorMessage = "لا يمكن اختيار مجلد قاعدة البيانات النشطة أو أي مجلد أب له كمجلد مرفقات مخصص لحماية قاعدة البيانات.";
+                return false;
+            }
+
+            if (TryNormalizeDirectoryPath(appBaseDirectory, out var normalizedAppBase) &&
+                IsSameOrAncestorPath(candidateFullPath, normalizedAppBase))
+            {
+                errorMessage = "لا يمكن اختيار مجلد تشغيل البرنامج أو أي مجلد أب له كمجلد مرفقات مخصص.";
+                return false;
+            }
+
+            var effectiveBackupsDir = string.IsNullOrWhiteSpace(backupsDirectory)
+                ? DatabasePathResolver.GetDefaultBackupsDirectory(resolvedDataRoot)
+                : backupsDirectory;
+            if (TryNormalizeDirectoryPath(effectiveBackupsDir, out var normalizedBackupsDir) &&
+                (IsSameOrAncestorPath(candidateFullPath, normalizedBackupsDir) ||
+                 IsSameOrAncestorPath(normalizedBackupsDir, candidateFullPath)))
+            {
+                errorMessage = "لا يمكن اختيار مجلد النسخ الاحتياطية أو أي مجلد متداخل معه كمجلد مرفقات مخصص لحماية النسخ الاحتياطية.";
+                return false;
+            }
+
+            return true;
+        }
+
+        internal static bool IsSameOrAncestorPath(string potentialAncestorOrSame, string targetPath)
+        {
+            if (!TryNormalizeDirectoryPath(potentialAncestorOrSame, out var ancestor) ||
+                !TryNormalizeDirectoryPath(targetPath, out var target))
+            {
+                return false;
+            }
+
+            if (string.Equals(ancestor, target, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            var ancestorPrefix = ancestor.EndsWith(Path.DirectorySeparatorChar)
+                ? ancestor
+                : ancestor + Path.DirectorySeparatorChar;
+            return target.StartsWith(ancestorPrefix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsDriveOrFilesystemRoot(string fullPath)
+        {
+            if (string.IsNullOrWhiteSpace(fullPath))
+            {
+                return true;
+            }
+
+            if (Path.GetDirectoryName(fullPath) == null)
+            {
+                return true;
+            }
+
+            var root = Path.GetPathRoot(fullPath);
+            if (string.IsNullOrWhiteSpace(root))
+            {
+                return false;
+            }
+
+            return string.Equals(
+                fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool TryNormalizeDirectoryPath(string? path, out string normalized)
+        {
+            normalized = string.Empty;
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return false;
+            }
+
+            try
+            {
+                var full = Path.GetFullPath(path.Trim());
+                var root = Path.GetPathRoot(full);
+                if (!string.IsNullOrWhiteSpace(root) && full.Length > root.Length)
+                {
+                    full = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                }
+
+                normalized = full;
+                return true;
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                return false;
+            }
         }
 
         public List<string> GetValidationErrors() => new List<string>(_validationErrors);
