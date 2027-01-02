@@ -15,7 +15,7 @@
 ; =============================================================================
 
 #ifndef AppVersion
-  #define AppVersion "1.3.0"
+  #define AppVersion "2.0.0"
 #endif
 
 #ifndef SourceDir
@@ -26,7 +26,7 @@
   #define OutputDirPath "..\artifacts"
 #endif
 
-#define AppNameArabic "نظام إدارة مشاكل العملاء"
+#define AppNameArabic "نظام إدارة شكاوى العملاء"
 #define AppNameEnglish "Customer Issues Manager"
 #define AppExeName "CustomerIssuesManager.exe"
 #define AppPublisherName "Mostafa Ismail"

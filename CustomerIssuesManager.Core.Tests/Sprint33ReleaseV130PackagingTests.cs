@@ -22,8 +22,8 @@ namespace CustomerIssuesManager.Core.Tests;
 
 public sealed class Sprint33ReleaseV130PackagingTests : IDisposable
 {
-    private const string ExpectedVersion = "1.3.0";
-    private const string ExpectedFourPartVersion = "1.3.0.0";
+    private const string ExpectedVersion = "2.0.0";
+    private const string ExpectedFourPartVersion = "2.0.0.0";
     private const string Migration16V100Id = "20261230183955_AddCustomersRegistryAndReplyTracking";
     private const string Migration17V101Id = "20261231095806_AddPersistentLoginLockout";
     private const string Migration18Id = "20261231194832_AddNormalizedSearchColumnsAndIndexes";
@@ -107,7 +107,7 @@ public sealed class Sprint33ReleaseV130PackagingTests : IDisposable
 
     private static void AssertAssemblyVersionMetadata(Assembly assembly)
     {
-        Assert.Equal(new Version(1, 3, 0, 0), assembly.GetName().Version);
+        Assert.Equal(new Version(2, 0, 0, 0), assembly.GetName().Version);
 
         var fileVersionAttr = assembly.GetCustomAttribute<AssemblyFileVersionAttribute>();
         Assert.NotNull(fileVersionAttr);
@@ -200,35 +200,37 @@ public sealed class Sprint33ReleaseV130PackagingTests : IDisposable
         Assert.Contains("ClosedXML", noticeText, StringComparison.Ordinal);
         Assert.Contains("QuestPDF", noticeText, StringComparison.Ordinal);
 
-        // 5. Official v1.3.0 User Guide PDF exists for GitHub Release attachment + checksum pipeline
-        var userGuidePdfPath = Path.Combine(root, "docs", "CustomerIssuesManager-UserGuide-v1.3.0.pdf");
-        Assert.True(File.Exists(userGuidePdfPath), "docs/CustomerIssuesManager-UserGuide-v1.3.0.pdf must exist.");
+        // 5. Official v2.0.0 User Guide PDF exists for GitHub Release attachment + checksum pipeline
+        var userGuidePdfPath = Path.Combine(root, "docs", "CustomerIssuesManager-UserGuide-v2.0.0.pdf");
+        Assert.True(File.Exists(userGuidePdfPath), "docs/CustomerIssuesManager-UserGuide-v2.0.0.pdf must exist.");
         Assert.True(new FileInfo(userGuidePdfPath).Length > 50_000, "User Guide PDF appears unexpectedly small.");
 
         // 6. packaging/build-release.ps1 default version, legal bundling, User Guide PDF copy & SHA256SUMS.txt
         var buildScript = File.ReadAllText(Path.Combine(root, "packaging", "build-release.ps1"));
         Assert.Matches(
-            new Regex(@"\[string\]\$Version\s*=\s*""1\.3\.0""", RegexOptions.CultureInvariant),
+            new Regex(@"\[string\]\$Version\s*=\s*""2\.0\.0""", RegexOptions.CultureInvariant),
             buildScript);
         Assert.Contains("LICENSE", buildScript, StringComparison.Ordinal);
         Assert.Contains("NOTICE", buildScript, StringComparison.Ordinal);
         Assert.Contains("CustomerIssuesManager-UserGuide-v$Version.pdf", buildScript, StringComparison.Ordinal);
         Assert.Contains("SHA256SUMS.txt", buildScript, StringComparison.Ordinal);
 
-        // 7. CHANGELOG.md has [1.3.0] while preserving historical [1.0.1] and [1.0.0]
+        // 7. CHANGELOG.md has [2.0.0] while preserving historical [1.3.0], [1.0.1], and [1.0.0]
         var changelog = File.ReadAllText(Path.Combine(root, "CHANGELOG.md"));
+        Assert.Contains("## [2.0.0]", changelog, StringComparison.Ordinal);
         Assert.Contains("## [1.3.0] - 2027-01-01", changelog, StringComparison.Ordinal);
         Assert.Contains("## [1.0.1]", changelog, StringComparison.Ordinal);
         Assert.Contains("## [1.0.0]", changelog, StringComparison.Ordinal);
         Assert.Contains("AddNormalizedSearchColumnsAndIndexes", changelog, StringComparison.Ordinal);
         Assert.Contains("AddCaseActionsAndCategorySla", changelog, StringComparison.Ordinal);
 
-        // 8. RELEASE_GUIDE.md covers v1.3.0, in-place upgrade over v1.0.0/v1.0.1, User Guide PDF, and T31
+        // 8. RELEASE_GUIDE.md covers v2.0.0, in-place upgrade over v1.0.0/v1.0.1/v1.3.0, User Guide PDF, and T31
         var releaseGuide = File.ReadAllText(Path.Combine(root, "RELEASE_GUIDE.md"));
+        Assert.Contains("v2.0.0", releaseGuide, StringComparison.Ordinal);
         Assert.Contains("v1.3.0", releaseGuide, StringComparison.Ordinal);
         Assert.Contains("v1.0.0", releaseGuide, StringComparison.Ordinal);
         Assert.Contains("v1.0.1", releaseGuide, StringComparison.Ordinal);
-        Assert.Contains("CustomerIssuesManager-UserGuide-v1.3.0.pdf", releaseGuide, StringComparison.Ordinal);
+        Assert.Contains("CustomerIssuesManager-UserGuide-v2.0.0.pdf", releaseGuide, StringComparison.Ordinal);
         Assert.Contains("`T31`", releaseGuide, StringComparison.Ordinal);
     }
 
@@ -250,9 +252,9 @@ public sealed class Sprint33ReleaseV130PackagingTests : IDisposable
         Assert.Empty(Regex.Matches(text, "(?<!\r)\n"));
         Assert.Empty(Regex.Matches(text, "\r(?!\n)"));
 
-        // Version 1.3.0 declared
+        // Version 2.0.0 declared
         Assert.Matches(
-            new Regex(@"#define\s+AppVersion\s+""1\.3\.0""", RegexOptions.CultureInvariant),
+            new Regex(@"#define\s+AppVersion\s+""2\.0\.0""", RegexOptions.CultureInvariant),
             text);
 
         var activeLines = text
@@ -264,7 +266,7 @@ public sealed class Sprint33ReleaseV130PackagingTests : IDisposable
         // Permanent upgrade identity invariants from v1.0.0/v1.0.1
         Assert.Contains(activeLines, l => l.Equals("AppId={{A7F3C91E-4B28-4D6A-9E12-8C5F1B3D7A04}", StringComparison.Ordinal));
         Assert.Contains(activeLines, l => l.Equals(@"DefaultDirName={autopf}\CustomerIssuesManager", StringComparison.Ordinal));
-        Assert.Contains(activeLines, l => l.Equals(@"#define AppNameArabic ""نظام إدارة مشاكل العملاء""", StringComparison.Ordinal));
+        Assert.Contains(activeLines, l => l.Equals(@"#define AppNameArabic ""نظام إدارة شكاوى العملاء""", StringComparison.Ordinal));
 
         // Legal bundling + portable/data safety exclusions
         Assert.Contains(activeLines, l =>
@@ -730,8 +732,8 @@ public sealed class Sprint33ReleaseV130RealAppDiTests : IDisposable
             Assert.NotNull(provider.GetRequiredService<IExcelCaseImportService>());
             Assert.NotNull(provider.GetRequiredService<IMonthlyManagementReportService>());
 
-            Assert.Equal("1.3.0", BackupService.GetCurrentAppVersion());
-            Assert.Equal("1.3.0", AppVersionHelper.GetDisplayVersion());
+            Assert.Equal("2.0.0", BackupService.GetCurrentAppVersion());
+            Assert.Equal("2.0.0", AppVersionHelper.GetDisplayVersion());
         }
 
         Assert.Equal(existedBefore, Directory.Exists(realLocalAppDataRoot));
