@@ -1,248 +1,449 @@
 # Pre-v2.0 Stabilization — Deep Code & Bug Audit Report (`docs/PRE_V2_AUDIT_REPORT.md`)
 
-> **Status:** **IN PROGRESS — SUB-PASSES A1 & A2-a COMPLETED** (87 / 365 files deep-audited; 8 findings logged: `AUD-001`–`AUD-008`). Remaining sub-passes: **A2-b (`Core/Services/`, 87 files)**, **A3 (`WPF`, 138 files)**, and **A4 (`Tests`, `packaging/`, `scripts/`, 53 files + Second Pass)**.  
-> **Branch:** `stabilize/pre-v2.0-review` · **Baseline Commit:** `f8d9a239574be683bf8fda3b8a545b1d235e6021` · **Code Mutability:** Strictly Read-Only (zero code/XAML/schema/package edits during Batch A).
+> **Status:** **IN PROGRESS — SUB-PASSES A1, A2-a & A2-b COMPLETED** (`174 / 365` files deep-audited across 100% of `CustomerIssuesManager.Core`; **25 findings logged: `AUD-001`–`AUD-025`**). Remaining sub-passes: **A3 (`CustomerIssuesManager` WPF, 138 files)** and **A4 (`Tests`, `packaging/`, `scripts/`, 53 files + Mandatory Second Pass & Final Consolidation)**.  
+> **Branch:** `stabilize/pre-v2.0-review` · **Baseline Commit:** `f8d9a239574be683bf8fda3b8a545b1d235e6021` · **Code Mutability:** Strictly Read-Only (zero code/XAML/schema/package edits during Pass A).
 
 ---
 
-## 1. Executive Summary & Audit Progress
+## Section 1 — Preliminary Top 10 Most Serious Findings (Live Ranking After `A2`; Finalized in `A4`)
+
+1. **`AUD-009` (`Critical` — Confirmed by code reading):** `BackupService.RestoreFullZipBackupAsync` (`BackupService.cs:1605-1721`) and `SettingsService.ValidateSettings` lack path-overlap/drive-root guards on `CustomAttachmentsFolder`; if pointed at `DataRootPath` (containing `CustomerIssues.db` and `Backups/`), full ZIP restore moves and permanently deletes the active database, `settings.json`, and all backups (including the pre-restore safety ZIP).
+2. **`AUD-001` (`High` — Reproduced):** `BackupService.CreateSqliteBackupFileAsync` (`BackupService.cs:3047-3108`, plus sibling `LegacyDataMigrationService.cs:465-489`) runs `SqliteConnection.BackupDatabase` without `busy_timeout`/retry and triggers 26 global `SqliteConnection.ClearAllPools()` evictions, failing intermittently with `SQLite Error 5: 'database is locked'`.
+3. **`AUD-002` (`High` — Reproduced):** `Sprint30CPerformanceOptimizationTests.cs:648` dispatches `Progress<ExportProgressInfo>` callbacks on `ThreadPool` threads racing with `using var cts` disposal, throwing unhandled `ObjectDisposedException` and crashing `testhost.exe`.
+4. **`AUD-010` (`High` — Confirmed by code reading):** `CaseService.UpdateCaseAsync` (`CaseService.cs:841-1006`) runs without a DB transaction and invokes `ResolveOrCreateCustomerForCaseAsync` (`SaveChangesAsync` at `line 3481`) after partially mutating the tracked `Case` entity, committing unversioned/unaudited partial `Case` edits and an orphaned `Customer` if subsequent save or concurrency check fails.
+5. **`AUD-011` (`High` — Confirmed by code reading):** `CaseMeterFaultService.GetFaultsForCaseAsync` / `MapToDto` (`CaseMeterFaultService.cs:65, 465-470`) calls `CaseMeterFaultCalculator.ComputeFaultDays` unguarded on read, crashing complaint fault loading with unhandled `ArgumentException` whenever workstation clock skew makes an ongoing fault's `FaultStartDate.Date > localToday`.
+6. **`AUD-012` (`High` — Confirmed by code reading):** `BackupService.CreateSqliteBackupFileAsync` preserves WAL-mode header bytes (`18..19 = 2`) in `.db` backups; read-only validation/inspection spawns `.db-wal`/`.db-shm` sidecars in `Backups/` on startup and falsely rejects healthy `.db` backups on read-only shares/USB media as "corrupted".
+7. **`AUD-013` (`High` — Confirmed by code reading):** `SettingsService` (`SettingsService.cs:111-520`) omits `EnsureAdmin()` on settings export, allows `LoadSettingsFromJsonAsync` to bypass `ValidateSettings()`/clamping/`SettingsChanged`, and accesses in-memory `_settings` and `_validationErrors` across UI and background backup threads without synchronization.
+8. **`AUD-014` (`Medium` — Confirmed by code reading):** `SupportBundleSanitizer.Pbkdf2HashRegex` (`SupportBundleService.cs:29-30`) fails to match the app's actual `v1$PBKDF2-SHA256$600000$...` password hashes, `VerifyBundleContainsZeroForbiddenEntries` omits `portable.mode`, and `BuildDiagnosticsSummaryAsync` omits all 9 `v1.3`/`v2.0` tables.
+9. **`AUD-015` (`Medium` — Confirmed by code reading):** `CaseStatisticsService.GetQuickFilterChipCountsAsync` (`CaseStatisticsService.cs:61-64`) counts `«الشهر الحالي»` by `CreatedDate` instead of effective date `ReceivedDate ?? CreatedDate`, diverging from both the filtered complaint list and Dashboard `هذا الشهر` after backdated entries or Excel imports.
+10. **`AUD-018` (`Medium` — Confirmed by code reading):** `WordTemplateService.GenerateLetterFromTemplateAsync` (`WordTemplateService.cs:416-484`) commits `.docx` output, `Correspondence` (`YearlySequenceNumber`), physical attachment copy, and `Attachment` DB row non-atomically without file rollback, leaving orphaned files and creating duplicate official correspondence numbers on retry.
+
+### Audit Progress & 3-Tier Evidence Tally (A1 + A2-a + A2-b — 174 / 365 Files)
 
 | Sub-Pass | Scope | Files | Status | Findings Logged |
 | :---: | :--- | :---: | :---: | :--- |
 | **A1** | Inventory & Baseline Checkpoint | 365 (manifest + baseline) | **Done** | 2 (`AUD-001`, `AUD-002`) |
 | **A2-a** | Deep Audit — `Core` (`Data/`, `Models/`, `Migrations/`, `Assets/`, `.csproj`) | 87 | **Done** | 6 (`AUD-003`–`AUD-008`) |
-| **A2-b** | Deep Audit — `Core/Services/` | 87 | Pending | — |
+| **A2-b** | Deep Audit — `Core/Services/` | 87 | **Done** | 17 (`AUD-009`–`AUD-025`, plus `AUD-001`/`AUD-005`/`AUD-006` expansions) |
 | **A3** | Deep Audit — `CustomerIssuesManager` (WPF) | 138 | Pending | — |
 | **A4** | Deep Audit — Tests, `packaging/`, `scripts/` + Second Pass | 53 | Pending | — |
 
-### 3-Tier Evidence & Severity Tally (Live — A1 + A2-a)
 - **`Reproduced`:** `2` (`0` Critical · `2` High · `0` Medium · `0` Low) — `AUD-001`, `AUD-002`
-- **`Confirmed by code reading`:** `4` (`0` Critical · `0` High · `4` Medium · `0` Low) — `AUD-003`, `AUD-004`, `AUD-005`, `AUD-006`
-- **`Potential (Latent)`:** `2` (`0` Critical · `0` High · `1` Medium · `1` Low) — `AUD-007`, `AUD-008`
-- **Design & Code-Quality Debt (Batch C candidates):** `3` tracked notes *(non-bug maintenance items)*
-- **Findings Requiring Separate DB Migration Approval:** `1` (`AUD-005`; optional on `AUD-007`) · **Requiring NuGet Approval:** `0`
+- **`Confirmed by code reading`:** `20` (`1` Critical · `4` High · `15` Medium · `0` Low) — `AUD-003`–`AUD-006`, `AUD-009`–`AUD-023`, `AUD-025`
+- **`Potential (Latent)`:** `3` (`0` Critical · `0` High · `2` Medium · `1` Low) — `AUD-007`, `AUD-008`, `AUD-024`
+- **Findings Requiring Separate DB Migration Approval:** `0` by default (`1` optional schema-hardening alternative on `AUD-005`) · **Requiring NuGet Approval:** `0`
 
 ---
 
-## 2. Top 10 Highest-Risk Findings (Live Interim Ranking — Finalized in A4)
+## Section 2 — Severity-Ranked Findings Register (`A1` + `A2-a` + `A2-b`)
 
-| Rank | ID | Label | Severity | Location | Summary |
-| :-: | :---: | :---: | :---: | :--- | :--- |
-| 1 | **`AUD-001`** | **`Reproduced`** | **High** | `CustomerIssuesManager.Core/Services/BackupService.cs:3069` | `sourceConnection.BackupDatabase(destinationConnection)` intermittently throws `SQLite Error 5: 'database is locked'` under concurrent/recent SQLite activity (no busy timeout / retry loop around online backup). |
-| 2 | **`AUD-002`** | **`Reproduced`** | **High** | `CustomerIssuesManager.Core.Tests/Sprint30CPerformanceOptimizationTests.cs:648` *(+ A3 sibling audit of 3 Progress dialogs)* | Unguarded `Progress<ExportProgressInfo>` ThreadPool callback races with `using var cts` disposal, throwing unhandled `ObjectDisposedException` on a ThreadPool thread and crashing `testhost.exe`. |
-| 3 | **`AUD-005`** | **`Confirmed by code reading`** | **Medium** | `CustomerIssuesManager.Core/Data/AppDbContext.cs:406-462` & `InitialCreate.cs:95-194` | Four unconfigured non-nullable FKs (`Case.CategoryId`, `AuditLog.PerformedById`, `Correspondence.CreatedById`, `Attachment.UploadedById`) default to `ON DELETE CASCADE` in SQLite schema instead of `RESTRICT`. *(DB migration approval required)* |
-| 4 | **`AUD-003`** | **`Confirmed by code reading`** | **Medium** | `CustomerIssuesManager.Core/Data/DatabasePathResolver.cs:326-330` | `NormalizeDirectory` calls `.TrimEnd('\\', '/')` unconditionally, corrupting Windows drive roots (e.g., `E:\` → `E:`) into drive-relative paths for Portable Mode / root-folder configs. |
-| 5 | **`AUD-004`** | **`Confirmed by code reading`** | **Medium** | `CustomerIssuesManager.Core/Data/DatabasePathResolver.cs:247-263` | `ResolveDatabasePath` checks `Path.IsPathRooted` instead of `Path.IsPathFullyQualified`, letting leading-slash (`\foo.db`) or drive-relative (`C:foo.db`) paths escape `DataRootPath` / Portable Mode; also unguarded against malformed paths. |
-| 6 | **`AUD-006`** | **`Confirmed by code reading`** | **Medium** | `CustomerIssuesManager.Core/Models/SearchCriteria.cs:32-47` | `SearchFieldTypes` retains forbidden `ADR-01` strings (`"عنوان القضية"`, `"تصنيف المشكلة"`, `"حالة المشكلة"`, `"وصف المشكلة"`) coupled to filter/export switch labels queued for A2-b. |
-| 7 | **`AUD-007`** | **`Potential (Latent)`** | **Medium** | `CustomerIssuesManager.Core/Models/Case.cs:109` & `InitialCreate.cs:62` | `Cases.LastMeterReading` was created as free-form `TEXT` (`string`) in Migration `#1` and remapped to `decimal?` without data sanitization; any non-numeric legacy value throws `FormatException` during EF materialization. |
-| 8 | **`AUD-008`** | **`Potential (Latent)`** | **Low** | `CustomerIssuesManager.Core/Models/Correspondence.cs:62-67` & `Employee.cs:40-44` | Hardcoded `DateTime.Today`/`DateTime.UtcNow` in `[NotMapped]` computed properties plus `DateTime.SpecifyKind(..., Utc)` mismatch on `Employee.IsCurrentlyLockedOut` if a `Local` `DateTime` is assigned in memory. |
-| 9–10 | *Pending* | — | — | — | *To be ranked after completing Sub-Passes A2-b, A3, and A4.* |
+### 2.1 Critical Severity Findings
+
+#### `AUD-009` — Catastrophic Data-Loss Hazard on Full ZIP Restore When `CustomAttachmentsFolder` Overlaps `DataRootPath` or Is Set to a Drive Root
+- **ID:** `AUD-009`
+- **Label:** **`Confirmed by code reading`**
+- **Severity & Likelihood:** Severity: `Critical` · Likelihood: `Low` (requires Admin misconfiguring `CustomAttachmentsFolder` to the app data directory or a parent directory, then running Full ZIP Restore)
+- **Dimension:** 2 (Data Integrity) & 10 (Environment & Deployment)
+- **Location:** `CustomerIssuesManager.Core/Services/BackupService.cs:1605-1607, 1633-1636, 1656-1676, 1718-1721` (`BackupService.RestoreFullZipBackupAsync`) & `CustomerIssuesManager.Core/Services/SettingsService.cs:544-598` (`SettingsService.ValidateSettings`)
+- **Root Cause:** Neither `SettingsService.ValidateSettings()` nor `BackupService.RestoreFullZipBackupAsync` verifies that `CustomAttachmentsFolder` (`targetAttachmentsDir`) is an isolated directory disjoint from `DatabasePathResolver.DataRootPath`, the active `CustomerIssues.db` directory, `_backupDirectory`, `AppContext.BaseDirectory`, or a Windows drive root (`D:\`). During full ZIP restore, `RestoreFullZipBackupAsync` moves the entire `targetAttachmentsDir` directory tree to `previousAttachmentsRollbackDir`, replaces `targetAttachmentsDir` with extracted ZIP `attachments/`, runs post-restore migrations, and deletes `previousAttachmentsRollbackDir` recursively (`TryDeleteDirectoryQuietly` at `line 1720`).
+- **Trigger Condition / Failure Scenario:**
+  1. Admin sets **Custom Attachments Folder** to `%LocalAppData%\CustomerIssuesManager` (or Portable app root / parent of `CustomerIssues.db` and `Backups\`) and runs **Restore Full Backup (`.zip`)**.
+  2. Line `1651` places the restored `CustomerIssues.db` into `DataRootPath`.
+  3. Line `1660` executes `MoveDirectoryWithRetryAsync(targetAttachmentsDir, previousAttachmentsRollbackDir)`, moving the entire `DataRootPath` — **including the just-restored `CustomerIssues.db`, `settings.json`, `Logs\`, and `Backups\` (along with `safetyZipPath` created at `line 1617`)** — into `..\.attachments_rollback_<guid>`.
+  4. Line `1683` runs post-restore EF Core `MigrateAsync` against `targetDbPath`, creating a **brand-new empty database** because `CustomerIssues.db` was moved away.
+  5. Line `1720` runs `TryDeleteDirectoryQuietly(previousAttachmentsRollbackDir)`, **permanently deleting all historical backups, the pre-restore safety ZIP, `settings.json`, and the restored database**.
+  6. Drive-root variant: If `CustomAttachmentsFolder` is `D:\`, `Path.GetDirectoryName(@"D:\")` returns `null`, `attachmentsParentDir` falls back to `targetDbDirectory` (`C:\...`), and `Directory.Move` fails across volumes.
+- **Impact:** Irrecoverable loss of active database, `Backups/` (including the pre-restore safety backup), and `settings.json` on overlapping folder configuration; broken full ZIP restore on drive-root configuration.
+- **Reproduction Steps:** In an isolated temp directory `T\DataRoot` containing `CustomerIssues.db` and `Backups\`, set `CustomAttachmentsFolder` to `T\DataRoot`, create a full `.zip` backup, and call `RestoreBackupAsync(zipPath)`; observe `T\DataRoot` moved into `T\.attachments_rollback_*`, replaced with an empty migrated DB + `attachments/`, and `T\.attachments_rollback_*` deleted at `line 1720`.
+- **Proposed Fix:** Reject any `CustomAttachmentsFolder` that is a drive root (`Path.GetPathRoot(p) == p`) or overlaps/contains/equals `DataRootPath`, `Path.GetDirectoryName(activeDbPath)`, `BackupsDirectory`, or `AppBaseDirectory` in both `SettingsService.ValidateSettings` (and `SettingsWindow`) and as a hard pre-restore invariant inside `BackupService.RestoreFullZipBackupAsync`; also assert `previousAttachmentsRollbackDir` never contains `targetDbPath` or `_backupDirectory` before deletion. *(Zero DB/package changes required.)*
 
 ---
 
-## 3. Detailed Findings
+### 2.2 High Severity Findings
 
-### 3.1 `Reproduced` Findings
-
-#### `AUD-001` — Intermittent `SQLite Error 5: 'database is locked'` during Atomic SQLite Backup
+#### `AUD-001` — Intermittent `SQLite Error 5: 'database is locked'` in `BackupService.CreateSqliteBackupFileAsync` (+ Sibling `LegacyDataMigrationService` & Global `ClearAllPools()` Contention)
 - **ID:** `AUD-001`
 - **Label:** **`Reproduced`**
-- **Severity:** `High`
-- **Likelihood:** `Medium` (under concurrent/recent SQLite activity or back-to-back backup calls)
-- **Dimension:** Backup / Restore & Data Safety / Concurrency
-- **Location:** `CustomerIssuesManager.Core/Services/BackupService.cs:3047-3073` — `BackupService.CreateSqliteBackupFileAsync` (thrown at line `3069`: `sourceConnection.BackupDatabase(destinationConnection);`)
+- **Severity & Likelihood:** Severity: `High` · Likelihood: `Medium`
+- **Dimension:** 5 (Failure Modes) & 4 (Engineering & Architecture / Concurrency)
+- **Location:** `CustomerIssuesManager.Core/Services/BackupService.cs:3047-3108` (`BackupService.CreateSqliteBackupFileAsync`, thrown at `line 3069`), `BackupService.cs:566, 978, 1086, 2806, 2993, 3145, 3878` (26 `SqliteConnection.ClearAllPools()` calls), & sibling `CustomerIssuesManager.Core/Services/LegacyDataMigrationService.cs:465-489` (`CreateBackupAsync`)
 - **Root Cause:**
-  1. `sourceConnectionString` (`BackupService.cs:3047-3052`) and `destinationConnectionString` (`3054-3059`) are opened with `Pooling = false` and **no explicit `DefaultTimeout` / `PRAGMA busy_timeout`**.
-  2. `Microsoft.Data.Sqlite`'s `SqliteConnection.BackupDatabase(...)` executes `sqlite3_backup_step(-1)` in a single call and does not automatically retry when SQLite returns `SQLITE_BUSY` (5) / `SQLITE_LOCKED` (6) during transient WAL checkpointing, concurrent reads/writes, or adjacent pool clearing.
-  3. The helper neither retries transient busy/locked errors with bounded backoff nor coordinates with `CaseDatabaseLocks` for the same DB path.
-- **Trigger Condition / Failure Scenario:** Any automatic startup/exit/manual `.db` or `.zip` backup executed while another operation or WAL checkpoint briefly holds a SQLite lock on the active database file.
-- **Impact:** Causes spurious backup failures in production and flaky Release test runs (reproduced in Baseline Run 2).
-- **Reproduction Steps:** Run `dotnet test CustomerIssuesManager.sln -c Release --no-build` repeatedly; observed failure in `Sprint28ABackupSafetyAndLockoutTests.AtomicDbBackup_FailureCleansUpTmpAndPreservesLastValidBackupIntact` (`Sprint28ABackupSafetyAndLockoutTests.cs:154-171`) with `Microsoft.Data.Sqlite.SqliteException : SQLite Error 5: 'database is locked'.` at `BackupService.cs:3069`.
-- **Proposed Fix:** Apply explicit `DefaultTimeout` / `PRAGMA busy_timeout` on source/destination backup connections, coordinate with `CaseDatabaseLocks` when appropriate, wrap `sourceConnection.BackupDatabase(destinationConnection)` in a bounded retry helper for transient `SQLITE_BUSY` (5) / `SQLITE_LOCKED` (6) while preserving immediate failure on corrupt headers (`SQLITE_NOTADB` = 26) and preserving `.tmp` cleanup, and add a deterministic concurrent-pressure regression test.
-- **DB Migration / NuGet Approval Required:** **No.**
+  1. `sourceConnectionString` and `destinationConnectionString` open with `Pooling = false` and **no explicit `DefaultTimeout` / `PRAGMA busy_timeout`**, and `sourceConnection.BackupDatabase(destinationConnection)` (`sqlite3_backup_step(-1)`) executes with zero retry on transient `SQLITE_BUSY` (`5`) / `SQLITE_LOCKED` (`6`). (Identical unretried `BackupDatabase` pattern confirmed in `LegacyDataMigrationService.cs:482`.)
+  2. `BackupService` invokes process-global `SqliteConnection.ClearAllPools()` 26 times — even immediately after disposing `Pooling = false` temporary connections that never enter any pool — forcibly evicting pooled connections across the entire process and triggering sudden last-connection WAL checkpoints on live databases.
+- **Trigger Condition / Failure Scenario:** Any automatic startup/exit/manual/pre-import/pre-maintenance `.db` or `.zip` backup executed while another connection or WAL checkpoint briefly holds a SQLite lock on the database file.
+- **Impact:** Spurious backup failures in production (blocking manual backup, Excel import, or maintenance) and flaky Release test runs (reproduced in Baseline Run 2).
+- **Reproduction Steps:** Run `dotnet test CustomerIssuesManager.sln -c Release --no-build` repeatedly; observed failure in `Sprint28ABackupSafetyAndLockoutTests.AtomicDbBackup_FailureCleansUpTmpAndPreservesLastValidBackupIntact` (`Sprint28ABackupSafetyAndLockoutTests.cs:154-171`) with `Microsoft.Data.Sqlite.SqliteException : SQLite Error 5: 'database is locked'` at `BackupService.cs:3069`.
+- **Proposed Fix:** Set `DefaultTimeout = 15` and `PRAGMA busy_timeout = 15000;` on backup connections, wrap `BackupDatabase` in a bounded exponential-backoff retry loop for transient `SqliteErrorCode is 5 or 6` (preserving immediate failure on `SQLITE_NOTADB = 26` and `.tmp` cleanup) in both `BackupService` and `LegacyDataMigrationService`, and remove unnecessary global `SqliteConnection.ClearAllPools()` calls after `Pooling = false` connections. *(Zero DB/package changes required.)*
 
 ---
 
 #### `AUD-002` — Process Crash (`testhost.exe`) from `Progress<T>` ThreadPool Callback Racing with `CancellationTokenSource.Dispose()`
 - **ID:** `AUD-002`
 - **Label:** **`Reproduced`**
-- **Severity:** `High`
-- **Likelihood:** `Medium` (race condition under ThreadPool scheduling in non-UI `SynchronizationContext`)
-- **Dimension:** Concurrency / Async Lifecycle & Process Stability
-- **Location:** `CustomerIssuesManager.Core.Tests/Sprint30CPerformanceOptimizationTests.cs:643-655` (crash originates at line `648`: `cts.Cancel();` inside `new Progress<ExportProgressInfo>(...)`)
-- **Root Cause:**
-  1. In xUnit (`SynchronizationContext.Current == null`), `System.Progress<T>.Report(...)` dispatches callbacks asynchronously via `ThreadPool.QueueUserWorkItem`.
-  2. Multiple `ProcessedRows >= 250` progress reports are queued to the ThreadPool; the first cancels `cts`, causing the export to throw `OperationCanceledException` and the test to exit `using var cts` and dispose `cts`.
-  3. Already-queued ThreadPool callbacks execute *after* `cts.Dispose()` and invoke `cts.Cancel()` without synchronization or `ObjectDisposedException` protection, crashing the entire process (`testhost.exe`).
-- **Trigger Condition / Failure Scenario:** Progress callbacks fire on ThreadPool threads while cancellation unwinds and disposes the owning `CancellationTokenSource`.
-- **Impact:** Immediate unhandled-exception process crash in `testhost.exe` (reproduced in Baseline Run 3 at test 331); sibling WPF dialogs (`ExportProgressDialog`, `BackupProgressDialog`, `AttachmentCopyProgressDialog`) queued for A3 verification.
+- **Severity & Likelihood:** Severity: `High` · Likelihood: `Medium`
+- **Dimension:** 4 (Engineering & Architecture / Concurrency) & 11 (Maintainability / Test Suite)
+- **Location:** `CustomerIssuesManager.Core.Tests/Sprint30CPerformanceOptimizationTests.cs:643-655` (crash originates at `line 648`: `cts.Cancel();` inside `new Progress<ExportProgressInfo>(...)`)
+- **Root Cause:** In xUnit (`SynchronizationContext.Current == null`), `System.Progress<T>.Report(...)` dispatches callbacks asynchronously via `ThreadPool.QueueUserWorkItem`. Multiple `ProcessedRows >= 250` progress reports queue concurrently; the first cancels `cts`, causing the export to throw `OperationCanceledException` and exit `using var cts` (disposing `cts`), while already-queued ThreadPool callbacks invoke `cts.Cancel()` on the disposed instance without synchronization or `catch (ObjectDisposedException)`.
+- **Trigger Condition / Failure Scenario:** Rapid progress callbacks firing on ThreadPool threads while cancellation unwinds and disposes the owning `CancellationTokenSource`.
+- **Impact:** Immediate unhandled-exception process crash aborting `testhost.exe` (reproduced in Baseline Run 3 at test 331). *(Production WPF progress dialogs already catch `ObjectDisposedException`; all remaining test files will be swept in `A4`.)*
 - **Reproduction Steps:** Run `dotnet test CustomerIssuesManager.sln -c Release --no-build` repeatedly; `testhost.exe` aborts with unhandled `ObjectDisposedException` at `Sprint30CPerformanceOptimizationTests.cs:648`.
-- **Proposed Fix:** Replace `new Progress<ExportProgressInfo>(...)` in the test with a synchronous `IProgress<ExportProgressInfo>` helper (or guard cancellation with an atomic flag + disposal lock), and complete the A3/A4 sibling audit of all `new Progress<` usages across WPF and Core.
-- **DB Migration / NuGet Approval Required:** **No.**
+- **Proposed Fix:** Use a synchronous `IProgress<ExportProgressInfo>` helper or guard `cts.Cancel()` with `Interlocked.Exchange` + `catch (ObjectDisposedException)` in tests, and sweep all sibling `new Progress<` usages in `A3`/`A4`. *(Zero DB/package changes required.)*
 
 ---
 
-### 3.2 `Confirmed by code reading` Findings
+#### `AUD-010` — Non-Transactional Partial Commit in `CaseService.UpdateCaseAsync` via `ResolveOrCreateCustomerForCaseAsync`
+- **ID:** `AUD-010`
+- **Label:** **`Confirmed by code reading`**
+- **Severity & Likelihood:** Severity: `High` · Likelihood: `Medium`
+- **Dimension:** 2 (Data Integrity) & 4 (Engineering & Architecture)
+- **Location:** `CustomerIssuesManager.Core/Services/CaseService.cs:841-903, 933-1006` (`CaseService.UpdateCaseAsync`) & `CaseService.cs:3437-3482` (`ResolveOrCreateCustomerForCaseAsync`)
+- **Root Cause:** Unlike `CreateCaseAsync` and `DeleteCaseAsync`, `UpdateCaseAsync` does **not** open a database transaction (`BeginTransactionAsync()`). At `line 841` it loads `existing` (`Case`) as a **tracked** entity on `context`, mutates `existing.CustomerName`, `existing.Title`, and `existing.SubscriberNumber` (`lines 895-897`), and then calls `ResolveOrCreateCustomerForCaseAsync(context, ...)` (`line 898`). When the subscriber number is not yet in `Customers`, `ResolveOrCreateCustomerForCaseAsync` calls `await context.SaveChangesAsync()` (`line 3481`) on the **same `DbContext`**.
+- **Trigger Condition / Failure Scenario:**
+  1. Employee edits an existing complaint, enters/updates `SubscriberNumber` to a subscriber not yet present in `Customers`, and modifies other fields (`Status`, `Category`, `ProblemDescription`, etc.).
+  2. At `line 3481`, `SaveChangesAsync()` immediately commits to SQLite **both** the new `Customer` row **and** the partial `Case` edits (`CustomerName`, `Title`, `SubscriberNumber`) — **before** `RowVersion` is incremented (`line 935`), before remaining fields/status transitions are applied, before `AuditLog` entries are added, and **outside** the `try/catch (DbUpdateConcurrencyException)` block (`lines 995-1006`).
+  3. If a concurrent edit occurred before `line 3481`, raw `DbUpdateConcurrencyException` leaks instead of `CaseConcurrencyConflictException`. If a concurrency conflict or DB error occurs at `line 997`, partial unversioned/unaudited `Case` edits and an orphaned `Customer` remain permanently committed.
+- **Impact:** Broken atomicity on complaint updates, potential unversioned/unaudited partial `Case` writes, orphaned `Customer` rows, and bypassed `CaseConcurrencyConflictException` translation.
+- **Reproduction Steps:** Load an existing `Case` (`RowVersion = 1`), call `UpdateCaseAsync` with a brand-new `SubscriberNumber` while simulating a concurrent `RowVersion` bump or failure before `line 997`, and inspect `Cases` and `Customers` in SQLite.
+- **Proposed Fix:** Wrap `UpdateCaseAsync` in `BeginTransactionAsync()` (with `TransactionRollbackHelper.RollbackSafelyAsync`), resolve/insert `Customer` before mutating tracked `existing` fields (or commit in one `SaveChangesAsync`), and translate `DbUpdateConcurrencyException` across the entire transaction. *(Zero DB/package changes required.)*
+
+---
+
+#### `AUD-011` — Unhandled `ArgumentException` Crash on Read in `CaseMeterFaultService.GetFaultsForCaseAsync` Under Clock Skew
+- **ID:** `AUD-011`
+- **Label:** **`Confirmed by code reading`**
+- **Severity & Likelihood:** Severity: `High` · Likelihood: `Medium`
+- **Dimension:** 1 (Logic & Edge Cases) & 6 (Error Handling)
+- **Location:** `CustomerIssuesManager.Core/Services/CaseMeterFaultService.cs:48-68, 460-476` (`GetFaultsForCaseAsync`, `MapToDto`) & `CustomerIssuesManager.Core/Services/CaseMeterFaultCalculator.cs:61-65` (`ComputeFaultDays`)
+- **Root Cause:** `CaseMeterFaultCalculator.ComputeFaultDays` throws `ArgumentException` whenever effective end date `< start` (for ongoing faults where `meterReturnDate == null`, effective end date is `localToday.Date`). While `UpdateFaultAsync` (`line 342`), `SoftDeleteFaultAsync` (`line 417`), and `FlexibleExcelReportService.ComputeSafeFaultDays` (`line 868`) wrap `ComputeFaultDays` in a `try/catch` fallback returning `0` days, `CaseMeterFaultService.MapToDto` (`line 466`) calls `ComputeFaultDays` **unguarded** on every read.
+- **Trigger Condition / Failure Scenario:** A complaint has an ongoing meter fault (`MeterReturnDate == null`, e.g., `FaultStartDate = 2027-01-02`), and the database/backup is opened on a PC whose system clock is behind (CMOS battery drift, manual clock adjustment, or timezone change to `2027-01-01`). Opening the complaint's Technical Details / Meter Faults tab calls `GetFaultsForCaseAsync`, throwing unhandled `ArgumentException`.
+- **Impact:** Meter faults for the complaint fail to load in the UI until the workstation clock reaches `FaultStartDate`.
+- **Reproduction Steps:** Insert an ongoing `CaseMeterFault` (`FaultStartDate = 2027-05-10`, `MeterReturnDate = null`), set `TimeProvider` to `2027-05-09`, and call `CaseMeterFaultService.GetFaultsForCaseAsync(caseId)` → throws `ArgumentException` at `CaseMeterFaultService.cs:466`.
+- **Proposed Fix:** Clamp ongoing fault duration to `0` days in `CaseMeterFaultService.MapToDto` when `MeterReturnDate == null && today.Date < FaultStartDate.Date` (matching `FlexibleExcelReportService.ComputeSafeFaultDays`). *(Zero DB/package changes required.)*
+
+---
+
+#### `AUD-012` — WAL-Flagged `.db` Backups Spawn Stray `.db-wal`/`.db-shm` Sidecars in `Backups/` and Fail Validation on Read-Only Shares
+- **ID:** `AUD-012`
+- **Label:** **`Confirmed by code reading`** *(corroborated by `backup_*.db-wal`/`.db-shm` files observed in pre-flight read-only directory listing)*
+- **Severity & Likelihood:** Severity: `High` · Likelihood: `Medium`
+- **Dimension:** 5 (Failure Modes) & 10 (Environment & Deployment)
+- **Location:** `CustomerIssuesManager.Core/Services/BackupService.cs:3065-3100` (`CreateSqliteBackupFileAsync`), `BackupService.cs:2865-2995` (`ValidateSqliteFileInternal`), `BackupService.cs:3707-3880` (`ReadDatabaseSequenceSnapshot`), & `BackupService.cs:2095-2115` (`InspectBackupArtifacts`)
+- **Root Cause:** SQLite's `BackupDatabase` copies page 1 of the live WAL-mode database verbatim into `backup_*.db`, leaving SQLite header bytes `18` and `19` set to `2` (WAL mode) instead of switching the standalone backup file to `PRAGMA journal_mode=DELETE;`. Consequently, every `SqliteOpenMode.ReadOnly` connection opened against `backup_*.db` (including `CreateStartupBackupIfNeededAsync` at `line 221`, `ValidateBackupFileAsync`, and `InspectRestoreImpactAsync`) causes SQLite to create `backup_*.db-wal` and `backup_*.db-shm` next to the backup file — and throws `SqliteException` (`SQLITE_CANTOPEN` / `SQLITE_READONLY`) whenever the backup resides in a read-only folder.
+- **Trigger Condition / Failure Scenario:**
+  1. On every startup within the 6-hour skip window, `ValidateBackupFileAsync` creates permanent `.db-wal` and `.db-shm` files in `Backups/` (ignored by `InspectBackupArtifacts` because `parentDbPath` exists).
+  2. Admin attempts to validate or restore a healthy `backup_*.db` located on a read-only network share (`\\Server\Backups\`) or write-protected USB drive: SQLite fails to create `-shm`, throws `SqliteException`, and `ValidateSqliteFileInternal` (`line 2979`) falsely rejects the healthy backup with `"ملف النسخة الاحتياطية تالف أو غير قابل للقراءة كقاعدة بيانات SQLite سليمة."`.
+- **Impact:** Healthy `.db` backups cannot be restored directly from read-only shares/media; persistent `.db-wal`/`.db-shm` sidecar clutter in `Backups/`.
+- **Reproduction Steps:** Create a `.db` backup from a WAL-mode database, place it in a read-only directory, and call `BackupService.ValidateBackupFileAsync(path)` → returns `IsValid = false` ("تالف").
+- **Proposed Fix:** Execute `PRAGMA journal_mode=DELETE;` on the `.tmp` backup inside `CreateSqliteBackupFileAsync` before read-only verification and atomic rename; for existing legacy WAL-header `.db` backups, clean up transient sidecars on writable directories and fall back to validating a temp copy in `Path.GetTempPath()` if read-only open fails on a read-only directory. *(Zero DB/package changes required.)*
+
+---
+
+#### `AUD-013` — `SettingsService` Missing Admin Guard on Export, Unvalidated JSON Import Poisoning, and Thread-Unsafe `_settings` State
+- **ID:** `AUD-013`
+- **Label:** **`Confirmed by code reading`**
+- **Severity & Likelihood:** Severity: `High` · Likelihood: `Medium`
+- **Dimension:** 7 (Security) & 4 (Engineering & Architecture)
+- **Location:** `CustomerIssuesManager.Core/Services/SettingsService.cs:111-399, 439-598` (`ExportSettingsAsync`, `GetSettingsAsJsonAsync`, `LoadSettingsFromJsonAsync`, `RecordBackupOutcome`, `ValidateSettings`)
+- **Root Cause:**
+  1. `ImportSettingsAsync` (`line 360`), `ResetToDefaults` (`line 322`), and `SaveSettings` (`line 111`) enforce `_currentUserSession?.EnsureAdmin()`, whereas `ExportSettingsAsync` (`line 343`) and `GetSettingsAsJsonAsync` (`line 375`) omit `EnsureAdmin()`.
+  2. `LoadSettingsFromJsonAsync` (`line 380`) overwrites `_settings` and writes `settings.json` directly without calling `ValidateSettings()`, clamping out-of-range retention/window/font values, normalizing paths, or raising `SettingsChanged`.
+  3. `_fileLock` only protects disk writes in `SaveSettingsInternal`; in-memory `_settings` properties and `_validationErrors` (`List<string>`) are read and mutated across UI threads and background startup/exit backup threads (`RecordBackupOutcome`) without synchronization.
+- **Trigger Condition / Failure Scenario:** Importing a malformed/hand-edited settings JSON persists negative/out-of-range settings (`BackupCount = -99`, `FontSize = 999`, or overlapping paths) without firing `SettingsChanged`; concurrent `ValidateSettings()` and background `RecordBackupOutcome()` race on `_settings` and `List<string>` `_validationErrors`.
+- **Impact:** RBAC asymmetry on settings export, unvalidated settings poisoning on JSON import, missed UI settings refresh, and thread-safety race on singleton state.
+- **Reproduction Steps:** Call `LoadSettingsFromJsonAsync("{\"BackupCount\": -99, \"FontSize\": 999}")` → invalid values are persisted directly to disk and `SettingsChanged` never fires.
+- **Proposed Fix:** Enforce `EnsureAdmin()` on `ExportSettingsAsync`, `GetSettingsAsJsonAsync`, and `LoadSettingsFromJsonAsync`; normalize, clamp, and validate deserialized `AppSettings` before committing and raise `SettingsChanged`; synchronize `_settings` and `_validationErrors` under a lock. *(Zero DB/package changes required.)*
+
+---
+
+### 2.3 Medium Severity Findings
 
 #### `AUD-003` — `DatabasePathResolver.NormalizeDirectory` Corrupts Windows Drive-Root Paths (`E:\` → `E:`)
 - **ID:** `AUD-003`
 - **Label:** **`Confirmed by code reading`**
-- **Severity:** `Medium`
-- **Likelihood:** `Low–Medium` (triggers whenever app or configured storage root is a Windows drive root such as USB root `E:\` or `D:\`)
-- **Dimension:** Storage Modes (`%LocalAppData%` / Portable Mode) & Path Resolution
-- **Location:** `CustomerIssuesManager.Core/Data/DatabasePathResolver.cs:326-330` — `DatabasePathResolver.NormalizeDirectory(string directory)` (called by `AppBaseDirectory`, `LocalApplicationDataPath`, `IsPortableModeEnabled`, `GetDataRootPath`, `ResolveRootDirectory`, `SetTestProcessFallbackPaths`, `UseTestPathOverrides`)
-- **Root Cause:**
-  ```csharp
-  private static string NormalizeDirectory(string directory)
-  {
-      return Path.GetFullPath(directory.Trim())
-          .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-  }
-  ```
-  For a Windows drive root (`"C:\\"`, `"D:\\"`, `"E:\\"`), `Path.GetFullPath` returns `"E:\\"`, and `.TrimEnd('\\', '/')` strips the mandatory root separator, leaving **`"E:"`** — which Windows treats as a **drive-relative path** (relative to the process's per-drive current working directory), not the root directory of drive `E:`.
-- **Trigger Condition / Failure Scenario:**
-  1. Portable Mode installed directly on the root of a USB drive (`E:\CustomerIssuesManager.exe` + `E:\portable.mode`), or `baseDirectory` / `localAppDataDirectory` set to a drive root (`C:\` or `D:\`).
-  2. `IsPortableModeEnabled(@"C:\")` computes `Path.Combine("C:", "portable.mode")` → `"C:portable.mode"`, so `File.Exists` probes `<CurrentWorkingDirectory>\portable.mode` instead of `C:\portable.mode`.
-  3. `GetDefaultDatabasePath(@"C:\")` computes `Path.GetFullPath(Path.Combine("C:", "CustomerIssues.db"))` → `<CurrentWorkingDirectory>\CustomerIssues.db` instead of `C:\CustomerIssues.db`!
-- **Impact:** Mis-detects `portable.mode` and reads/writes `CustomerIssues.db`, `Backups/`, `Attachments/`, `Logs/`, `Templates/`, and `settings.json` in the wrong directory (current working directory on that drive) whenever a drive root is used.
-- **Reproduction Steps:** Call `DatabasePathResolver.GetDefaultDatabasePath(@"C:\")` while `Environment.CurrentDirectory` is `C:\Projects\cust_c`; it returns `C:\Projects\cust_c\CustomerIssues.db` instead of `C:\CustomerIssues.db`.
-- **Proposed Fix:** In `NormalizeDirectory`, obtain `var full = Path.GetFullPath(directory.Trim()); var root = Path.GetPathRoot(full);` and only trim trailing separators when `full.Length > (root?.Length ?? 0)` so drive roots (`C:\`, `E:\`) retain their trailing backslash while non-root folders still strip trailing slashes cleanly. Also guard `ToPortableRelativePathIfUnderBase` (`:296-306`) against double backslashes when `rootDirectory` ends with `\`. Add unit tests for drive-root and UNC paths.
-- **DB Migration / NuGet Approval Required:** **No.**
+- **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Low–Medium`
+- **Dimension:** 10 (Environment & Deployment)
+- **Location:** `CustomerIssuesManager.Core/Data/DatabasePathResolver.cs:326-330` — `DatabasePathResolver.NormalizeDirectory(string directory)`
+- **Root Cause:** `Path.GetFullPath(directory.Trim()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)` strips the mandatory root backslash from Windows drive roots (`"E:\\"` → `"E:"`), turning a root directory into a drive-relative path resolved against the process's per-drive current working directory.
+- **Trigger Condition / Failure Scenario:** Portable Mode placed directly on a USB drive root (`E:\CustomerIssuesManager.exe` + `E:\portable.mode`) or `baseDirectory` set to `C:\`/`D:\`: `Path.Combine("E:", "portable.mode")` yields `"E:portable.mode"` (CWD-relative) instead of `E:\portable.mode`.
+- **Impact:** Mis-detects `portable.mode` and resolves `CustomerIssues.db`, `Backups/`, `Attachments/`, `Logs/`, and `settings.json` to the wrong folder when rooted at a drive root.
+- **Reproduction Steps:** Call `DatabasePathResolver.GetDefaultDatabasePath(@"C:\")` while `Environment.CurrentDirectory` is `C:\Projects\cust_c`; returns `C:\Projects\cust_c\CustomerIssues.db` instead of `C:\CustomerIssues.db`.
+- **Proposed Fix:** In `NormalizeDirectory`, only trim trailing separators when `full.Length > (Path.GetPathRoot(full)?.Length ?? 0)` and guard `ToPortableRelativePathIfUnderBase` against double separators. *(Zero DB/package changes required.)*
 
 ---
 
-#### `AUD-004` — `DatabasePathResolver.ResolveDatabasePath` Uses `Path.IsPathRooted` Instead of `Path.IsPathFullyQualified` and Lacks Malformed-Path Guards
+#### `AUD-004` — `DatabasePathResolver.ResolveDatabasePath` Uses `Path.IsPathRooted` Instead of `Path.IsPathFullyQualified` and Strips Connection Options
 - **ID:** `AUD-004`
 - **Label:** **`Confirmed by code reading`**
-- **Severity:** `Medium`
-- **Likelihood:** `Low–Medium` (triggers on manual/edited `settings.json` or external DB configuration containing rooted-but-not-fully-qualified or malformed paths)
-- **Dimension:** Storage Modes & Path Safety
-- **Location:** `CustomerIssuesManager.Core/Data/DatabasePathResolver.cs:247-263` — `DatabasePathResolver.ResolveDatabasePath(string? configuredPath, string? baseDirectory)` (inconsistent with `ResolveBackupsDirectory:202`, `ResolveAttachmentsDirectory:232`, and `ToPortableRelativePathIfUnderBase:301`)
-- **Root Cause:**
-  1. `ResolveDatabasePath` line `260` checks `Path.IsPathRooted(candidate)` instead of `Path.IsPathFullyQualified(candidate)` (used by `ResolveBackupsDirectory` and `ResolveAttachmentsDirectory`). On Windows, `Path.IsPathRooted` returns `true` for root-relative (`\CustomerIssues.db`, `/Data/CustomerIssues.db`) and drive-relative (`C:CustomerIssues.db`) paths even though they are **not** fully qualified.
-  2. Unlike `ToPortableRelativePathIfUnderBase` (`:317`), `ResolveDatabasePath` (`:261-262`), `ResolveBackupsDirectory` (`:204,214`), `ResolveAttachmentsDirectory` (`:234,244`), and `NormalizeDirectory` (`:328`) do not guard against invalid path syntax (`ArgumentException`, `NotSupportedException`, `PathTooLongException`) when reading external paths from `settings.json`.
-  3. Line `251` checks `candidate.Contains("Data Source=", ...)` only, missing valid SQLite connection string aliases (`DataSource=`, `Filename=`).
-- **Trigger Condition / Failure Scenario:** A configured DB path of `\CustomerIssues.db` or `C:custom.db` bypasses `DataRootPath` (breaking Portable Mode / `%LocalAppData%` / test isolation) and resolves to `C:\CustomerIssues.db` or `<CurrentWorkingDirectory>\custom.db`; a corrupted `settings.json` path containing invalid characters (`"`, `<`, `|`, malformed UNC) throws an unhandled exception during path resolution.
-- **Impact:** Breaks Portable Mode / base-directory containment on non-fully-qualified rooted paths and can prevent startup/settings load if a malformed path is persisted.
-- **Reproduction Steps:** Call `DatabasePathResolver.ResolveDatabasePath(@"\CustomerIssues.db", @"D:\PortableApp")`; returns `C:\CustomerIssues.db` (current drive root) instead of `D:\PortableApp\CustomerIssues.db` (whereas `ResolveBackupsDirectory(@"\Backups", @"D:\PortableApp")` returns `D:\PortableApp\Backups`).
-- **Proposed Fix:** Align `ResolveDatabasePath` with `ResolveBackupsDirectory`/`ResolveAttachmentsDirectory` using `Path.IsPathFullyQualified(candidate)` (trimming leading directory separators for root-relative paths, and rejecting or handling drive-relative `X:...` paths safely), support `DataSource=`/`Filename=` when parsing connection strings, and add unit tests covering `\foo.db`, `C:foo.db`, UNC `\\server\share\foo.db`, and invalid path characters.
-- **DB Migration / NuGet Approval Required:** **No.**
+- **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Low–Medium`
+- **Dimension:** 10 (Environment & Deployment)
+- **Location:** `CustomerIssuesManager.Core/Data/DatabasePathResolver.cs:247-311` (`ResolveDatabasePath`, `BuildConnectionString`)
+- **Root Cause:** `ResolveDatabasePath` checks `Path.IsPathRooted(candidate)` instead of `Path.IsPathFullyQualified(candidate)` (unlike `ResolveBackupsDirectory` and `ResolveAttachmentsDirectory`), lacks `try/catch` guards on malformed path characters from `settings.json`, checks only `"Data Source="` (missing `"DataSource="`/`"Filename="`), and `BuildConnectionString` strips extra connection keywords / breaks `:memory:`.
+- **Trigger Condition / Failure Scenario:** Configured path `"\CustomerIssues.db"` or `"C:custom.db"` escapes `DataRootPath`/Portable Mode to `C:\CustomerIssues.db` or CWD; invalid path characters in `settings.json` throw unhandled `ArgumentException`.
+- **Impact:** Breaks Portable/AppData containment on partially rooted paths and crashes path resolution on malformed `settings.json` paths.
+- **Reproduction Steps:** Call `DatabasePathResolver.ResolveDatabasePath(@"\CustomerIssues.db", @"D:\PortableApp")` → returns `C:\CustomerIssues.db` instead of `D:\PortableApp\CustomerIssues.db`.
+- **Proposed Fix:** Use `Path.IsPathFullyQualified(candidate)` with leading-slash trimming and malformed-path exception guards across `DatabasePathResolver`, and preserve `:memory:` / connection aliases. *(Zero DB/package changes required.)*
 
 ---
 
-#### `AUD-005` — Unconfigured EF Core Foreign Keys Default to `ON DELETE CASCADE` on `Case.CategoryId`, `AuditLog.PerformedById`, `Correspondence.CreatedById`, and `Attachment.UploadedById`
+#### `AUD-005` — Four Legacy EF Core Foreign Keys Default to `ON DELETE CASCADE` Instead of `RESTRICT`
 - **ID:** `AUD-005`
 - **Label:** **`Confirmed by code reading`**
-- **Severity:** `Medium` *(latent high-impact data-loss hazard at the database schema level)*
-- **Likelihood:** `Low` *(depends on whether service-layer guards block all hard deletes — to be cross-verified in A2-b)*
-- **Dimension:** Database Schema & Referential Integrity
-- **Location:**
-  - `CustomerIssuesManager.Core/Data/AppDbContext.cs:406-462` (`AppDbContext.OnModelCreating`)
-  - `CustomerIssuesManager.Core/Migrations/20250720151844_InitialCreate.cs:95-194` (`FK_Cases_IssueCategories_CategoryId`, `FK_Attachments_Employees_UploadedById`, `FK_AuditLogs_Employees_PerformedById`, `FK_Correspondences_Employees_CreatedById`)
-  - `CustomerIssuesManager.Core/Migrations/AppDbContextModelSnapshot.cs:955-1208`
-- **Root Cause:**
-  In `AppDbContext.OnModelCreating`, explicit `DeleteBehavior.Restrict` was configured for `Case.CreatedById`, `Case.BusinessActivityId`, `Case.MeterCodeId`, `CaseMeterFault.FaultTypeId`, and `CaseMeterTampering.TamperingTypeId`, and `DeleteBehavior.SetNull` was configured for `AuditLog.CaseId` (specifically to preserve audit trails). However, four required foreign keys were omitted from Fluent API configuration, so EF Core defaulted all four to **`DeleteBehavior.Cascade`** in SQLite:
-  1. `Cases.CategoryId → IssueCategories.Id` (`ON DELETE CASCADE`)
-  2. `AuditLogs.PerformedById → Employees.Id` (`ON DELETE CASCADE`)
-  3. `Correspondences.CreatedById → Employees.Id` (`ON DELETE CASCADE`)
-  4. `Attachments.UploadedById → Employees.Id` (`ON DELETE CASCADE`)
-- **Trigger Condition / Failure Scenario:** Any code path, maintenance operation, or future feature that executes a hard delete on an `IssueCategory` or an `Employee` (for example, an employee who created 0 Cases — so `Case.CreatedById` `RESTRICT` does **not** block — yet authored Correspondences, uploaded Attachments, or triggered AuditLog rows) will silently cascade-delete all linked Cases/Correspondences/Attachments/AuditLogs via SQLite `PRAGMA foreign_keys = ON`.
-- **Impact:** Potential catastrophic silent loss of complaints, correspondences, attachment metadata (leaving orphaned files on disk), and audit logs (violating `AuditLogs` preservation guarantee).
-- **Reproduction Steps:** Inspect `AppDbContextModelSnapshot.cs:962`, `983`, `1007`, and `1192` — all four relationships declare `.OnDelete(DeleteBehavior.Cascade)`. Deleting an `Employee` who owns 0 `Cases` but 1 `AuditLog`/`Correspondence`/`Attachment` immediately deletes those child records in SQLite without error.
-- **Proposed Fix:**
-  1. *(Code/Service verification in A2-b):* Confirm `EmployeeService` and `CaseService` category deletion block hard-delete whenever any `Case`, `Correspondence`, `Attachment`, or `AuditLog` references the target entity (preferring `IsActive = false`).
-  2. *(Database-level hardening — requires approval):* Configure `.OnDelete(DeleteBehavior.Restrict)` in `AppDbContext.OnModelCreating` for all 4 FKs and generate a **new forward-only EF Core migration** (`#23`, never editing `InitialCreate.cs`), verified against an isolated `v1.0.0` DB copy with pre/post row-count assertions.
-- **DB Migration / NuGet Approval Required:** **YES — DB migration approval required** for the schema-level FK change (involves SQLite table rebuilds on `Cases`, `AuditLogs`, `Correspondences`, `Attachments`); service-layer guard hardening requires no migration.
+- **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Low` *(A2-b verified that `EmployeeService.DeleteEmployeeAsync` only soft-deactivates `IsActive = false` and `CaseService.DeleteCategoryAsync` checks `IgnoreQueryFilters()` count == 0 before hard delete)*
+- **Dimension:** 2 (Data Integrity / Schema Referential Integrity)
+- **Location:** `CustomerIssuesManager.Core/Data/AppDbContext.cs:406-462`, `Migrations/20250720151844_InitialCreate.cs:95-194`, & `Migrations/AppDbContextModelSnapshot.cs:955-1208`
+- **Root Cause:** Four required FKs (`Cases.CategoryId`, `AuditLogs.PerformedById`, `Correspondences.CreatedById`, `Attachments.UploadedById`) omitted explicit `.OnDelete(DeleteBehavior.Restrict)` in `OnModelCreating` and defaulted to `DeleteBehavior.Cascade` in SQLite.
+- **Trigger Condition / Failure Scenario:** If any future code or raw maintenance operation hard-deletes an `Employee` who created `0` `Cases` (bypassing `Cases.CreatedById` `RESTRICT`) or hard-deletes an `IssueCategory` without service checks, SQLite silently cascade-deletes their `AuditLogs`, `Correspondences`, `Attachments`, or `Cases`.
+- **Impact:** Latent schema-level cascade-deletion hazard if service-layer soft-delete guards were ever bypassed.
+- **Reproduction Steps:** Inspect `AppDbContextModelSnapshot.cs:962, 983, 1007, 1192` — all four declare `.OnDelete(DeleteBehavior.Cascade)`.
+- **Proposed Fix:** Keep and test strict service-layer hard-delete blocks in `EmployeeService` and `CaseService` *(Zero DB/package changes by default)*. *(Optional schema-level `Restrict` change `[REQUIRES SEPARATE DB MIGRATION APPROVAL — NOT DEFAULT]`.)*
 
 ---
 
-#### `AUD-006` — `SearchFieldTypes` Retains Forbidden Legacy Arabic Terms («عنوان القضية», «تصنيف المشكلة», «حالة المشكلة», «وصف المشكلة») Violating `ADR-01`
+#### `AUD-006` — `ADR-01` Formal Arabic, Colloquialisms, English Exceptions & Forbidden «قضية» / «مشكلة» / Record-«حالة» Strings Across `Core`
 - **ID:** `AUD-006`
 - **Label:** **`Confirmed by code reading`**
-- **Severity:** `Medium` *(policy compliance violation of locked `ADR-01` — zero «قضية» — coupled to live filter/export string matches)*
-- **Likelihood:** `High` *(constants are public API in `Core.Models` and matched by string literals in Core services)*
-- **Dimension:** Locked Arabic UI Terminology (`ADR-01`) & Search Consistency
-- **Location:** `CustomerIssuesManager.Core/Models/SearchCriteria.cs:32-47` — `SearchFieldTypes`:
-  - Line `37`: `public const string Title = "عنوان القضية";` *(forbidden «القضية»; must be «موضوع الشكوى»)*
-  - Line `40`: `public const string Address = "العنوان";` *(ambiguous; `ADR-01` requires «عنوان السكن»)*
-  - Line `41`: `public const string Category = "تصنيف المشكلة";` *(legacy «المشكلة»; should be «تصنيف الشكوى»)*
-  - Line `42`: `public const string Status = "حالة المشكلة";` *(legacy «المشكلة»; should be «حالة الشكوى»)*
-  - Line `44`: `public const string ProblemDescription = "وصف المشكلة";` *(legacy «المشكلة»; should be «وصف الشكوى»)*
-- **Root Cause:** `SearchFieldTypes` was never updated when `ADR-01` standardized all complaint terminology onto «شكوى / موضوع الشكوى / عنوان السكن». Quick cross-check also shows sibling hardcoded literals (`"عنوان القضية"`, `"تصنيف المشكلة"`, `"حالة المشكلة"`, `"وصف المشكلة"`) in `CaseFilterHelper.cs:433,444`, `CaseExportService.cs:67,68,78,80,147,151,152,154,643`, `PdfReportService.cs:457,461,464,495,681`, and `CaseService.cs:848` (all queued for full audit in Sub-Pass A2-b).
-- **Trigger Condition / Failure Scenario:** Any UI filter or export/report using `SearchFieldTypes` displays forbidden «القضية»/«المشكلة» wording, and any caller passing the `ADR-01`-compliant string `"موضوع الشكوى"` into a filter expecting `SearchFieldTypes.Title` (`"عنوان القضية"`) will silently miss the title branch.
-- **Impact:** Direct violation of locked `ADR-01` rule (zero «قضية») and risk of filter-key mismatch between modern UI labels and legacy string constants.
-- **Reproduction Steps:** Inspect `CustomerIssuesManager.Core/Models/SearchCriteria.cs:37-44`.
-- **Proposed Fix:** Update `SearchFieldTypes` constants to `ADR-01` canonical terms (`"موضوع الشكوى"`, `"عنوان السكن"`, `"تصنيف الشكوى"`, `"حالة الشكوى"`, `"وصف الشكوى"`) in lockstep with `CaseFilterHelper` (supporting legacy aliases defensively if any persisted/test inputs use them), `CaseExportService`, `PdfReportService`, `CaseService`, and WPF views after completing A2-b/A3.
-- **DB Migration / NuGet Approval Required:** **No.**
+- **Severity & Likelihood:** Severity: `Medium` · Likelihood: `High`
+- **Dimension:** 9 (Arabic Language & RTL / `ADR-01`)
+- **Location:**
+  - **Colloquial Egyptian Arabic in user-facing messages:** `IAuthService.cs:38` (`"الحساب ده لسه مالوش كلمة مرور..."`), `CaseConcurrencyConflictException.cs:11` (`"البيانات اتغيرت من نافذة أو جلسة تانية... اضغط «تحديث البيانات» علشان..."` — also names non-existent button `«تحديث البيانات»` instead of `«إعادة تحميل»`), `FileManagerService.cs:737` (`"الملف مش موجود في المسار المحفوظ. ممكن يكون اتمسح أو اتنقل..."`).
+  - **Untranslated English exceptions:** `CaseExportService.cs:136` (`"Case not found"`), `CorrespondenceService.cs:297, 301` (`"Correspondence with ID ... not found"`, `"Employee with ID ... not found"`), `CaseService.cs:541, 545, 572, 750, 766, 770, 838, 1039, 1043`.
+  - **Banned `«قضية»` / `«مشكلة»` / record-`«حالة»` & `yyyy-MM-dd` export dates:** `SearchCriteria.cs:37, 40-44` (`"عنوان القضية"`, `"تصنيف المشكلة"`), `CaseFilterHelper.cs:433, 444`, `CaseExportService.cs:59-82, 139-167, 360, 466, 643, 678-681, 727-770, 811` (sheet `"الحالات"`, `"عنوان القضية"`, `yyyy-MM-dd` in `FormatExportDate`), `StreamingExcelExporter.cs:115` (`"الحالات"`), `PdfReportService.cs:395-397, 425-432, 472-480, 567, 658, 784, 882-981, 1126, 1211` (`"تقرير تفصيلي لحالة عميل"`, `"عنوان القضية"`, `"المشاكل"`), `RecycleBinService.cs:187, 191, 211, 491, 496, 535`, `AuditLogDiffHelper.cs:316` (`"رقم القضية"`), `FileManagerService.cs:759-795, 1168, 1252`, `CorrespondenceService.cs:148`, `CaseService.cs:682, 731, 847, 941, 1054, 1118-1323, 1605, 1957, 3366-3388`.
+- **Root Cause:** Legacy `v1.0` strings and colloquial error drafts were never aligned to locked `ADR-01` (`AGENTS.md §7`: formal Arabic everywhere, `«شكوى / موضوع الشكوى / عنوان السكن»`, zero `«قضية»`, `«حالة»` strictly for workflow status, and `yyyy/MM/dd` dates).
+- **Trigger Condition / Failure Scenario:** First-login without password, concurrent edit conflict, opening a missing attachment, exporting CSV/Excel/PDF/Text reports, or viewing Audit Log diffs.
+- **Impact:** Direct `ADR-01` violations across user-facing dialogs and exported official reports, including a misleading concurrency button instruction (`«تحديث البيانات»`).
+- **Reproduction Steps:** Trigger `CaseConcurrencyConflictException`, call `FileManagerService.OpenFile("missing.pdf")`, or export Single-Case PDF (`PdfReportService.GenerateSingleCaseReportAsync`).
+- **Proposed Fix:** Standardize all user-facing messages, field labels, and export headers/date formats onto formal Arabic `ADR-01` terms (`yyyy/MM/dd`), while retaining backward-compatible legacy aliases in `CaseFilterHelper` and `ExcelCaseImportService`. *(Zero DB/package changes required.)*
 
 ---
 
-### 3.3 `Potential (Latent)` Findings
-
-#### `AUD-007` — Unsanitized Legacy `Cases.LastMeterReading` (`TEXT` → `decimal?`) Crashes EF Core Materialization on Non-Numeric Legacy Values
+#### `AUD-007` — Unsanitized Legacy `Cases.LastMeterReading` (`TEXT` → `decimal?`) Crashes EF Core Materialization on Non-Numeric Legacy Text
 - **ID:** `AUD-007`
 - **Label:** **`Potential (Latent)`**
-- **Severity:** `Medium`
-- **Likelihood:** `Low` *(only affects upgraded legacy databases containing non-numeric strings in `Cases.LastMeterReading`, e.g., `""`, `"غير متاح"`, `"123 م3"`, or Eastern Arabic digits `"١٢٣"`)*
-- **Dimension:** Upgrade & Legacy Data Compatibility / SQLite Type Safety
-- **Location:**
-  - `CustomerIssuesManager.Core/Models/Case.cs:109` (`Case.LastMeterReading`)
-  - `CustomerIssuesManager.Core/Migrations/20250720151844_InitialCreate.cs:62` (`LastMeterReading = table.Column<string>(type: "TEXT", nullable: true)`)
-  - `CustomerIssuesManager.Core/Migrations/AppDbContextModelSnapshot.cs:186` (`b.Property<decimal?>("LastMeterReading").HasColumnType("TEXT")`)
-- **Root Cause:** Migration `#1` (`InitialCreate.cs:62`) defined `Cases.LastMeterReading` as `string` (`TEXT`). The CLR property was later changed to `decimal?` (still SQLite `TEXT`) without any migration sanitizing pre-existing non-numeric text values. When `Microsoft.Data.Sqlite` materializes a `decimal?` from a `TEXT` column, `SqliteDataReader.GetDecimal` calls `decimal.Parse(..., CultureInfo.InvariantCulture)`, which throws an unhandled `FormatException` on empty strings or non-numeric text.
-- **Trigger Condition / Failure Scenario:** Opening a legacy database where at least one `Cases` row has `LastMeterReading = ''` or free text (e.g., `"غير محدد"` or `"١٢٥٠"`); any EF Core query loading that `Case` entity (detail view, edit, export, report) throws `FormatException`.
-- **Impact:** Prevents viewing, editing, or exporting affected legacy complaints (and fails bulk reports/exports touching those rows).
-- **Reproduction Steps:** Insert a `Cases` row via SQLite with `LastMeterReading = ''` or `'غير متاح'` and query `db.Cases.FirstAsync()` through `AppDbContext`; EF Core throws `FormatException` during materialization.
-- **Proposed Fix:** Add a defensive `ValueConverter<decimal?, string?>` on `Case.LastMeterReading` (and optionally `Case.DebtAmount`) in `AppDbContext.OnModelCreating` that parses using `InvariantCulture` after normalizing Arabic digits/trimming and falls back to `null` (with warning log if feasible) instead of throwing `FormatException` on corrupt legacy text — requiring **zero DB migration**.
-- **DB Migration / NuGet Approval Required:** **No** (if fixed via EF `ValueConverter`; **YES** only if a SQL data-cleanup migration were chosen instead).
+- **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Low`
+- **Dimension:** 3 (Upgrades & Migrations)
+- **Location:** `CustomerIssuesManager.Core/Models/Case.cs:109`, `Migrations/20250720151844_InitialCreate.cs:62`, & `Migrations/AppDbContextModelSnapshot.cs:186`
+- **Root Cause:** Migration `#1` created `Cases.LastMeterReading` as `string` (`TEXT`); Migration `#3` remapped it to `decimal?` (`TEXT`) without sanitizing existing non-numeric strings. *(Note: A2-b verified zero SQL-side `OrderBy`/`Sum`/`Min`/`Max`/comparison queries run on `decimal` `TEXT` columns in EF Core services; all aggregations run in C# after materialization.)*
+- **Trigger Condition / Failure Scenario:** Materializing a legacy `Case` row whose `LastMeterReading` contains `""`, `"غير متاح"`, `"120 م3"`, or Eastern Arabic digits `"١٢٠"` throws `System.FormatException` inside `SqliteDataReader.GetDecimal`.
+- **Impact:** Blocks opening, editing, or exporting affected legacy rows.
+- **Reproduction Steps:** Write `'غير متاح'` into `Cases.LastMeterReading` via raw SQLite and call `CaseService.GetCaseByIdAsync(id)` → throws `FormatException`.
+- **Proposed Fix:** Configure a defensive `ValueConverter<decimal?, string?>` (or post-migration hygiene pass in `DatabaseMigrationService`) normalizing Arabic digits and falling back to `null` on non-numeric legacy text. *(Zero DB/package changes required.)*
 
 ---
+
+#### `AUD-014` — Support Bundle Sanitizer Fails to Redact App PBKDF2 Password Hashes & Omits `portable.mode` / `v2.0` Table Counts
+- **ID:** `AUD-014`
+- **Label:** **`Confirmed by code reading`**
+- **Severity & Likelihood:** Severity: `Medium` · Likelihood: `High`
+- **Dimension:** 7 (Security) & 10 (Environment & Deployment)
+- **Location:** `CustomerIssuesManager.Core/Services/SupportBundleService.cs:29-30, 153, 303-315, 465-481` vs `CustomerIssuesManager.Core/Services/Pbkdf2PasswordHasher.cs:14-15, 74-81`
+- **Root Cause:** `Pbkdf2PasswordHasher` outputs `v1$PBKDF2-SHA256$600000$<salt>$<hash>`, whereas `SupportBundleSanitizer.Pbkdf2HashRegex` is `@"PBKDF2\$[^\s""',;\}\]]+"` (failing on `-SHA256$` and `v1$`); `VerifyBundleContainsZeroForbiddenEntries` omits `portable.mode`; `BuildDiagnosticsSummaryAsync` omits all 9 `v1.3`/`v2.0` tables; and fallback version at `line 153` hardcodes `"1.2.0"`.
+- **Trigger Condition / Failure Scenario:** Generating a support bundle ZIP when logs contain a standalone `v1$PBKDF2-SHA256$...` token leaves the hash unredacted and exports incomplete `v2.0` table counts.
+- **Impact:** Log-redaction regex bypass for actual app password hashes and stale diagnostic summary counts.
+- **Reproduction Steps:** Call `SupportBundleSanitizer.SanitizeLogText("v1$PBKDF2-SHA256$600000$abc==$def==")` → hash is returned unredacted.
+- **Proposed Fix:** Update `Pbkdf2HashRegex` to `@"(?:v\d+\$)?PBKDF2(?:-[A-Z0-9]+)?\$[^\s""',;\}\]]+"`, add `portable.mode` to `VerifyBundleContainsZeroForbiddenEntries`, add all 9 `v1.3`/`v2.0` tables to `BuildDiagnosticsSummaryAsync`, and update fallback version to `"2.0.0"`. *(Zero DB/package changes required.)*
+
+---
+
+#### `AUD-015` — Quick-Filter Chip «الشهر الحالي» Count Discrepancy (`CreatedDate` vs Effective `ReceivedDate ?? CreatedDate`)
+- **ID:** `AUD-015`
+- **Label:** **`Confirmed by code reading`**
+- **Severity & Likelihood:** Severity: `Medium` · Likelihood: `High`
+- **Dimension:** 1 (Logic & Edge Cases)
+- **Location:** `CustomerIssuesManager.Core/Services/CaseStatisticsService.cs:61-64` (`GetQuickFilterChipCountsAsync`) & `CaseNumberHelper.cs:119-135` (`GetMonthGroupKey`) vs `CaseFilterHelper.cs:256-268, 329-341` & `CaseStatisticsService.cs:117`
+- **Root Cause:** `GetQuickFilterChipCountsAsync` counts `CurrentMonthCount` strictly by `c.CreatedDate >= monthStart && c.CreatedDate < nextMonthStart`, whereas `CaseFilterHelper` (when clicking the `«الشهر الحالي»` chip), `CaseStatisticsService.GetCaseStatisticsAsync` (`CasesThisMonth`), and `MonthlyManagementReportService` all use effective date `ReceivedDate` (when `>= 1901-01-01`) falling back to `CreatedDate`.
+- **Trigger Condition / Failure Scenario:** Entering a backdated complaint or importing historical complaints via `ExcelCaseImportService` (`CreatedDate = today`, historical `ReceivedDate`) causes the `«الشهر الحالي»` chip badge to display a higher number than the actual rows shown when the chip is clicked (and higher than Dashboard `هذا الشهر`).
+- **Impact:** Visible count mismatch on `MainWindow` / `AllCasesWindow` quick-filter chips.
+- **Reproduction Steps:** Insert an active `Case` with `CreatedDate = 2027-01-02, ReceivedDate = 2026-11-15`: `GetQuickFilterChipCountsAsync().CurrentMonthCount` returns `1`, while `CaseFilterHelper.FilterCaseListItems(..., currentMonthOnly: true)` returns `0`.
+- **Proposed Fix:** Align `GetQuickFilterChipCountsAsync`'s `CurrentMonthCount` query with the effective date predicate `(c.ReceivedDate != null && c.ReceivedDate >= minValidDate ? c.ReceivedDate : c.CreatedDate)`. *(Zero DB/package changes required.)*
+
+---
+
+#### `AUD-016` — Impossible to Unassign `PerformedByEmployeeId` in `CaseActionService.UpdateActionAsync` + Future-Date Edit Lockout on Legacy Actions
+- **ID:** `AUD-016`
+- **Label:** **`Confirmed by code reading`**
+- **Severity & Likelihood:** Severity: `Medium` · Likelihood: `High`
+- **Dimension:** 1 (Logic & Edge Cases)
+- **Location:** `CustomerIssuesManager.Core/Services/CaseActionService.cs:235-254, 417-426` (`UpdateActionAsync`, `ValidateActionInput`)
+- **Root Cause:** `int? targetPerformerId = performedByEmployeeId ?? existing.PerformedByEmployeeId;` (`line 235`) coalesces `null` back to `existing.PerformedByEmployeeId` (making `else { performer = null; }` at `line 251` unreachable once assigned), and `ValidateActionInput` passes `originalStoredValue: null` on update (`line 421`).
+- **Trigger Condition / Failure Scenario:** User edits a timeline action to clear the performing employee back to `"غير محدد"` (`null`) and saves: the previous employee remains assigned; or user edits notes on an action whose stored `ActionDate` appears ahead of a skewed workstation clock and gets blocked.
+- **Impact:** Cannot clear a timeline action's performer once set; inconsistent date-tolerance behavior on updates.
+- **Reproduction Steps:** Create a `CaseAction` with `performedByEmployeeId: 1`, then call `UpdateActionAsync(..., performedByEmployeeId: null)` → `PerformedByEmployeeId` remains `1`.
+- **Proposed Fix:** Use `int? targetPerformerId = performedByEmployeeId;` directly in `UpdateActionAsync` and pass `originalStoredValue: existing.ActionDate` during update validation. *(Zero DB/package changes required.)*
+
+---
+
+#### `AUD-017` — `FlexibleReportFieldCatalog` Omits `Case.DebtAmount` & `FlexibleExcelReportService` Mishandles Sentinel `0001-01-01` `ReceivedDate` and Unbackfilled Search Rows
+- **ID:** `AUD-017`
+- **Label:** **`Confirmed by code reading`**
+- **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Medium`
+- **Dimension:** 1 (Logic & Edge Cases)
+- **Location:** `CustomerIssuesManager.Core/Services/FlexibleReportFieldCatalog.cs:104-166` & `CustomerIssuesManager.Core/Services/FlexibleExcelReportService.cs:458-475, 602-624` (`BuildFilteredCasesQuery`)
+- **Root Cause:** (1) All 49 fields in `FlexibleReportFieldCatalog` omit `Case.DebtAmount` («مبلغ المديونية»). (2) `BuildFilteredCasesQuery` evaluates `(c.ReceivedDate ?? c.CreatedDate)` without guarding `c.ReceivedDate >= 1901-01-01`, so legacy rows storing `'0001-01-01'` in `ReceivedDate` fail `FromDate` filters and spuriously pass `ToDate` filters. (3) `SearchText` requires `c.NormalizedSearchText != null` and ignores `CaseSubscriberTransfers` previous/new customer names.
+- **Trigger Condition / Failure Scenario:** User tries to include «مبلغ المديونية» in Flexible Report Builder (missing from catalog), or filters legacy complaints with `'0001-01-01'` `ReceivedDate` by date range.
+- **Impact:** Missing debt column in Flexible Excel Reports and inaccurate date/text filtering on legacy or transfer records.
+- **Reproduction Steps:** Inspect `FlexibleReportFieldCatalog.AllFields` (`0` entries for `DebtAmount`); run `PreviewReportAsync` with `FromDate = 2027-01-01` on a `Case` having `ReceivedDate = DateTime.MinValue, CreatedDate = 2027-01-01` → excluded.
+- **Proposed Fix:** Add `DebtAmount` («مبلغ المديونية») to `FlexibleReportFieldCatalog`, guard `ReceivedDate >= MinValidDate` in `BuildFilteredCasesQuery`, and add `NormalizedSearchText == null` / subscriber-transfer search parity. *(Zero DB/package changes required.)*
+
+---
+
+#### `AUD-018` — Non-Atomic Letter Generation Pipeline in `WordTemplateService.GenerateLetterFromTemplateAsync` Leaves Orphaned Files and Creates Duplicate Correspondence Numbers on Retry
+- **ID:** `AUD-018`
+- **Label:** **`Confirmed by code reading`**
+- **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Medium`
+- **Dimension:** 5 (Failure Modes) & 2 (Data Integrity)
+- **Location:** `CustomerIssuesManager.Core/Services/WordTemplateService.cs:416-484` (`GenerateLetterFromTemplateAsync`)
+- **Root Cause:** Writes output `.docx`, commits `AddCorrespondenceAsync` (allocating permanent `YearlySequenceNumber`), copies `.docx` to `Attachments/Case_{id}`, and commits `AddAttachmentAsync` sequentially with no cleanup of `copiedPath` if `AddAttachmentAsync` throws and no partial-completion result if step 3 or 4 fails after step 2 committed.
+- **Trigger Condition / Failure Scenario:** `CopyFileToCaseFolder` or `AddAttachmentAsync` throws an I/O or transient SQLite error after `AddCorrespondenceAsync` already committed; the dialog reports failure and stays open, and clicking «توليد» again allocates a **second** duplicate `Correspondence` (`YearlySequenceNumber`) while leaving any copied file orphaned on disk.
+- **Impact:** Duplicate official yearly correspondence numbers and orphaned attachment files on partial failure.
+- **Reproduction Steps:** Inject an `IOException` / DB failure in `AddAttachmentAsync` after `AddCorrespondenceAsync` during `GenerateLetterFromTemplateAsync` with both checkboxes enabled.
+- **Proposed Fix:** Roll back `copiedPath` if `AddAttachmentAsync` throws, and return a structured partial-warning `WordLetterGenerationResult` (with `RegisteredCorrespondence` populated and an attachment warning) whenever step 2 succeeded so the UI closes cleanly without duplicating the correspondence. *(Zero DB/package changes required.)*
+
+---
+
+#### `AUD-019` — Soft-Deleted Correspondences Leak into PDF, Word, and Dossier ZIP Reports When Passed In-Memory
+- **ID:** `AUD-019`
+- **Label:** **`Confirmed by code reading`**
+- **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Medium`
+- **Dimension:** 2 (Data Integrity)
+- **Location:** `CustomerIssuesManager.Core/Services/PdfReportService.cs:368-371, 740-743`, `CustomerIssuesManager.Core/Services/WordExportService.cs:54-57`, & `CustomerIssuesManager.Core/Services/CaseDossierExportService.cs:78-81`
+- **Root Cause:** Unlike `CaseExportService.GenerateCaseReportAsync` (`line 178`), none of these three report builders filters `.Where(c => !c.IsDeleted)` on in-memory `Correspondences`.
+- **Trigger Condition / Failure Scenario:** Passing a `Case` or `IEnumerable<Correspondence>` loaded with `IgnoreQueryFilters()` or cached in memory prior to soft-deletion includes deleted Recycle Bin correspondences in generated PDF, Word, and Dossier ZIP outputs.
+- **Impact:** Deleted correspondences rendered into official exported documents.
+- **Reproduction Steps:** Pass a `Case` containing a `Correspondence` with `IsDeleted = true` to `PdfReportService.GenerateSingleCaseReportAsync` or `WordExportService.ExportSingleCaseToWordAsync` → deleted row is printed.
+- **Proposed Fix:** Filter `.Where(c => c != null && !c.IsDeleted)` defensively in `PdfReportService`, `WordExportService`, and `CaseDossierExportService`. *(Zero DB/package changes required.)*
+
+---
+
+#### `AUD-020` — Excel KPI Summary `COUNTIF` Miscounts Category or Employee Labels Containing Wildcards (`*`, `?`, `~`) or Relational Operators (`<`, `>`)
+- **ID:** `AUD-020`
+- **Label:** **`Confirmed by code reading`**
+- **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Medium`
+- **Dimension:** 1 (Logic & Edge Cases)
+- **Location:** `CustomerIssuesManager.Core/Services/CaseExportService.cs:1022-1035, 1058-1070` (`BuildKpiSummarySheet`) & `CustomerIssuesManager.Core/Services/StreamingExcelExporter.cs:784-789, 811-816` (`WriteKpiSummaryWorksheet`)
+- **Root Cause:** Both KPI exporters switch from `COUNTIF(range, A{r})` to exact `SUMPRODUCT(--(range=A{r}))` only when `StartsWithFormulaTrigger` is true, overlooking Excel `COUNTIF` wildcard/operator evaluation on `*`, `?`, `~`, `<`, and `>`.
+- **Trigger Condition / Failure Scenario:** Exporting a workbook when a category or employee name contains `*`, `?`, or leading `<`/`>` causes Excel's `COUNTIF` on Sheet 1 to match unintended rows and display wrong totals/percentages > 100%.
+- **Impact:** Corrupted KPI summary counts in management Excel exports for names containing Excel metacharacters.
+- **Reproduction Steps:** Export 2 categories (`"عدادات *"` with 1 case, `"عدادات منزلية"` with 4 cases) via `ExportCasesWorkbookWithKpiAsync` and evaluate Sheet 1 formulas → `"عدادات *"` counts all `5` cases.
+- **Proposed Fix:** Use exact equality `SUMPRODUCT(--(range=A{r}))` unconditionally (or whenever label contains `*`, `?`, `~`, `<`, `>`, `=`) in both `CaseExportService` and `StreamingExcelExporter`. *(Zero DB/package changes required.)*
+
+---
+
+#### `AUD-021` — Aging Summary Tables in Excel and PDF Omit `ActiveCasesUnknownAge`, Causing Bucket-to-Total Mismatch
+- **ID:** `AUD-021`
+- **Label:** **`Confirmed by code reading`**
+- **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Medium`
+- **Dimension:** 1 (Logic & Edge Cases)
+- **Location:** `CustomerIssuesManager.Core/Services/CaseExportService.cs:744-763` (`ExportAgingReportToExcelAsync`) & `CustomerIssuesManager.Core/Services/PdfReportService.cs:967-998` (`BuildStatisticsDocument`)
+- **Root Cause:** Both outputs render only the 4 dated aging buckets (`UnderOneYear`..`OverFiveYears`) and omit `statistics.ActiveCasesUnknownAge`, while displaying `statistics.ActiveCases` (`100.0%`) as the total/denominator; `ExportAgingReportToExcelAsync` also uses caller-supplied `statistics` on Sheet 1 rather than aggregating `snapshotActiveCases` written to Sheet 2.
+- **Trigger Condition / Failure Scenario:** Exporting Aging Excel or Statistics PDF on a database with 1+ active legacy complaint lacking valid dates (`> 1900`): bucket counts sum to less than the Total row.
+- **Impact:** Inconsistent management report totals on legacy datasets.
+- **Reproduction Steps:** Seed 1 active `Case` with `CreatedDate = null, ReceivedDate = null` and 1 active `Case` dated today, then export Aging Excel and Statistics PDF → buckets sum to `1` (`50.0%`) while Total shows `2` (`100.0%`).
+- **Proposed Fix:** Render an explicit `"غير محدد التاريخ"` row when `ActiveCasesUnknownAge > 0` in both services, and compute Sheet 1 counts in `ExportAgingReportToExcelAsync` directly from `snapshotActiveCases`. *(Zero DB/package changes required.)*
+
+---
+
+#### `AUD-022` — Unversioned `Case.CustomerId` Mutations Allow Stale Open Complaint Editors to Resurrect Deleted `Customer` Records (+ Unsynchronized Unique Check)
+- **ID:** `AUD-022`
+- **Label:** **`Confirmed by code reading`**
+- **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Medium`
+- **Dimension:** 2 (Data Integrity) & 4 (Engineering & Architecture)
+- **Location:** `CustomerIssuesManager.Core/Services/CaseService.cs:3613-3661` (`CreateCustomerAsync`), `CaseService.cs:3717-3766` (`UpdateCustomerAsync`), `CaseService.cs:3802-3810` (`DeleteCustomerAsync`), & `CustomerIssuesManager.Core/Data/AppDbContext.cs:31-70`
+- **Root Cause:** `CreateCustomerAsync` and `DeleteCustomerAsync` mutate `Case.CustomerId` without incrementing `Case.RowVersion += 1`; `CreateCustomerAsync`/`UpdateCustomerAsync` check unique `NormalizedSubscriberNumber` without a per-DB lock or `DbUpdateException` translation; and `UpdateCustomerAsync` does not auto-link unlinked `Cases` matching an updated subscriber number.
+- **Trigger Condition / Failure Scenario:** Admin deletes a `Customer` in `CustomersWindow` (`Case.CustomerId` becomes `null`, `RowVersion` stays `1`) while that complaint (`RowVersion = 1`) is open in `MainWindow` or `CaseDetailWindow`; saving the open complaint passes `RowVersion` check and silently re-creates the deleted `Customer`.
+- **Impact:** Stale open editors resurrect deleted `Customer` records without concurrency detection; concurrent customer creation throws raw `DbUpdateException`.
+- **Reproduction Steps:** Load `Case` #1 (`RowVersion = 1`), call `DeleteCustomerAsync(customerId)`, then call `UpdateCaseAsync` with the pre-loaded `Case` #1 → save succeeds and re-inserts the deleted `Customer`.
+- **Proposed Fix:** Increment `c.RowVersion += 1` whenever `Case.CustomerId` is modified, guard customer create/update with a per-DB lock + unique-constraint `DbUpdateException` translation, and auto-link matching unlinked cases in `UpdateCustomerAsync`. *(Zero DB/package changes required.)*
+
+---
+
+#### `AUD-023` — Core Validation, Search Parity, and Audit-Actor Attribution Gaps (`CaseService`, `CorrespondenceService`, `EmployeeService`, `CaseAuditSerializer`)
+- **ID:** `AUD-023`
+- **Label:** **`Confirmed by code reading`**
+- **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Medium`
+- **Dimension:** 1 (Logic & Edge Cases), 7 (Security / Audit), & 9 (Search Parity)
+- **Location:**
+  - `CustomerIssuesManager.Core/Services/CaseService.cs:262-427, 479-575, 736-845, 2402-2494, 2777-2850`
+  - `CustomerIssuesManager.Core/Services/CorrespondenceService.cs:78-108, 326-350`
+  - `CustomerIssuesManager.Core/Services/EmployeeService.cs:186-200, 256-270`
+  - `CustomerIssuesManager.Core/Services/CaseAuditSerializer.cs:125-185`
+- **Root Cause:**
+  1. **Validation gaps:** `CaseService` rejects inactive `BusinessActivity`/`MeterCode` on create/change, but does **not** reject inactive `IssueCategory` or inactive `ResponsibleEmployee`, whitespace-only `CustomerName`, or negative `DebtAmount`/`LastMeterReading`; `CorrespondenceService` lacks future-date checks on `SentDate`/`DateReceived`/`ResponseDate` and allows blank `MessageContent` on create; `EmployeeService` lacks blank `Name` validation and `AdminGuardLock` on create.
+  2. **Search parity gaps:** `ProjectCaseListItemsAsync` returns early at `line 332` when `includeSummaryDetails == true` (skipping `NormalizedSearchText == null` fallback backfill); `SearchCasesAsync` omits `normalizedMeterToken`/`MatchesMeterNumberPreNormalized`; `SearchCasesComprehensiveAsync` (`Comprehensive`) omits `Category.CategoryName` and `Status`.
+  3. **Audit actor precedence:** `CaseAuditSerializer.ResolveAuditActorAsync` evaluates caller-supplied `preferredActorId` before `_currentUserSession.CurrentUserId` and silently attributes unauthenticated/system events to the lowest-ID active `Admin` without marking `"النظام"`.
+- **Trigger Condition / Failure Scenario:** Stale open window assigns a just-deactivated category/employee; searching `"MTR-1234"` against `"MTR 1234"` via `SearchCasesAsync` or searching a category name in «بحث شامل» misses valid complaints; background/system audit entries record a human Admin's personal name.
+- **Impact:** Inconsistent domain validation between Core and UI, divergent search results across entry points, and ambiguous system audit attribution.
+- **Reproduction Steps:** Create a `Case` with `MeterNumber = "MTR 1234"` and `Category = "عطل عداد"`: `SearchCasesAsync("MTR-1234")` returns `0` rows, and `SearchCasesComprehensiveAsync` (`Comprehensive`, `"عطل عداد"`) returns `0` rows.
+- **Proposed Fix:** Enforce Core validation invariants (preserving unchanged legacy assignments on `UpdateCaseAsync`), unify search predicates and unbackfilled projection backfill across `CaseService`, and prioritize session actor / label automated fallback in `ResolveAuditActorAsync`. *(Zero DB/package changes required.)*
+
+---
+
+#### `AUD-024` — Non-Atomic File Overwrite & Partial-Batch File Orphaning in Attachment Migration and Audit CSV Export
+- **ID:** `AUD-024`
+- **Label:** **`Potential (Latent)`**
+- **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Low`
+- **Dimension:** 5 (Failure Modes) & 2 (Data Integrity)
+- **Location:**
+  - `CustomerIssuesManager.Core/Services/FileManagerService.cs:598-700` (`MigrateManagedAttachmentsDirectoryAsync`)
+  - `CustomerIssuesManager.Core/Services/CaseService.cs:3325-3416` (`MigrateLinkedAttachmentsAsync`)
+  - `CustomerIssuesManager.Core/Services/AuditLogDiffHelper.cs:586-605` (`ExportAuditLogsToCsvAsync`)
+- **Root Cause:**
+  1. `MigrateManagedAttachmentsDirectoryAsync` does not block `newBasePath` from being nested inside `previousBasePath` (e.g., `Attachments\Case_Archive` matches `Case_*` wildcard during enumeration) and copies directly via `File.Copy(srcFile, destFile)` without `.tmp` + atomic `File.Move`, so a truncated file left by disk-full is permanently skipped on retry (`if (File.Exists(destFile)) SkippedExistingCount++`).
+  2. `MigrateLinkedAttachmentsAsync` copies all linked files across disk before a single end-of-method `SaveChangesAsync` (`line 3412`), leaving orphaned files on cancellation/DB error.
+  3. `AuditLogDiffHelper.ExportAuditLogsToCsvAsync` opens `new StreamWriter(filePath, append: false)` directly instead of `.tmp` + atomic `File.Move`.
+- **Trigger Condition / Failure Scenario:** Disk-full, I/O interruption, or user cancellation midway through attachment folder migration, linked-attachments migration, or Audit Log CSV overwrite.
+- **Impact:** Truncated/skipped migrated attachment, orphaned duplicate copies, or corrupted overwritten Audit Log CSV.
+- **Reproduction Steps:** Inspect `FileManagerService.cs:628-658`, `CaseService.cs:3370-3412`, and `AuditLogDiffHelper.cs:592`.
+- **Proposed Fix:** Reject nested source/destination folders and use `.tmp` + atomic `File.Move` in `MigrateManagedAttachmentsDirectoryAsync` and `ExportAuditLogsToCsvAsync`; commit per-file (or roll back copied files on cancellation/error) in `MigrateLinkedAttachmentsAsync`. *(Zero DB/package changes required.)*
+
+---
+
+#### `AUD-025` — Cross-Channel `v2.0` Field Parity Gap Across Non-Flexible Export, Summary, Template & Import Services
+- **ID:** `AUD-025`
+- **Label:** **`Confirmed by code reading`**
+- **Severity & Likelihood:** Severity: `Medium` · Likelihood: `High`
+- **Dimension:** 1 (Logic & Edge Cases) & 11 (Maintainability / Output Consistency)
+- **Location:** `WordExportService.cs`, `WordTemplateService.cs`, `CaseDossierExportService.cs`, `PdfReportService.cs`, `ComplaintSummaryFormatter.cs`, `CaseExportService.cs`, `StreamingExcelExporter.cs`, `ExcelCaseImportService.cs`, & `CaseService.GetCaseByIdAsync` (`CaseService.cs:430-455`)
+- **Root Cause:** Outside Sprint 38's `FlexibleExcelReportService`, existing single-case and list output/summary/template/import services still render only `v1.x` fields and do not load or format Sprint 35–37 `SubscriberType`, `BusinessActivity`, `MeterNumber`, `MeterCode`, `CaseMeterFaults`, `CaseMeterReadingError`, `CaseMeterTampering`, `CaseSubscriberTransfer`, or Sprint 31 `CaseActions`.
+- **Trigger Condition / Failure Scenario:** Exporting Single-Case Word (`.docx`), 1-Click Complaint Dossier (`.zip`), Single-Case PDF, Word Template letter, or Quick Summary copy on a complaint with populated `v2.0` meter/technical data omits all `v2.0` fields and technical sections.
+- **Impact:** Official single-complaint outputs and summaries omit `v2.0` technical details recorded in the UI *(feeds Phase 6 / Batch E Outputs, Print, Export & Reports Review)*.
+- **Reproduction Steps:** Populate `SubscriberType`, `MeterNumber`, and `CaseMeterFaults` on a complaint and export via `WordExportService.ExportSingleCaseToWordAsync` or `ComplaintSummaryFormatter.FormatSummary` → `v2.0` fields are absent.
+- **Proposed Fix:** Enrich Single-Case Word, Dossier ZIP, Print/PDF, Quick Summary, and Word Template placeholders with populated `v2.0` subscriber/meter fields and active technical sections during Phase 6 (Batch E). *(Zero DB/package changes required.)*
+
+---
+
+### 2.4 Low Severity Findings
 
 #### `AUD-008` — Hardcoded `DateTime.Today`/`DateTime.UtcNow` and `DateTimeKind.Local` Re-Tagging Mismatch in `[NotMapped]` Model Properties
 - **ID:** `AUD-008`
 - **Label:** **`Potential (Latent)`**
-- **Severity:** `Low`
-- **Likelihood:** `Low`
-- **Dimension:** Time Handling, `DateTime.Kind` Safety & Testability
-- **Location:**
-  - `CustomerIssuesManager.Core/Models/Correspondence.cs:62-67` (`Correspondence.IsExpectedReplyOverdue`)
-  - `CustomerIssuesManager.Core/Models/Employee.cs:40-44` (`Employee.IsCurrentlyLockedOut`)
-- **Root Cause:**
-  1. `Correspondence.IsExpectedReplyOverdue` compares `ExpectedReplyDate.Value.Date < DateTime.Today` directly (unlike `PendingCorrespondenceItem.ComputeExpectedReplyStatus` which accepts an optional `referenceToday`).
-  2. `Employee.IsCurrentlyLockedOut` evaluates `DateTime.SpecifyKind(LockoutEndUtc.Value, DateTimeKind.Utc) > DateTime.UtcNow`. Unlike `AppDbContext.cs:330-335`'s `utcNullableDateTimeConverter` — which correctly converts `DateTimeKind.Local` via `.ToUniversalTime()` — `IsCurrentlyLockedOut` unconditionally calls `DateTime.SpecifyKind(..., DateTimeKind.Utc)`, which re-tags a `Local` `DateTime` as `Utc` without applying the local timezone offset (e.g., +2h in Cairo time), and hardcodes `DateTime.UtcNow`.
-- **Trigger Condition / Failure Scenario:**
-  - If an in-memory `Employee` has `LockoutEndUtc` populated from a `DateTimeKind.Local` value (prior to DB round-trip), `IsCurrentlyLockedOut` miscomputes lockout expiry by the local UTC offset.
-  - Boundary tests near midnight/DST cannot deterministically test `Correspondence.IsExpectedReplyOverdue` without mutating system clock.
-- **Impact:** Minor time-drift / testability fragility; low production likelihood as long as `AuthService` consistently assigns `DateTime.UtcNow` (to be verified in A2-b).
-- **Reproduction Steps:** Construct `new Employee { Name = "x", PerformanceNumber = "1", LockoutEndUtc = DateTime.Now.AddMinutes(-1) }` on a UTC+2 machine: `IsCurrentlyLockedOut` returns `true` (treats local time as UTC +2h in the future) even though lockout expired 1 minute ago.
-- **Proposed Fix:** In `Employee.IsCurrentlyLockedOut`, mirror `AppDbContext`'s conversion (`LockoutEndUtc.Value.Kind == DateTimeKind.Local ? LockoutEndUtc.Value.ToUniversalTime() : DateTime.SpecifyKind(LockoutEndUtc.Value, DateTimeKind.Utc)`) and provide optional `IsExpectedReplyOverdueAsOf(DateTime referenceToday)` / `IsCurrentlyLockedOutAt(DateTime utcNow)` helpers.
-- **DB Migration / NuGet Approval Required:** **No.**
+- **Severity & Likelihood:** Severity: `Low` · Likelihood: `Low` *(A2-b confirmed `AuthService` consistently assigns `UtcDateTime` from `TimeProvider.GetUtcNow()`)*
+- **Dimension:** 1 (Logic & Edge Cases / Time Handling)
+- **Location:** `CustomerIssuesManager.Core/Models/Correspondence.cs:62-67` (`IsExpectedReplyOverdue`) & `CustomerIssuesManager.Core/Models/Employee.cs:40-44` (`IsCurrentlyLockedOut`)
+- **Root Cause:** `Correspondence.IsExpectedReplyOverdue` compares against `DateTime.Today` directly, and `Employee.IsCurrentlyLockedOut` calls `DateTime.SpecifyKind(LockoutEndUtc.Value, DateTimeKind.Utc)` without converting `DateTimeKind.Local` via `.ToUniversalTime()` and compares against `DateTime.UtcNow`.
+- **Trigger Condition / Failure Scenario:** Assigning a `Local` `DateTime` in memory to `Employee.LockoutEndUtc` shifts expiry by the local UTC offset; midnight/DST tests cannot inject `TimeProvider` into `[NotMapped]` properties.
+- **Impact:** Minor time-kind fragility in in-memory callers/tests.
+- **Reproduction Steps:** Construct `new Employee { Name = "x", PerformanceNumber = "1", LockoutEndUtc = DateTime.Now.AddMinutes(-1) }` on a UTC+2 machine → `IsCurrentlyLockedOut` returns `true`.
+- **Proposed Fix:** Mirror `AppDbContext`'s `Local` → `.ToUniversalTime()` conversion in `Employee.IsCurrentlyLockedOut` and expose optional reference-time helper overloads. *(Zero DB/package changes required.)*
 
 ---
 
-### 3.4 Design & Code-Quality Debt (Batch C / Future Candidates — Non-Bug)
+## Section 3 — Second-Pass Sibling-Defect Summary *(In Progress — Updated After `A2-b`; Completed in `A4`)*
 
-1. **`CustomerIssuesManager.Core/Data/AppDbContext.cs:47-72` (`SynchronizeNormalizedSearchColumns`):** Automatically synchronizes `Case`, `Correspondence`, `Attachment`, and `CaseSubscriberTransfer` normalized search columns on `SaveChanges`, but does not auto-sync `Customer.NormalizedSubscriberNumber` (currently relies on service callers). Verify all `Customer` write paths in A2-b; candidate for Batch C centralization.
-2. **`CustomerIssuesManager.Core/Data/AppDbContext.cs:589` & `Migrations/20261225202932_AddEmployeeAuthAndRoles.cs:37-42`:** Default seeded employee `Id = 1` (`Name = "مدير النظام"`, `Position = "Admin"`) is seeded with `Role = "Employee"` (`EmployeeRoles.Default`) and `PasswordHash = null`, relying on runtime first-run promotion (`AuthService` / `InitialAdminSetupDialog`). Verify in A2-b that legacy/fresh DB promotion has no gaps.
-3. **`CustomerIssuesManager.Core/CustomerIssuesManager.Core.csproj:5-12`:** Package version metadata is still `1.3.0` (expected prior to Sprint 40 `v2.0.0` release bump) and assembly `<Description>` contains «مشاكل العملاء» (internal assembly metadata, non-UI).
-4. **Queued from A1:** Duplicate `NotificationService.cs` filenames in both `CustomerIssuesManager.Core/Services/` and `CustomerIssuesManager/Services/` (check in A2-b/A3); duplicated export/print/report actions across WPF windows (Batch D).
+- **Completed in `A2-b` (against `A2-a` Sibling Queue):**
+  1. **SQLite `BackupDatabase` / raw `SqliteConnection` sweep:** Confirmed sibling unretried `BackupDatabase` in `LegacyDataMigrationService.cs:465-489` (`AUD-001`) and uncovered the WAL-header read-only validation/sidecar bug across `ValidateSqliteFileInternal` & `ReadDatabaseSequenceSnapshot` (`AUD-012`). Verified `DatabaseMaintenanceService` uses explicit locks and pre-maintenance backups.
+  2. **SQLite `decimal`-as-`TEXT` LINQ query sweep:** Verified across all 87 `Core/Services/` files (`CaseStatisticsService`, `CaseExportService`, `FlexibleExcelReportService`, `MonthlyManagementReportService`, `PdfReportService`, `CaseTechnicalDetailsService`) that **zero** SQL-side `OrderBy`/`Sum`/`Min`/`Max`/range predicates execute on `decimal` columns (`DebtAmount`, `LastMeterReading`, `WrongReading`, `CorrectReading`); all numeric aggregations run safely in C# memory.
+  3. **Hard-delete guard sweep (`AUD-005`):** Confirmed `EmployeeService.DeleteEmployeeAsync` performs soft-deactivation (`IsActive = false`) only, and `CaseService.DeleteCategoryAsync` checks `IgnoreQueryFilters()` count == 0 before deleting an `IssueCategory`.
+  4. **In-memory soft-delete (`!IsDeleted`) filter sweep:** Uncovered 3 sibling report services (`PdfReportService`, `WordExportService`, `CaseDossierExportService`) omitting `!c.IsDeleted` on `Correspondences` (`AUD-019`).
+  5. **`TimeProvider` / clock-skew `ComputeFaultDays` sweep:** Uncovered `CaseMeterFaultService.MapToDto` missing the `try/catch` clock-skew guard that its siblings `UpdateFaultAsync`, `SoftDeleteFaultAsync`, and `FlexibleExcelReportService.ComputeSafeFaultDays` had (`AUD-011`).
+- **Queued for `A3` (WPF) & `A4` (Tests + Final Second Pass):**
+  - `SwitchUserAsync` vs `RestoreDatabaseAndRefreshAsync` unsaved-edits check across open `CaseDetailWindow`s.
+  - Cross-window refresh broadcasts (`RefreshCategoriesAcrossOpenWindowsAsync`, `RefreshLookupsAcrossOpenWindowsAsync`, `RefreshOpenWindowsAfterRecycleBinChangesAsync`) and active export/copy modal guards (`HasActiveImportOrExportWindow`).
+  - `async void` exception handling, `BusyScope` re-entrancy guards, `SessionChanged`/`SettingsChanged`/`DispatcherTimer` event unsubscription, Dirty Flag coverage across Sprint 35–37 technical sub-tabs, semantic red button compliance (`ADR-01`), `PrintService` terminology/soft-delete/v2 parity, and test-suite `Progress<T>`/`ClearAllPools()` concurrency sweep.
 
 ---
 
-## 4. Second-Pass Sibling Audit Queue & Batch B Approval Gate
+## Section 4 — Explicit «Not Reviewed / Not Tested» Disclosure *(Interim — Finalized in `A4`)*
 
-### 4.1 Sibling Patterns Queued for A2-b / A3 / A4 Second Pass
-1. **SQLite `BackupDatabase` / raw `SqliteConnection` without busy-timeout or retry** *(sibling of `AUD-001`)* — scan all `SqliteConnection` and `BackupDatabase` usages across `Core` and `Tests`.
-2. **`Progress<T>` + `CancellationTokenSource.Dispose()` races** *(sibling of `AUD-002`)* — audit `ExportProgressDialog.xaml.cs`, `BackupProgressDialog.xaml.cs`, `AttachmentCopyProgressDialog.xaml.cs`, and all `new Progress<` usages across `Core`, `WPF`, and `Tests`.
-3. **Locked `ADR-01` Arabic terminology violations («قضية»/«مشكلة»)** *(sibling of `AUD-006`)* — preliminary grep flagged `CaseFilterHelper.cs:433,444`, `CaseExportService.cs:67-80,147-154,643`, `PdfReportService.cs:457-495,681`, `CaseService.cs:848`; audit in full during A2-b and A3.
-4. **SQLite `decimal`-as-`TEXT` LINQ queries** *(observed across `Case.DebtAmount`, `Case.LastMeterReading`, `CaseMeterReadingError.WrongReading/CorrectReading`)* — verify in A2-b that no EF Core query performs SQL-side `OrderBy`/`Sum`/`Min`/`Max`/range comparisons directly on `decimal` columns without client evaluation or numeric cast.
-5. **Delete guards for `IssueCategory` and `Employee`** *(sibling of `AUD-005`)* — verify in A2-b whether `CaseService`/`EmployeeService` ever hard-delete `IssueCategory` or `Employee` rows that have child `Cases`, `Correspondences`, `Attachments`, or `AuditLogs`.
-6. **`Customer.NormalizedSubscriberNumber` & `Employee` Id=1 admin promotion** — verify write paths in A2-b (`CaseService`, `AuthService`, `EmployeeService`).
-
-### 4.2 Approval Gate (After A4 Completes)
-- [x] Sub-Pass A1 (`Inventory & Baseline` — 365 files enumerated) complete
-- [x] Sub-Pass A2-a (`Core Data/Models/Migrations/Assets/.csproj` — 87 files) complete
-- [ ] Sub-Pass A2-b (`Core/Services/` — 87 files) complete
-- [ ] Sub-Pass A3 (`WPF` — 138 files) complete
-- [ ] Sub-Pass A4 (`Tests`, `packaging/`, `scripts/` — 53 files + Second Pass) complete
-- [ ] User approves Batch B fix list from finalized `docs/PRE_V2_AUDIT_REPORT.md`
+- **Audited so far (`174 / 365` files):** 100% of `CustomerIssuesManager.Core` (`Assets/`, `.csproj`, `Data/`, `Migrations/`, `Models/`, `Services/`).
+- **Pending in `Sub-Pass A3` & `Sub-Pass A4` (`191` files):** `CustomerIssuesManager` WPF project (`138` files), `CustomerIssuesManager.Core.Tests` (`49` files), `packaging/` (`2` files), and `scripts/` (`2` files).
+- **Not Executed in Headless CLI Session (Manual Operator Gate):** Live interactive WPF window click-through, Windows DPI/multi-monitor visual rendering, Microsoft Word/Excel visual layout rendering, physical printer output, and Inno Setup GUI installer wizard.

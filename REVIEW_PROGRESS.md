@@ -3,7 +3,7 @@
 - **Branch:** `stabilize/pre-v2.0-review` (from clean `main` at `f8d9a23`, post-Sprint 39 merge `42856ae`)
 - **Current Pass:** Pass A — Strict Read-Only Inventory & Deep Code Audit (`0` code/XAML/schema/package edits)
 - **Allowed Modified Files in Pass A:** `REVIEW_PROGRESS.md`, `docs/PRE_V2_INVENTORY.md`, `docs/PRE_V2_AUDIT_REPORT.md`
-- **Resume Checkpoint:** **Sub-Pass A2-a Completed (87 / 365 files deep-audited).** Next step on resume: **Sub-Pass A2-b** (deep file-by-file audit of `CustomerIssuesManager.Core/Services/`, 87 files, appending `AUD-xxx` entries directly into `docs/PRE_V2_AUDIT_REPORT.md`).
+- **Resume Checkpoint:** **Sub-Pass A2-b Completed (174 / 365 files deep-audited — 100% of `CustomerIssuesManager.Core`; `AUD-001`–`AUD-025` logged in `docs/PRE_V2_AUDIT_REPORT.md`).** Next step on resume: **Sub-Pass A3** (deep file-by-file audit of `CustomerIssuesManager` WPF project, 138 files, appending WPF `AUD-xxx` entries directly into `docs/PRE_V2_AUDIT_REPORT.md`).
 
 ---
 
@@ -19,7 +19,7 @@
   - Deep-audited `Data/` (4), `Models/` (34), `Migrations/` (22 `.cs` + 22 `.Designer.cs` metadata/parity + `AppDbContextModelSnapshot.cs`), `Assets/` (3), and `CustomerIssuesManager.Core.csproj` (1).
   - Verified 100% WPF-free `.csproj`, valid Cairo TrueType fonts (`00 01 00 00`) + SIL OFL 1.1 license, all 17 `AppDbContext` entities & global query filters (zero soft-delete leakage across all 8 complaint-scoped entities), zero `ExecuteUpdate`/`ExecuteDelete` calls bypassing `SaveChanges`, 22/22 `.Designer.cs` migration ID parity, exact `BuildModel` parity between `#22 Designer` and `AppDbContextModelSnapshot.cs`, and SQLite upgrade safety across `#16/#17/#18/#19 → #22`.
   - Normalized `AUD-001` & `AUD-002` to **`Reproduced`** and logged 6 new findings in `docs/PRE_V2_AUDIT_REPORT.md`: **`AUD-003`**–**`AUD-006`** (`Confirmed by code reading`, Medium), **`AUD-007`** (`Potential (Latent)`, Medium), and **`AUD-008`** (`Potential (Latent)`, Low).
-- [ ] **Sub-Pass A2-b — Phase 2 Deep File-by-File Audit of `CustomerIssuesManager.Core/Services/` (87 files)**
+- [x] **Sub-Pass A2-b — Phase 2 Deep File-by-File Audit of `CustomerIssuesManager.Core/Services/` (87 files)** *(Completed 2027-01-02 — `174 / 174` Core files audited; `AUD-009`–`AUD-025` logged and `AUD-001`/`AUD-005`/`AUD-006` expanded in `docs/PRE_V2_AUDIT_REPORT.md`)*
 - [ ] **Sub-Pass A3 — Phase 2 Deep File-by-File Audit of `CustomerIssuesManager` WPF Project (138 files)**
 - [ ] **Sub-Pass A4 — Audit `CustomerIssuesManager.Core.Tests` (49), `packaging/` (2), `scripts/` (2) + Mandatory Second Pass & Final Report Consolidation**
 - [ ] **Stop Gate — User Review & Approval Before Phase 3 (Batch B Bug Fixes)**
@@ -39,9 +39,9 @@
 
 ---
 
-## 3. File-by-File Audit Coverage Register (87 / 365 Deep-Audited; 365 / 365 Inventoried)
+## 3. File-by-File Audit Coverage Register (174 / 365 Deep-Audited; 365 / 365 Inventoried)
 
-### `CustomerIssuesManager.Core` (87 / 174 Deep-Audited)
+### `CustomerIssuesManager.Core` (174 / 174 Deep-Audited)
 
 | # | Status | File Path | Lines | Specific Audit Observation |
 | :-: | :---: | :--- | :---: | :--- |
@@ -132,93 +132,93 @@
 | 85 | `[x]` | `CustomerIssuesManager.Core/Models/SubscriberProfileModels.cs` | 102 | Clean subscriber profile/timeline DTOs; `AgeLabel` safely handles `<= 0` days and `EffectiveDate == null` with `InvariantCulture`. |
 | 86 | `[x]` | `CustomerIssuesManager.Core/Models/SubscriberTypes.cs` | 38 | Clean v2.0 subscriber-type constants (`Residential=1`, `Commercial=2`, null=unspecified) and `ADR-01` Arabic display names. |
 | 87 | `[x]` | `CustomerIssuesManager.Core/Models/WordExportModels.cs` | 70 | Clean Word template/letter/dossier DTOs with safe list defaults and `HasWarnings` computed property; zero defects. |
-| 88 | `[ ]` | `CustomerIssuesManager.Core/Services/AdminGuardLock.cs` | 83 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 89 | `[ ]` | `CustomerIssuesManager.Core/Services/ArabicTextNormalizer.cs` | 139 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 90 | `[ ]` | `CustomerIssuesManager.Core/Services/AttachmentsHealthService.cs` | 488 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 91 | `[ ]` | `CustomerIssuesManager.Core/Services/AuditLogDiffHelper.cs` | 736 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 92 | `[ ]` | `CustomerIssuesManager.Core/Services/AuthService.cs` | 1052 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 93 | `[ ]` | `CustomerIssuesManager.Core/Services/BackupService.cs` | 4190 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 94 | `[ ]` | `CustomerIssuesManager.Core/Services/BulkCaseOperationsService.cs` | 638 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 95 | `[ ]` | `CustomerIssuesManager.Core/Services/CaseActionService.cs` | 443 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 96 | `[ ]` | `CustomerIssuesManager.Core/Services/CaseAgingHelper.cs` | 218 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 97 | `[ ]` | `CustomerIssuesManager.Core/Services/CaseAuditSerializer.cs` | 235 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 98 | `[ ]` | `CustomerIssuesManager.Core/Services/CaseConcurrencyConflictException.cs` | 29 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 99 | `[ ]` | `CustomerIssuesManager.Core/Services/CaseDatabaseLocks.cs` | 83 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 100 | `[ ]` | `CustomerIssuesManager.Core/Services/CaseDateValidator.cs` | 63 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 101 | `[ ]` | `CustomerIssuesManager.Core/Services/CaseDossierExportService.cs` | 603 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 102 | `[ ]` | `CustomerIssuesManager.Core/Services/CaseExportService.cs` | 1573 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 103 | `[ ]` | `CustomerIssuesManager.Core/Services/CaseFilterHelper.cs` | 542 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 104 | `[ ]` | `CustomerIssuesManager.Core/Services/CaseMeterFaultCalculator.cs` | 230 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 105 | `[ ]` | `CustomerIssuesManager.Core/Services/CaseMeterFaultService.cs` | 515 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 106 | `[ ]` | `CustomerIssuesManager.Core/Services/CaseNumberHelper.cs` | 246 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 107 | `[ ]` | `CustomerIssuesManager.Core/Services/CaseSequenceHelper.cs` | 376 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 108 | `[ ]` | `CustomerIssuesManager.Core/Services/CaseService.cs` | 4163 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 109 | `[ ]` | `CustomerIssuesManager.Core/Services/CaseSlaHelper.cs` | 223 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 110 | `[ ]` | `CustomerIssuesManager.Core/Services/CaseStatisticsService.cs` | 451 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 111 | `[ ]` | `CustomerIssuesManager.Core/Services/CaseTechnicalDetailsService.cs` | 1107 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 112 | `[ ]` | `CustomerIssuesManager.Core/Services/ComplaintSummaryFormatter.cs` | 205 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 113 | `[ ]` | `CustomerIssuesManager.Core/Services/CorrespondenceService.cs` | 711 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 114 | `[ ]` | `CustomerIssuesManager.Core/Services/CurrentUserSession.cs` | 120 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 115 | `[ ]` | `CustomerIssuesManager.Core/Services/DatabaseMaintenanceService.cs` | 1029 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 116 | `[ ]` | `CustomerIssuesManager.Core/Services/DatabaseMigrationService.cs` | 629 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 117 | `[ ]` | `CustomerIssuesManager.Core/Services/DateDisplayFormatter.cs` | 120 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 118 | `[ ]` | `CustomerIssuesManager.Core/Services/EmployeeService.cs` | 679 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 119 | `[ ]` | `CustomerIssuesManager.Core/Services/ExcelCaseImportService.cs` | 1567 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 120 | `[ ]` | `CustomerIssuesManager.Core/Services/FileManagerService.cs` | 1773 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 121 | `[ ]` | `CustomerIssuesManager.Core/Services/FlexibleExcelReportService.cs` | 1525 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 122 | `[ ]` | `CustomerIssuesManager.Core/Services/FlexibleReportFieldCatalog.cs` | 268 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 123 | `[ ]` | `CustomerIssuesManager.Core/Services/IAttachmentsHealthService.cs` | 58 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 124 | `[ ]` | `CustomerIssuesManager.Core/Services/IAuthService.cs` | 99 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 125 | `[ ]` | `CustomerIssuesManager.Core/Services/IBackupService.cs` | 246 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 126 | `[ ]` | `CustomerIssuesManager.Core/Services/IBulkCaseOperationsService.cs` | 39 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 127 | `[ ]` | `CustomerIssuesManager.Core/Services/ICaseActionService.cs` | 35 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 128 | `[ ]` | `CustomerIssuesManager.Core/Services/ICaseDossierExportService.cs` | 25 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 129 | `[ ]` | `CustomerIssuesManager.Core/Services/ICaseExportService.cs` | 38 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 130 | `[ ]` | `CustomerIssuesManager.Core/Services/ICaseMeterFaultService.cs` | 32 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 131 | `[ ]` | `CustomerIssuesManager.Core/Services/ICaseService.cs` | 143 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 132 | `[ ]` | `CustomerIssuesManager.Core/Services/ICaseStatisticsService.cs` | 11 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 133 | `[ ]` | `CustomerIssuesManager.Core/Services/ICaseTechnicalDetailsService.cs` | 63 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 134 | `[ ]` | `CustomerIssuesManager.Core/Services/ICorrespondenceService.cs` | 19 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 135 | `[ ]` | `CustomerIssuesManager.Core/Services/ICurrentUserSession.cs` | 19 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 136 | `[ ]` | `CustomerIssuesManager.Core/Services/IDatabaseMaintenanceService.cs` | 84 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 137 | `[ ]` | `CustomerIssuesManager.Core/Services/IDatabaseMigrationService.cs` | 27 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 138 | `[ ]` | `CustomerIssuesManager.Core/Services/IEmployeeService.cs` | 23 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 139 | `[ ]` | `CustomerIssuesManager.Core/Services/IExcelCaseImportService.cs` | 23 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 140 | `[ ]` | `CustomerIssuesManager.Core/Services/IFileManagerService.cs` | 70 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 141 | `[ ]` | `CustomerIssuesManager.Core/Services/IFlexibleExcelReportService.cs` | 38 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 142 | `[ ]` | `CustomerIssuesManager.Core/Services/ILoggingService.cs` | 28 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 143 | `[ ]` | `CustomerIssuesManager.Core/Services/ILookupManagementService.cs` | 38 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 144 | `[ ]` | `CustomerIssuesManager.Core/Services/IMonthlyManagementReportService.cs` | 32 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 145 | `[ ]` | `CustomerIssuesManager.Core/Services/IMyWorkQueueService.cs` | 13 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 146 | `[ ]` | `CustomerIssuesManager.Core/Services/IPasswordHasher.cs` | 23 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 147 | `[ ]` | `CustomerIssuesManager.Core/Services/IPdfReportService.cs` | 108 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 148 | `[ ]` | `CustomerIssuesManager.Core/Services/IRecycleBinService.cs` | 16 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 149 | `[ ]` | `CustomerIssuesManager.Core/Services/ISettingsService.cs` | 77 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 150 | `[ ]` | `CustomerIssuesManager.Core/Services/ISupportBundleService.cs` | 24 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 151 | `[ ]` | `CustomerIssuesManager.Core/Services/IWordExportService.cs` | 29 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 152 | `[ ]` | `CustomerIssuesManager.Core/Services/IWordTemplateService.cs` | 28 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 153 | `[ ]` | `CustomerIssuesManager.Core/Services/LegacyDataMigrationService.cs` | 809 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 154 | `[ ]` | `CustomerIssuesManager.Core/Services/LoggingService.cs` | 237 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 155 | `[ ]` | `CustomerIssuesManager.Core/Services/LookupManagementService.cs` | 529 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 156 | `[ ]` | `CustomerIssuesManager.Core/Services/MeterReadingErrorCalculator.cs` | 154 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 157 | `[ ]` | `CustomerIssuesManager.Core/Services/MonthlyManagementReportService.cs` | 1973 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 158 | `[ ]` | `CustomerIssuesManager.Core/Services/MyWorkQueueService.cs` | 307 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 159 | `[ ]` | `CustomerIssuesManager.Core/Services/NotificationService.cs` | 20 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 160 | `[ ]` | `CustomerIssuesManager.Core/Services/Pbkdf2PasswordHasher.cs` | 168 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 161 | `[ ]` | `CustomerIssuesManager.Core/Services/PdfReportService.cs` | 1476 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 162 | `[ ]` | `CustomerIssuesManager.Core/Services/PhoneNumberNormalizer.cs` | 37 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 163 | `[ ]` | `CustomerIssuesManager.Core/Services/RecycleBinService.cs` | 734 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 164 | `[ ]` | `CustomerIssuesManager.Core/Services/SearchNormalizationHelper.cs` | 290 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 165 | `[ ]` | `CustomerIssuesManager.Core/Services/SettingsService.cs` | 784 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 166 | `[ ]` | `CustomerIssuesManager.Core/Services/SingleInstanceGuard.cs` | 131 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 167 | `[ ]` | `CustomerIssuesManager.Core/Services/StartupEnvironmentValidator.cs` | 415 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 168 | `[ ]` | `CustomerIssuesManager.Core/Services/StreamingExcelExporter.cs` | 1302 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 169 | `[ ]` | `CustomerIssuesManager.Core/Services/SubscriberNumberFormatter.cs` | 319 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 170 | `[ ]` | `CustomerIssuesManager.Core/Services/SupportBundleService.cs` | 541 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 171 | `[ ]` | `CustomerIssuesManager.Core/Services/TransactionRollbackHelper.cs` | 54 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 172 | `[ ]` | `CustomerIssuesManager.Core/Services/WordExportService.cs` | 539 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 173 | `[ ]` | `CustomerIssuesManager.Core/Services/WordRtlDocumentBuilder.cs` | 498 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 174 | `[ ]` | `CustomerIssuesManager.Core/Services/WordTemplateService.cs` | 749 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 88 | `[x]` | `CustomerIssuesManager.Core/Services/AdminGuardLock.cs` | 83 | Per-DB `ConcurrentDictionary<string, SemaphoreSlim>` guard preventing concurrent last-active-Admin demotion/deactivation. |
+| 89 | `[x]` | `CustomerIssuesManager.Core/Services/ArabicTextNormalizer.cs` | 139 | Solid Arabic Alef/Teh-Marbuta/Yeh/Hamza, Tatweel, diacritics, and Eastern Arabic/Persian digit normalizer. |
+| 90 | `[x]` | `CustomerIssuesManager.Core/Services/AttachmentsHealthService.cs` | 488 | Admin-guarded read-only attachment health & orphan scanner (`IgnoreQueryFilters()`) with safe relink/repair transactions. |
+| 91 | `[x]` | `CustomerIssuesManager.Core/Services/AuditLogDiffHelper.cs` | 736 | OWASP 6-trigger CSV sanitization + JSON diff formatter; writes CSV non-atomically (`AUD-024`) and maps `CaseNumber` to `"رقم القضية"` (`AUD-006`). |
+| 92 | `[x]` | `CustomerIssuesManager.Core/Services/AuthService.cs` | 1052 | Solid PBKDF2 auth, 5-attempt/5-min UTC lockout, `AdminGuardLock`, and legacy `Id=1` promotion without hardcoded default password. |
+| 93 | `[x]` | `CustomerIssuesManager.Core/Services/BackupService.cs` | 4190 | Atomic `.tmp`/SHA-256/`R1`-`R2` pipeline; has `SQLITE_BUSY`/global `ClearAllPools` contention (`AUD-001`), full-ZIP `CustomAttachmentsFolder` overlap data-loss hazard (`AUD-009`), and WAL-header sidecar/read-only share trap (`AUD-012`). |
+| 94 | `[x]` | `CustomerIssuesManager.Core/Services/BulkCaseOperationsService.cs` | 638 | Per-case transaction isolation + `RowVersion++` + `EnsureAdmin()` on bulk soft-delete and status/category/assignee/priority updates. |
+| 95 | `[x]` | `CustomerIssuesManager.Core/Services/CaseActionService.cs` | 443 | `UpdateActionAsync` coalesces `null` `performedByEmployeeId` to existing performer (cannot unassign) and rejects note edits on legacy future `ActionDate` (`AUD-016`). |
+| 96 | `[x]` | `CustomerIssuesManager.Core/Services/CaseAgingHelper.cs` | 218 | Clean leap-year-safe (`AddYears(-1/-3/-5)`) active-complaint aging calculator guarding dates `< 1901-01-01`. |
+| 97 | `[x]` | `CustomerIssuesManager.Core/Services/CaseAuditSerializer.cs` | 235 | Serializes full `v2.0` `Case` snapshots; `ResolveAuditActorAsync` prioritizes `preferredActorId` over session and silently attributes system actions to first Admin (`AUD-023`). |
+| 98 | `[x]` | `CustomerIssuesManager.Core/Services/CaseConcurrencyConflictException.cs` | 29 | Uses colloquial Egyptian Arabic and names non-existent button `«تحديث البيانات»` instead of `«إعادة تحميل»` (`AUD-006`). |
+| 99 | `[x]` | `CustomerIssuesManager.Core/Services/CaseDatabaseLocks.cs` | 83 | Clean per-DB `SemaphoreSlim` dictionaries keyed by normalized full SQLite file path for sequences, categories, lookups, and technical details. |
+| 100 | `[x]` | `CustomerIssuesManager.Core/Services/CaseDateValidator.cs` | 63 | Clean future-date validator using `TimeProvider` local date with unchanged `originalStoredValue` tolerance. |
+| 101 | `[x]` | `CustomerIssuesManager.Core/Services/CaseDossierExportService.cs` | 603 | Atomic `.tmp` ZIP dossier builder with collision-safe names; misses `!c.IsDeleted` on in-memory correspondences (`AUD-019`) and `v2.0` fields (`AUD-025`). |
+| 102 | `[x]` | `CustomerIssuesManager.Core/Services/CaseExportService.cs` | 1573 | OWASP 6-trigger CSV/Excel exporter; KPI `COUNTIF` miscounts wildcards (`AUD-020`), Aging omits `ActiveCasesUnknownAge` (`AUD-021`), retains `"الحالات"`/`"عنوان القضية"`/`yyyy-MM-dd` (`AUD-006`). |
+| 103 | `[x]` | `CustomerIssuesManager.Core/Services/CaseFilterHelper.cs` | 542 | Fast pre-normalized Arabic/phone/meter/subscriber filter using effective `ReceivedDate ?? CreatedDate`; retains legacy `SearchFieldTypes` literals (`AUD-006`). |
+| 104 | `[x]` | `CustomerIssuesManager.Core/Services/CaseMeterFaultCalculator.cs` | 230 | Inclusive fault-days, merged overlapping-interval days, and billing-overlap calculator; throws `ArgumentException` when `end < start` (`AUD-011`). |
+| 105 | `[x]` | `CustomerIssuesManager.Core/Services/CaseMeterFaultService.cs` | 515 | Per-DB locked ongoing-fault uniqueness + audit logging, but `MapToDto` calls `ComputeFaultDays` unguarded on read under clock skew (`AUD-011`). |
+| 106 | `[x]` | `CustomerIssuesManager.Core/Services/CaseNumberHelper.cs` | 246 | `YYYY-MM-NNNN` formatter/parser; `GetMonthGroupKey` groups strictly by `CreatedDate` rather than effective `ReceivedDate ?? CreatedDate` (`AUD-015`). |
+| 107 | `[x]` | `CustomerIssuesManager.Core/Services/CaseSequenceHelper.cs` | 376 | Solid monotonic `SequenceCounters` allocator (`CASE:YYYY-MM`, `CORR:YYYY`, `CASE_CORR:<id>`) scanning `IgnoreQueryFilters()` high-water marks. |
+| 108 | `[x]` | `CustomerIssuesManager.Core/Services/CaseService.cs` | 4163 | Non-transactional partial commit in `UpdateCaseAsync` (`AUD-010`), unversioned `Case.CustomerId` link/unlink (`AUD-022`), validation & search parity gaps (`AUD-023`), linked-attachment batch copy (`AUD-024`). |
+| 109 | `[x]` | `CustomerIssuesManager.Core/Services/CaseSlaHelper.cs` | 223 | Clean SLA target validator (`1..3650` days) and due/remaining/overdue badge calculator handling terminal `SolvedDate` vs active `today`. |
+| 110 | `[x]` | `CustomerIssuesManager.Core/Services/CaseStatisticsService.cs` | 451 | `GetQuickFilterChipCountsAsync` counts `CurrentMonthCount` by `CreatedDate` instead of effective `ReceivedDate ?? CreatedDate` (`AUD-015`); zero SQL decimal-comparison traps. |
+| 111 | `[x]` | `CustomerIssuesManager.Core/Services/CaseTechnicalDetailsService.cs` | 1107 | Solid Sprint 36–37 reading-error, tampering, and subscriber-transfer 1:0..1 upserts with per-DB locks, inactive-lookup guards, and audit diffs. |
+| 112 | `[x]` | `CustomerIssuesManager.Core/Services/ComplaintSummaryFormatter.cs` | 205 | Clean formal Arabic `ADR-01` text summary formatter (`yyyy/MM/dd`); omits Sprint 35–37 `v2.0` subscriber/meter/technical fields (`AUD-025`). |
+| 113 | `[x]` | `CustomerIssuesManager.Core/Services/CorrespondenceService.cs` | 711 | Per-DB locked yearly sequence allocator + soft-delete; lacks future-date validation, allows empty `MessageContent` on create, and has English errors (`AUD-023`, `AUD-006`). |
+| 114 | `[x]` | `CustomerIssuesManager.Core/Services/CurrentUserSession.cs` | 120 | Thread-safe lock-protected session holder raising `SessionChanged` outside the lock and enforcing `EnsureAuthenticated`/`EnsureAdmin`. |
+| 115 | `[x]` | `CustomerIssuesManager.Core/Services/DatabaseMaintenanceService.cs` | 1029 | Admin-guarded `PRAGMA integrity_check`, `ANALYZE`, `REINDEX`, and mandatory pre-backup `VACUUM` rejecting single-quote paths. |
+| 116 | `[x]` | `CustomerIssuesManager.Core/Services/DatabaseMigrationService.cs` | 629 | Pre-EF-history legacy bootstrapper + automatic pre-migration safety backup + post-migration normalized search-column backfill. |
+| 117 | `[x]` | `CustomerIssuesManager.Core/Services/DateDisplayFormatter.cs` | 120 | Canonical `yyyy/MM/dd` and `yyyy/MM/dd HH:mm` formatter (`InvariantCulture`) rejecting `DateTime.MinValue` / `Year <= 1`. |
+| 118 | `[x]` | `CustomerIssuesManager.Core/Services/EmployeeService.cs` | 679 | Admin-guarded employee CRUD + soft deactivation (never hard-deletes); misses blank `Name` validation and `AdminGuardLock` on create (`AUD-023`). |
+| 119 | `[x]` | `CustomerIssuesManager.Core/Services/ExcelCaseImportService.cs` | 1567 | Admin-guarded `.xlsx`/`.csv` preview & import with mandatory `CreatePreImportBackupAsync` and duplicate warnings; imports `v1.x` columns only (`AUD-025`). |
+| 120 | `[x]` | `CustomerIssuesManager.Core/Services/FileManagerService.cs` | 1773 | Safe traversal-guarded relative path resolver + atomic async copy; colloquial `OpenFile` warning (`AUD-006`) and non-atomic/nested folder migration (`AUD-024`). |
+| 121 | `[x]` | `CustomerIssuesManager.Core/Services/FlexibleExcelReportService.cs` | 1525 | Dual ClosedXML / SAX streaming v2 report builder with RBAC column stripping + OWASP sanitization; sentinel `0001-01-01` date & unbackfilled search gaps (`AUD-017`). |
+| 122 | `[x]` | `CustomerIssuesManager.Core/Services/FlexibleReportFieldCatalog.cs` | 268 | 49-field catalog across 7 groups + 5 presets + `AdminOnly` enforcement; omits `Case.DebtAmount` («مبلغ المديونية») (`AUD-017`). |
+| 123 | `[x]` | `CustomerIssuesManager.Core/Services/IAttachmentsHealthService.cs` | 58 | Clean interface and immutable attachment health report DTO definitions. |
+| 124 | `[x]` | `CustomerIssuesManager.Core/Services/IAuthService.cs` | 99 | Auth service contract; `LoginFailureNoPasswordSetMessage` (`line 38`) uses colloquial Egyptian Arabic violating `ADR-01` (`AUD-006`). |
+| 125 | `[x]` | `CustomerIssuesManager.Core/Services/IBackupService.cs` | 246 | Comprehensive backup, validation, restore-preview (`R1`/`R2`), health-status, and artifact-cleanup contract + result records. |
+| 126 | `[x]` | `CustomerIssuesManager.Core/Services/IBulkCaseOperationsService.cs` | 39 | Clean bulk status/assignee/category/priority/soft-delete service contract. |
+| 127 | `[x]` | `CustomerIssuesManager.Core/Services/ICaseActionService.cs` | 35 | Clean complaint timeline action CRUD contract. |
+| 128 | `[x]` | `CustomerIssuesManager.Core/Services/ICaseDossierExportService.cs` | 25 | Clean 1-click complaint dossier ZIP export contract. |
+| 129 | `[x]` | `CustomerIssuesManager.Core/Services/ICaseExportService.cs` | 38 | Clean text/CSV/Excel/KPI/Aging export contract with progress and cancellation overloads. |
+| 130 | `[x]` | `CustomerIssuesManager.Core/Services/ICaseMeterFaultService.cs` | 32 | Clean Sprint 36 meter fault (`1:N`) overview and CRUD contract. |
+| 131 | `[x]` | `CustomerIssuesManager.Core/Services/ICaseService.cs` | 143 | Primary complaint, category, attachment, search, audit-query, and customer-registry contract + migration result DTO. |
+| 132 | `[x]` | `CustomerIssuesManager.Core/Services/ICaseStatisticsService.cs` | 11 | Clean dashboard statistics and quick-filter chip counts contract. |
+| 133 | `[x]` | `CustomerIssuesManager.Core/Services/ICaseTechnicalDetailsService.cs` | 63 | Clean Sprint 36–37 reading-error, tampering, and subscriber-transfer service contract. |
+| 134 | `[x]` | `CustomerIssuesManager.Core/Services/ICorrespondenceService.cs` | 19 | Clean correspondence CRUD, yearly sequence, and pending-reply query contract. |
+| 135 | `[x]` | `CustomerIssuesManager.Core/Services/ICurrentUserSession.cs` | 19 | Clean current user session and RBAC guard interface. |
+| 136 | `[x]` | `CustomerIssuesManager.Core/Services/IDatabaseMaintenanceService.cs` | 84 | Clean SQLite integrity/optimize/vacuum maintenance contract and result DTOs. |
+| 137 | `[x]` | `CustomerIssuesManager.Core/Services/IDatabaseMigrationService.cs` | 27 | Clean startup/post-restore migration initializer contract and `DatabaseMigrationResult`. |
+| 138 | `[x]` | `CustomerIssuesManager.Core/Services/IEmployeeService.cs` | 23 | Clean employee lookup and management service contract. |
+| 139 | `[x]` | `CustomerIssuesManager.Core/Services/IExcelCaseImportService.cs` | 23 | Clean Excel/CSV template, preview, and batch import contract. |
+| 140 | `[x]` | `CustomerIssuesManager.Core/Services/IFileManagerService.cs` | 70 | Managed attachment storage, path resolution, batch copy, folder migration, and ZIP backup contract. |
+| 141 | `[x]` | `CustomerIssuesManager.Core/Services/IFlexibleExcelReportService.cs` | 38 | Clean Sprint 38 flexible report catalog, filter-lookup, preview, and Excel export contract. |
+| 142 | `[x]` | `CustomerIssuesManager.Core/Services/ILoggingService.cs` | 28 | Clean structured file logging and log cleanup contract. |
+| 143 | `[x]` | `CustomerIssuesManager.Core/Services/ILookupManagementService.cs` | 38 | Clean Sprint 35 admin lookup list CRUD, activation toggle, and usage summary contract. |
+| 144 | `[x]` | `CustomerIssuesManager.Core/Services/IMonthlyManagementReportService.cs` | 32 | Clean Sprint 33 monthly management report data, Word `.docx`, and Excel `.xlsx` export contract. |
+| 145 | `[x]` | `CustomerIssuesManager.Core/Services/IMyWorkQueueService.cs` | 13 | Clean employee daily work queue contract. |
+| 146 | `[x]` | `CustomerIssuesManager.Core/Services/IPasswordHasher.cs` | 23 | Clean password hash/verify/rehash abstraction. |
+| 147 | `[x]` | `CustomerIssuesManager.Core/Services/IPdfReportService.cs` | 108 | Clean QuestPDF single-case, filtered-list, correspondence, and statistics PDF report contract. |
+| 148 | `[x]` | `CustomerIssuesManager.Core/Services/IRecycleBinService.cs` | 16 | Clean Admin Recycle Bin list, restore, permanent-delete, and empty contract. |
+| 149 | `[x]` | `CustomerIssuesManager.Core/Services/ISettingsService.cs` | 77 | Application settings, backup telemetry, recent searches, and JSON import/export contract. |
+| 150 | `[x]` | `CustomerIssuesManager.Core/Services/ISupportBundleService.cs` | 24 | Clean redacted diagnostic support bundle ZIP contract. |
+| 151 | `[x]` | `CustomerIssuesManager.Core/Services/IWordExportService.cs` | 29 | Clean OpenXML `.docx` single-case, filtered-list, correspondence, and statistics export contract. |
+| 152 | `[x]` | `CustomerIssuesManager.Core/Services/IWordTemplateService.cs` | 28 | Clean `.docx` correspondence template discovery, creation, placeholder preview, and letter generation contract. |
+| 153 | `[x]` | `CustomerIssuesManager.Core/Services/LegacyDataMigrationService.cs` | 809 | Admin-guarded external legacy SQLite importer; `CreateBackupAsync` calls `BackupDatabase` without `busy_timeout`/retry (`AUD-001`). |
+| 154 | `[x]` | `CustomerIssuesManager.Core/Services/LoggingService.cs` | 237 | Lock-protected UTF-8 daily rolling file logger (`app_yyyy-MM-dd.log`) swallowing I/O errors safely to `Debug`. |
+| 155 | `[x]` | `CustomerIssuesManager.Core/Services/LookupManagementService.cs` | 529 | Solid Sprint 35 admin lookup CRUD enforcing `EnsureAdmin()`, Arabic-normalized duplicate checks, `IgnoreQueryFilters()` delete guards, and audit logs. |
+| 156 | `[x]` | `CustomerIssuesManager.Core/Services/MeterReadingErrorCalculator.cs` | 154 | Clean pure `decimal` reading-difference, direction, and inclusive error-days calculator. |
+| 157 | `[x]` | `CustomerIssuesManager.Core/Services/MonthlyManagementReportService.cs` | 1973 | Clean Sprint 33 monthly Word/Excel report builder with atomic `.tmp` writes, RTL OpenXML, OWASP sanitization, and `ADR-01` terminology. |
+| 158 | `[x]` | `CustomerIssuesManager.Core/Services/MyWorkQueueService.cs` | 307 | Clean employee/all-active work queue builder computing SLA overdue/due-soon and pending reply buckets on `AsNoTracking()` projections. |
+| 159 | `[x]` | `CustomerIssuesManager.Core/Services/NotificationService.cs` | 20 | WPF-free `INotificationService` contract in `Core` (implemented in WPF `CustomerIssuesManager/Services/NotificationService.cs`). |
+| 160 | `[x]` | `CustomerIssuesManager.Core/Services/Pbkdf2PasswordHasher.cs` | 168 | Solid `Rfc2898DeriveBytes.Pbkdf2` (`SHA256`, `600,000` iterations, 16-B salt, 32-B key) using `CryptographicOperations.FixedTimeEquals`. |
+| 161 | `[x]` | `CustomerIssuesManager.Core/Services/PdfReportService.cs` | 1476 | Bundled-Cairo RTL QuestPDF builder (`LicenseType.Community`) with atomic `.tmp` writes; misses `!c.IsDeleted` (`AUD-019`), `ActiveCasesUnknownAge` (`AUD-021`), and `ADR-01` terms (`AUD-006`). |
+| 162 | `[x]` | `CustomerIssuesManager.Core/Services/PhoneNumberNormalizer.cs` | 37 | Clean phone digit normalizer converting Eastern Arabic/Persian digits and stripping punctuation. |
+| 163 | `[x]` | `CustomerIssuesManager.Core/Services/RecycleBinService.cs` | 734 | Admin-guarded restore (preserving sequence numbers, unlinking missing FKs) & permanent delete; audit descriptions retain `"المشكلة"` (`AUD-006`). |
+| 164 | `[x]` | `CustomerIssuesManager.Core/Services/SearchNormalizationHelper.cs` | 290 | Builds pre-normalized search/subscriber/meter keys and safe `CaseNumber` SQL patterns (`YYYY-MM-NNNN`). |
+| 165 | `[x]` | `CustomerIssuesManager.Core/Services/SettingsService.cs` | 784 | Atomic `.tmp` settings writer; omits `EnsureAdmin()` on export, skips `ValidateSettings()` on JSON load, lacks `_settings` thread lock, and misses path-overlap checks (`AUD-009`, `AUD-013`). |
+| 166 | `[x]` | `CustomerIssuesManager.Core/Services/SingleInstanceGuard.cs` | 131 | Clean per-user-and-data-root SHA-256 named `Mutex` + `EventWaitHandle` activation listener handling `AbandonedMutexException`. |
+| 167 | `[x]` | `CustomerIssuesManager.Core/Services/StartupEnvironmentValidator.cs` | 415 | Pre-DB write-probe validator detecting read-only `Program Files` vs `portable.mode` conflicts with formal Arabic recovery guidance. |
+| 168 | `[x]` | `CustomerIssuesManager.Core/Services/StreamingExcelExporter.cs` | 1302 | Low-memory SAX `OpenXmlWriter` `.xlsx` streamer (`> 10,000` rows) with OWASP 6-trigger protection; shares KPI `COUNTIF` wildcard issue (`AUD-020`) and `"الحالات"` default (`AUD-006`). |
+| 169 | `[x]` | `CustomerIssuesManager.Core/Services/SubscriberNumberFormatter.cs` | 319 | Canonical 7x2 (`14`-digit) formatter preserving legacy non-14-digit strings verbatim without inventing meanings for the 7 groups. |
+| 170 | `[x]` | `CustomerIssuesManager.Core/Services/SupportBundleService.cs` | 541 | Admin-guarded diagnostic ZIP builder; `Pbkdf2HashRegex` misses `v1$PBKDF2-SHA256$...` hashes, verifier omits `portable.mode`, summary omits v2 tables (`AUD-014`). |
+| 171 | `[x]` | `CustomerIssuesManager.Core/Services/TransactionRollbackHelper.cs` | 54 | Clean rollback helper logging rollback failures and aggregating exceptions (`AggregateException`) so rollback errors are never swallowed. |
+| 172 | `[x]` | `CustomerIssuesManager.Core/Services/WordExportService.cs` | 539 | RTL OpenXML `.docx` report builder (`OpenXmlValidator`-clean, atomic `.tmp`); misses `!c.IsDeleted` on in-memory correspondences (`AUD-019`) and `v2.0` fields (`AUD-025`). |
+| 173 | `[x]` | `CustomerIssuesManager.Core/Services/WordRtlDocumentBuilder.cs` | 498 | Sprint 39 schema-valid OpenXML RTL builder (`TableBorders` canonical child order `Top,Left,Bottom,Right,InsideH,InsideV`, `BiDi`, `RightToLeftText`, XML char sanitization). |
+| 174 | `[x]` | `CustomerIssuesManager.Core/Services/WordTemplateService.cs` | 749 | Run-coalescing `.docx` template letter generator; non-atomic correspondence/copy/attachment pipeline risks orphaned files & duplicate sequence numbers (`AUD-018`) and lacks v2 placeholders (`AUD-025`). |
 
 ### `CustomerIssuesManager` (138 files)
 
