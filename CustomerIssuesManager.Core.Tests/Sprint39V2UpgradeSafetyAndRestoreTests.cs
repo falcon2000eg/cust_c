@@ -27,7 +27,7 @@ public sealed class Sprint39V2UpgradeSafetyAndRestoreTests : IDisposable
     private const string Migration17V101Id = "20261231095806_AddPersistentLoginLockout";
     private const string Migration19V130Id = "20261231203156_AddCaseActionsAndCategorySla";
     private const string FutureV21MigrationId = "20270901000000_FutureV21Migration";
-    private const int ExpectedV200MigrationsCount = 22;
+    private const int ExpectedV200MigrationsCount = 23;
 
     private readonly string _tempRoot;
 
@@ -298,12 +298,12 @@ public sealed class Sprint39V2UpgradeSafetyAndRestoreTests : IDisposable
     }
 
     [Theory]
-    [InlineData(Migration16V100Id, 16, 6, false)]
-    [InlineData(Migration16V100Id, 16, 6, true)]
-    [InlineData(Migration17V101Id, 17, 5, false)]
-    [InlineData(Migration17V101Id, 17, 5, true)]
-    [InlineData(Migration19V130Id, 19, 3, false)]
-    [InlineData(Migration19V130Id, 19, 3, true)]
+    [InlineData(Migration16V100Id, 16, 7, false)]
+    [InlineData(Migration16V100Id, 16, 7, true)]
+    [InlineData(Migration17V101Id, 17, 6, false)]
+    [InlineData(Migration17V101Id, 17, 6, true)]
+    [InlineData(Migration19V130Id, 19, 4, false)]
+    [InlineData(Migration19V130Id, 19, 4, true)]
     public async Task R2_R6_R7_RestoreOlderSchemaIntoV200_PreViewsUpgrade_PreservesAllRows_AndBackfillsSearch(
         string sourceMigrationId,
         int expectedAppliedMigrations,
@@ -645,7 +645,7 @@ public sealed class Sprint39V2UpgradeSafetyAndRestoreTests : IDisposable
         await using (var migrateCtx = CreateContext(dbPath))
         {
             var result = await migrationService.InitializeDatabaseAsync(migrateCtx, backupDir);
-            Assert.Equal(3, result.AppliedMigrations.Count);
+            Assert.Equal(4, result.AppliedMigrations.Count);
         }
 
         // Immediately open strictly ReadOnly (exact pattern used by BackupService.ReadAllCaseIdsFromDatabase)

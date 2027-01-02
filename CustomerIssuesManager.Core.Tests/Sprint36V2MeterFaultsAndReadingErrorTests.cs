@@ -29,6 +29,7 @@ public sealed class Sprint36V2MeterFaultsAndReadingErrorTests : IDisposable
     private const string Migration20Id = "20270101105304_AddV2LookupsAndCaseSubscriberMeterFields";
     private const string Migration21Id = "20270101113930_AddCaseMeterFaultsAndReadingErrors";
     private const string Migration22Id = "20270101120342_AddCaseTamperingAndSubscriberTransfers";
+    private const string Migration23Id = "20270102153347_AddCorrespondenceAttachmentLink";
 
     private readonly string _tempRoot;
 
@@ -240,8 +241,8 @@ public sealed class Sprint36V2MeterFaultsAndReadingErrorTests : IDisposable
             Assert.False(result.WasLegacyBootstrapped);
             Assert.True(result.BackupCreated);
             Assert.True(File.Exists(result.BackupFilePath));
-            Assert.Equal(new[] { Migration21Id, Migration22Id }, result.AppliedMigrations);
-            Assert.Equal(22, (await migrateCtx.Database.GetAppliedMigrationsAsync()).Count());
+            Assert.Equal(new[] { Migration21Id, Migration22Id, Migration23Id }, result.AppliedMigrations);
+            Assert.Equal(23, (await migrateCtx.Database.GetAppliedMigrationsAsync()).Count());
             Assert.False(migrateCtx.Database.HasPendingModelChanges());
         }
         SqliteConnection.ClearAllPools();

@@ -669,7 +669,7 @@ public sealed class Sprint29BMainWindowRefactorTests : IDisposable
             .Where(f => !f.EndsWith(".Designer.cs", StringComparison.OrdinalIgnoreCase)
                      && !f.EndsWith("ModelSnapshot.cs", StringComparison.OrdinalIgnoreCase))
             .ToList();
-        Assert.Equal(22, migrationFiles.Count);
+        Assert.Equal(23, migrationFiles.Count);
 
         var archDocPath = System.IO.Path.Combine(repoRoot, "docs", "architecture.md");
         Assert.True(File.Exists(archDocPath), "docs/architecture.md must exist.");
