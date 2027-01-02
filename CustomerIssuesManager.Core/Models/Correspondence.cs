@@ -87,6 +87,17 @@ public class Correspondence
     public virtual Employee? DeletedBy { get; set; }
 
     /// <summary>
+    /// المرفقات المرتبطة بهذه المراسلة (صور مسح ضوئي / PDF / ملفات خطابات).
+    /// </summary>
+    public virtual ICollection<Attachment> Attachments { get; set; } = new List<Attachment>();
+
+    [NotMapped]
+    public int AttachmentsCount => Attachments?.Count ?? 0;
+
+    [NotMapped]
+    public bool HasAttachments => AttachmentsCount > 0;
+
+    /// <summary>
     /// Pre-normalized Arabic + digits search key maintained automatically for fast SQLite correspondence search.
     /// </summary>
     public string? NormalizedSearchText { get; set; }

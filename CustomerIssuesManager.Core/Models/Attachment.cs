@@ -16,6 +16,13 @@ public class Attachment
     [ForeignKey("CaseId")]
     public virtual Case? Case { get; set; }
 
+    /// <summary>
+    /// معرّف المراسلة المرتبطة بهذا المرفق (اختياري — يبقى فارغاً للمرفقات العامة للشكوى).
+    /// </summary>
+    public int? CorrespondenceId { get; set; }
+    [ForeignKey("CorrespondenceId")]
+    public virtual Correspondence? Correspondence { get; set; }
+
     [Required]
     public string FileName { get; set; } = string.Empty;
 
@@ -35,6 +42,44 @@ public class Attachment
 
     [NotMapped]
     public string? UploadedByName => UploadedBy?.Name;
+
+    [NotMapped]
+    public bool IsLinkedToCorrespondence =>
+        CorrespondenceId.HasValue && (Correspondence == null || !Correspondence.IsDeleted);
+
+    [NotMapped]
+    public string LinkedCorrespondenceDisplay
+    {
+        get
+        {
+            if (!CorrespondenceId.HasValue)
+            {
+                return "—";
+            }
+
+            if (Correspondence != null)
+            {
+                if (Correspondence.IsDeleted)
+                {
+                    return "—";
+                }
+
+                if (!string.IsNullOrWhiteSpace(Correspondence.YearlySequenceNumber))
+                {
+                    return !string.IsNullOrWhiteSpace(Correspondence.ManualReferenceNumber)
+                        ? $"{Correspondence.YearlySequenceNumber} ({Correspondence.ManualReferenceNumber})"
+                        : Correspondence.YearlySequenceNumber;
+                }
+
+                if (!string.IsNullOrWhiteSpace(Correspondence.ManualReferenceNumber))
+                {
+                    return Correspondence.ManualReferenceNumber;
+                }
+            }
+
+            return $"مراسلة #{CorrespondenceId.Value}";
+        }
+    }
 
     [Required]
     public int UploadedById { get; set; }
