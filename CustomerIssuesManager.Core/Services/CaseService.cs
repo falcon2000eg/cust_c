@@ -352,48 +352,51 @@ namespace CustomerIssuesManager.Core.Services
                         NormalizedSubscriberDigits = r.NormalizedSubscriberDigits
                     });
                 }
-
-                return items;
             }
-
-            items = await query
-                .Select(c => new CaseListItem
-                {
-                    Id = c.Id,
-                    CaseNumber = c.CaseNumber,
-                    CustomerName = c.CustomerName,
-                    Title = c.Title,
-                    SubscriberNumber = c.SubscriberNumber,
-                    CustomerId = c.CustomerId,
-                    Phone = c.Phone,
-                    MeterNumber = c.MeterNumber,
-                    CategoryId = c.CategoryId,
-                    Status = c.Status,
-                    Priority = c.Priority,
-                    ReceivedDate = c.ReceivedDate,
-                    CreatedDate = c.CreatedDate,
-                    ModifiedDate = c.ModifiedDate,
-                    ResponsibleEmployeeId = c.ResponsibleEmployeeId,
-                    NormalizedSearchText = c.NormalizedSearchText,
-                    NormalizedSubscriberDigits = c.NormalizedSubscriberDigits
-                })
-                .ToListAsync(cancellationToken);
+            else
+            {
+                items = await query
+                    .Select(c => new CaseListItem
+                    {
+                        Id = c.Id,
+                        CaseNumber = c.CaseNumber,
+                        CustomerName = c.CustomerName,
+                        Title = c.Title,
+                        SubscriberNumber = c.SubscriberNumber,
+                        CustomerId = c.CustomerId,
+                        Phone = c.Phone,
+                        MeterNumber = c.MeterNumber,
+                        CategoryId = c.CategoryId,
+                        Status = c.Status,
+                        Priority = c.Priority,
+                        ReceivedDate = c.ReceivedDate,
+                        CreatedDate = c.CreatedDate,
+                        ModifiedDate = c.ModifiedDate,
+                        ResponsibleEmployeeId = c.ResponsibleEmployeeId,
+                        NormalizedSearchText = c.NormalizedSearchText,
+                        NormalizedSubscriberDigits = c.NormalizedSubscriberDigits
+                    })
+                    .ToListAsync(cancellationToken);
+            }
 
             List<int>? unbackfilledIds = null;
             foreach (var item in items)
             {
-                item.Priority = CasePriorities.Normalize(item.Priority);
-                if (categories.TryGetValue(item.CategoryId, out var cat))
+                if (!includeSummaryDetails)
                 {
-                    item.CategoryName = cat.CategoryName;
-                    item.CategoryColorCode = cat.ColorCode;
-                    item.CategorySlaTargetDays = cat.SlaTargetDays;
-                }
+                    item.Priority = CasePriorities.Normalize(item.Priority);
+                    if (categories.TryGetValue(item.CategoryId, out var cat))
+                    {
+                        item.CategoryName = cat.CategoryName;
+                        item.CategoryColorCode = cat.ColorCode;
+                        item.CategorySlaTargetDays = cat.SlaTargetDays;
+                    }
 
-                if (item.ResponsibleEmployeeId.HasValue &&
-                    employees.TryGetValue(item.ResponsibleEmployeeId.Value, out var empName))
-                {
-                    item.ResponsibleEmployeeName = empName;
+                    if (item.ResponsibleEmployeeId.HasValue &&
+                        employees.TryGetValue(item.ResponsibleEmployeeId.Value, out var empName))
+                    {
+                        item.ResponsibleEmployeeName = empName;
+                    }
                 }
 
                 if (item.NormalizedSearchText == null)
@@ -480,6 +483,21 @@ namespace CustomerIssuesManager.Core.Services
 
             creatorId = ResolveAuthenticatedActorId(creatorId);
 
+            if (string.IsNullOrWhiteSpace(newCase.CustomerName))
+            {
+                throw new ArgumentException("اسم العميل مطلوب ولا يمكن أن يكون فارغاً.", nameof(newCase));
+            }
+
+            if (newCase.DebtAmount.HasValue && newCase.DebtAmount.Value < 0)
+            {
+                throw new ArgumentException("مبلغ المديونية لا يمكن أن يكون قيمة سالبة.", nameof(newCase));
+            }
+
+            if (newCase.LastMeterReading.HasValue && newCase.LastMeterReading.Value < 0)
+            {
+                throw new ArgumentException("آخر قراءة للعداد لا يمكن أن تكون قيمة سالبة.", nameof(newCase));
+            }
+
             var receivedDateCheck = CaseDateValidator.ValidateNotFutureDate(newCase.ReceivedDate, "تاريخ الاستلام");
             if (!receivedDateCheck.IsValid)
             {
@@ -540,6 +558,8 @@ namespace CustomerIssuesManager.Core.Services
                     var category = await context.IssueCategories.FindAsync(newCase.CategoryId);
                     if (category == null)
                         throw new ArgumentException($"Category with ID {newCase.CategoryId} not found", nameof(newCase));
+                    if (!category.IsActive)
+                        throw new InvalidOperationException("تصنيف الشكوى المحدد غير نشط حالياً. يرجى اختيار تصنيف نشط.");
 
                     BusinessActivity? businessActivity = null;
                     if (normalizedBusinessActivityId.HasValue)
@@ -567,6 +587,8 @@ namespace CustomerIssuesManager.Core.Services
                         responsibleEmployee = await context.Employees.FindAsync(newCase.ResponsibleEmployeeId.Value);
                         if (responsibleEmployee == null)
                             throw new ArgumentException($"Employee with ID {newCase.ResponsibleEmployeeId.Value} not found", nameof(newCase));
+                        if (!responsibleEmployee.IsActive)
+                            throw new InvalidOperationException("الموظف المسؤول المحدد غير نشط حالياً. يرجى اختيار موظف نشط.");
                     }
 
                     var startedTransaction = context.Database.CurrentTransaction == null;
@@ -791,8 +813,31 @@ namespace CustomerIssuesManager.Core.Services
                 modifier = await context.Employees.FindAsync(modifierId)
                     ?? throw new ArgumentException($"Employee with ID {modifierId} not found", nameof(modifierId));
 
+                if (string.IsNullOrWhiteSpace(caseToUpdate.CustomerName))
+                {
+                    throw new ArgumentException("اسم العميل مطلوب ولا يمكن أن يكون فارغاً.", nameof(caseToUpdate));
+                }
+
+                if (caseToUpdate.DebtAmount.HasValue &&
+                    caseToUpdate.DebtAmount.Value < 0 &&
+                    caseToUpdate.DebtAmount != originalCase.DebtAmount)
+                {
+                    throw new ArgumentException("مبلغ المديونية لا يمكن أن يكون قيمة سالبة.", nameof(caseToUpdate));
+                }
+
+                if (caseToUpdate.LastMeterReading.HasValue &&
+                    caseToUpdate.LastMeterReading.Value < 0 &&
+                    caseToUpdate.LastMeterReading != originalCase.LastMeterReading)
+                {
+                    throw new ArgumentException("آخر قراءة للعداد لا يمكن أن تكون قيمة سالبة.", nameof(caseToUpdate));
+                }
+
                 var category = await context.IssueCategories.FindAsync(caseToUpdate.CategoryId)
                     ?? throw new ArgumentException($"Category with ID {caseToUpdate.CategoryId} not found", nameof(caseToUpdate));
+                if (caseToUpdate.CategoryId != originalCase.CategoryId && !category.IsActive)
+                {
+                    throw new InvalidOperationException("تصنيف الشكوى المحدد غير نشط حالياً. يرجى اختيار تصنيف نشط.");
+                }
 
                 if (!SubscriberTypes.IsValid(caseToUpdate.SubscriberType))
                 {
@@ -847,6 +892,12 @@ namespace CustomerIssuesManager.Core.Services
                     newResponsibleEmployee = await context.Employees.FindAsync(caseToUpdate.ResponsibleEmployeeId.Value);
                     if (newResponsibleEmployee == null)
                         throw new ArgumentException($"Employee with ID {caseToUpdate.ResponsibleEmployeeId.Value} not found", nameof(caseToUpdate));
+
+                    bool isChangedResponsible = caseToUpdate.ResponsibleEmployeeId != originalCase.ResponsibleEmployeeId;
+                    if (isChangedResponsible && !newResponsibleEmployee.IsActive)
+                    {
+                        throw new InvalidOperationException("الموظف المسؤول المحدد غير نشط حالياً. يرجى اختيار موظف نشط.");
+                    }
                 }
 
                 existing = await context.Cases.FirstAsync(c => c.Id == caseToUpdate.Id);
@@ -2434,6 +2485,7 @@ namespace CustomerIssuesManager.Core.Services
 
             var normalizedPhone = CaseFilterHelper.NormalizePhoneForSearch(searchTerm);
             var normalizedSubDigits = SearchNormalizationHelper.BuildNormalizedSubscriberDigits(searchTerm);
+            var normalizedMeterToken = SearchNormalizationHelper.BuildNormalizedMeterToken(searchTerm);
             var caseNumberPatterns = SearchNormalizationHelper.BuildCaseNumberSqlPatterns(searchTerm);
             string? cnPattern0 = caseNumberPatterns.Count > 0 ? caseNumberPatterns[0] : null;
             string? cnPattern1 = caseNumberPatterns.Count > 1 ? caseNumberPatterns[1] : null;
@@ -2444,6 +2496,7 @@ namespace CustomerIssuesManager.Core.Services
             bool hasStatusMatch = matchedStatuses.Count > 0;
             bool hasPhone = !string.IsNullOrEmpty(normalizedPhone);
             bool hasSubDigits = !string.IsNullOrEmpty(normalizedSubDigits);
+            bool hasMeterToken = !string.IsNullOrEmpty(normalizedMeterToken);
 
             // Stage 1: Native SQLite pre-filter using NormalizedSearchText + NormalizedSubscriberDigits + lookup IDs
             // (includes NormalizedSearchText == null fallback for any legacy/unbackfilled rows)
@@ -2454,6 +2507,7 @@ namespace CustomerIssuesManager.Core.Services
                     c.NormalizedSearchText.Contains(normalizedQuery) ||
                     (hasSubDigits && c.NormalizedSubscriberDigits != null && c.NormalizedSubscriberDigits.Contains(normalizedSubDigits)) ||
                     (hasPhone && c.NormalizedSearchText.Contains(normalizedPhone)) ||
+                    (hasMeterToken && c.NormalizedSearchText.Contains(normalizedMeterToken)) ||
                     (cnPattern0 != null && c.CaseNumber != null && c.CaseNumber.Contains(cnPattern0)) ||
                     (cnPattern1 != null && c.CaseNumber != null && c.CaseNumber.Contains(cnPattern1)) ||
                     (cnPattern2 != null && c.CaseNumber != null && c.CaseNumber.Contains(cnPattern2)) ||
@@ -2476,6 +2530,7 @@ namespace CustomerIssuesManager.Core.Services
                     ArabicTextNormalizer.ContainsPreNormalized(c.Title, normalizedQuery) ||
                     SubscriberNumberFormatter.MatchesSearch(c.SubscriberNumber, searchTerm) ||
                     CaseFilterHelper.MatchesPhonePreNormalized(c.Phone, normalizedPhone) ||
+                    SearchNormalizationHelper.MatchesMeterNumberPreNormalized(c.MeterNumber, normalizedQuery, normalizedMeterToken) ||
                     ArabicTextNormalizer.ContainsPreNormalized(c.Address, normalizedQuery) ||
                     ArabicTextNormalizer.ContainsPreNormalized(c.ProblemDescription, normalizedQuery) ||
                     ArabicTextNormalizer.ContainsPreNormalized(c.ActionsTaken, normalizedQuery) ||
@@ -2813,9 +2868,21 @@ namespace CustomerIssuesManager.Core.Services
                 }
 
                 var (categories, employees) = await LoadCaseLookupDictionariesAsync(context);
+                var matchedCategoryIds = categories.Values
+                    .Where(cat => ArabicTextNormalizer.ContainsPreNormalized(cat.CategoryName, normSearch))
+                    .Select(cat => cat.Id)
+                    .ToList();
                 var matchedResponsibleIds = employees.Values
                     .Where(emp => ArabicTextNormalizer.ContainsPreNormalized(emp.Name, normSearch))
                     .Select(emp => emp.Id)
+                    .ToList();
+                var distinctStatuses = await context.Cases
+                    .AsNoTracking()
+                    .Select(c => c.Status)
+                    .Distinct()
+                    .ToListAsync();
+                var matchedStatuses = distinctStatuses
+                    .Where(s => ArabicTextNormalizer.ContainsPreNormalized(s, normSearch))
                     .ToList();
 
                 var normalizedPhone = CaseFilterHelper.NormalizePhoneForSearch(rawSearchValue);
@@ -2826,6 +2893,8 @@ namespace CustomerIssuesManager.Core.Services
                 string? cn1 = caseNumberPatterns.Count > 1 ? caseNumberPatterns[1] : null;
                 string? cn2 = caseNumberPatterns.Count > 2 ? caseNumberPatterns[2] : null;
 
+                bool hasCat = matchedCategoryIds.Count > 0;
+                bool hasStatus = matchedStatuses.Count > 0;
                 bool hasResp = matchedResponsibleIds.Count > 0;
                 bool hasPhone = !string.IsNullOrEmpty(normalizedPhone);
                 bool hasSub = !string.IsNullOrEmpty(normalizedSubDigits);
@@ -2842,6 +2911,8 @@ namespace CustomerIssuesManager.Core.Services
                         (cn0 != null && c.CaseNumber != null && c.CaseNumber.Contains(cn0)) ||
                         (cn1 != null && c.CaseNumber != null && c.CaseNumber.Contains(cn1)) ||
                         (cn2 != null && c.CaseNumber != null && c.CaseNumber.Contains(cn2)) ||
+                        (hasCat && matchedCategoryIds.Contains(c.CategoryId)) ||
+                        (hasStatus && matchedStatuses.Contains(c.Status)) ||
                         (hasResp && c.ResponsibleEmployeeId.HasValue && matchedResponsibleIds.Contains(c.ResponsibleEmployeeId.Value)) ||
                         context.Correspondences.Any(co =>
                             co.CaseId == c.Id &&
@@ -2872,6 +2943,8 @@ namespace CustomerIssuesManager.Core.Services
                         ArabicTextNormalizer.ContainsPreNormalized(c.Address, normSearch) ||
                         ArabicTextNormalizer.ContainsPreNormalized(c.ProblemDescription, normSearch) ||
                         ArabicTextNormalizer.ContainsPreNormalized(c.ActionsTaken, normSearch) ||
+                        ArabicTextNormalizer.ContainsPreNormalized(c.Category?.CategoryName, normSearch) ||
+                        ArabicTextNormalizer.ContainsPreNormalized(c.Status, normSearch) ||
                         ArabicTextNormalizer.ContainsPreNormalized(c.ResponsibleEmployee?.Name, normSearch))
                     {
                         verified.Add(c);

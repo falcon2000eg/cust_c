@@ -784,4 +784,148 @@ public class PreV2WaveB2CoreTests : IDisposable
 
         Assert.Null(await caseService.GetCustomerBySubscriberNumberAsync("01/02/03/04/05/06/22"));
     }
+
+    [Fact]
+    public async Task AUD023_CoreValidationSearchParityAndAuditActorAttribution()
+    {
+        var options = CreateIsolatedSqliteOptions("aud023.db", out _);
+        int activeEmpId;
+        int inactiveEmpId;
+        int activeCatId;
+        int inactiveCatId;
+
+        await using (var ctx = new AppDbContext(options))
+        {
+            await ctx.Database.MigrateAsync();
+            var activeEmp = new Employee { Name = "مدير نشط", PerformanceNumber = "ADM-023", Role = EmployeeRoles.Admin, IsActive = true };
+            var inactiveEmp = new Employee { Name = "موظف موقوف", PerformanceNumber = "EMP-OFF", Role = EmployeeRoles.Employee, IsActive = false };
+            var activeCat = new IssueCategory { CategoryName = "تصنيف بحث عداد مخصص", IsActive = true };
+            var inactiveCat = new IssueCategory { CategoryName = "تصنيف موقوف", IsActive = false };
+            ctx.Employees.AddRange(activeEmp, inactiveEmp);
+            ctx.IssueCategories.AddRange(activeCat, inactiveCat);
+            await ctx.SaveChangesAsync();
+            activeEmpId = activeEmp.Id;
+            inactiveEmpId = inactiveEmp.Id;
+            activeCatId = activeCat.Id;
+            inactiveCatId = inactiveCat.Id;
+        }
+
+        var factory = new SimpleDbContextFactory(options);
+        var session = new CurrentUserSession();
+        session.SetCurrentUser(new Employee { Id = activeEmpId, Name = "مدير نشط", PerformanceNumber = "ADM-023", Role = EmployeeRoles.Admin, IsActive = true });
+        var caseService = new CaseService(factory, currentUserSession: session);
+        var corrService = new CorrespondenceService(factory, session);
+        var empService = new EmployeeService(factory, session);
+
+        // 1. Core validation guards on CreateCaseAsync
+        await Assert.ThrowsAsync<ArgumentException>(() => caseService.CreateCaseAsync(new Case
+        {
+            CustomerName = "   ",
+            CategoryId = activeCatId,
+            Category = null!,
+            Status = CaseStatuses.New,
+            CreatedById = activeEmpId,
+            CreatedBy = null!
+        }, activeEmpId));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => caseService.CreateCaseAsync(new Case
+        {
+            CustomerName = "عميل",
+            CategoryId = activeCatId,
+            Category = null!,
+            Status = CaseStatuses.New,
+            CreatedById = activeEmpId,
+            CreatedBy = null!,
+            DebtAmount = -10m
+        }, activeEmpId));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => caseService.CreateCaseAsync(new Case
+        {
+            CustomerName = "عميل",
+            CategoryId = inactiveCatId,
+            Category = null!,
+            Status = CaseStatuses.New,
+            CreatedById = activeEmpId,
+            CreatedBy = null!
+        }, activeEmpId));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => caseService.CreateCaseAsync(new Case
+        {
+            CustomerName = "عميل",
+            CategoryId = activeCatId,
+            Category = null!,
+            Status = CaseStatuses.New,
+            CreatedById = activeEmpId,
+            CreatedBy = null!,
+            ResponsibleEmployeeId = inactiveEmpId
+        }, activeEmpId));
+
+        // 2. EmployeeService rejects blank Name
+        await Assert.ThrowsAsync<ArgumentException>(() => empService.CreateEmployeeAsync(new Employee
+        {
+            Name = "   ",
+            PerformanceNumber = "NEW-023",
+            Role = EmployeeRoles.Employee
+        }));
+
+        // 3. Create valid case with MeterNumber = "MTR 1234" & Category = "عطل عداد"
+        var validCase = await caseService.CreateCaseAsync(new Case
+        {
+            CustomerName = "عميل بحث عداد",
+            MeterNumber = "MTR 1234",
+            CategoryId = activeCatId,
+            Category = null!,
+            Status = CaseStatuses.New,
+            CreatedById = activeEmpId,
+            CreatedBy = null!
+        }, activeEmpId);
+
+        // 4. CorrespondenceService rejects blank MessageContent and future SentDate
+        await Assert.ThrowsAsync<ArgumentException>(() => corrService.AddCorrespondenceAsync(new Correspondence
+        {
+            CaseId = validCase.Id,
+            MessageContent = "   ",
+            SentDate = DateTime.Today,
+            CreatedById = activeEmpId
+        }, activeEmpId));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => corrService.AddCorrespondenceAsync(new Correspondence
+        {
+            CaseId = validCase.Id,
+            MessageContent = "مراسلة بمستقبل",
+            SentDate = DateTime.Today.AddDays(5),
+            CreatedById = activeEmpId
+        }, activeEmpId));
+
+        // 5. Search parity: SearchCasesAsync matches normalized meter token "MTR-1234",
+        //    and SearchCasesComprehensiveAsync matches CategoryName "عطل عداد"
+        var meterResults = (await caseService.SearchCasesAsync("MTR-1234")).ToList();
+        Assert.Single(meterResults);
+        Assert.Equal(validCase.Id, meterResults[0].Id);
+
+        var compResults = (await caseService.SearchCasesComprehensiveAsync(new SearchCriteria
+        {
+            SearchField = SearchFieldTypes.Comprehensive,
+            SearchValue = "تصنيف بحث عداد مخصص"
+        })).ToList();
+        Assert.Single(compResults);
+        Assert.Equal(validCase.Id, compResults[0].Id);
+
+        // 6. ProjectCaseListItemsAsync(includeSummaryDetails: true) backfills NULL NormalizedSearchText
+        await using (var rawCtx = new AppDbContext(options))
+        {
+            await rawCtx.Database.ExecuteSqlRawAsync("UPDATE Cases SET NormalizedSearchText = NULL WHERE Id = {0}", validCase.Id);
+        }
+        var projected = await caseService.GetCaseListItemsAsync(includeSummaryDetails: true);
+        Assert.Single(projected);
+        Assert.False(string.IsNullOrWhiteSpace(projected[0].NormalizedSearchText));
+
+        // 7. System audit actor without authenticated session labels PerformedByName as "النظام"
+        await using (var auditCtx = new AppDbContext(options))
+        {
+            var sysActor = await CaseAuditSerializer.ResolveAuditActorAsync(auditCtx, new CurrentUserSession(), preferredActorId: null);
+            Assert.NotNull(sysActor);
+            Assert.Equal("النظام", sysActor!.Name);
+        }
+    }
 }

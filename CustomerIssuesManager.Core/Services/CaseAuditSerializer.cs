@@ -85,17 +85,6 @@ internal static class CaseAuditSerializer
         ICurrentUserSession? currentUserSession,
         int? preferredActorId)
     {
-        if (preferredActorId.HasValue && preferredActorId.Value > 0)
-        {
-            var explicitActor = await context.Employees
-                .AsNoTracking()
-                .FirstOrDefaultAsync(e => e.Id == preferredActorId.Value);
-            if (explicitActor != null)
-            {
-                return explicitActor;
-            }
-        }
-
         var sessionUser = currentUserSession?.CurrentUser;
         if (sessionUser != null)
         {
@@ -124,21 +113,42 @@ internal static class CaseAuditSerializer
             }
         }
 
+        if (preferredActorId.HasValue && preferredActorId.Value > 0)
+        {
+            var explicitActor = await context.Employees
+                .AsNoTracking()
+                .FirstOrDefaultAsync(e => e.Id == preferredActorId.Value);
+            if (explicitActor != null)
+            {
+                return explicitActor;
+            }
+        }
+
         var activeAdmin = await context.Employees
             .AsNoTracking()
             .Where(e => e.IsActive && e.Role != null && e.Role.Trim().ToUpper() == AdminGuardLock.AdminRoleUpper)
             .OrderBy(e => e.Id)
             .FirstOrDefaultAsync();
-        if (activeAdmin != null)
-        {
-            return activeAdmin;
-        }
-
-        return await context.Employees
+        var fallback = activeAdmin ?? await context.Employees
             .AsNoTracking()
             .OrderByDescending(e => e.IsActive)
             .ThenBy(e => e.Id)
             .FirstOrDefaultAsync();
+
+        if (fallback == null)
+        {
+            return null;
+        }
+
+        // Preserve FK integrity via fallback.Id while explicitly labeling unauthenticated/system events as "النظام"
+        return new Employee
+        {
+            Id = fallback.Id,
+            Name = "النظام",
+            PerformanceNumber = fallback.PerformanceNumber,
+            Role = fallback.Role,
+            IsActive = fallback.IsActive
+        };
     }
 
     public static string SerializeCaseAuditSnapshot(Case caseEntity)
