@@ -1,12 +1,19 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
+using CustomerIssuesManager.Services;
 using WpfMessageBox = System.Windows.MessageBox;
 
 namespace CustomerIssuesManager
@@ -14,6 +21,17 @@ namespace CustomerIssuesManager
     public partial class CorrespondenceDialog : Window
     {
         private const int MinAllowedSentYear = 1990;
+
+        private sealed class PaperOriginalEntry
+        {
+            public required string FileName { get; init; }
+            public required string StatusLabel { get; init; }
+            public required string SizeLabel { get; init; }
+            public required string RemoveButtonLabel { get; init; }
+            public Attachment? ExistingAttachment { get; init; }
+            public PendingCorrespondenceAttachmentDraft? PendingNewDraft { get; init; }
+            public bool IsPendingLinkExisting { get; init; }
+        }
 
         public string? ManualReferenceNumber { get; private set; }
         public int SelectedAuthorEmployeeId { get; private set; }
@@ -28,10 +46,32 @@ namespace CustomerIssuesManager
         public bool RequiresReply { get; private set; } = true;
         public DateTime? ExpectedReplyDate { get; private set; }
 
+        public IReadOnlyList<PendingCorrespondenceAttachmentDraft> PendingNewAttachments => _pendingNewAttachments.ToList();
+        public IReadOnlyCollection<int> PendingLinkAttachmentIds => _pendingLinkAttachmentIds.ToList();
+        public IReadOnlyCollection<int> PendingUnlinkAttachmentIds => _pendingUnlinkAttachmentIds.ToList();
+        public bool HasPendingAttachmentChanges =>
+            _pendingNewAttachments.Count > 0 ||
+            _pendingLinkAttachmentIds.Count > 0 ||
+            _pendingUnlinkAttachmentIds.Count > 0;
+
         private readonly Func<int, Task<string>> _previewNextYearlyNumberAsync;
         private readonly IEmployeeService _employeeService;
+        private ICaseService? _caseService;
+        private IFileManagerService? _fileManagerService;
+        private int? _caseId;
+        private int? _currentUserId;
+        private List<Attachment>? _availableCaseAttachments;
+        private readonly List<Attachment> _originallyLinkedAttachments = new();
+        private readonly List<PendingCorrespondenceAttachmentDraft> _pendingNewAttachments = new();
+        private readonly HashSet<int> _pendingLinkAttachmentIds = new();
+        private readonly HashSet<int> _pendingUnlinkAttachmentIds = new();
+        private readonly ObservableCollection<PaperOriginalEntry> _displayedPaperItems = new();
+        private readonly List<string> _tempPreviewFiles = new();
+
         private bool _isEditMode;
         private bool _isInitializing;
+        private bool _allowDiscardClose;
+        private int? _existingCorrespondenceId;
         private string _existingYearlyNumber = string.Empty;
         private DateTime _existingSentDate = DateTime.Today;
         private DateTime? _existingDateReceived;
@@ -60,6 +100,7 @@ namespace CustomerIssuesManager
                 employeeService,
                 testResources: null)
         {
+            _caseService = caseService;
         }
 
         internal CorrespondenceDialog(
@@ -93,6 +134,8 @@ namespace CustomerIssuesManager
             _previewNextYearlyNumberAsync = previewNextYearlyNumberAsync ?? throw new ArgumentNullException(nameof(previewNextYearlyNumberAsync));
             _employeeService = employeeService ?? throw new ArgumentNullException(nameof(employeeService));
 
+            PaperOriginalItemsControl.ItemsSource = _displayedPaperItems;
+
             _isInitializing = true;
             try
             {
@@ -103,8 +146,90 @@ namespace CustomerIssuesManager
                 _isInitializing = false;
             }
 
-            SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
+            UpdatePaperOriginalSupportState();
+            RefreshPaperOriginalDisplay();
+
+            SourceInitialized += CorrespondenceDialog_SourceInitialized;
             Loaded += CorrespondenceDialog_Loaded;
+            PreviewKeyDown += CorrespondenceDialog_PreviewKeyDown;
+            Closing += CorrespondenceDialog_Closing;
+        }
+
+        /// <summary>
+        /// تهيئة دعم «الأصل الورقي للمراسلة» (إرفاق ملفات، لصق صور من الحافظة، ربط/فك ربط مرفقات قائمة)
+        /// دون تغيير توقيع الكونستركتور العام المسجل في DI.
+        /// </summary>
+        public void ConfigureAttachmentSupport(
+            int? caseId,
+            ICaseService? caseService,
+            IFileManagerService? fileManagerService,
+            int? currentUserId,
+            IReadOnlyList<Attachment>? availableCaseAttachments = null)
+        {
+            _caseId = caseId.HasValue && caseId.Value > 0 ? caseId.Value : null;
+            _caseService = caseService ?? _caseService;
+            _fileManagerService = fileManagerService;
+            _currentUserId = currentUserId;
+            _availableCaseAttachments = availableCaseAttachments?.ToList();
+
+            if (_isEditMode && _existingCorrespondenceId.HasValue && _availableCaseAttachments != null && _originallyLinkedAttachments.Count == 0)
+            {
+                foreach (var att in _availableCaseAttachments.Where(a => a.CorrespondenceId == _existingCorrespondenceId.Value))
+                {
+                    if (_originallyLinkedAttachments.All(x => x.Id != att.Id))
+                    {
+                        _originallyLinkedAttachments.Add(att);
+                    }
+                }
+            }
+
+            UpdatePaperOriginalSupportState();
+            RefreshPaperOriginalDisplay();
+        }
+
+        private bool IsAttachmentSupportEnabled =>
+            _caseId.HasValue && _caseId.Value > 0 && _caseService != null && _fileManagerService != null;
+
+        private void UpdatePaperOriginalSupportState()
+        {
+            bool enabled = IsAttachmentSupportEnabled;
+            string disabledTip = "يتطلب دعم الأصل الورقي ارتباط المراسلة بشكوى محفوظة وتوفر خدمات المرفقات.";
+
+            if (AttachPaperFileButton != null)
+            {
+                AttachPaperFileButton.IsEnabled = enabled;
+                AttachPaperFileButton.ToolTip = enabled
+                    ? "إرفاق صورة أو ملف PDF كأصل ورقي للمراسلة (JPG, PNG, BMP, TIF, TIFF, PDF)"
+                    : disabledTip;
+            }
+
+            if (PastePaperImageButton != null)
+            {
+                PastePaperImageButton.IsEnabled = enabled;
+                PastePaperImageButton.ToolTip = enabled
+                    ? "لصق صورة ممسوحة من الحافظة (Ctrl+V)"
+                    : disabledTip;
+            }
+
+            if (LinkExistingAttachmentButton != null)
+            {
+                LinkExistingAttachmentButton.IsEnabled = enabled;
+                LinkExistingAttachmentButton.ToolTip = enabled
+                    ? "ربط مرفق موجود بالفعل في نفس الشكوى بهذه المراسلة"
+                    : disabledTip;
+            }
+
+            if (PaperOriginalHintTextBlock != null)
+            {
+                PaperOriginalHintTextBlock.Text = enabled
+                    ? "تُحفظ الإضافات والروابط الجديدة فقط عند الضغط على «حفظ»؛ الإلغاء لا يترك أي ملفات يتيمة."
+                    : disabledTip;
+            }
+        }
+
+        private void CorrespondenceDialog_SourceInitialized(object? sender, EventArgs e)
+        {
+            WindowBoundsHelper.ClampToWorkArea(this);
         }
 
         public void LoadForEdit(Correspondence correspondence)
@@ -113,6 +238,12 @@ namespace CustomerIssuesManager
                 throw new ArgumentNullException(nameof(correspondence));
 
             _isEditMode = true;
+            _existingCorrespondenceId = correspondence.Id > 0 ? correspondence.Id : null;
+            if (!_caseId.HasValue && correspondence.CaseId > 0)
+            {
+                _caseId = correspondence.CaseId;
+            }
+
             _existingYearlyNumber = correspondence.YearlySequenceNumber ?? string.Empty;
             _existingSentDate = correspondence.SentDate != default && correspondence.SentDate.Year > 1
                 ? correspondence.SentDate
@@ -153,7 +284,29 @@ namespace CustomerIssuesManager
             RequiresReplyCheckBox.IsChecked = correspondence.RequiresReply;
             ExpectedReplyDatePicker.SelectedDate = correspondence.RequiresReply ? _existingExpectedReplyDate : null;
             UpdateExpectedReplyControlsState();
-            SaveButton.Content = "حفظ التعديلات";
+
+            _originallyLinkedAttachments.Clear();
+            if (correspondence.Attachments != null && correspondence.Attachments.Count > 0)
+            {
+                _originallyLinkedAttachments.AddRange(correspondence.Attachments);
+            }
+            else if (_existingCorrespondenceId.HasValue && _availableCaseAttachments != null)
+            {
+                _originallyLinkedAttachments.AddRange(
+                    _availableCaseAttachments.Where(a => a.CorrespondenceId == _existingCorrespondenceId.Value));
+            }
+
+            UpdatePaperOriginalSupportState();
+            RefreshPaperOriginalDisplay();
+
+            if (SaveButtonTextBlock != null)
+            {
+                SaveButtonTextBlock.Text = "حفظ التعديلات";
+            }
+            else
+            {
+                SaveButton.Content = "حفظ التعديلات";
+            }
         }
 
         private async void CorrespondenceDialog_Loaded(object sender, RoutedEventArgs e)
@@ -172,6 +325,10 @@ namespace CustomerIssuesManager
                     _lastPreviewYear = targetYear;
                     await LoadNextYearlyNumberAsync(targetYear, requestVersion);
                 }
+                else if (_existingCorrespondenceId.HasValue && _caseService != null)
+                {
+                    await RefreshExistingCorrespondenceAttachmentsAsync(_existingCorrespondenceId.Value);
+                }
             }
             finally
             {
@@ -186,6 +343,452 @@ namespace CustomerIssuesManager
             else
             {
                 SenderTextBox.Focus();
+            }
+        }
+
+        private async Task RefreshExistingCorrespondenceAttachmentsAsync(int correspondenceId)
+        {
+            if (_caseService == null)
+            {
+                return;
+            }
+
+            try
+            {
+                var fresh = await _caseService.GetCorrespondenceAttachmentsAsync(correspondenceId);
+                if (fresh != null)
+                {
+                    _originallyLinkedAttachments.Clear();
+                    _originallyLinkedAttachments.AddRange(fresh);
+                    RefreshPaperOriginalDisplay();
+                }
+            }
+            catch
+            {
+                // Keep whatever was passed in LoadForEdit without blocking the dialog
+            }
+        }
+
+        private void CorrespondenceDialog_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (!IsAttachmentSupportEnabled)
+            {
+                return;
+            }
+
+            if (e.Key == Key.V && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+            {
+                // Allow normal text pasting inside text fields unless the clipboard actually holds an image
+                bool clipboardHasImage = false;
+                try
+                {
+                    clipboardHasImage = System.Windows.Clipboard.ContainsImage();
+                }
+                catch
+                {
+                    clipboardHasImage = false;
+                }
+
+                if (clipboardHasImage)
+                {
+                    e.Handled = true;
+                    PasteImageFromClipboard(showEmptyWarning: false);
+                }
+                else if (Keyboard.FocusedElement is not TextBoxBase)
+                {
+                    e.Handled = true;
+                    PasteImageFromClipboard(showEmptyWarning: true);
+                }
+            }
+        }
+
+        private void AttachPaperFileButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!IsAttachmentSupportEnabled)
+            {
+                return;
+            }
+
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "اختيار صور أو ملفات PDF للأصل الورقي للمراسلة",
+                Filter = CorrespondenceAttachmentSyncHelper.ScanFileDialogFilter,
+                Multiselect = true
+            };
+
+            if (dialog.ShowDialog(this) != true)
+            {
+                return;
+            }
+
+            int added = 0;
+            var rejected = new List<string>();
+            foreach (var rawPath in dialog.FileNames.Where(p => !string.IsNullOrWhiteSpace(p)))
+            {
+                var fullPath = Path.GetFullPath(rawPath);
+                if (!File.Exists(fullPath))
+                {
+                    rejected.Add($"{Path.GetFileName(fullPath)} (غير موجود)");
+                    continue;
+                }
+
+                if (!FileManagerService.IsSupportedCorrespondenceScanExtension(fullPath))
+                {
+                    rejected.Add($"{Path.GetFileName(fullPath)} (صيغة غير مدعومة)");
+                    continue;
+                }
+
+                if (_pendingNewAttachments.Any(d =>
+                        !d.IsPastedImage &&
+                        !string.IsNullOrWhiteSpace(d.SourceFilePath) &&
+                        string.Equals(d.SourceFilePath, fullPath, StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+
+                var info = _fileManagerService?.GetFileInfo(fullPath);
+                _pendingNewAttachments.Add(new PendingCorrespondenceAttachmentDraft
+                {
+                    SourceFilePath = fullPath,
+                    FileName = Path.GetFileName(fullPath),
+                    FileSize = info?.Length
+                });
+                added++;
+            }
+
+            if (added > 0)
+            {
+                RefreshPaperOriginalDisplay();
+            }
+
+            if (rejected.Count > 0)
+            {
+                WpfMessageBox.Show(
+                    "تعذر إضافة بعض الملفات غير المدعومة:\n" + string.Join("\n", rejected.Select(r => $"• {r}")),
+                    "تنبيه بخصوص صيغ الملفات",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+        }
+
+        private void PastePaperImageButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!IsAttachmentSupportEnabled)
+            {
+                return;
+            }
+
+            PasteImageFromClipboard(showEmptyWarning: true);
+        }
+
+        internal bool AddPendingPastedPngBytesForTest(byte[] pngBytes, string? suggestedFileName = null)
+        {
+            if (pngBytes == null || pngBytes.Length == 0)
+            {
+                return false;
+            }
+
+            int pageNumber = _pendingNewAttachments.Count(x => x.IsPastedImage) + 1;
+            var fileName = string.IsNullOrWhiteSpace(suggestedFileName)
+                ? $"paper_scan_{DateTime.Now:yyyyMMdd_HHmmss}_p{pageNumber}.png"
+                : suggestedFileName;
+
+            _pendingNewAttachments.Add(new PendingCorrespondenceAttachmentDraft
+            {
+                PastedPngBytes = pngBytes,
+                FileName = fileName,
+                FileSize = pngBytes.Length
+            });
+            RefreshPaperOriginalDisplay();
+            return true;
+        }
+
+        internal bool AddPendingDiskFileForTest(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath) ||
+                !File.Exists(filePath) ||
+                !FileManagerService.IsSupportedCorrespondenceScanExtension(filePath))
+            {
+                return false;
+            }
+
+            var fullPath = Path.GetFullPath(filePath);
+            var info = new FileInfo(fullPath);
+            _pendingNewAttachments.Add(new PendingCorrespondenceAttachmentDraft
+            {
+                SourceFilePath = fullPath,
+                FileName = info.Name,
+                FileSize = info.Length
+            });
+            RefreshPaperOriginalDisplay();
+            return true;
+        }
+
+        private void PasteImageFromClipboard(bool showEmptyWarning)
+        {
+            if (!AttachmentImageHelper.TryGetClipboardImage(out var image, out var errorMessage) || image == null)
+            {
+                if (!string.IsNullOrWhiteSpace(errorMessage))
+                {
+                    WpfMessageBox.Show(errorMessage, "تعذر قراءة الحافظة", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+                else if (showEmptyWarning)
+                {
+                    WpfMessageBox.Show(
+                        "لا توجد صورة محفوظة في الحافظة حالياً.\nالتقط لقطة شاشة أو انسخ صورة ثم اضغط «لصق صورة» أو Ctrl+V.",
+                        "الحافظة لا تحتوي على صورة",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }
+                return;
+            }
+
+            try
+            {
+                var pngBytes = AttachmentImageHelper.EncodeBitmapSourceToPngBytes(image);
+                AddPendingPastedPngBytesForTest(pngBytes);
+            }
+            catch (Exception ex)
+            {
+                WpfMessageBox.Show(
+                    $"تعذر تحويل صورة الحافظة إلى PNG:\n{ex.Message}",
+                    "خطأ في لصق الصورة",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+        }
+
+        private async void LinkExistingAttachmentButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!IsAttachmentSupportEnabled || _caseService == null || !_caseId.HasValue)
+            {
+                return;
+            }
+
+            if (_availableCaseAttachments == null)
+            {
+                try
+                {
+                    var fullCase = await _caseService.GetCaseByIdAsync(_caseId.Value);
+                    _availableCaseAttachments = fullCase?.Attachments?.ToList() ?? new List<Attachment>();
+                }
+                catch (Exception ex)
+                {
+                    WpfMessageBox.Show(
+                        $"تعذر تحميل مرفقات الشكوى الحالية:\n{ex.Message}",
+                        "خطأ في التحميل",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
+            }
+
+            var currentlyShownExistingIds = _originallyLinkedAttachments
+                .Where(a => !_pendingUnlinkAttachmentIds.Contains(a.Id))
+                .Select(a => a.Id)
+                .Concat(_pendingLinkAttachmentIds)
+                .ToHashSet();
+
+            var candidates = _availableCaseAttachments
+                .Where(a => !currentlyShownExistingIds.Contains(a.Id))
+                .OrderByDescending(a => a.UploadDate)
+                .ToList();
+
+            if (candidates.Count == 0)
+            {
+                WpfMessageBox.Show(
+                    "لا توجد مرفقات أخرى متاحة للربط داخل هذه الشكوى.\nيمكنك إرفاق ملف جديد أو لصق صورة من الحافظة مباشرة.",
+                    "لا توجد مرفقات متاحة",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
+
+            var menu = new ContextMenu
+            {
+                FlowDirection = System.Windows.FlowDirection.RightToLeft,
+                PlacementTarget = LinkExistingAttachmentButton
+            };
+
+            var attachGeom = TryFindResource("IconAttachGeometry") as Geometry;
+            foreach (var att in candidates)
+            {
+                var currentLinkHint = att.IsLinkedToCorrespondence
+                    ? $" — مرتبط حالياً بـ {att.LinkedCorrespondenceDisplay}"
+                    : " — مرفق عام";
+                var menuItem = new MenuItem
+                {
+                    Header = $"{att.FileName}{currentLinkHint}",
+                    ToolTip = att.IsLinkedToCorrespondence
+                        ? "عند اختيار هذا المرفق سيُنقل ارتباطه إلى هذه المراسلة عند الحفظ"
+                        : "ربط هذا المرفق بهذه المراسلة عند الحفظ"
+                };
+                if (attachGeom != null)
+                {
+                    var icon = new System.Windows.Shapes.Path { Data = attachGeom };
+                    if (TryFindResource("AppMenuIconPathStyle") is Style style)
+                    {
+                        icon.Style = style;
+                    }
+                    menuItem.Icon = icon;
+                }
+
+                menuItem.Click += (_, _) =>
+                {
+                    if (_originallyLinkedAttachments.Any(x => x.Id == att.Id))
+                    {
+                        _pendingUnlinkAttachmentIds.Remove(att.Id);
+                    }
+                    else
+                    {
+                        _pendingLinkAttachmentIds.Add(att.Id);
+                    }
+                    RefreshPaperOriginalDisplay();
+                };
+                menu.Items.Add(menuItem);
+            }
+
+            menu.IsOpen = true;
+        }
+
+        private void PreviewPaperOriginalItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not System.Windows.Controls.Button { Tag: PaperOriginalEntry entry } ||
+                _fileManagerService == null)
+            {
+                return;
+            }
+
+            try
+            {
+                if (entry.ExistingAttachment != null)
+                {
+                    AttachmentQuickActionHelper.OpenFile(
+                        entry.ExistingAttachment.FilePath,
+                        entry.ExistingAttachment.FileName,
+                        _fileManagerService);
+                    return;
+                }
+
+                if (entry.PendingNewDraft != null)
+                {
+                    if (entry.PendingNewDraft.IsPastedImage)
+                    {
+                        var tempPreviewPath = CorrespondenceAttachmentSyncHelper.WritePreviewStagingPng(
+                            entry.PendingNewDraft.PastedPngBytes!);
+                        _tempPreviewFiles.Add(tempPreviewPath);
+                        AttachmentQuickActionHelper.OpenFile(
+                            tempPreviewPath,
+                            entry.PendingNewDraft.FileName,
+                            _fileManagerService);
+                    }
+                    else if (!string.IsNullOrWhiteSpace(entry.PendingNewDraft.SourceFilePath))
+                    {
+                        AttachmentQuickActionHelper.OpenFile(
+                            entry.PendingNewDraft.SourceFilePath,
+                            entry.PendingNewDraft.FileName,
+                            _fileManagerService);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                WpfMessageBox.Show(
+                    $"تعذر فتح معاينة الملف '{entry.FileName}':\n{ex.Message}",
+                    "خطأ في فتح الملف",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+        }
+
+        private void RemovePaperOriginalItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not System.Windows.Controls.Button { Tag: PaperOriginalEntry entry })
+            {
+                return;
+            }
+
+            if (entry.PendingNewDraft != null)
+            {
+                _pendingNewAttachments.Remove(entry.PendingNewDraft);
+            }
+            else if (entry.IsPendingLinkExisting && entry.ExistingAttachment != null)
+            {
+                _pendingLinkAttachmentIds.Remove(entry.ExistingAttachment.Id);
+            }
+            else if (entry.ExistingAttachment != null)
+            {
+                _pendingUnlinkAttachmentIds.Add(entry.ExistingAttachment.Id);
+            }
+
+            RefreshPaperOriginalDisplay();
+        }
+
+        private void RefreshPaperOriginalDisplay()
+        {
+            _displayedPaperItems.Clear();
+
+            foreach (var att in _originallyLinkedAttachments.Where(a => !_pendingUnlinkAttachmentIds.Contains(a.Id)))
+            {
+                _displayedPaperItems.Add(new PaperOriginalEntry
+                {
+                    FileName = att.FileName,
+                    StatusLabel = "مرتبط حالياً",
+                    SizeLabel = att.FormattedFileSize,
+                    RemoveButtonLabel = "فك الارتباط",
+                    ExistingAttachment = att,
+                    IsPendingLinkExisting = false
+                });
+            }
+
+            foreach (var attId in _pendingLinkAttachmentIds)
+            {
+                var att = _availableCaseAttachments?.FirstOrDefault(a => a.Id == attId);
+                if (att != null)
+                {
+                    _displayedPaperItems.Add(new PaperOriginalEntry
+                    {
+                        FileName = att.FileName,
+                        StatusLabel = "مرفق قائم (سيُربط عند الحفظ)",
+                        SizeLabel = att.FormattedFileSize,
+                        RemoveButtonLabel = "إزالة",
+                        ExistingAttachment = att,
+                        IsPendingLinkExisting = true
+                    });
+                }
+            }
+
+            foreach (var draft in _pendingNewAttachments)
+            {
+                var sizeText = draft.FileSize.HasValue
+                    ? FileManagerService.FormatFileSizeBytes(draft.FileSize.Value)
+                    : "—";
+                _displayedPaperItems.Add(new PaperOriginalEntry
+                {
+                    FileName = draft.FileName,
+                    StatusLabel = draft.IsPastedImage
+                        ? "صورة ملصقة (ستُحفظ عند الحفظ)"
+                        : "ملف جديد (سيُحفظ عند الحفظ)",
+                    SizeLabel = sizeText,
+                    RemoveButtonLabel = "إزالة",
+                    PendingNewDraft = draft
+                });
+            }
+
+            int count = _displayedPaperItems.Count;
+            if (PaperOriginalCountTextBlock != null)
+            {
+                PaperOriginalCountTextBlock.Text = count > 0 ? $"({count})" : string.Empty;
+            }
+
+            if (PaperOriginalEmptyBorder != null)
+            {
+                PaperOriginalEmptyBorder.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+
+            if (PaperOriginalItemsControl != null)
+            {
+                PaperOriginalItemsControl.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
             }
         }
 
@@ -259,7 +862,7 @@ namespace CustomerIssuesManager
                 }
                 else
                 {
-                    int? currentUserId = App.CurrentUser?.Id;
+                    int? currentUserId = _currentUserId ?? App.CurrentUser?.Id;
                     AuthorEmployeeComboBox.SelectedItem =
                         (currentUserId.HasValue ? options.FirstOrDefault(o => o.Id == currentUserId.Value) : null)
                         ?? options.FirstOrDefault();
@@ -434,6 +1037,7 @@ namespace CustomerIssuesManager
             ResponseDate = candidateResponseDate;
             RequiresReply = requiresReply;
             ExpectedReplyDate = candidateExpectedReplyDate;
+            _allowDiscardClose = true;
             DialogResult = true;
             Close();
         }
@@ -504,10 +1108,47 @@ namespace CustomerIssuesManager
                 : null;
         }
 
+        private void CorrespondenceDialog_Closing(object? sender, CancelEventArgs e)
+        {
+            if (_allowDiscardClose || !HasPendingAttachmentChanges)
+            {
+                return;
+            }
+
+            var confirmed = ArabicConfirmDialog.Confirm(
+                this,
+                "تغييرات غير محفوظة على الأصل الورقي",
+                "توجد إضافات أو روابط أو عمليات فك ارتباط غير محفوظة على الأصل الورقي للمراسلة.\nهل تريد تجاهلها وإغلاق الحوار؟ (لن تُحفظ أي ملفات أو روابط يتيمة.)",
+                confirmButtonText: "نعم، تجاهل وإغلاق",
+                cancelButtonText: "العودة للحوار",
+                tone: ArabicConfirmTone.Warning,
+                isDestructive: true);
+
+            if (!confirmed)
+            {
+                e.Cancel = true;
+            }
+        }
+
         private void CancelButton_Click(object sender, RoutedEventArgs e)
         {
-            DialogResult = false;
             Close();
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            SourceInitialized -= CorrespondenceDialog_SourceInitialized;
+            Loaded -= CorrespondenceDialog_Loaded;
+            PreviewKeyDown -= CorrespondenceDialog_PreviewKeyDown;
+            Closing -= CorrespondenceDialog_Closing;
+
+            foreach (var tempFile in _tempPreviewFiles)
+            {
+                AttachmentImageHelper.TryDeleteStagingFile(tempFile);
+            }
+            _tempPreviewFiles.Clear();
+
+            base.OnClosed(e);
         }
     }
 }
