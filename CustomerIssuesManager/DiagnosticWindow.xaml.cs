@@ -197,8 +197,8 @@ namespace CustomerIssuesManager
 
                 LogMessage("📋 اختبار خدمة الشكاوى...");
                 var caseService = scope.ServiceProvider.GetRequiredService<ICaseService>();
-                var cases = await caseService.GetAllCasesAsync();
-                LogMessage($"✅ تم تحميل {cases.Count()} شكوى بنجاح");
+                var stats = await caseService.GetCaseStatisticsAsync();
+                LogMessage($"✅ تم التحقق من {stats.TotalCases} شكوى بنجاح");
 
                 LogMessage("🔐 اختبار خدمة المصادقة...");
                 _ = scope.ServiceProvider.GetRequiredService<IAuthService>();
@@ -278,7 +278,7 @@ namespace CustomerIssuesManager
         private string ResolveTodayLogFilePath()
         {
             return _loggingService?.GetCurrentLogFilePath()
-                ?? Path.Combine(ResolveLogsDirectory(), $"app-{DateTime.Now:yyyy-MM-dd}.log");
+                ?? Path.Combine(ResolveLogsDirectory(), $"app_{DateTime.Now:yyyy-MM-dd}.log");
         }
 
         private void ViewTodayLogButton_Click(object sender, RoutedEventArgs e)

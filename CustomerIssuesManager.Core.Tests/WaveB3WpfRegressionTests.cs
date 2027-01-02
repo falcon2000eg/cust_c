@@ -253,4 +253,14 @@ public class WaveB3WpfRegressionTests
         Assert.Contains("ClipboardHelper.TrySetText", gen);
         Assert.Contains("ExportIoErrorFormatter.Describe", gen);
     }
+
+    [Fact]
+    public void DiagnosticWindow_UsesUnderscoreLogFilenameAndLightweightStatisticsCount()
+    {
+        var source = ReadRepoFile("CustomerIssuesManager/DiagnosticWindow.xaml.cs");
+        Assert.Contains("app_{DateTime.Now:yyyy-MM-dd}.log", source);
+        Assert.DoesNotContain("app-{DateTime.Now:yyyy-MM-dd}.log", source);
+        Assert.Contains("caseService.GetCaseStatisticsAsync()", source);
+        Assert.DoesNotContain("caseService.GetAllCasesAsync()", source);
+    }
 }
