@@ -413,6 +413,12 @@ public partial class FlexibleReportBuilderWindow : Window
         MeterCodeFilterComboBox.SelectedIndex = 0;
     }
 
+    public Task RefreshCategoriesAsync() => _isClosed ? Task.CompletedTask : LoadDynamicFilterOptionsAsync();
+
+    public Task RefreshLookupsAsync() => _isClosed ? Task.CompletedTask : LoadDynamicFilterOptionsAsync();
+
+    public Task RefreshEmployeesAsync() => _isClosed ? Task.CompletedTask : LoadDynamicFilterOptionsAsync();
+
     private async Task LoadDynamicFilterOptionsAsync()
     {
         try

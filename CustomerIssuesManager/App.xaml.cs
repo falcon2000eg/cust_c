@@ -1595,6 +1595,12 @@ public partial class App : WpfApplication
                 case DashboardWindow dashboardWindow:
                     await dashboardWindow.RefreshAfterCategoryChangesAsync();
                     break;
+                case AllCasesWindow allCasesWindow:
+                    await allCasesWindow.RefreshCategoriesAsync();
+                    break;
+                case FlexibleReportBuilderWindow flexWindow:
+                    await flexWindow.RefreshCategoriesAsync();
+                    break;
             }
         }
     }
@@ -1613,6 +1619,37 @@ public partial class App : WpfApplication
                     break;
                 case CaseDetailWindow detailWindow:
                     await detailWindow.RefreshLookupsAsync();
+                    break;
+                case FlexibleReportBuilderWindow flexWindow:
+                    await flexWindow.RefreshLookupsAsync();
+                    break;
+            }
+        }
+    }
+
+    public async Task RefreshEmployeesAcrossOpenWindowsAsync()
+    {
+        var openWindows = await Dispatcher.InvokeAsync(() =>
+            WpfApplication.Current?.Windows.OfType<Window>().ToList() ?? new List<Window>());
+
+        foreach (var window in openWindows)
+        {
+            switch (window)
+            {
+                case MainWindow mainWindow:
+                    await mainWindow.RefreshEmployeesAsync();
+                    break;
+                case CaseDetailWindow detailWindow:
+                    await detailWindow.RefreshEmployeesAsync();
+                    break;
+                case AllCasesWindow allCasesWindow:
+                    await allCasesWindow.RefreshEmployeesAsync();
+                    break;
+                case AuditLogWindow auditLogWindow:
+                    await auditLogWindow.RefreshEmployeesAsync();
+                    break;
+                case FlexibleReportBuilderWindow flexWindow:
+                    await flexWindow.RefreshEmployeesAsync();
                     break;
             }
         }

@@ -257,6 +257,55 @@ namespace CustomerIssuesManager
                 || (BulkActionValueComboBox?.IsDropDownOpen ?? false);
         }
 
+        public async Task RefreshCategoriesAsync()
+        {
+            try
+            {
+                var activeCategories = await _caseService.GetActiveCategoriesAsync();
+                _activeCategories = activeCategories;
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (_isWindowClosed) return;
+                    PopulateFilterOptions();
+                    if (_currentUserSession.IsAdmin)
+                    {
+                        PopulateBulkTargetValues();
+                    }
+                    ApplyFilters();
+                });
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"AllCasesWindow.RefreshCategoriesAsync error: {ex.Message}");
+            }
+        }
+
+        public async Task RefreshEmployeesAsync()
+        {
+            try
+            {
+                var allEmployees = await _employeeService.GetAllEmployeesAsync();
+                _activeEmployees = allEmployees
+                    .Where(emp => emp.IsActive)
+                    .OrderBy(emp => emp.Name)
+                    .ToList();
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (_isWindowClosed) return;
+                    PopulateFilterOptions();
+                    if (_currentUserSession.IsAdmin)
+                    {
+                        PopulateBulkTargetValues();
+                    }
+                    ApplyFilters();
+                });
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"AllCasesWindow.RefreshEmployeesAsync error: {ex.Message}");
+            }
+        }
+
         public async Task ReloadAfterDatabaseRestoreAsync()
         {
             try

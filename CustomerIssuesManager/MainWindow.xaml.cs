@@ -1295,6 +1295,8 @@ namespace CustomerIssuesManager
             }
         }
 
+        public Task RefreshEmployeesAsync() => LoadEmployeesAsync();
+
         public async Task RefreshLookupsAsync()
         {
             await LoadLookupsAsync();
@@ -3080,7 +3082,14 @@ namespace CustomerIssuesManager
                 var window = _serviceProvider.GetRequiredService<ManageEmployeesWindow>();
                 window.Owner = this;
                 window.ShowDialog();
-                await LoadEmployeesAsync();
+                if (window.HasChanges && System.Windows.Application.Current is App currentApp)
+                {
+                    await currentApp.RefreshEmployeesAcrossOpenWindowsAsync();
+                }
+                else
+                {
+                    await LoadEmployeesAsync();
+                }
             }
             catch (Exception ex)
             {

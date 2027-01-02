@@ -2716,6 +2716,44 @@ public partial class CaseDetailWindow : Window
         }
     }
 
+    public async Task RefreshEmployeesAsync()
+    {
+        try
+        {
+            var previousSelectedId = (ResponsibleEmployeeComboBox?.SelectedItem as EmployeePickerOption)?.Id
+                ?? _currentCase?.ResponsibleEmployeeId;
+
+            _activeEmployees = (await _employeeService.GetActiveEmployeesAsync()).ToList();
+            _allEmployees = (await _employeeService.GetAllEmployeesAsync()).ToList();
+
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (ResponsibleEmployeeComboBox == null) return;
+                bool prevLoading = _isLoading;
+                _isLoading = true;
+                try
+                {
+                    var options = EmployeePickerOption.BuildOptions(
+                        _activeEmployees,
+                        previousSelectedId,
+                        _currentCase?.ResponsibleEmployee,
+                        _allEmployees);
+                    ResponsibleEmployeeComboBox.ItemsSource = options;
+                    ResponsibleEmployeeComboBox.SelectedItem =
+                        options.FirstOrDefault(o => o.Id == previousSelectedId) ?? options[0];
+                }
+                finally
+                {
+                    _isLoading = prevLoading;
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"CaseDetailWindow.RefreshEmployeesAsync error: {ex.Message}");
+        }
+    }
+
     public async Task RefreshLookupsAsync()
     {
         if (_lookupManagementService == null)

@@ -993,7 +993,7 @@ namespace CustomerIssuesManager
             }
         }
 
-        private void OpenEmployeeManagement_Click(object sender, RoutedEventArgs e)
+        private async void OpenEmployeeManagement_Click(object sender, RoutedEventArgs e)
         {
             if (!EnsureAdminOrShowDenied())
             {
@@ -1005,6 +1005,10 @@ namespace CustomerIssuesManager
                 var employeeManagementWindow = _serviceProvider.GetRequiredService<ManageEmployeesWindow>();
                 employeeManagementWindow.Owner = this;
                 employeeManagementWindow.ShowDialog();
+                if (employeeManagementWindow.HasChanges && System.Windows.Application.Current is App currentApp)
+                {
+                    await currentApp.RefreshEmployeesAcrossOpenWindowsAsync();
+                }
             }
             catch (Exception ex)
             {

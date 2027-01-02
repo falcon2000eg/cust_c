@@ -142,6 +142,8 @@ public partial class AuditLogWindow : Window
         await LoadAuditLogsAsync();
     }
 
+    public Task RefreshEmployeesAsync() => LoadFilterOptionsAsync();
+
     private async Task LoadFilterOptionsAsync()
     {
         try

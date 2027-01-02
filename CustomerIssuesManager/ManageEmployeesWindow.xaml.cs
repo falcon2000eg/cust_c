@@ -24,6 +24,7 @@ namespace CustomerIssuesManager
         private Employee? _editingEmployee;
         private bool _isClosingDueToDemotion;
         private bool _isActionInProgress;
+        public bool HasChanges { get; private set; }
 
         public ManageEmployeesWindow(
             IEmployeeService employeeService,
@@ -297,6 +298,7 @@ namespace CustomerIssuesManager
                     _notificationService.ShowNotification(
                         $"تم تعيين كلمة مرور مؤقتة للموظف '{selectedEmployee.Name}'. سيُطلب منه تغييرها عند الدخول القادم.",
                         NotificationType.Success);
+                    HasChanges = true;
                     await LoadEmployees();
                 }
             }
@@ -344,6 +346,7 @@ namespace CustomerIssuesManager
                 _notificationService.ShowNotification(
                     $"تم إلغاء قفل تسجيل الدخول للموظف '{selectedEmployee.Name}' بنجاح.",
                     NotificationType.Success);
+                HasChanges = true;
                 await LoadEmployees();
             }
             catch (Exception ex)
@@ -463,6 +466,7 @@ namespace CustomerIssuesManager
                     NewEmployeePasswordPanel.Visibility = Visibility.Collapsed;
                     EmployeeFormPanel.Visibility = Visibility.Collapsed;
                     AddButton.Tag = null;
+                    HasChanges = true;
                     await LoadEmployees();
                 }
             }
@@ -513,6 +517,7 @@ namespace CustomerIssuesManager
                                 return;
                             }
                             _notificationService.ShowNotification("تم إيقاف حساب الموظف بنجاح", NotificationType.Success);
+                            HasChanges = true;
                             await LoadEmployees();
                         }
                     }

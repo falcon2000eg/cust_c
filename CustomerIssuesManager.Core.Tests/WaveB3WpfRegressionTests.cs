@@ -211,4 +211,21 @@ public class WaveB3WpfRegressionTests
         var profile = ReadRepoFile("CustomerIssuesManager/SubscriberProfileWindow.xaml.cs");
         Assert.Contains("ValidationHelper.ValidatePhoneNumber(EditPhoneTextBox, isRequired: false)", profile);
     }
+
+    [Fact]
+    public void App_PropagatesCategoryLookupAndEmployeeRefreshesAcrossOpenWindows_Aud037()
+    {
+        var app = ReadRepoFile("CustomerIssuesManager/App.xaml.cs");
+        Assert.Contains("RefreshEmployeesAcrossOpenWindowsAsync()", app);
+        Assert.Contains("case AllCasesWindow allCasesWindow:", app);
+        Assert.Contains("case FlexibleReportBuilderWindow flexWindow:", app);
+        Assert.Contains("case AuditLogWindow auditLogWindow:", app);
+
+        Assert.Contains("public bool HasChanges { get; private set; }", ReadRepoFile("CustomerIssuesManager/ManageEmployeesWindow.xaml.cs"));
+        Assert.Contains("public async Task RefreshCategoriesAsync()", ReadRepoFile("CustomerIssuesManager/AllCasesWindow.xaml.cs"));
+        Assert.Contains("public async Task RefreshEmployeesAsync()", ReadRepoFile("CustomerIssuesManager/AllCasesWindow.xaml.cs"));
+        Assert.Contains("public Task RefreshLookupsAsync()", ReadRepoFile("CustomerIssuesManager/FlexibleReportBuilderWindow.xaml.cs"));
+        Assert.Contains("public async Task RefreshEmployeesAsync()", ReadRepoFile("CustomerIssuesManager/CaseDetailWindow.xaml.cs"));
+        Assert.Contains("public Task RefreshEmployeesAsync()", ReadRepoFile("CustomerIssuesManager/AuditLogWindow.xaml.cs"));
+    }
 }
