@@ -80,4 +80,21 @@ public class WaveB3WpfRegressionTests
         Assert.DoesNotContain("_listFilterViewModel.AllCaseItems", prevBody);
         Assert.Contains("GetCurrentlyDisplayedCaseItems()", prevBody);
     }
+
+    [Fact]
+    public void CaseDetailWindow_RefreshCategoriesAsync_GuardsIsLoadingAndAuditDoubleClick_Aud032()
+    {
+        var source = ReadRepoFile("CustomerIssuesManager/CaseDetailWindow.xaml.cs");
+        var refreshIdx = source.IndexOf("public async Task RefreshCategoriesAsync()", StringComparison.Ordinal);
+        Assert.True(refreshIdx >= 0);
+        var refreshBody = source.Substring(refreshIdx, Math.Min(1600, source.Length - refreshIdx));
+        Assert.Contains("bool prevLoading = _isLoading;", refreshBody);
+        Assert.Contains("_isLoading = true;", refreshBody);
+        Assert.Contains("_isLoading = prevLoading;", refreshBody);
+
+        var dblClickIdx = source.IndexOf("private void AuditLogDataGrid_MouseDoubleClick(", StringComparison.Ordinal);
+        Assert.True(dblClickIdx >= 0);
+        var dblClickBody = source.Substring(dblClickIdx, Math.Min(350, source.Length - dblClickIdx));
+        Assert.Contains("FindParent<DataGridRow>", dblClickBody);
+    }
 }

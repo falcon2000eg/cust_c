@@ -2651,14 +2651,23 @@ public partial class CaseDetailWindow : Window
 
             await Dispatcher.InvokeAsync(() =>
             {
-                var options = _currentCase != null
-                    ? CategoryPickerOption.BuildOptions(_activeCategories, previousSelectedId, _currentCase.Category, _allCategories)
-                    : CategoryPickerOption.BuildOptions(_activeCategories);
-
-                CategoryComboBox.ItemsSource = options;
-                if (previousSelectedId.HasValue && options.Any(o => o.Id == previousSelectedId.Value))
+                bool prevLoading = _isLoading;
+                _isLoading = true;
+                try
                 {
-                    CategoryComboBox.SelectedValue = previousSelectedId.Value;
+                    var options = _currentCase != null
+                        ? CategoryPickerOption.BuildOptions(_activeCategories, previousSelectedId, _currentCase.Category, _allCategories)
+                        : CategoryPickerOption.BuildOptions(_activeCategories);
+
+                    CategoryComboBox.ItemsSource = options;
+                    if (previousSelectedId.HasValue && options.Any(o => o.Id == previousSelectedId.Value))
+                    {
+                        CategoryComboBox.SelectedValue = previousSelectedId.Value;
+                    }
+                }
+                finally
+                {
+                    _isLoading = prevLoading;
                 }
             });
         }
@@ -2904,6 +2913,11 @@ public partial class CaseDetailWindow : Window
 
     private void AuditLogDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
+        if (FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+        {
+            return;
+        }
+
         if (AuditLogDataGrid.SelectedItem is AuditLog)
         {
             OpenSelectedAuditLogDetails();
