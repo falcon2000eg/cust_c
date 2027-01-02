@@ -11,7 +11,7 @@
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="13"
+        FontSize="{StaticResource FontSizeBody}"
         Background="{StaticResource SurfaceMainBrush}"
         ResizeMode="CanResizeWithGrip">
 
@@ -47,7 +47,7 @@
                                Padding="0,0,8,0"/>
                         <TextBlock x:Name="NextYearlyNumberTextBlock"
                                    Text="جاري التحميل..."
-                                   FontSize="14"
+                                   FontSize="{StaticResource FontSizeCardTitle}"
                                    FontWeight="Bold"
                                    Foreground="{StaticResource SuccessBrush}"
                                    FlowDirection="LeftToRight"
@@ -222,13 +222,13 @@
                             </StackPanel>
 
                             <StackPanel Grid.Column="1" VerticalAlignment="Bottom">
-                                <TextBlock Text="اختيار سريع:" Style="{StaticResource MutedTextStyle}" FontSize="11.5" Margin="0,0,0,3"/>
+                                <TextBlock Text="اختيار سريع:" Style="{StaticResource MutedTextStyle}" FontSize="{StaticResource FontSizeMicro}" Margin="0,0,0,3"/>
                                 <WrapPanel Orientation="Horizontal">
-                                    <Button x:Name="Preset3DaysButton" Content="+3 أيام" Style="{StaticResource SecondaryButtonStyle}" Padding="7,4" FontSize="11.5" Margin="0,0,4,0" ToolTipService.ShowOnDisabled="True" Click="ExpectedReplyPreset_Click" Tag="3"/>
-                                    <Button x:Name="Preset7DaysButton" Content="+7 أيام" Style="{StaticResource SecondaryButtonStyle}" Padding="7,4" FontSize="11.5" Margin="0,0,4,0" ToolTipService.ShowOnDisabled="True" Click="ExpectedReplyPreset_Click" Tag="7"/>
-                                    <Button x:Name="Preset14DaysButton" Content="+14 يوم" Style="{StaticResource SecondaryButtonStyle}" Padding="7,4" FontSize="11.5" Margin="0,0,4,0" ToolTipService.ShowOnDisabled="True" Click="ExpectedReplyPreset_Click" Tag="14"/>
-                                    <Button x:Name="Preset30DaysButton" Content="+30 يوم" Style="{StaticResource SecondaryButtonStyle}" Padding="7,4" FontSize="11.5" Margin="0,0,4,0" ToolTipService.ShowOnDisabled="True" Click="ExpectedReplyPreset_Click" Tag="30"/>
-                                    <Button x:Name="ClearExpectedReplyButton" Content="مسح" Style="{StaticResource SecondaryButtonStyle}" Padding="7,4" FontSize="11.5" ToolTipService.ShowOnDisabled="True" Click="ClearExpectedReplyButton_Click"/>
+                                    <Button x:Name="Preset3DaysButton" Content="+3 أيام" Style="{StaticResource SecondaryButtonStyle}" Padding="7,4" FontSize="{StaticResource FontSizeMicro}" Margin="0,0,4,0" ToolTipService.ShowOnDisabled="True" Click="ExpectedReplyPreset_Click" Tag="3"/>
+                                    <Button x:Name="Preset7DaysButton" Content="+7 أيام" Style="{StaticResource SecondaryButtonStyle}" Padding="7,4" FontSize="{StaticResource FontSizeMicro}" Margin="0,0,4,0" ToolTipService.ShowOnDisabled="True" Click="ExpectedReplyPreset_Click" Tag="7"/>
+                                    <Button x:Name="Preset14DaysButton" Content="+14 يوم" Style="{StaticResource SecondaryButtonStyle}" Padding="7,4" FontSize="{StaticResource FontSizeMicro}" Margin="0,0,4,0" ToolTipService.ShowOnDisabled="True" Click="ExpectedReplyPreset_Click" Tag="14"/>
+                                    <Button x:Name="Preset30DaysButton" Content="+30 يوم" Style="{StaticResource SecondaryButtonStyle}" Padding="7,4" FontSize="{StaticResource FontSizeMicro}" Margin="0,0,4,0" ToolTipService.ShowOnDisabled="True" Click="ExpectedReplyPreset_Click" Tag="30"/>
+                                    <Button x:Name="ClearExpectedReplyButton" Content="مسح" Style="{StaticResource SecondaryButtonStyle}" Padding="7,4" FontSize="{StaticResource FontSizeMicro}" ToolTipService.ShowOnDisabled="True" Click="ClearExpectedReplyButton_Click"/>
                                 </WrapPanel>
                             </StackPanel>
                         </Grid>
@@ -287,12 +287,16 @@
                 Padding="16,10">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                 <Button x:Name="SaveButton"
-                        Content="💾 حفظ"
                         MinWidth="115"
                         Margin="0,0,10,0"
                         Style="{StaticResource SuccessButtonStyle}"
                         ToolTip="حفظ بيانات المراسلة"
-                        Click="SaveButton_Click"/>
+                        Click="SaveButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconSaveGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="حفظ" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="CancelButton"
                         Content="إلغاء"
                         MinWidth="115"

@@ -31,8 +31,28 @@ public partial class ChangePasswordDialog : Window
         int employeeId,
         string employeeName,
         ChangePasswordMode mode)
+        : this(authService, passwordHasher, employeeId, employeeName, mode, testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal ChangePasswordDialog(
+        IAuthService authService,
+        IPasswordHasher passwordHasher,
+        int employeeId,
+        string employeeName,
+        ChangePasswordMode mode,
+        ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
+
         _authService = authService ?? throw new ArgumentNullException(nameof(authService));
         _passwordHasher = passwordHasher ?? throw new ArgumentNullException(nameof(passwordHasher));
         _employeeId = employeeId;
@@ -65,35 +85,47 @@ public partial class ChangePasswordDialog : Window
         {
             case ChangePasswordMode.FirstTimeSetup:
                 Title = "تعيين كلمة المرور لأول مرة";
-                HeaderTitleTextBlock.Text = "🔑 تعيين كلمة المرور لأول مرة";
+                HeaderTitleTextBlock.Text = "تعيين كلمة المرور لأول مرة";
+                if (TryFindResource("IconKeyGeometry") is System.Windows.Media.Geometry firstTimeIcon)
+                {
+                    HeaderIconPath.Data = firstTimeIcon;
+                }
                 HeaderSubtitleTextBlock.Text = $"الحساب: {_employeeName}";
                 CurrentPasswordPanel.Visibility = Visibility.Collapsed;
                 InfoBannerBorder.Visibility = Visibility.Visible;
                 InfoBannerTextBlock.Text =
-                    "ده أول تسجيل دخول للحساب ده. يرجى اختيار كلمة مرور جديدة وتأكيدها للمتابعة.";
-                SaveButton.Content = "✅ حفظ كلمة المرور والدخول";
+                    "هذا هو تسجيل الدخول الأول لهذا الحساب. يرجى اختيار كلمة مرور جديدة وتأكيدها للمتابعة.";
+                SaveButtonTextBlock.Text = "حفظ كلمة المرور والدخول";
                 break;
 
             case ChangePasswordMode.ForcedChange:
                 Title = "تغيير كلمة المرور المؤقتة";
-                HeaderTitleTextBlock.Text = "🔒 تغيير كلمة المرور الإجباري";
+                HeaderTitleTextBlock.Text = "تغيير كلمة المرور الإجباري";
+                if (TryFindResource("IconLockGeometry") is System.Windows.Media.Geometry lockIcon)
+                {
+                    HeaderIconPath.Data = lockIcon;
+                }
                 HeaderSubtitleTextBlock.Text = $"الحساب: {_employeeName}";
                 CurrentPasswordPanel.Visibility = Visibility.Visible;
                 CurrentPasswordLabel.Content = "كلمة المرور المؤقتة الحالية: *";
                 InfoBannerBorder.Visibility = Visibility.Visible;
                 InfoBannerTextBlock.Text =
                     "تم إعادة تعيين كلمة المرور لحسابك بواسطة مدير النظام. يرجى إدخال كلمة المرور المؤقتة ثم اختيار كلمة مرور جديدة للمتابعة.";
-                SaveButton.Content = "✅ تغيير كلمة المرور والدخول";
+                SaveButtonTextBlock.Text = "تغيير كلمة المرور والدخول";
                 break;
 
             default:
                 Title = "تغيير كلمة المرور";
-                HeaderTitleTextBlock.Text = "🔑 تغيير كلمة المرور";
+                HeaderTitleTextBlock.Text = "تغيير كلمة المرور";
+                if (TryFindResource("IconKeyGeometry") is System.Windows.Media.Geometry keyIcon)
+                {
+                    HeaderIconPath.Data = keyIcon;
+                }
                 HeaderSubtitleTextBlock.Text = $"الحساب: {_employeeName}";
                 CurrentPasswordPanel.Visibility = Visibility.Visible;
                 CurrentPasswordLabel.Content = "كلمة المرور الحالية: *";
                 InfoBannerBorder.Visibility = Visibility.Collapsed;
-                SaveButton.Content = "💾 حفظ كلمة المرور";
+                SaveButtonTextBlock.Text = "حفظ كلمة المرور";
                 break;
         }
     }

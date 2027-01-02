@@ -81,6 +81,9 @@ public class CorrespondenceService : ICorrespondenceService
         correspondence.Receiver = CaseAuditSerializer.NormalizeOptionalText(correspondence.Receiver);
         correspondence.Subject = CaseAuditSerializer.NormalizeOptionalText(correspondence.Subject);
         correspondence.MessageContent = correspondence.MessageContent?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(correspondence.MessageContent))
+            throw new ArgumentException("محتوى المراسلة مطلوب ولا يمكن أن يكون فارغاً.", nameof(correspondence));
+
         correspondence.DateReceived = CaseAuditSerializer.NormalizeOptionalDate(correspondence.DateReceived);
         correspondence.ResponseContent = CaseAuditSerializer.NormalizeOptionalText(correspondence.ResponseContent);
         correspondence.ResponseDate = CaseAuditSerializer.NormalizeOptionalDate(correspondence.ResponseDate);
@@ -89,6 +92,20 @@ public class CorrespondenceService : ICorrespondenceService
             : null;
 
         var todayLocal = _timeProvider.GetLocalNow().Date;
+        if (correspondence.SentDate != default && correspondence.SentDate.Year > CaseAuditSerializer.MinEffectiveYear)
+        {
+            var sentCheck = CaseDateValidator.ValidateNotFutureDate(correspondence.SentDate, "تاريخ الإرسال", today: todayLocal);
+            if (!sentCheck.IsValid)
+                throw new ArgumentException(sentCheck.ErrorMessage, nameof(correspondence));
+        }
+
+        var receivedCheck = CaseDateValidator.ValidateNotFutureDate(correspondence.DateReceived, "تاريخ الاستلام", today: todayLocal);
+        if (!receivedCheck.IsValid)
+            throw new ArgumentException(receivedCheck.ErrorMessage, nameof(correspondence));
+
+        var responseCheck = CaseDateValidator.ValidateNotFutureDate(correspondence.ResponseDate, "تاريخ الرد", today: todayLocal);
+        if (!responseCheck.IsValid)
+            throw new ArgumentException(responseCheck.ErrorMessage, nameof(correspondence));
         var effectiveSentDateForValidation =
             correspondence.SentDate != default && correspondence.SentDate.Year > CaseAuditSerializer.MinEffectiveYear
                 ? correspondence.SentDate.Date
@@ -303,11 +320,11 @@ public class CorrespondenceService : ICorrespondenceService
             .Include(c => c.CreatedBy)
             .FirstOrDefaultAsync(c => c.Id == correspondenceToUpdate.Id);
         if (original == null)
-            throw new ArgumentException($"Correspondence with ID {correspondenceToUpdate.Id} not found", nameof(correspondenceToUpdate));
+            throw new ArgumentException($"لم يتم العثور على المراسلة رقم {correspondenceToUpdate.Id}.", nameof(correspondenceToUpdate));
 
         var modifier = await context.Employees.FindAsync(modifierId);
         if (modifier == null)
-            throw new ArgumentException($"Employee with ID {modifierId} not found", nameof(modifierId));
+            throw new ArgumentException($"لم يتم العثور على الموظف رقم {modifierId}.", nameof(modifierId));
 
         int targetAuthorId = original.CreatedById;
         string? targetAuthorName = original.CreatedBy?.Name;
@@ -336,6 +353,23 @@ public class CorrespondenceService : ICorrespondenceService
         var newDateReceived = CaseAuditSerializer.NormalizeOptionalDate(correspondenceToUpdate.DateReceived);
         var newResponseContent = CaseAuditSerializer.NormalizeOptionalText(correspondenceToUpdate.ResponseContent);
         var newResponseDate = CaseAuditSerializer.NormalizeOptionalDate(correspondenceToUpdate.ResponseDate);
+        var todayLocal = _timeProvider.GetLocalNow().Date;
+
+        var receivedDateCheck = CaseDateValidator.ValidateNotFutureDate(
+            newDateReceived,
+            "تاريخ الاستلام",
+            originalStoredValue: original.DateReceived,
+            today: todayLocal);
+        if (!receivedDateCheck.IsValid)
+            throw new ArgumentException(receivedDateCheck.ErrorMessage, nameof(correspondenceToUpdate));
+
+        var responseDateCheck = CaseDateValidator.ValidateNotFutureDate(
+            newResponseDate,
+            "تاريخ الرد",
+            originalStoredValue: original.ResponseDate,
+            today: todayLocal);
+        if (!responseDateCheck.IsValid)
+            throw new ArgumentException(responseDateCheck.ErrorMessage, nameof(correspondenceToUpdate));
         var newRequiresReply = correspondenceToUpdate.RequiresReply;
         var newExpectedReplyDate = newRequiresReply
             ? CaseAuditSerializer.NormalizeOptionalDate(correspondenceToUpdate.ExpectedReplyDate)

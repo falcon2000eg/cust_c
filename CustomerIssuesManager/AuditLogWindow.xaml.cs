@@ -56,8 +56,26 @@ public partial class AuditLogWindow : Window
         ICaseService caseService,
         IEmployeeService employeeService,
         ICurrentUserSession currentUserSession)
+        : this(caseService, employeeService, currentUserSession, testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal AuditLogWindow(
+        ICaseService caseService,
+        IEmployeeService employeeService,
+        ICurrentUserSession currentUserSession,
+        ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
+
         _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
         _employeeService = employeeService ?? throw new ArgumentNullException(nameof(employeeService));
         _currentUserSession = currentUserSession ?? throw new ArgumentNullException(nameof(currentUserSession));
@@ -141,6 +159,8 @@ public partial class AuditLogWindow : Window
         await LoadFilterOptionsAsync();
         await LoadAuditLogsAsync();
     }
+
+    public Task RefreshEmployeesAsync() => LoadFilterOptionsAsync();
 
     private async Task LoadFilterOptionsAsync()
     {
@@ -274,27 +294,10 @@ public partial class AuditLogWindow : Window
         dialog.ShowDialog();
     }
 
-    private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject
-    {
-        var current = child;
-        while (current != null)
-        {
-            if (current is T target)
-            {
-                return target;
-            }
-
-            current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
-                ? VisualTreeHelper.GetParent(current)
-                : LogicalTreeHelper.GetParent(current);
-        }
-
-        return null;
-    }
 
     private void AuditLogsDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+        if (WpfVisualTreeHelper.FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
         {
             return;
         }
@@ -397,17 +400,14 @@ public partial class AuditLogWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
         }
-        catch (IOException)
+        catch (IOException ioEx)
         {
-            WpfMessageBox.Show(
-                "تعذر حفظ ملف التصدير لأن الملف مفتوح حالياً في برنامج آخر (مثل Excel). يرجى إغلاقه والمحاولة مرة أخرى.",
-                "تعذر حفظ الملف",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            var err = CustomerIssuesManager.Services.ExportIoErrorFormatter.Describe(ioEx, "ملف التصدير", "Excel");
+            WpfMessageBox.Show(err.Message, err.Title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
         catch (Exception ex)
         {
-            WpfMessageBox.Show($"حصل خطأ أثناء تصدير سجل التدقيق:\n{ex.Message}", "خطأ في التصدير", MessageBoxButton.OK, MessageBoxImage.Error);
+            WpfMessageBox.Show($"حدث خطأ أثناء تصدير سجل التدقيق:\n{ex.Message}", "خطأ في التصدير", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

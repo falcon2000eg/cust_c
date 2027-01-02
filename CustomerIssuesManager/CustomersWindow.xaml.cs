@@ -37,8 +37,29 @@ public partial class CustomersWindow : Window
         ICurrentUserSession? currentUserSession = null,
         ISettingsService? settingsService = null,
         ICaseTechnicalDetailsService? technicalDetailsService = null)
+        : this(caseService, employeeService, fileManagerService, currentUserSession, settingsService, technicalDetailsService, testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal CustomersWindow(
+        ICaseService caseService,
+        IEmployeeService employeeService,
+        IFileManagerService fileManagerService,
+        ICurrentUserSession? currentUserSession,
+        ISettingsService? settingsService,
+        ICaseTechnicalDetailsService? technicalDetailsService,
+        ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
+
         _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
         _employeeService = employeeService ?? throw new ArgumentNullException(nameof(employeeService));
         _fileManagerService = fileManagerService ?? throw new ArgumentNullException(nameof(fileManagerService));
@@ -213,8 +234,8 @@ public partial class CustomersWindow : Window
     {
         _editingCustomerId = null;
         _editingOriginalSubscriberNumber = null;
-        FormHeaderTextBlock.Text = "➕ إضافة مشترك جديد";
-        SaveCustomerButton.Content = "💾 حفظ المشترك";
+        FormHeaderTextBlock.Text = "إضافة مشترك جديد";
+        SaveCustomerButtonTextBlock.Text = "حفظ المشترك";
         CustomerNameTextBox.Text = string.Empty;
         ValidationHelper.ClearValidationError(CustomerNameTextBox);
         SubscriberNumberInputHelper.SetTextWithoutMasking(SubscriberNumberTextBox, string.Empty);
@@ -231,8 +252,8 @@ public partial class CustomersWindow : Window
     {
         _editingCustomerId = item.Id;
         _editingOriginalSubscriberNumber = item.SubscriberNumber;
-        FormHeaderTextBlock.Text = "✏ تعديل بيانات المشترك";
-        SaveCustomerButton.Content = "💾 حفظ التعديلات";
+        FormHeaderTextBlock.Text = "تعديل بيانات المشترك";
+        SaveCustomerButtonTextBlock.Text = "حفظ التعديلات";
         CustomerNameTextBox.Text = item.CustomerName;
         ValidationHelper.ClearValidationError(CustomerNameTextBox);
         SubscriberNumberInputHelper.SetTextWithoutMasking(SubscriberNumberTextBox, item.SubscriberNumber);
@@ -255,7 +276,7 @@ public partial class CustomersWindow : Window
 
     private async void CustomersDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+        if (WpfVisualTreeHelper.FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
         {
             return;
         }
@@ -506,21 +527,4 @@ public partial class CustomersWindow : Window
         Close();
     }
 
-    private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject
-    {
-        var current = child;
-        while (current != null)
-        {
-            if (current is T target)
-            {
-                return target;
-            }
-
-            current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
-                ? VisualTreeHelper.GetParent(current)
-                : LogicalTreeHelper.GetParent(current);
-        }
-
-        return null;
-    }
 }

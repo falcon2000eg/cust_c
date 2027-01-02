@@ -325,9 +325,9 @@ public class Sprint28ABackupSafetyAndLockoutTests : IDisposable
         Assert.True(backupService.HasDatabaseChangedSinceLastBackup());
 
         // Exit backup MUST run, verify integrity, commit, and reset change state
-        var progressMessages = new List<string>();
+        var progressMessages = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var createdExit = await backupService.CreateExitBackupIfChangedAsync(
-            new Progress<string>(msg => progressMessages.Add(msg)));
+            new SynchronousProgress<string>(msg => progressMessages.Enqueue(msg)));
 
         Assert.True(createdExit.Created);
         Assert.NotNull(createdExit.BackupFilePath);
@@ -949,6 +949,11 @@ public class Sprint28ABackupSafetyAndLockoutTests : IDisposable
 
         SqliteConnection.ClearAllPools();
         return counts;
+    }
+
+    private sealed class SynchronousProgress<T>(Action<T> onReport) : IProgress<T>
+    {
+        public void Report(T value) => onReport(value);
     }
 
     #endregion

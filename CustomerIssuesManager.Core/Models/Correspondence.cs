@@ -59,12 +59,14 @@ public class Correspondence
     public bool IsReplyRecorded => ResponseDate.HasValue || !string.IsNullOrWhiteSpace(ResponseContent);
 
     [NotMapped]
-    public bool IsExpectedReplyOverdue =>
+    public bool IsExpectedReplyOverdue => IsExpectedReplyOverdueOn(DateTime.Today);
+
+    public bool IsExpectedReplyOverdueOn(DateTime referenceDate) =>
         RequiresReply &&
         !IsReplyRecorded &&
         ExpectedReplyDate.HasValue &&
         ExpectedReplyDate.Value.Year > 1900 &&
-        ExpectedReplyDate.Value.Date < DateTime.Today;
+        ExpectedReplyDate.Value.Date < referenceDate.Date;
 
     [Required]
     public int CreatedById { get; set; }

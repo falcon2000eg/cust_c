@@ -29,8 +29,26 @@ public partial class LoginWindow : Window
         IServiceProvider serviceProvider,
         IAuthService authService,
         IPasswordHasher passwordHasher)
+        : this(serviceProvider, authService, passwordHasher, appResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal LoginWindow(
+        IServiceProvider serviceProvider,
+        IAuthService authService,
+        IPasswordHasher passwordHasher,
+        ResourceDictionary? appResources)
+    {
+        if (appResources != null)
+        {
+            Resources.MergedDictionaries.Add(appResources);
+        }
+
+        using (StaTestResourceContext.Push(appResources))
+        {
+            InitializeComponent();
+        }
+
         _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
         _authService = authService ?? throw new ArgumentNullException(nameof(authService));
         _passwordHasher = passwordHasher ?? throw new ArgumentNullException(nameof(passwordHasher));
@@ -208,7 +226,7 @@ public partial class LoginWindow : Window
 
         if (selectedEmployee.RequiresInitialPasswordSetup)
         {
-            ShowError("الحساب ده لسه مالوش كلمة مرور. اطلب من مدير النظام تعيين كلمة مرور مؤقتة من شاشة «إدارة الموظفين».");
+            ShowError("لا توجد كلمة مرور مُعينة لهذا الحساب حالياً. يرجى طلب تعيين كلمة مرور مؤقتة من مدير النظام عبر شاشة «إدارة الموظفين».");
             return;
         }
 
@@ -236,7 +254,7 @@ public partial class LoginWindow : Window
 
                 case AuthStatus.RequiresInitialPasswordSetup:
                     PasswordBox.Clear();
-                    ShowError(result.ErrorMessage ?? "الحساب ده لسه مالوش كلمة مرور. اطلب من مدير النظام تعيين كلمة مرور مؤقتة من شاشة «إدارة الموظفين».");
+                    ShowError(result.ErrorMessage ?? "لا توجد كلمة مرور مُعينة لهذا الحساب حالياً. يرجى طلب تعيين كلمة مرور مؤقتة من مدير النظام عبر شاشة «إدارة الموظفين».");
                     await LoadActiveEmployeesAsync(selectedEmployee.Id);
                     break;
 
@@ -321,7 +339,7 @@ public partial class LoginWindow : Window
 
     private void ExitButton_Click(object sender, RoutedEventArgs e)
     {
-        WpfApplication.Current.Shutdown();
+        WpfApplication.Current?.Shutdown();
     }
 
     protected override void OnClosed(EventArgs e)
@@ -330,7 +348,7 @@ public partial class LoginWindow : Window
 
         if (!_loginSucceeded)
         {
-            WpfApplication.Current.Shutdown();
+            WpfApplication.Current?.Shutdown();
         }
     }
 }

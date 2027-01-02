@@ -40,8 +40,27 @@ public partial class PendingCorrespondencesWindow : Window
         ICorrespondenceService correspondenceService,
         IEmployeeService employeeService,
         IServiceProvider serviceProvider)
+        : this(caseService, correspondenceService, employeeService, serviceProvider, testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal PendingCorrespondencesWindow(
+        ICaseService caseService,
+        ICorrespondenceService correspondenceService,
+        IEmployeeService employeeService,
+        IServiceProvider serviceProvider,
+        ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
+
         _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
         _correspondenceService = correspondenceService ?? throw new ArgumentNullException(nameof(correspondenceService));
         _employeeService = employeeService ?? throw new ArgumentNullException(nameof(employeeService));
@@ -191,13 +210,27 @@ public partial class PendingCorrespondencesWindow : Window
 
         if (_allPendingItems.Count == 0)
         {
-            EmptyStateIconTextBlock.Text = "✅";
+            if (TryFindResource("IconToggleActivateGeometry") is System.Windows.Media.Geometry okGeom)
+            {
+                EmptyStateIconPath.Data = okGeom;
+            }
+            if (TryFindResource("SuccessBrush") is System.Windows.Media.Brush okBrush)
+            {
+                EmptyStateIconPath.Fill = okBrush;
+            }
             EmptyStateTitleTextBlock.Text = "لا توجد مراسلات بانتظار الرد حالياً";
             EmptyStateHintTextBlock.Text = "جميع المراسلات المسجلة تم الرد عليها.";
         }
         else
         {
-            EmptyStateIconTextBlock.Text = "🔍";
+            if (TryFindResource("IconSearchGeometry") is System.Windows.Media.Geometry searchGeom)
+            {
+                EmptyStateIconPath.Data = searchGeom;
+            }
+            if (TryFindResource("TextMutedBrush") is System.Windows.Media.Brush mutedBrush)
+            {
+                EmptyStateIconPath.Fill = mutedBrush;
+            }
             EmptyStateTitleTextBlock.Text = "لا توجد مراسلات مطابقة لبحثك";
             EmptyStateHintTextBlock.Text = "جرّب تعديل كلمات البحث أو مسح الفلتر.";
         }
@@ -278,7 +311,7 @@ public partial class PendingCorrespondencesWindow : Window
 
     private void PendingDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+        if (WpfVisualTreeHelper.FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
         {
             return;
         }
@@ -348,7 +381,7 @@ public partial class PendingCorrespondencesWindow : Window
             if (targetCorrespondence == null)
             {
                 WpfMessageBox.Show(
-                    "المراسلة دي مش موجودة حالياً في قاعدة البيانات، ممكن تكون اتحذفت.",
+                    "هذه المراسلة غير موجودة حالياً في قاعدة البيانات، وقد تكون قد حُذفت.",
                     "المراسلة غير موجودة",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
@@ -411,21 +444,4 @@ public partial class PendingCorrespondencesWindow : Window
         Close();
     }
 
-    private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject
-    {
-        var current = child;
-        while (current != null)
-        {
-            if (current is T target)
-            {
-                return target;
-            }
-
-            current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
-                ? VisualTreeHelper.GetParent(current)
-                : LogicalTreeHelper.GetParent(current);
-        }
-
-        return null;
-    }
 }

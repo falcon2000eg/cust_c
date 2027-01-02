@@ -211,7 +211,16 @@ namespace CustomerIssuesManager
                 UpdateCaseActionControlsState();
             };
             CorrespondencesPanel.CorrespondenceDoubleClicked += async (_, _) =>
-                await EditSelectedCorrespondenceAsync(showSelectionWarning: false);
+            {
+                try
+                {
+                    await EditSelectedCorrespondenceAsync(showSelectionWarning: false);
+                }
+                catch (Exception ex)
+                {
+                    _notificationService?.ShowError("خطأ في فتح المراسلة", ex.Message);
+                }
+            };
 
             AuditLogPanel.ViewDetailsRequested += (_, _) => OpenSelectedCaseAuditDetails();
             AuditLogPanel.AuditLogSelectionChanged += (_, _) =>
@@ -235,9 +244,16 @@ namespace CustomerIssuesManager
             CaseActionsPanel.Initialize(caseActionService, employeeService, _currentUserSession, timeProvider);
             CaseActionsPanel.ActionsChanged += async (_, _) =>
             {
-                if (_editorViewModel.SelectedCase is { Id: > 0 } currentCase && !_isRestoringDatabase)
+                try
                 {
-                    await LoadCaseRelatedCollectionsAsync(currentCase.Id);
+                    if (_editorViewModel.SelectedCase is { Id: > 0 } currentCase && !_isRestoringDatabase)
+                    {
+                        await LoadCaseRelatedCollectionsAsync(currentCase.Id);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _notificationService?.ShowError("خطأ في تحديث إجراءات الشكوى", ex.Message);
                 }
             };
 
@@ -251,9 +267,16 @@ namespace CustomerIssuesManager
                 timeProvider);
             TechnicalDetailsPanel.TechnicalDetailsChanged += async (_, _) =>
             {
-                if (_editorViewModel.SelectedCase is { Id: > 0 } currentCase && !_isRestoringDatabase)
+                try
                 {
-                    await LoadCaseRelatedCollectionsAsync(currentCase.Id);
+                    if (_editorViewModel.SelectedCase is { Id: > 0 } currentCase && !_isRestoringDatabase)
+                    {
+                        await LoadCaseRelatedCollectionsAsync(currentCase.Id);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _notificationService?.ShowError("خطأ في تحديث البيانات الفنية", ex.Message);
                 }
             };
         }
@@ -467,7 +490,8 @@ namespace CustomerIssuesManager
         private bool HasAnyUnsavedChanges()
         {
             return (_editorViewModel.SelectedCase != null && _editorViewModel.HasUnsavedChanges) ||
-                   (TechnicalDetailsPanel?.HasUnsavedChanges == true);
+                   (TechnicalDetailsPanel?.HasUnsavedChanges == true) ||
+                   (CaseActionsPanel?.HasUnsavedChanges == true);
         }
 
         private async Task<bool> SaveAllPendingChangesAsync(bool refreshAfterSave)
@@ -492,6 +516,12 @@ namespace CustomerIssuesManager
                     }
                     return false;
                 }
+            }
+
+            if (CaseActionsPanel?.HasUnsavedChanges == true)
+            {
+                _notificationService?.ShowWarning("توجد ملاحظات إجراء غير محفوظة", "يرجى حفظ أو إلغاء نموذج الإجراء داخل السجل الزمني أولاً.");
+                return false;
             }
 
             return true;
@@ -525,6 +555,7 @@ namespace CustomerIssuesManager
             {
                 _editorViewModel.HasUnsavedChanges = false;
                 TechnicalDetailsPanel?.DiscardUnsavedChanges();
+                CaseActionsPanel?.DiscardUnsavedChanges();
                 return true;
             }
 
@@ -638,8 +669,7 @@ namespace CustomerIssuesManager
                 AuditLogMenuItem,
                 RecycleBinMenuItem,
                 ImportExcelMenuItem,
-                BackupMenuItem,
-                SettingsMenuItem
+                BackupMenuItem
             })
             {
                 if (menuItem != null)
@@ -683,6 +713,7 @@ namespace CustomerIssuesManager
             {
                 _editorViewModel.HasUnsavedChanges = false;
                 TechnicalDetailsPanel?.DiscardUnsavedChanges();
+                CaseActionsPanel?.DiscardUnsavedChanges();
                 return true;
             }
 
@@ -777,7 +808,7 @@ namespace CustomerIssuesManager
                     break;
 
                 case Key.S when Keyboard.Modifiers == ModifierKeys.Control:
-                    _ = SaveChangesAsync();
+                    _ = SaveFromButtonOrShortcutAsync();
                     e.Handled = true;
                     break;
 
@@ -832,10 +863,10 @@ namespace CustomerIssuesManager
                 || focused is PasswordBox
                 || focused is System.Windows.Controls.ComboBox
                 || focused is DatePicker
-                || FindParent<System.Windows.Controls.Primitives.TextBoxBase>(focused) != null
-                || FindParent<PasswordBox>(focused) != null
-                || FindParent<System.Windows.Controls.ComboBox>(focused) != null
-                || FindParent<DatePicker>(focused) != null;
+                || WpfVisualTreeHelper.FindParent<System.Windows.Controls.Primitives.TextBoxBase>(focused) != null
+                || WpfVisualTreeHelper.FindParent<PasswordBox>(focused) != null
+                || WpfVisualTreeHelper.FindParent<System.Windows.Controls.ComboBox>(focused) != null
+                || WpfVisualTreeHelper.FindParent<DatePicker>(focused) != null;
         }
 
         private void MarkUnsavedChanges()
@@ -846,14 +877,49 @@ namespace CustomerIssuesManager
             }
         }
 
+        private async Task SaveFromButtonOrShortcutAsync()
+        {
+            try
+            {
+                if (_editorViewModel.SelectedCase != null &&
+                    !_editorViewModel.HasUnsavedChanges &&
+                    TechnicalDetailsPanel?.HasUnsavedChanges == true)
+                {
+                    await SaveAllPendingChangesAsync(refreshAfterSave: true);
+                    return;
+                }
+
+                bool savedMain = await SaveChangesAsync(refreshAfterSave: true);
+                if (savedMain && TechnicalDetailsPanel?.HasUnsavedChanges == true)
+                {
+                    bool savedTech = await TechnicalDetailsPanel.TrySavePendingChangesAsync();
+                    if (!savedTech && CaseDetailsTabControl != null && TechnicalDetailsTabItem != null)
+                    {
+                        CaseDetailsTabControl.SelectedItem = TechnicalDetailsTabItem;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _notificationService?.ShowError("خطأ في حفظ التغييرات", ex.Message);
+            }
+        }
+
         private async Task NavigateToPreviousCaseAsync()
         {
             try
             {
-                int idx = _editorViewModel.SelectedCaseIndex;
-                if (idx > 0 && idx - 1 < _listFilterViewModel.AllCaseItems.Count)
+                var displayed = GetCurrentlyDisplayedCaseItems();
+                if (displayed.Count == 0)
                 {
-                    await SwitchToCaseAsync(_listFilterViewModel.AllCaseItems[idx - 1].Id);
+                    return;
+                }
+
+                int currentId = _editorViewModel.SelectedCase?.Id ?? -1;
+                int idx = displayed.FindIndex(c => c.Id == currentId);
+                if (idx > 0)
+                {
+                    await SwitchToCaseAsync(displayed[idx - 1].Id);
                 }
             }
             catch (Exception ex)
@@ -866,10 +932,17 @@ namespace CustomerIssuesManager
         {
             try
             {
-                int idx = _editorViewModel.SelectedCaseIndex;
-                if (idx >= 0 && idx < _listFilterViewModel.AllCaseItems.Count - 1)
+                var displayed = GetCurrentlyDisplayedCaseItems();
+                if (displayed.Count == 0)
                 {
-                    await SwitchToCaseAsync(_listFilterViewModel.AllCaseItems[idx + 1].Id);
+                    return;
+                }
+
+                int currentId = _editorViewModel.SelectedCase?.Id ?? -1;
+                int idx = displayed.FindIndex(c => c.Id == currentId);
+                if (idx >= 0 && idx < displayed.Count - 1)
+                {
+                    await SwitchToCaseAsync(displayed[idx + 1].Id);
                 }
             }
             catch (Exception ex)
@@ -1019,6 +1092,7 @@ namespace CustomerIssuesManager
             {
                 _quickSearchDebounceTimer.Stop();
                 TechnicalDetailsPanel?.DiscardUnsavedChanges();
+                CaseActionsPanel?.DiscardUnsavedChanges();
                 _editorViewModel.ClearSelection();
                 _listFilterViewModel.ResetForDatabaseRestore();
 
@@ -1219,6 +1293,8 @@ namespace CustomerIssuesManager
                 System.Diagnostics.Debug.WriteLine($"MainWindow.LoadLookupsAsync error: {ex.Message}");
             }
         }
+
+        public Task RefreshEmployeesAsync() => LoadEmployeesAsync();
 
         public async Task RefreshLookupsAsync()
         {
@@ -1528,354 +1604,6 @@ namespace CustomerIssuesManager
             MarkUnsavedChanges();
         }
 
-        private async Task LoadYearsAsync()
-        {
-            try
-            {
-                var years = await _listFilterViewModel.LoadYearsAsync();
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    _isUpdatingFilters = true;
-                    try
-                    {
-                        YearComboBox.Items.Clear();
-                        YearComboBox.Items.Add(CaseFilterHelper.AllSentinel);
-                        foreach (var year in years)
-                        {
-                            YearComboBox.Items.Add(year);
-                        }
-                        YearComboBox.SelectedIndex = 0;
-                    }
-                    finally
-                    {
-                        _isUpdatingFilters = false;
-                    }
-                });
-            }
-            catch (Exception ex)
-            {
-                await Dispatcher.InvokeAsync(() => _notificationService.ShowDatabaseError("تحميل السنوات", ex));
-            }
-        }
-
-        private async Task LoadMonthsAsync()
-        {
-            await Dispatcher.InvokeAsync(() =>
-            {
-                if (MonthComboBox == null)
-                {
-                    return;
-                }
-
-                _isUpdatingFilters = true;
-                try
-                {
-                    MonthComboBox.ItemsSource = CaseNumberHelper.GetMonthFilterOptions().ToList();
-                    MonthComboBox.SelectedIndex = 0;
-                }
-                finally
-                {
-                    _isUpdatingFilters = false;
-                }
-            });
-        }
-
-        private async Task LoadSortOptionsAsync()
-        {
-            await Dispatcher.InvokeAsync(() =>
-            {
-                _isUpdatingFilters = true;
-                try
-                {
-                    SortComboBox.Items.Clear();
-                    foreach (var option in CaseListFilterViewModel.SortOptions)
-                    {
-                        SortComboBox.Items.Add(option);
-                    }
-                    SortComboBox.SelectedIndex = 0;
-                }
-                finally
-                {
-                    _isUpdatingFilters = false;
-                }
-            });
-        }
-
-        private async Task LoadSearchTypeOptionsAsync()
-        {
-            await Dispatcher.InvokeAsync(() =>
-            {
-                _isUpdatingFilters = true;
-                try
-                {
-                    SearchTypeComboBox.ItemsSource = CaseListFilterViewModel.SearchTypeOptions.ToList();
-                    SearchTypeComboBox.SelectedIndex = 0;
-
-                    if (AgingFilterComboBox != null)
-                    {
-                        AgingFilterComboBox.ItemsSource = CaseAgingHelper.FilterOptions.ToList();
-                        AgingFilterComboBox.SelectedIndex = 0;
-                    }
-
-                    UpdateQuickSearchPlaceholder();
-                }
-                finally
-                {
-                    _isUpdatingFilters = false;
-                }
-            });
-        }
-
-        private async Task LoadAllCasesAsync()
-        {
-            try
-            {
-                var items = await _listFilterViewModel.LoadCaseListItemsAsync();
-                var sqlCounts = await _listFilterViewModel.LoadQuickFilterChipCountsAsync();
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    RefreshResponsibleEmployeeFilterOptions();
-                    ApplyQuickFilterChipCounts(sqlCounts);
-                    UpdateCasesList();
-                    _notificationService.ShowSuccess("تم تحميل البيانات بنجاح", $"تم تحميل {items.Count} شكوى بنجاح");
-                });
-            }
-            catch (Exception ex)
-            {
-                await Dispatcher.InvokeAsync(() => _notificationService.ShowDatabaseError("تحميل الشكاوى", ex));
-            }
-        }
-
-        private async Task LoadEmployeesAsync()
-        {
-            try
-            {
-                var snapshot = await _listFilterViewModel.LoadEmployeesAsync();
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    CreatedByComboBox.ItemsSource = new List<Employee>(snapshot.AllEmployees);
-                    ModifiedByComboBox.ItemsSource = new List<Employee>(snapshot.AllEmployees);
-                    SolvedByComboBox.ItemsSource = new List<Employee>(snapshot.AllEmployees);
-
-                    if (_editorViewModel.SelectedCase != null)
-                    {
-                        SetResponsibleEmployeePicker(
-                            _editorViewModel.SelectedCase.ResponsibleEmployeeId,
-                            _editorViewModel.SelectedCase.ResponsibleEmployee);
-                    }
-                    else
-                    {
-                        ResponsibleEmployeeComboBox.SelectionChanged -= ResponsibleEmployeeComboBox_SelectionChanged;
-                        try
-                        {
-                            ResponsibleEmployeeComboBox.ItemsSource = EmployeePickerOption.BuildOptions(snapshot.ActiveEmployees);
-                            ResponsibleEmployeeComboBox.SelectedItem = null;
-                        }
-                        finally
-                        {
-                            ResponsibleEmployeeComboBox.SelectionChanged += ResponsibleEmployeeComboBox_SelectionChanged;
-                        }
-                    }
-
-                    RefreshResponsibleEmployeeFilterOptions();
-                });
-            }
-            catch (Exception ex)
-            {
-                await Dispatcher.InvokeAsync(() => _notificationService.ShowDatabaseError("تحميل بيانات الموظفين", ex));
-            }
-        }
-
-        private void RefreshResponsibleEmployeeFilterOptions()
-        {
-            if (ResponsibleEmployeeFilterComboBox == null)
-            {
-                return;
-            }
-
-            var previousSelection = GetComboBoxSelectedText(ResponsibleEmployeeFilterComboBox);
-            var filterOptions = _listFilterViewModel.BuildResponsibleEmployeeFilterOptionsFromItems();
-
-            _isUpdatingFilters = true;
-            try
-            {
-                ResponsibleEmployeeFilterComboBox.ItemsSource = filterOptions;
-                if (!string.IsNullOrWhiteSpace(previousSelection) && filterOptions.Contains(previousSelection))
-                {
-                    ResponsibleEmployeeFilterComboBox.SelectedItem = previousSelection;
-                }
-                else
-                {
-                    ResponsibleEmployeeFilterComboBox.SelectedIndex = 0;
-                }
-            }
-            finally
-            {
-                _isUpdatingFilters = false;
-            }
-        }
-
-        private void SetResponsibleEmployeePicker(int? responsibleEmployeeId, Employee? responsibleEmployee)
-        {
-            if (ResponsibleEmployeeComboBox == null)
-            {
-                return;
-            }
-
-            var options = EmployeePickerOption.BuildOptions(
-                _listFilterViewModel.ActiveEmployees,
-                responsibleEmployeeId,
-                responsibleEmployee,
-                _listFilterViewModel.AllEmployees);
-
-            ResponsibleEmployeeComboBox.SelectionChanged -= ResponsibleEmployeeComboBox_SelectionChanged;
-            try
-            {
-                ResponsibleEmployeeComboBox.ItemsSource = options;
-                ResponsibleEmployeeComboBox.SelectedItem =
-                    options.FirstOrDefault(o => o.Id == responsibleEmployeeId) ?? options[0];
-            }
-            finally
-            {
-                ResponsibleEmployeeComboBox.SelectionChanged += ResponsibleEmployeeComboBox_SelectionChanged;
-            }
-        }
-
-        private void ResponsibleEmployeeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (_editorViewModel.IsLoadingCase || _editorViewModel.SelectedCase == null)
-            {
-                return;
-            }
-
-            MarkUnsavedChanges();
-        }
-
-        private void ApplyCasesGrouping(ICollectionView? view)
-        {
-            if (view == null)
-            {
-                return;
-            }
-
-            using (view.DeferRefresh())
-            {
-                view.GroupDescriptions.Clear();
-                if (_listFilterViewModel.IsMonthlyGroupingEnabled)
-                {
-                    view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(Case.CreatedDate), MonthGroupConverter));
-                }
-            }
-        }
-
-        private void UpdateQuickFilterChipCounts()
-        {
-            var counts = _listFilterViewModel.ComputeQuickFilterChipCounts();
-            ApplyQuickFilterChipCounts(counts);
-        }
-
-        private void ApplyQuickFilterChipCounts(QuickFilterChipCounts counts)
-        {
-            if (ChipActiveButton == null || ChipUrgentButton == null || ChipCurrentMonthButton == null || ChipAllButton == null)
-            {
-                return;
-            }
-
-            ChipActiveButton.Content = $"النشطة ({counts.ActiveCount})";
-            ChipUrgentButton.Content = $"عاجلة ({counts.UrgentCount})";
-            ChipCurrentMonthButton.Content = $"الشهر الحالي ({counts.CurrentMonthCount})";
-            ChipAllButton.Content = $"الكل ({counts.TotalCount})";
-
-            UpdateQuickFilterChipStyles();
-        }
-
-        private void UpdateQuickFilterChipStyles()
-        {
-            if (ChipActiveButton == null || ChipUrgentButton == null || ChipCurrentMonthButton == null || ChipAllButton == null)
-            {
-                return;
-            }
-
-            var normalStyle = TryFindResource("QuickFilterChipStyle") as Style;
-            var activeStyle = TryFindResource("QuickFilterChipActiveStyle") as Style;
-            if (normalStyle == null || activeStyle == null)
-            {
-                return;
-            }
-
-            var mode = _listFilterViewModel.ActiveQuickFilterChip;
-            ChipActiveButton.Style = mode == QuickFilterChipMode.Active ? activeStyle : normalStyle;
-            ChipUrgentButton.Style = mode == QuickFilterChipMode.Urgent ? activeStyle : normalStyle;
-            ChipCurrentMonthButton.Style = mode == QuickFilterChipMode.CurrentMonth ? activeStyle : normalStyle;
-            ChipAllButton.Style = mode == QuickFilterChipMode.All ? activeStyle : normalStyle;
-        }
-
-        private void UpdateCasesList()
-        {
-            if (CasesListBox == null)
-            {
-                return;
-            }
-
-            SyncViewModelFromSidebarControls();
-            int? targetSelectedId = _editorViewModel.SelectedCase?.Id
-                ?? (CasesListBox.SelectedItem is CaseListItem selected ? selected.Id : null);
-            var orderedSource = _listFilterViewModel.GetOrderedSourceCaseItems();
-
-            _suppressSelectionChanged = true;
-            try
-            {
-                CasesListBox.ItemsSource = null;
-                CasesListBox.ItemsSource = orderedSource;
-
-                ICollectionView? view = CollectionViewSource.GetDefaultView(CasesListBox.ItemsSource);
-                if (_listFilterViewModel.AdvancedSearchCaseItems != null)
-                {
-                    ApplyCasesGrouping(view);
-                    UpdateSearchResultsSummary(CasesListBox.Items.Count);
-                    UpdateCasesEmptyState(CasesListBox.Items.Count);
-                    UpdateFilterIndicators();
-                }
-                else
-                {
-                    ApplyCurrentFilters();
-                }
-
-                UpdateCasesCount(CasesListBox.Items.Count);
-
-                if (targetSelectedId.HasValue)
-                {
-                    CasesListBox.SelectedItem = CasesListBox.Items.OfType<CaseListItem>().FirstOrDefault(c => c.Id == targetSelectedId.Value);
-                }
-                else
-                {
-                    CasesListBox.SelectedItem = null;
-                }
-            }
-            finally
-            {
-                _suppressSelectionChanged = false;
-            }
-        }
-
-        private void UpdateCasesEmptyState(int displayedCount)
-        {
-            if (CasesEmptyStatePanel == null)
-            {
-                return;
-            }
-
-            var emptyState = _listFilterViewModel.BuildEmptyState(displayedCount);
-            if (!emptyState.IsVisible)
-            {
-                CasesEmptyStatePanel.Visibility = Visibility.Collapsed;
-                return;
-            }
-
-            CasesEmptyStateTitleTextBlock.Text = emptyState.Title;
-            CasesEmptyStateHintTextBlock.Text = emptyState.Hint;
-            CasesEmptyStatePanel.Visibility = Visibility.Visible;
-        }
 
         private async Task SelectCaseAsync(int caseId)
         {
@@ -1942,6 +1670,7 @@ namespace CustomerIssuesManager
 
                 LoadCaseDetails(freshCase, reloadRelatedCollections: false);
                 BindCaseChildGrids(freshCase);
+                _ = LoadRelatedCasesOnlyAsync(freshCase, selectionVersion);
 
                 await Dispatcher.InvokeAsync(() =>
                 {
@@ -2084,6 +1813,11 @@ namespace CustomerIssuesManager
                     ClearCaseChildGrids();
                     _ = LoadCaseRelatedCollectionsAsync(caseItem.Id);
                 }
+                else if (RelatedCasesPanel != null)
+                {
+                    RelatedCasesPanel.Clear();
+                    RelatedCasesPanel.Visibility = Visibility.Collapsed;
+                }
 
                 _ = CaseActionsPanel.LoadForCaseAsync(caseItem);
                 _ = TechnicalDetailsPanel.LoadForCaseAsync(caseItem);
@@ -2143,43 +1877,37 @@ namespace CustomerIssuesManager
                     ? "نسخ ملخص الشكوى المنسّق إلى الحافظة"
                     : "اختر شكوى من القائمة أولاً لنسخ ملخصها إلى الحافظة";
             }
-            if (PrintButton != null)
+            if (PrintCaseMenuItem != null)
             {
-                PrintButton.IsEnabled = hasSavedCase;
-                PrintButton.ToolTip = state.PrintButtonToolTip;
+                PrintCaseMenuItem.IsEnabled = hasSavedCase;
+                PrintCaseMenuItem.ToolTip = state.PrintButtonToolTip;
             }
-            if (ExportSingleCasePdfButton != null)
+            if (ExportSingleCaseWordMenuItem != null)
             {
-                ExportSingleCasePdfButton.IsEnabled = hasSavedCase;
-                ExportSingleCasePdfButton.ToolTip = state.ExportPdfButtonToolTip;
-            }
-            if (ExportSingleCaseWordButton != null)
-            {
-                ExportSingleCaseWordButton.IsEnabled = hasSavedCase;
-                ExportSingleCaseWordButton.ToolTip = hasSavedCase
+                ExportSingleCaseWordMenuItem.IsEnabled = hasSavedCase;
+                ExportSingleCaseWordMenuItem.ToolTip = hasSavedCase
                     ? "تصدير بطاقة الشكوى بصيغة Word (.docx) قابلة للتعديل"
                     : "اختر شكوى من القائمة أولاً لتصدير بطاقتها بصيغة Word";
             }
-            if (GenerateWordLetterButton != null)
+            if (GenerateWordLetterMenuItem != null)
             {
-                GenerateWordLetterButton.IsEnabled = hasSavedCase;
-                GenerateWordLetterButton.ToolTip = hasSavedCase
+                GenerateWordLetterMenuItem.IsEnabled = hasSavedCase;
+                GenerateWordLetterMenuItem.ToolTip = hasSavedCase
                     ? "إنشاء خطاب Word من قالب قابل للتعديل مع خيار التسجيل التلقائي في المراسلات"
                     : "اختر شكوى من القائمة أولاً لإنشاء خطاب من قالب";
             }
-            if (ExportCaseDossierButton != null)
+            if (ExportCaseDossierMenuItem != null)
             {
-                ExportCaseDossierButton.IsEnabled = hasSavedCase;
-                ExportCaseDossierButton.ToolTip = hasSavedCase
+                ExportCaseDossierMenuItem.IsEnabled = hasSavedCase;
+                ExportCaseDossierMenuItem.ToolTip = hasSavedCase
                     ? "تصدير ملف الشكوى الشامل بضغطة واحدة (بطاقة Word + المراسلات + المرفقات في ZIP)"
                     : "اختر شكوى من القائمة أولاً لتصدير ملفها الشامل";
             }
-            if (PrintCaseMenuItem != null) PrintCaseMenuItem.IsEnabled = hasSavedCase;
-            if (CopyCaseSummaryMenuItem != null) CopyCaseSummaryMenuItem.IsEnabled = hasSavedCase;
-            if (ExportSingleCaseWordMenuItem != null) ExportSingleCaseWordMenuItem.IsEnabled = hasSavedCase;
-            if (GenerateWordLetterMenuItem != null) GenerateWordLetterMenuItem.IsEnabled = hasSavedCase;
-            if (ExportCaseDossierMenuItem != null) ExportCaseDossierMenuItem.IsEnabled = hasSavedCase;
-            if (ExportSingleCasePdfMenuItem != null) ExportSingleCasePdfMenuItem.IsEnabled = hasSavedCase;
+            if (ExportSingleCasePdfMenuItem != null)
+            {
+                ExportSingleCasePdfMenuItem.IsEnabled = hasSavedCase;
+                ExportSingleCasePdfMenuItem.ToolTip = state.ExportPdfButtonToolTip;
+            }
             if (DeleteCaseMenuItem != null) DeleteCaseMenuItem.IsEnabled = hasSavedCase;
 
             AttachmentsPanel?.ApplyActionState(state);
@@ -2322,6 +2050,42 @@ namespace CustomerIssuesManager
             }
         }
 
+        private async Task LoadRelatedCasesOnlyAsync(Case caseData, int expectedSelectionVersion)
+        {
+            if (_isRestoringDatabase || caseData.Id <= 0)
+            {
+                return;
+            }
+
+            try
+            {
+                var relatedCases = await _caseService.GetRelatedCasesAsync(
+                    caseData.Id,
+                    caseData.SubscriberNumber,
+                    caseData.Phone);
+
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (_isRestoringDatabase ||
+                        expectedSelectionVersion != _selectCaseVersion ||
+                        _editorViewModel.SelectedCase?.Id != caseData.Id)
+                    {
+                        return;
+                    }
+
+                    if (RelatedCasesPanel != null)
+                    {
+                        RelatedCasesPanel.Visibility = Visibility.Visible;
+                        RelatedCasesPanel.BindRelatedCases(relatedCases);
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"LoadRelatedCasesOnlyAsync error: {ex.Message}");
+            }
+        }
+
         private async Task RefreshCaseDataAsync()
         {
             if (_isRestoringDatabase) return;
@@ -2345,6 +2109,7 @@ namespace CustomerIssuesManager
                         _editorViewModel.SetSelectedCase(updatedCase, idx);
                         LoadCaseDetails(updatedCase, reloadRelatedCollections: false);
                         BindCaseChildGrids(updatedCase);
+                        _ = LoadRelatedCasesOnlyAsync(updatedCase, _selectCaseVersion);
                         UpdateCasesList();
                     }
                     else
@@ -2499,12 +2264,19 @@ namespace CustomerIssuesManager
 
         private async void RefreshData()
         {
-            if (!await ConfirmUnsavedChangesBeforeNavigationAsync())
+            try
             {
-                return;
-            }
+                if (!await ConfirmUnsavedChangesBeforeNavigationAsync())
+                {
+                    return;
+                }
 
-            await RefreshCasesPreservingFiltersAsync(StatusReady);
+                await RefreshCasesPreservingFiltersAsync(StatusReady);
+            }
+            catch (Exception ex)
+            {
+                _notificationService?.ShowError("خطأ في تحديث البيانات", ex.Message);
+            }
         }
 
         private CaseFormInput ReadFormInput(bool allowUnchangedLegacySubscriberNumber)
@@ -2856,2617 +2628,6 @@ namespace CustomerIssuesManager
             };
         }
 
-        // ============================================================
-        // Navigation, CRUD & Modal Dialog Handlers
-        // ============================================================
-        private async void AddButton_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                if (!await ConfirmUnsavedChangesBeforeNavigationAsync()) return;
-
-                var caseDetailWindow = _serviceProvider.GetRequiredService<CaseDetailWindow>();
-                caseDetailWindow.Owner = this;
-                var saved = caseDetailWindow.ShowDialog() == true;
-                var createdCase = caseDetailWindow.SavedCase;
-                if (saved || createdCase != null || caseDetailWindow.CreatedCases.Count > 0)
-                {
-                    await RefreshCasesPreservingFiltersAsync(StatusAdded, selectCaseId: createdCase?.Id);
-                    if (createdCase != null)
-                    {
-                        var count = Math.Max(1, caseDetailWindow.CreatedCases.Count);
-                        var msg = count > 1
-                            ? $"تم إضافة {count} شكاوى جديدة وفتح آخر شكوى في المحرر."
-                            : $"تم إضافة الشكوى الجديدة ({CaseNumberHelper.GetDisplayNumber(createdCase)}) وفتحها للمتابعة.";
-                        _notificationService.ShowSuccess(msg);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                SetStatus(StatusReady);
-                _notificationService.ShowDatabaseError("إضافة شكوى جديدة", ex);
-            }
-        }
-
-        private async void DeleteButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (_editorViewModel.IsDeleting) return;
-
-            if (_editorViewModel.SelectedCase == null)
-            {
-                _notificationService.ShowWarning("يرجى تحديد شكوى للحذف");
-                return;
-            }
-
-            if (!TryGetCurrentUserId(out int currentUserId)) return;
-
-            _editorViewModel.IsDeleting = true;
-            try
-            {
-                var targetCase = _editorViewModel.SelectedCase;
-                var confirmed = ArabicConfirmDialog.Confirm(
-                    this,
-                    "تأكيد نقل الشكوى إلى سلة المحذوفات",
-                    $"هل تريد نقل الشكوى رقم '{CaseNumberHelper.GetDisplayNumber(targetCase)}' الخاصة بالعميل '{targetCase.CustomerName}' إلى سلة المحذوفات؟\n\n" +
-                    "• ستختفي الشكوى من القوائم النشطة والتقارير، مع الاحتفاظ بملفات مرفقاتها سليمة على الجهاز حتى يتم حذفها نهائياً.\n" +
-                    "• يمكن لمدير النظام استرجاعها لاحقاً من سلة المحذوفات، ولن يُعاد استخدام رقم الشكوى أبداً.",
-                    confirmButtonText: "نعم، نقل لسلة المحذوفات",
-                    cancelButtonText: "إلغاء",
-                    tone: ArabicConfirmTone.Warning,
-                    isDestructive: true);
-
-                if (confirmed)
-                {
-                    using (BusyScope.Enter(DeleteCaseMenuItem, SaveButton, RefreshButton))
-                    await _loadingService.ExecuteWithLoadingAsync(async () =>
-                    {
-                        SetStatus(StatusDeleting);
-                        try
-                        {
-                            await _editorViewModel.DeleteCaseAsync(targetCase.Id, currentUserId);
-                            Interlocked.Increment(ref _selectCaseVersion);
-                            _editorViewModel.ClearSelection();
-                            SetCasesListSelectionSilently(null);
-                            ClearCaseDisplay();
-                            await RefreshCasesPreservingFiltersAsync(StatusDeleted);
-                            await LoadPendingCorrespondencesCountAsync();
-                            _notificationService.ShowSuccess("تم نقل الشكوى إلى سلة المحذوفات بنجاح");
-                        }
-                        catch (Exception ex)
-                        {
-                            SetStatus(StatusReady);
-                            _notificationService.ShowDatabaseError("حذف الشكوى", ex);
-                        }
-                    }, "جاري نقل الشكوى إلى سلة المحذوفات...");
-                }
-            }
-            finally
-            {
-                _editorViewModel.IsDeleting = false;
-            }
-        }
-
-        private async void ManageEmployeesButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (!EnsureAdminOrShowDenied()) return;
-            try
-            {
-                var window = _serviceProvider.GetRequiredService<ManageEmployeesWindow>();
-                window.Owner = this;
-                window.ShowDialog();
-                await LoadEmployeesAsync();
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowError("فشل في فتح نافذة إدارة الموظفين", ex.Message, "تأكد من أن النافذة متاحة وحاول مرة أخرى");
-            }
-        }
-
-        private async void ManageCategoriesButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (!EnsureAdminOrShowDenied()) return;
-            try
-            {
-                var window = _serviceProvider.GetRequiredService<ManageCategoriesWindow>();
-                window.Owner = this;
-                window.ShowDialog();
-
-                if (window.HasChanges)
-                {
-                    if (System.Windows.Application.Current is App currentApp)
-                    {
-                        await currentApp.RefreshCategoriesAcrossOpenWindowsAsync();
-                    }
-                    else
-                    {
-                        await RefreshCategoriesAfterManagementAsync();
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowError("فشل في فتح نافذة إدارة التصنيفات", ex.Message, "حاول مرة أخرى");
-            }
-        }
-
-        private async void ManageLookupsButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (!EnsureAdminOrShowDenied()) return;
-            try
-            {
-                var window = _serviceProvider.GetRequiredService<ManageLookupsWindow>();
-                window.Owner = this;
-                window.ShowDialog();
-
-                if (window.HasChanges)
-                {
-                    if (System.Windows.Application.Current is App currentApp)
-                    {
-                        await currentApp.RefreshLookupsAcrossOpenWindowsAsync();
-                    }
-                    else
-                    {
-                        await RefreshLookupsAsync();
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowError("فشل في فتح نافذة إدارة القوائم المرجعية", ex.Message, "حاول مرة أخرى");
-            }
-        }
-
-        private void AuditLogMenuItem_Click(object sender, RoutedEventArgs e)
-        {
-            if (!EnsureAdminOrShowDenied()) return;
-            try
-            {
-                var window = _serviceProvider.GetRequiredService<AuditLogWindow>();
-                window.Owner = this;
-                window.ShowDialog();
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowError("فشل في فتح نافذة سجل التدقيق العام", ex.Message, "حاول مرة أخرى");
-            }
-        }
-
-        private async void RecycleBinMenuItem_Click(object sender, RoutedEventArgs e)
-        {
-            if (!EnsureAdminOrShowDenied()) return;
-            try
-            {
-                var window = _serviceProvider.GetRequiredService<RecycleBinWindow>();
-                window.Owner = this;
-                window.ShowDialog();
-
-                if (window.HasChanges)
-                {
-                    await RefreshAfterRecycleBinChangesAsync();
-                }
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowError("فشل في فتح سلة المحذوفات", ex.Message, "حاول مرة أخرى");
-            }
-        }
-
-        private void OpenSelectedCaseAuditDetails()
-        {
-            var selectedLog = AuditLogPanel.SelectedAuditLog;
-            if (selectedLog == null)
-            {
-                _notificationService.ShowWarning("يرجى اختيار حركة من سجل التدقيق أولاً لعرض تفاصيلها");
-                return;
-            }
-
-            var caseLabel = _editorViewModel.SelectedCase != null
-                ? $"شكوى {CaseNumberHelper.GetDisplayNumber(_editorViewModel.SelectedCase)}"
-                : null;
-
-            var dialog = new AuditLogDetailsDialog(selectedLog, caseLabel) { Owner = this };
-            dialog.ShowDialog();
-        }
-
-        private void ChangePassword_Click(object sender, RoutedEventArgs e)
-        {
-            var currentUser = _currentUserSession?.CurrentUser ?? App.CurrentUser;
-            if (currentUser == null) return;
-
-            try
-            {
-                var dialog = new ChangePasswordDialog(
-                    _serviceProvider.GetRequiredService<IAuthService>(),
-                    _serviceProvider.GetRequiredService<IPasswordHasher>(),
-                    currentUser.Id,
-                    currentUser.Name,
-                    ChangePasswordMode.SelfChange)
-                {
-                    Owner = this
-                };
-
-                if (dialog.ShowDialog() == true)
-                {
-                    if (dialog.UpdatedEmployee != null)
-                    {
-                        App.SetCurrentUser(dialog.UpdatedEmployee);
-                    }
-                    _notificationService.ShowSuccess("تم تغيير كلمة المرور بنجاح");
-                }
-            }
-            catch (Exception ex)
-            {
-                WpfMessageBox.Show($"تعذر تغيير كلمة المرور:\n{ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private async void SwitchUser_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                if (System.Windows.Application.Current is App currentApp)
-                {
-                    await currentApp.SwitchUserAsync();
-                }
-            }
-            catch (Exception ex)
-            {
-                WpfMessageBox.Show($"تعذر تبديل المستخدم:\n{ex.Message}", "خطأ", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private void BackToDashboard_Click(object sender, RoutedEventArgs e)
-        {
-            if (_isClosingInProgress) return;
-            _isNavigatingToDashboard = true;
-            _shutdownAfterClose = false;
-            this.Close();
-        }
-
-        private void Exit_Click(object sender, RoutedEventArgs e)
-        {
-            if (_isClosingInProgress) return;
-            _shutdownAfterClose = true;
-            _isNavigatingToDashboard = false;
-            this.Close();
-        }
-
-        private void ShortcutsButton_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                new ShortcutsWindow { Owner = this }.ShowDialog();
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowError("فشل في فتح نافذة الاختصارات", ex.Message);
-            }
-        }
-
-        private void HelpGuide_Click(object sender, RoutedEventArgs e)
-        {
-            const string helpText = @"دليل استخدام النظام
-
-الوظائف الأساسية:
-• إضافة شكوى جديدة: Ctrl+N
-• حفظ التغييرات: Ctrl+S
-• حذف الشكوى: Ctrl+Delete (خارج حقول الكتابة)
-• تحديث البيانات: F5
-• التركيز على البحث السريع: Ctrl+F
-• التنقل بين الشكاوى: Ctrl+↑ / Ctrl+↓
-• مسح التحديد: Esc
-
-البحث والفلترة:
-• استخدم حقل البحث السريع للبحث برقم الشكوى أو اسم العميل أو رقم المشترك (بشرطات أو بدون)
-• افتح «فلاتر متقدمة» لتصفية القائمة حسب الحالة والتصنيف والأولوية والسنة والموظف المسؤول
-• يمكنك فتح «المزيد ← اختصارات لوحة المفاتيح» في أي وقت لعرض كل الاختصارات الفعّالة.
-
-هل تريد فتح نافذة اختصارات لوحة المفاتيح الآن؟";
-
-            if (ArabicConfirmDialog.Confirm(
-                this,
-                "دليل الاستخدام",
-                helpText,
-                confirmButtonText: "فتح الاختصارات",
-                cancelButtonText: "إغلاق",
-                tone: ArabicConfirmTone.Info,
-                isDestructive: false))
-            {
-                ShortcutsButton_Click(sender, e);
-            }
-        }
-
-        private void Diagnostic_Click(object sender, RoutedEventArgs e)
-        {
-            if (!EnsureAdminOrShowDenied()) return;
-            try
-            {
-                var window = _serviceProvider.GetRequiredService<DiagnosticWindow>();
-                window.Owner = this;
-                window.Show();
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowError("فشل في فتح نافذة التشخيص", ex.Message, "تأكد من أن النافذة متاحة وحاول مرة أخرى");
-            }
-        }
-
-        private void About_Click(object sender, RoutedEventArgs e)
-        {
-            var version = AppVersionHelper.GetDisplayVersion();
-            var aboutText = $@"نظام إدارة شكاوى العملاء
-
-الإصدار: {version}
-المطور: مصطفى اسماعيل
-
-المميزات:
-• إدارة ومتابعة شكاوى العملاء والمرفقات والمراسلات
-• ترقيم سنوي تلقائي للمراسلات وسجل تدقيق شامل
-• تصدير إلى Excel و CSV وتقارير PDF وطباعة مباشرة
-• نسخ احتياطي واستعادة آمنة لقاعدة البيانات
-
-تم التطوير باستخدام:
-• .NET 10.0 / WPF
-• Entity Framework Core & SQLite";
-
-            WpfMessageBox.Show(aboutText, "حول النظام", MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-
-        private static string? GetComboBoxSelectedText(System.Windows.Controls.ComboBox? comboBox)
-        {
-            if (comboBox?.SelectedItem == null) return null;
-            if (comboBox.SelectedItem is string str) return str;
-            if (comboBox.SelectedItem is ComboBoxItem item) return item.Content?.ToString();
-            return comboBox.SelectedItem.ToString();
-        }
-
-        private void HeaderCaseNumberButton_Click(object sender, RoutedEventArgs e)
-        {
-            var caseNumber = _editorViewModel.SelectedCase?.CaseNumber?.Trim();
-            if (string.IsNullOrWhiteSpace(caseNumber)) return;
-
-            try
-            {
-                System.Windows.Clipboard.SetText(caseNumber);
-                _notificationService.ShowSuccess("تم النسخ", $"تم نسخ رقم الشكوى: {caseNumber}");
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowWarning("تعذر النسخ إلى الحافظة", ex.Message);
-            }
-        }
-
-        // ============================================================
-        // Sidebar Filtering, Search & Sorting Handlers
-        // ============================================================
-        private void MonthlyGroupingCheckBox_Changed(object sender, RoutedEventArgs e)
-        {
-            if (!IsLoaded || _isUpdatingFilters || _isRestoringDatabase || CasesListBox?.ItemsSource == null)
-            {
-                return;
-            }
-
-            UpdateCasesList();
-        }
-
-        private void ApplyQuickFilterChip(QuickFilterChipMode targetMode)
-        {
-            if (_isRestoringDatabase || _loadingService.IsLoading) return;
-
-            _quickSearchDebounceTimer.Stop();
-            SyncViewModelFromSidebarControls();
-            _listFilterViewModel.ApplyQuickFilterChip(targetMode);
-            SyncSidebarControlsFromViewModel();
-            UpdateQuickFilterChipStyles();
-            UpdateCasesList();
-        }
-
-        private void ChipActiveButton_Click(object sender, RoutedEventArgs e) => ApplyQuickFilterChip(QuickFilterChipMode.Active);
-        private void ChipUrgentButton_Click(object sender, RoutedEventArgs e) => ApplyQuickFilterChip(QuickFilterChipMode.Urgent);
-        private void ChipCurrentMonthButton_Click(object sender, RoutedEventArgs e) => ApplyQuickFilterChip(QuickFilterChipMode.CurrentMonth);
-        private void ChipAllButton_Click(object sender, RoutedEventArgs e) => ApplyQuickFilterChip(QuickFilterChipMode.All);
-
-        private void OnSidebarFilterChanged()
-        {
-            if (_isUpdatingFilters || _isRestoringDatabase) return;
-
-            SyncViewModelFromSidebarControls();
-            _listFilterViewModel.SyncQuickFilterChipFromDropdowns();
-            UpdateQuickFilterChipStyles();
-
-            if (_listFilterViewModel.AdvancedSearchResults != null)
-            {
-                _listFilterViewModel.AdvancedSearchResults = null;
-                UpdateCasesList();
-                return;
-            }
-
-            ApplyCurrentFilters();
-        }
-
-        private void UpdateQuickSearchPlaceholder()
-        {
-            if (QuickSearchPlaceholderTextBlock == null || QuickSearchBox == null) return;
-
-            var hasText = !string.IsNullOrEmpty(QuickSearchBox.Text);
-            QuickSearchPlaceholderTextBlock.Visibility = hasText ? Visibility.Collapsed : Visibility.Visible;
-
-            _listFilterViewModel.SearchType = GetComboBoxSelectedText(SearchTypeComboBox) ?? CaseFilterHelper.AllSentinel;
-            _listFilterViewModel.IncludeFullText = FullTextSearchCheckBox?.IsChecked == true;
-            QuickSearchPlaceholderTextBlock.Text = _listFilterViewModel.GetQuickSearchPlaceholder();
-        }
-
-        private void QuickSearchBox_TextChanged(object sender, TextChangedEventArgs e)
-        {
-            UpdateQuickSearchPlaceholder();
-
-            if (_isUpdatingFilters || _isRestoringDatabase || _loadingService.IsLoading)
-            {
-                _quickSearchDebounceTimer.Stop();
-                return;
-            }
-
-            _quickSearchDebounceTimer.Stop();
-            _quickSearchDebounceTimer.Start();
-        }
-
-        private void QuickSearchDebounceTimer_Tick(object? sender, EventArgs e)
-        {
-            _quickSearchDebounceTimer.Stop();
-            if (_isUpdatingFilters || _isRestoringDatabase || _loadingService.IsLoading) return;
-            OnSidebarFilterChanged();
-        }
-
-        private async void QuickSearchBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
-        {
-            if (e.Key != Key.Enter) return;
-
-            e.Handled = true;
-            _quickSearchDebounceTimer.Stop();
-            if (_isUpdatingFilters || _isRestoringDatabase || _loadingService.IsLoading || _editorViewModel.IsSaving || _editorViewModel.IsDeleting)
-            {
-                return;
-            }
-
-            OnSidebarFilterChanged();
-
-            var displayed = GetCurrentlyDisplayedCaseItems();
-            if (displayed.Count == 1)
-            {
-                try
-                {
-                    await SwitchToCaseAsync(displayed[0].Id);
-                }
-                catch (Exception ex)
-                {
-                    _notificationService.ShowError("خطأ في فتح الشكوى", ex.Message);
-                }
-            }
-            else if (displayed.Count > 1)
-            {
-                var firstMatch = displayed[0];
-                CasesListBox.ScrollIntoView(firstMatch);
-                CasesListBox.Focus();
-                _ = Dispatcher.InvokeAsync(() =>
-                {
-                    if (CasesListBox.ItemContainerGenerator.ContainerFromItem(firstMatch) is ListBoxItem container)
-                    {
-                        container.Focus();
-                    }
-                }, DispatcherPriority.Background);
-            }
-        }
-
-        private void QuickSearchButton_Click(object sender, RoutedEventArgs e)
-        {
-            _quickSearchDebounceTimer.Stop();
-            OnSidebarFilterChanged();
-        }
-
-        private void StatusFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => OnSidebarFilterChanged();
-        private void CategoryFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => OnSidebarFilterChanged();
-        private void PriorityFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => OnSidebarFilterChanged();
-        private void ResponsibleEmployeeFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => OnSidebarFilterChanged();
-        private void MonthComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => OnSidebarFilterChanged();
-        private void AgingFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => OnSidebarFilterChanged();
-        private void YearComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => OnSidebarFilterChanged();
-
-        private void SearchTypeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            UpdateQuickSearchPlaceholder();
-            OnSidebarFilterChanged();
-        }
-
-        private void FullTextSearchCheckBox_Changed(object sender, RoutedEventArgs e)
-        {
-            UpdateQuickSearchPlaceholder();
-            OnSidebarFilterChanged();
-        }
-
-        private async void CustomersRegistryButton_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                var customersWindow = _serviceProvider.GetRequiredService<CustomersWindow>();
-                customersWindow.Owner = this;
-                customersWindow.ShowDialog();
-                if (customersWindow.HasChanges)
-                {
-                    await RefreshCasesPreservingFiltersAsync(StatusReady, selectCaseId: _editorViewModel.SelectedCase?.Id);
-                }
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowError("خطأ في فتح سجل المشتركين", ex.Message);
-            }
-        }
-
-        private async void ViewSubscriberProfileButton_Click(object sender, RoutedEventArgs e)
-        {
-            var rawSub = SubscriberNumberTextBox?.Text?.Trim();
-            if (string.IsNullOrWhiteSpace(rawSub)) return;
-
-            try
-            {
-                var profileWindow = _serviceProvider.GetRequiredService<SubscriberProfileWindow>();
-                profileWindow.Owner = this;
-                var selectedCase = _editorViewModel.SelectedCase;
-                if (selectedCase?.CustomerId is int cid && cid > 0 &&
-                    string.Equals(
-                        SubscriberNumberFormatter.NormalizeForLookup(rawSub),
-                        SubscriberNumberFormatter.NormalizeForLookup(selectedCase.SubscriberNumber),
-                        StringComparison.Ordinal))
-                {
-                    profileWindow.InitializeForCustomerId(cid, rawSub);
-                }
-                else
-                {
-                    profileWindow.InitializeForSubscriberNumber(rawSub);
-                }
-
-                profileWindow.ShowDialog();
-                if (profileWindow.HasChanges)
-                {
-                    await RefreshCasesPreservingFiltersAsync(StatusReady, selectCaseId: selectedCase?.Id);
-                }
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowError("خطأ في فتح ملف المشترك", ex.Message);
-            }
-        }
-
-        private void ApplyCurrentFilters()
-        {
-            if (_isUpdatingFilters || _isRestoringDatabase || CasesListBox?.ItemsSource == null) return;
-
-            ICollectionView? view = CollectionViewSource.GetDefaultView(CasesListBox.ItemsSource);
-            if (view == null) return;
-
-            SyncViewModelFromSidebarControls();
-
-            using (view.DeferRefresh())
-            {
-                view.GroupDescriptions.Clear();
-                if (_listFilterViewModel.IsMonthlyGroupingEnabled)
-                {
-                    view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(Case.CreatedDate), MonthGroupConverter));
-                }
-
-                view.Filter = _listFilterViewModel.HasCollectionFilterPredicate()
-                    ? _listFilterViewModel.BuildCompiledCollectionFilterPredicate()
-                    : null;
-            }
-
-            var displayedCount = CasesListBox.Items.Count;
-            UpdateSearchResultsSummary(displayedCount);
-            UpdateCasesCount(displayedCount);
-            UpdateCasesEmptyState(displayedCount);
-            UpdateFilterIndicators();
-        }
-
-        private void UpdateFilterIndicators()
-        {
-            SyncViewModelFromSidebarControls();
-
-            if (AdvancedFiltersExpander != null)
-            {
-                AdvancedFiltersExpander.Header = _listFilterViewModel.GetAdvancedFiltersHeader();
-            }
-
-            if (ClearFiltersButton != null)
-            {
-                ClearFiltersButton.IsEnabled = _listFilterViewModel.HasAnyActiveFilter();
-            }
-        }
-
-        private void ClearFiltersButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (_isRestoringDatabase) return;
-
-            _quickSearchDebounceTimer.Stop();
-            _listFilterViewModel.ClearAllFilters();
-            SyncSidebarControlsFromViewModel();
-            UpdateQuickFilterChipStyles();
-            UpdateCasesList();
-            UpdateFilterIndicators();
-        }
-
-        private void UpdateSearchResultsSummary(int resultCount)
-        {
-            if (SearchResultsSummary != null)
-            {
-                SearchResultsSummary.Text = _listFilterViewModel.BuildSearchResultsSummary(resultCount);
-            }
-        }
-
-        private async void YearlyNumberSearch_Click(object sender, RoutedEventArgs e)
-        {
-            var yearlyNumber = YearlyNumberSearchBox.Text?.Trim();
-            if (string.IsNullOrWhiteSpace(yearlyNumber) ||
-                string.Equals(yearlyNumber, YearlySearchPlaceholder, StringComparison.Ordinal))
-            {
-                _notificationService.ShowWarning("يرجى إدخال رقم سنوي للبحث (مثال: 2024-0001)");
-                return;
-            }
-
-            try
-            {
-                List<Correspondence> correspondences = new();
-                using (BusyScope.Enter(YearlyNumberSearchButton))
-                await _loadingService.ExecuteWithLoadingAsync(async () =>
-                {
-                    correspondences = await _listFilterViewModel.SearchCorrespondencesByYearlyNumberAsync(yearlyNumber);
-                }, "جاري البحث...");
-
-                if (correspondences.Count > 0)
-                {
-                    var resultMessage = $"تم العثور على {correspondences.Count} مراسلة بالرقم السنوي: {yearlyNumber}\n\n";
-                    foreach (var correspondence in correspondences.Take(10))
-                    {
-                        var subjectSuffix = string.IsNullOrWhiteSpace(correspondence.Subject)
-                            ? string.Empty
-                            : $" - {correspondence.Subject.Trim()}";
-                        var formattedSentDate = DateDisplayFormatter.FormatDate(correspondence.SentDate);
-                        resultMessage += $"• {correspondence.YearlySequenceNumber} - {correspondence.Case?.CustomerName}{subjectSuffix} - {formattedSentDate}\n";
-                    }
-
-                    if (correspondences.Count > 10)
-                    {
-                        resultMessage += $"\n... و {correspondences.Count - 10} مراسلة أخرى";
-                    }
-
-                    WpfMessageBox.Show(resultMessage, "نتائج البحث بالرقم السنوي", MessageBoxButton.OK, MessageBoxImage.Information);
-                }
-                else
-                {
-                    _notificationService.ShowWarning($"لم يتم العثور على مراسلات بالرقم السنوي: {yearlyNumber}");
-                }
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowDatabaseError("البحث بالرقم السنوي", ex);
-            }
-        }
-
-        private async void CasesListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (_suppressSelectionChanged || _isRestoringDatabase) return;
-
-            if (CasesListBox.SelectedItem is CaseListItem selectedCase)
-            {
-                try
-                {
-                    await SwitchToCaseAsync(selectedCase.Id);
-                }
-                catch (Exception ex)
-                {
-                    _notificationService.ShowError("خطأ في تحميل بيانات الشكوى", ex.Message);
-                }
-            }
-        }
-
-        private void SortComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (_isUpdatingFilters || _isRestoringDatabase) return;
-
-            var sortBy = GetComboBoxSelectedText(SortComboBox);
-            if (!string.IsNullOrEmpty(sortBy))
-            {
-                _listFilterViewModel.SortBy = sortBy;
-                _listFilterViewModel.ApplyCurrentSort();
-                UpdateCasesList();
-            }
-        }
-
-        private async void SaveButton_Click(object sender, RoutedEventArgs e) => await SaveChangesAsync();
-
-        private async void PrintButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (_editorViewModel.SelectedCase == null)
-            {
-                _notificationService.ShowWarning("يرجى اختيار شكوى للطباعة");
-                return;
-            }
-
-            try
-            {
-                var fullCase = await LoadFullCaseForPrintAsync(_editorViewModel.SelectedCase.Id, _editorViewModel.SelectedCase);
-                var previewWindow = new PrintPreviewWindow(_exportPrintCoordinator.PrintService, fullCase) { Owner = this };
-                previewWindow.ShowDialog();
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowError("فشل في طباعة التقرير", ex.Message, "تأكد من إعدادات الطباعة وحاول مرة أخرى");
-            }
-        }
-
-        private void RefreshButton_Click(object sender, RoutedEventArgs e) => RefreshData();
-
-        private void SettingsButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (!EnsureAdminOrShowDenied()) return;
-            try
-            {
-                var settingsWindow = _serviceProvider.GetRequiredService<SettingsWindow>();
-                settingsWindow.Owner = this;
-                settingsWindow.ShowDialog();
-                RefreshExternalBackupReminder();
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowError("فشل في فتح نافذة الإعدادات", ex.Message, "تأكد من أن النافذة متاحة وحاول مرة أخرى");
-            }
-        }
-
-        // ============================================================
-        // Attachments Panel Handlers
-        // ============================================================
-        private async void AttachButton_Click(object? sender, EventArgs e)
-        {
-            if (_loadingService.IsLoading || _editorViewModel.IsSaving || _isRestoringDatabase) return;
-
-            if (_editorViewModel.SelectedCase == null)
-            {
-                _notificationService.ShowWarning("يرجى اختيار شكوى لإضافة مرفق");
-                return;
-            }
-
-            try
-            {
-                var openFileDialog = new Microsoft.Win32.OpenFileDialog
-                {
-                    Title = "اختر ملفاً أو عدة ملفات للمرفقات",
-                    Filter = "جميع الملفات|*.*|مستندات|*.pdf;*.doc;*.docx|صور|*.jpg;*.jpeg;*.png;*.gif",
-                    Multiselect = true
-                };
-
-                if (openFileDialog.ShowDialog(this) != true) return;
-
-                var selectedPaths = openFileDialog.FileNames
-                    .Where(p => !string.IsNullOrWhiteSpace(p))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-
-                await AttachFilesToSelectedCaseAsync(selectedPaths, skippedDirectories: 0);
-            }
-            catch (Exception ex)
-            {
-                WpfMessageBox.Show($"حدث خطأ أثناء إضافة المرفقات:\n{ex.Message}", "خطأ في إضافة المرفقات", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private async void AttachmentsPanel_FilesDropped(object? sender, System.Windows.DragEventArgs e)
-        {
-            if (_loadingService.IsLoading || _editorViewModel.IsSaving || _isRestoringDatabase) return;
-
-            if (_editorViewModel.SelectedCase == null)
-            {
-                _notificationService.ShowWarning("يرجى اختيار شكوى من القائمة أولاً قبل إفلات المرفقات");
-                return;
-            }
-
-            try
-            {
-                var validFiles = AttachmentQuickActionHelper.ExtractDroppedFiles(e.Data, out int skippedDirectories);
-                if (validFiles.Count == 0)
-                {
-                    if (skippedDirectories > 0)
-                    {
-                        WpfMessageBox.Show(
-                            "لا يمكن إرفاق مجلدات مباشرة. يرجى سحب ملفات فقط وإفلاتها هنا.",
-                            "تم تخطي المجلدات",
-                            MessageBoxButton.OK,
-                            MessageBoxImage.Warning);
-                    }
-                    return;
-                }
-
-                if (skippedDirectories > 0)
-                {
-                    _notificationService.ShowWarning(
-                        $"تم تخطي {skippedDirectories} مجلد وسيتم إرفاق الملفات الصالحة فقط ({validFiles.Count} ملف).");
-                }
-
-                await AttachFilesToSelectedCaseAsync(validFiles, skippedDirectories);
-            }
-            catch (Exception ex)
-            {
-                WpfMessageBox.Show($"حدث خطأ أثناء معالجة الملفات المسحوبة:\n{ex.Message}", "خطأ في إضافة المرفقات", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private void CopySummaryButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (_editorViewModel.SelectedCase == null)
-            {
-                _notificationService.ShowWarning("يرجى اختيار شكوى أولاً لنسخ ملخصها");
-                return;
-            }
-
-            try
-            {
-                var summaryText = ComplaintSummaryFormatter.Format(_editorViewModel.SelectedCase);
-                if (ClipboardHelper.TrySetText(summaryText, out var errorMessage))
-                {
-                    _notificationService.ShowSuccess("تم نسخ ملخص الشكوى إلى الحافظة بنجاح");
-                }
-                else
-                {
-                    _notificationService.ShowWarning(errorMessage ?? "تعذر النسخ إلى الحافظة حالياً");
-                }
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowError("تعذر نسخ ملخص الشكوى", ex.Message);
-            }
-        }
-
-        private async void RelatedCasesPanel_RelatedCaseActivated(object? sender, RelatedCaseItem item)
-        {
-            if (item == null || item.CaseId <= 0 || _isRestoringDatabase || _loadingService.IsLoading)
-            {
-                return;
-            }
-
-            try
-            {
-                await SwitchToCaseAsync(item.CaseId);
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowError("تعذر فتح الشكوى المرتبطة", ex.Message);
-            }
-        }
-
-        private bool TryHandleClipboardPasteShortcut()
-        {
-            try
-            {
-                if (System.Windows.Clipboard.ContainsImage())
-                {
-                    _ = PasteClipboardImageToSelectedCaseAsync(silentIfEmpty: true);
-                    return true;
-                }
-
-                if (System.Windows.Clipboard.ContainsFileDropList())
-                {
-                    var dropList = System.Windows.Clipboard.GetFileDropList();
-                    var paths = dropList.Cast<string>()
-                        .Where(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p))
-                        .Distinct(StringComparer.OrdinalIgnoreCase)
-                        .ToList();
-                    if (paths.Count > 0)
-                    {
-                        _ = AttachFilesToSelectedCaseAsync(paths, skippedDirectories: 0);
-                        return true;
-                    }
-                }
-            }
-            catch
-            {
-                // Ignore transient clipboard access errors during passive shortcut checks
-            }
-
-            return false;
-        }
-
-        private async void PasteClipboardImageButton_Click(object? sender, EventArgs e)
-        {
-            await PasteClipboardImageToSelectedCaseAsync(silentIfEmpty: false);
-        }
-
-        private async Task PasteClipboardImageToSelectedCaseAsync(bool silentIfEmpty)
-        {
-            if (_loadingService.IsLoading || _editorViewModel.IsSaving || _isRestoringDatabase)
-            {
-                return;
-            }
-
-            if (_editorViewModel.SelectedCase == null)
-            {
-                _notificationService.ShowWarning("يرجى اختيار شكوى أولاً للصق صورة من الحافظة");
-                return;
-            }
-
-            if (!AttachmentImageHelper.TryGetClipboardImage(out var image, out var errorMessage) || image == null)
-            {
-                if (!string.IsNullOrWhiteSpace(errorMessage))
-                {
-                    _notificationService.ShowWarning(errorMessage);
-                }
-                else if (!silentIfEmpty)
-                {
-                    _notificationService.ShowWarning("لا توجد صورة محفوظة في الحافظة حالياً. التقط لقطة شاشة أو انسخ صورة ثم أعد المحاولة.");
-                }
-                return;
-            }
-
-            string? tempPngPath = null;
-            try
-            {
-                var timeProvider = _serviceProvider.GetService<TimeProvider>();
-                tempPngPath = AttachmentImageHelper.SaveClipboardImageToTempPng(image, timeProvider);
-                await AttachFilesToSelectedCaseAsync(
-                    new[] { tempPngPath },
-                    skippedDirectories: 0,
-                    extraTempFilesToCleanup: new[] { tempPngPath });
-            }
-            catch (Exception ex)
-            {
-                WpfMessageBox.Show($"حدث خطأ أثناء لصق الصورة من الحافظة:\n{ex.Message}", "خطأ في لصق الصورة", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-            finally
-            {
-                AttachmentImageHelper.TryDeleteStagingFile(tempPngPath);
-            }
-        }
-
-        private async Task AttachFilesToSelectedCaseAsync(
-            IReadOnlyList<string> rawPaths,
-            int skippedDirectories,
-            IEnumerable<string>? extraTempFilesToCleanup = null)
-        {
-            if (_editorViewModel.SelectedCase == null || _loadingService.IsLoading || _editorViewModel.IsSaving || _isRestoringDatabase)
-            {
-                AttachmentQuickActionHelper.CleanupTempStagingFiles(extraTempFilesToCleanup);
-                return;
-            }
-
-            if (!TryGetCurrentUserId(out int currentUserId))
-            {
-                AttachmentQuickActionHelper.CleanupTempStagingFiles(extraTempFilesToCleanup);
-                return;
-            }
-
-            var tempFilesToCleanup = new List<string>();
-            if (extraTempFilesToCleanup != null)
-            {
-                tempFilesToCleanup.AddRange(extraTempFilesToCleanup);
-            }
-
-            try
-            {
-                var existingFiles = rawPaths
-                    .Where(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-
-                if (existingFiles.Count == 0)
-                {
-                    WpfMessageBox.Show(
-                        "الملفات المختارة غير موجودة أو تعذر الوصول إليها حالياً.",
-                        "الملفات غير موجودة",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
-                    return;
-                }
-
-                // > 25 MB warning & optional WPF image compression guard
-                var timeProvider = _serviceProvider.GetService<TimeProvider>();
-                var prepared = AttachmentQuickActionHelper.PrepareFilesWithLargeFileGuard(this, existingFiles, timeProvider);
-                tempFilesToCleanup.AddRange(prepared.TempStagingFilesToCleanup);
-
-                if (prepared.FilesToAttach.Count == 0)
-                {
-                    if (prepared.SkippedByUserCount > 0)
-                    {
-                        _notificationService.ShowWarning("تم إلغاء إرفاق الملفات الكبيرة.");
-                    }
-                    return;
-                }
-
-                var fileManager = _attachmentsViewModel.FileManager;
-                var modeDialog = new AttachmentModeDialog(prepared.FilesToAttach, _attachmentsViewModel.GetDefaultCopyMode(), fileManager)
-                {
-                    Owner = this
-                };
-                if (modeDialog.ShowDialog() != true)
-                {
-                    return;
-                }
-
-                bool useCopyMode = modeDialog.CopyToCaseFolder;
-                string description = modeDialog.AttachmentDescription;
-                int selectedCaseId = _editorViewModel.SelectedCase.Id;
-                AttachmentBatchResult? batchResult = null;
-                bool wasCancelled = false;
-                Exception? copyException = null;
-
-                string dialogTitle = prepared.FilesToAttach.Count == 1
-                    ? "جاري نسخ وإرفاق الملف..."
-                    : $"جاري نسخ وإرفاق {prepared.FilesToAttach.Count} ملفات...";
-
-                using (BusyScope.Enter(AttachmentsPanel.AttachActionButton, AttachmentsPanel.PasteImageActionButton, AttachmentsPanel.DeleteActionButton))
-                {
-                    SetStatus(StatusSaving);
-                    try
-                    {
-                        var progressDialog = new AttachmentCopyProgressDialog(
-                            dialogTitle,
-                            (progress, ct) => AttachmentQuickActionHelper.AddFilesToCaseAsync(
-                                selectedCaseId,
-                                currentUserId,
-                                prepared.FilesToAttach,
-                                useCopyMode,
-                                description,
-                                _caseService,
-                                fileManager,
-                                progress,
-                                ct))
-                        {
-                            Owner = this
-                        };
-
-                        progressDialog.ShowDialog();
-                        batchResult = progressDialog.Result;
-                        wasCancelled = progressDialog.WasCancelled;
-                        copyException = progressDialog.CopyException;
-
-                        if (batchResult?.SucceededCount > 0)
-                        {
-                            await RefreshCaseDataAsync();
-                        }
-                    }
-                    finally
-                    {
-                        SetStatus(batchResult?.SucceededCount > 0 ? StatusAdded : StatusReady);
-                    }
-                }
-
-                UpdateCaseActionControlsState();
-
-                if (copyException != null)
-                {
-                    WpfMessageBox.Show(
-                        $"حدث خطأ أثناء نسخ المرفقات:\n{copyException.Message}",
-                        "خطأ في إضافة المرفقات",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Error);
-                    return;
-                }
-
-                if (wasCancelled)
-                {
-                    var cancelMsg = batchResult?.SucceededCount > 0
-                        ? $"تم إيقاف نسخ باقي الملفات وتنظيف الملفات المؤقتة (تم إرفاق {batchResult.SucceededCount} ملف قبل الإلغاء)."
-                        : "تم إلغاء عملية نسخ المرفقات وتنظيف الملفات المؤقتة بأمان.";
-                    _notificationService.ShowWarning(cancelMsg);
-                    return;
-                }
-
-                if (batchResult == null) return;
-
-                var summary = AttachmentQuickActionHelper.BuildBatchSummaryMessage(batchResult, useCopyMode, skippedDirectories);
-                if (prepared.CompressedCount > 0)
-                {
-                    summary += $" (تم ضغط {prepared.CompressedCount} صورة تلقائياً)";
-                }
-
-                if (batchResult.Failures.Count == 0)
-                {
-                    _notificationService.ShowSuccess(summary);
-                }
-                else if (batchResult.SucceededCount > 0)
-                {
-                    _notificationService.ShowWarning(summary);
-                    WpfMessageBox.Show(
-                        $"{summary}\n\nتفاصيل الملفات التي تعذر إضافتها:\n{AttachmentQuickActionHelper.BuildFailureDetailsMessage(batchResult.Failures)}",
-                        "إضافة جزئية للمرفقات",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
-                }
-                else
-                {
-                    WpfMessageBox.Show(
-                        $"تعذر إضافة المرفقات المحددة:\n\n{AttachmentQuickActionHelper.BuildFailureDetailsMessage(batchResult.Failures)}",
-                        "خطأ في إضافة المرفقات",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Error);
-                }
-            }
-            finally
-            {
-                AttachmentQuickActionHelper.CleanupTempStagingFiles(tempFilesToCleanup);
-            }
-        }
-
-        private void OpenAttachmentFileButton_Click(object? sender, EventArgs e)
-        {
-            if (AttachmentsPanel.SelectedAttachment is not Attachment attachment)
-            {
-                WpfMessageBox.Show("يرجى اختيار مرفق من الجدول أولاً لفتحه.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            AttachmentQuickActionHelper.OpenFile(attachment.FilePath, attachment.FileName, _attachmentsViewModel.FileManager);
-        }
-
-        private void OpenAttachmentLocationButton_Click(object? sender, EventArgs e)
-        {
-            if (AttachmentsPanel.SelectedAttachment is not Attachment attachment)
-            {
-                WpfMessageBox.Show("يرجى اختيار مرفق من الجدول أولاً لفتح موقعه.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            AttachmentQuickActionHelper.OpenFileLocation(attachment.FilePath, _attachmentsViewModel.FileManager);
-        }
-
-        private async void DeleteAttachmentButton_Click(object? sender, EventArgs e)
-        {
-            if (_isDeletingAttachment) return;
-
-            if (AttachmentsPanel.SelectedAttachment is not Attachment attachment)
-            {
-                _notificationService.ShowWarning("يرجى اختيار مرفق للحذف");
-                return;
-            }
-
-            _isDeletingAttachment = true;
-            try
-            {
-                if (ArabicConfirmDialog.Confirm(
-                    this,
-                    "تأكيد حذف المرفق",
-                    _attachmentsViewModel.BuildDeleteConfirmationMessage(attachment),
-                    confirmButtonText: "نعم، حذف المرفق",
-                    cancelButtonText: "إلغاء",
-                    tone: ArabicConfirmTone.Danger,
-                    isDestructive: true))
-                {
-                    AttachmentDeleteOutcome? outcome = null;
-
-                    using (BusyScope.Enter(AttachmentsPanel.AttachActionButton, AttachmentsPanel.DeleteActionButton))
-                    await _loadingService.ExecuteWithLoadingAsync(async () =>
-                    {
-                        SetStatus(StatusDeleting);
-                        try
-                        {
-                            outcome = await _attachmentsViewModel.DeleteAttachmentAsync(attachment, App.CurrentUser?.Id);
-                            await RefreshCaseDataAsync();
-                        }
-                        finally
-                        {
-                            SetStatus(outcome?.Deleted == true ? StatusDeleted : StatusReady);
-                        }
-                    }, "جاري حذف المرفق...");
-
-                    UpdateCaseActionControlsState();
-
-                    if (!string.IsNullOrEmpty(outcome?.ManagedFileDeleteWarning))
-                    {
-                        WpfMessageBox.Show(outcome.ManagedFileDeleteWarning, "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    }
-
-                    if (outcome?.Deleted == true)
-                    {
-                        _notificationService.ShowSuccess("تم حذف المرفق بنجاح");
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                WpfMessageBox.Show($"حدث خطأ أثناء حذف المرفق:\n{ex.Message}", "خطأ في حذف المرفق", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-            finally
-            {
-                _isDeletingAttachment = false;
-            }
-        }
-
-        private void OpenCaseFolderButton_Click(object? sender, EventArgs e)
-        {
-            if (_editorViewModel.SelectedCase == null || _editorViewModel.SelectedCase.Id <= 0)
-            {
-                WpfMessageBox.Show("يرجى اختيار شكوى محفوظة أولاً لفتح مجلد المرفقات الخاص بها.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
-            try
-            {
-                if (!_attachmentsViewModel.TryOpenCaseFolder(_editorViewModel.SelectedCase.Id, out var errorMessage))
-                {
-                    WpfMessageBox.Show(
-                        errorMessage ?? "مجلد مرفقات الشكوى غير موجود حالياً على الجهاز.",
-                        "مجلد الشكوى غير موجود",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
-                }
-            }
-            catch (Exception ex)
-            {
-                WpfMessageBox.Show($"تعذر فتح مجلد الشكوى:\n{ex.Message}", "خطأ في فتح المجلد", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private async void MoveAttachmentButton_Click(object? sender, EventArgs e)
-        {
-            if (_editorViewModel.SelectedCase == null || _editorViewModel.SelectedCase.Id <= 0)
-            {
-                WpfMessageBox.Show("يرجى اختيار شكوى محفوظة أولاً لنقل أحد مرفقاتها.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
-            if (AttachmentsPanel.SelectedAttachment is not Attachment attachment)
-            {
-                WpfMessageBox.Show("يرجى اختيار مرفق من الجدول أولاً لنقله إلى شكوى أخرى.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            if (!TryGetCurrentUserId(out int currentUserId)) return;
-
-            try
-            {
-                var moveDialog = new MoveAttachmentDialog(
-                    attachment,
-                    _editorViewModel.SelectedCase.Id,
-                    _editorViewModel.SelectedCase.CustomerName,
-                    _caseService,
-                    _attachmentsViewModel.FileManager,
-                    currentUserId)
-                {
-                    Owner = this
-                };
-
-                if (moveDialog.ShowDialog() == true && moveDialog.SelectedTargetCase != null)
-                {
-                    var targetCase = moveDialog.SelectedTargetCase;
-                    await RefreshCaseDataAsync();
-                    UpdateCaseActionControlsState();
-                    SetStatus($"تم نقل المرفق إلى الشكوى رقم {targetCase.Id}");
-                    _notificationService.ShowSuccess(
-                        "تم نقل المرفق بنجاح",
-                        $"تم نقل المرفق '{attachment.FileName}' إلى الشكوى رقم {targetCase.Id} ({targetCase.CustomerName}).");
-                }
-            }
-            catch (Exception ex)
-            {
-                WpfMessageBox.Show($"تعذر نقل المرفق '{attachment.FileName}':\n{ex.Message}", "خطأ في نقل المرفق", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private async void BackupAttachmentsZipButton_Click(object? sender, EventArgs e)
-        {
-            if (_editorViewModel.SelectedCase == null || _editorViewModel.SelectedCase.Id <= 0)
-            {
-                WpfMessageBox.Show("يرجى اختيار شكوى محفوظة أولاً لعمل نسخة مضغوطة لمرفقاتها.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
-            try
-            {
-                var result = await AttachmentZipBackupHelper.BackupCaseAttachmentsToZipAsync(
-                    this,
-                    _editorViewModel.SelectedCase.Id,
-                    _caseService,
-                    _attachmentsViewModel.FileManager,
-                    SetStatus,
-                    AttachmentsPanel.AttachActionButton,
-                    AttachmentsPanel.MoveActionButton,
-                    AttachmentsPanel.BackupZipActionButton,
-                    AttachmentsPanel.DeleteActionButton);
-
-                if (result?.Success == true)
-                {
-                    _notificationService.ShowSuccess(
-                        "تم نسخ المرفقات بنجاح",
-                        $"تم ضغط {result.ArchivedCount} مرفق في ملف ZIP بنجاح.");
-                }
-            }
-            catch (Exception ex)
-            {
-                SetStatus(StatusReady);
-                WpfMessageBox.Show($"حدث خطأ أثناء عمل نسخة مضغوطة للمرفقات:\n{ex.Message}", "خطأ في النسخ الاحتياطي للمرفقات", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private void AttachmentDetailsButton_Click(object? sender, EventArgs e)
-        {
-            _ = OpenSelectedAttachmentDetailsAsync(showSelectionWarning: true);
-        }
-
-        private async Task OpenSelectedAttachmentDetailsAsync(bool showSelectionWarning)
-        {
-            if (_isOpeningAttachmentDetails) return;
-
-            if (AttachmentsPanel.SelectedAttachment is not Attachment attachment)
-            {
-                if (showSelectionWarning)
-                {
-                    WpfMessageBox.Show("يرجى اختيار مرفق من الجدول أولاً لعرض تفاصيله.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
-                return;
-            }
-
-            _isOpeningAttachmentDetails = true;
-            try
-            {
-                var detailsWindow = new AttachmentDetailsWindow(
-                    attachment,
-                    _attachmentsViewModel.FileManager,
-                    _caseService,
-                    _editorViewModel.SelectedCase?.CustomerName)
-                {
-                    Owner = this
-                };
-                detailsWindow.ShowDialog();
-
-                if (detailsWindow.AttachmentMoved && detailsWindow.MovedToCase != null)
-                {
-                    var targetCase = detailsWindow.MovedToCase;
-                    await RefreshCaseDataAsync();
-                    UpdateCaseActionControlsState();
-                    SetStatus($"تم نقل المرفق إلى الشكوى رقم {targetCase.Id}");
-                    _notificationService.ShowSuccess(
-                        "تم نقل المرفق بنجاح",
-                        $"تم نقل المرفق '{attachment.FileName}' إلى الشكوى رقم {targetCase.Id} ({targetCase.CustomerName}).");
-                }
-            }
-            catch (Exception ex)
-            {
-                WpfMessageBox.Show($"تعذر فتح تفاصيل المرفق '{attachment.FileName}'.\n\nالتفاصيل: {ex.Message}", "خطأ في عرض تفاصيل المرفق", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-            finally
-            {
-                _isOpeningAttachmentDetails = false;
-            }
-        }
-
-        // ============================================================
-        // Correspondences Panel & Pending Correspondences Handlers
-        // ============================================================
-        private async void CorrespondenceButton_Click(object? sender, EventArgs e)
-        {
-            if (_editorViewModel.SelectedCase == null)
-            {
-                _notificationService.ShowWarning("يرجى اختيار شكوى لإضافة مراسلة");
-                return;
-            }
-
-            if (!TryGetCurrentUserId(out int currentUserId)) return;
-
-            try
-            {
-                var correspondenceDialog = _serviceProvider.GetRequiredService<CorrespondenceDialog>();
-                correspondenceDialog.Owner = this;
-                if (correspondenceDialog.ShowDialog() == true)
-                {
-                    using (BusyScope.Enter(
-                        CorrespondencesPanel.AddActionButton,
-                        CorrespondencesPanel.EditActionButton,
-                        CorrespondencesPanel.DeleteActionButton))
-                    await _loadingService.ExecuteWithLoadingAsync(async () =>
-                    {
-                        var correspondenceAdded = false;
-                        SetStatus(StatusSaving);
-                        try
-                        {
-                            var correspondence = new Correspondence
-                            {
-                                CaseId = _editorViewModel.SelectedCase.Id,
-                                ManualReferenceNumber = correspondenceDialog.ManualReferenceNumber,
-                                Sender = correspondenceDialog.Sender,
-                                Receiver = correspondenceDialog.Receiver,
-                                Subject = correspondenceDialog.Subject,
-                                MessageContent = correspondenceDialog.MessageContent,
-                                SentDate = correspondenceDialog.SentDate,
-                                DateReceived = correspondenceDialog.DateReceived,
-                                ResponseContent = correspondenceDialog.ResponseContent,
-                                ResponseDate = correspondenceDialog.ResponseDate,
-                                RequiresReply = correspondenceDialog.RequiresReply,
-                                ExpectedReplyDate = correspondenceDialog.ExpectedReplyDate,
-                                CreatedById = correspondenceDialog.SelectedAuthorEmployeeId
-                            };
-
-                            await _correspondencesViewModel.AddCorrespondenceAsync(
-                                correspondence,
-                                currentUserId,
-                                correspondenceDialog.SelectedAuthorEmployeeId);
-
-                            await RefreshCaseDataAsync();
-                            await LoadPendingCorrespondencesCountAsync();
-                            correspondenceAdded = true;
-                            _notificationService.ShowSuccess("تم إضافة المراسلة بنجاح");
-                        }
-                        finally
-                        {
-                            SetStatus(correspondenceAdded ? StatusAdded : StatusReady);
-                        }
-                    }, "جاري إضافة المراسلة...");
-                }
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowDatabaseError("إضافة المراسلة", ex);
-            }
-        }
-
-        private async void EditCorrespondenceButton_Click(object? sender, EventArgs e)
-        {
-            await EditSelectedCorrespondenceAsync(showSelectionWarning: true);
-        }
-
-        private async Task EditSelectedCorrespondenceAsync(bool showSelectionWarning)
-        {
-            if (_editorViewModel.SelectedCase == null)
-            {
-                if (showSelectionWarning)
-                {
-                    WpfMessageBox.Show("يرجى اختيار شكوى أولاً قبل تعديل المراسلة.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
-                return;
-            }
-
-            if (CorrespondencesPanel.SelectedCorrespondence is not Correspondence selectedCorrespondence)
-            {
-                if (showSelectionWarning)
-                {
-                    WpfMessageBox.Show("يرجى اختيار مراسلة من الجدول للتعديل.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
-                return;
-            }
-
-            if (!TryGetCurrentUserId(out int currentUserId)) return;
-
-            try
-            {
-                var correspondenceDialog = _serviceProvider.GetRequiredService<CorrespondenceDialog>();
-                correspondenceDialog.LoadForEdit(selectedCorrespondence);
-                correspondenceDialog.Owner = this;
-
-                if (correspondenceDialog.ShowDialog() == true)
-                {
-                    var updatedPayload = new Correspondence
-                    {
-                        Id = selectedCorrespondence.Id,
-                        CaseId = selectedCorrespondence.CaseId,
-                        ManualReferenceNumber = correspondenceDialog.ManualReferenceNumber,
-                        Sender = correspondenceDialog.Sender,
-                        Receiver = correspondenceDialog.Receiver,
-                        Subject = correspondenceDialog.Subject,
-                        MessageContent = correspondenceDialog.MessageContent,
-                        DateReceived = correspondenceDialog.DateReceived,
-                        ResponseContent = correspondenceDialog.ResponseContent,
-                        ResponseDate = correspondenceDialog.ResponseDate,
-                        RequiresReply = correspondenceDialog.RequiresReply,
-                        ExpectedReplyDate = correspondenceDialog.ExpectedReplyDate
-                    };
-
-                    using (BusyScope.Enter(
-                        CorrespondencesPanel.AddActionButton,
-                        CorrespondencesPanel.EditActionButton,
-                        CorrespondencesPanel.DeleteActionButton))
-                    await _loadingService.ExecuteWithLoadingAsync(async () =>
-                    {
-                        var correspondenceSaved = false;
-                        SetStatus(StatusSaving);
-                        try
-                        {
-                            await _correspondencesViewModel.UpdateCorrespondenceAsync(
-                                updatedPayload,
-                                currentUserId,
-                                correspondenceDialog.SelectedAuthorEmployeeId);
-
-                            await RefreshCaseDataAsync();
-                            await LoadPendingCorrespondencesCountAsync();
-                            correspondenceSaved = true;
-                            _notificationService.ShowSuccess("تم تعديل المراسلة بنجاح");
-                        }
-                        finally
-                        {
-                            SetStatus(correspondenceSaved ? StatusSaved : StatusReady);
-                        }
-                    }, "جاري حفظ تعديلات المراسلة...");
-                }
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowDatabaseError("تعديل المراسلة", ex);
-            }
-        }
-
-        private async void DeleteCorrespondenceButton_Click(object? sender, EventArgs e)
-        {
-            if (_isDeletingCorrespondence) return;
-
-            if (CorrespondencesPanel.SelectedCorrespondence is not Correspondence correspondence)
-            {
-                _notificationService.ShowWarning("يرجى اختيار مراسلة للحذف");
-                return;
-            }
-
-            _isDeletingCorrespondence = true;
-            try
-            {
-                if (ArabicConfirmDialog.Confirm(
-                    this,
-                    "تأكيد نقل المراسلة إلى سلة المحذوفات",
-                    $"هل أنت متأكد من نقل المراسلة رقم '{correspondence.YearlySequenceNumber}' إلى سلة المحذوفات؟\n\nيمكن لمدير النظام استرجاعها لاحقاً، ولن يُعاد استخدام الرقم السنوي للمراسلة.",
-                    confirmButtonText: "نعم، نقل لسلة المحذوفات",
-                    cancelButtonText: "إلغاء",
-                    tone: ArabicConfirmTone.Warning,
-                    isDestructive: true))
-                {
-                    using (BusyScope.Enter(
-                        CorrespondencesPanel.AddActionButton,
-                        CorrespondencesPanel.EditActionButton,
-                        CorrespondencesPanel.DeleteActionButton))
-                    await _loadingService.ExecuteWithLoadingAsync(async () =>
-                    {
-                        var correspondenceDeleted = false;
-                        SetStatus(StatusDeleting);
-                        try
-                        {
-                            await _correspondencesViewModel.DeleteCorrespondenceAsync(correspondence.Id, App.CurrentUser?.Id);
-                            await RefreshCaseDataAsync();
-                            await LoadPendingCorrespondencesCountAsync();
-                            correspondenceDeleted = true;
-                            _notificationService.ShowSuccess("تم نقل المراسلة إلى سلة المحذوفات بنجاح");
-                        }
-                        finally
-                        {
-                            SetStatus(correspondenceDeleted ? StatusDeleted : StatusReady);
-                        }
-                    }, "جاري نقل المراسلة إلى سلة المحذوفات...");
-                }
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowDatabaseError("حذف المراسلة", ex);
-            }
-            finally
-            {
-                _isDeletingCorrespondence = false;
-            }
-        }
-
-        private async void ShowAllCases_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                var allCasesWindow = _serviceProvider.GetRequiredService<AllCasesWindow>();
-                allCasesWindow.Owner = this;
-                allCasesWindow.ShowDialog();
-                if (allCasesWindow.HasChanges)
-                {
-                    await LoadInitialDataAsync(StatusSaved);
-                }
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowError("فشل في فتح نافذة جميع الشكاوى", ex.Message, "تأكد من أن النافذة متاحة وحاول مرة أخرى");
-            }
-        }
-
-        private void MonthlyReportMenuItem_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                var reportDialog = _serviceProvider.GetRequiredService<MonthlyReportDialog>();
-                reportDialog.Owner = this;
-                reportDialog.ShowDialog();
-            }
-            catch (Exception ex)
-            {
-                _serviceProvider.GetService<ILoggingService>()?.LogError("Failed to open MonthlyReportDialog from MainWindow", ex);
-                var detail = ex.InnerException != null && !string.Equals(ex.InnerException.Message, ex.Message, StringComparison.Ordinal)
-                    ? $"{ex.Message}\n{ex.InnerException.Message}"
-                    : ex.Message;
-                _notificationService.ShowError(
-                    "فشل في فتح نافذة التقرير الإداري الشهري",
-                    detail,
-                    "حاول مرة أخرى أو راجع سجل النظام");
-            }
-        }
-
-        private void FlexibleReportBuilderMenuItem_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                var builderWindow = _serviceProvider.GetRequiredService<FlexibleReportBuilderWindow>();
-                builderWindow.Owner = this;
-                builderWindow.ShowDialog();
-            }
-            catch (Exception ex)
-            {
-                _serviceProvider.GetService<ILoggingService>()?.LogError("Failed to open FlexibleReportBuilderWindow from MainWindow", ex);
-                var detail = ex.InnerException != null && !string.Equals(ex.InnerException.Message, ex.Message, StringComparison.Ordinal)
-                    ? $"{ex.Message}\n{ex.InnerException.Message}"
-                    : ex.Message;
-                _notificationService.ShowError(
-                    "فشل في فتح منشئ تقارير Excel المرنة",
-                    detail,
-                    "حاول مرة أخرى أو راجع سجل النظام");
-            }
-        }
-
-        private async void ImportExcelMenuItem_Click(object sender, RoutedEventArgs e)
-        {
-            if (!EnsureAdminOrShowDenied())
-            {
-                return;
-            }
-
-            try
-            {
-                var importWindow = _serviceProvider.GetRequiredService<ExcelImportWindow>();
-                importWindow.Owner = this;
-                importWindow.ShowDialog();
-                if (importWindow.HasImportedCases)
-                {
-                    await LoadInitialDataAsync(StatusSaved);
-                }
-            }
-            catch (Exception ex)
-            {
-                _serviceProvider.GetService<ILoggingService>()?.LogError("Failed to open ExcelImportWindow from MainWindow", ex);
-                var detail = ex.InnerException != null && !string.Equals(ex.InnerException.Message, ex.Message, StringComparison.Ordinal)
-                    ? $"{ex.Message}\n{ex.InnerException.Message}"
-                    : ex.Message;
-                _notificationService.ShowError("فشل في فتح نافذة الاستيراد من Excel", detail, "تأكد من صلاحيات المدير وحاول مرة أخرى");
-            }
-        }
-
-        private async Task LoadPendingCorrespondencesCountAsync()
-        {
-            try
-            {
-                await _correspondencesViewModel.RefreshPendingCountAsync();
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    if (PendingCorrespondencesTextBlock != null)
-                    {
-                        PendingCorrespondencesTextBlock.Text = _correspondencesViewModel.PendingButtonLabel;
-                    }
-                });
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"LoadPendingCorrespondencesCountAsync error: {ex.Message}");
-            }
-        }
-
-        private async void MyWorkButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (_loadingService.IsLoading || _editorViewModel.IsSaving || _isRestoringDatabase) return;
-
-            try
-            {
-                var myWorkWindow = _serviceProvider.GetRequiredService<MyWorkWindow>();
-                myWorkWindow.Owner = this;
-                var dialogResult = myWorkWindow.ShowDialog();
-
-                if (dialogResult == true && myWorkWindow.SelectedCaseIdToOpen is int targetCaseId && targetCaseId > 0)
-                {
-                    if (myWorkWindow.SelectedCorrespondenceIdToOpen is int corrId && corrId > 0)
-                    {
-                        await NavigateToCaseCorrespondenceAsync(targetCaseId, corrId);
-                    }
-                    else
-                    {
-                        await SwitchToCaseAsync(targetCaseId);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowError("تعذر فتح قائمة «المطلوب مني»", ex.Message);
-            }
-        }
-
-        private async void PendingCorrespondencesButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (_loadingService.IsLoading || _editorViewModel.IsSaving || _isRestoringDatabase) return;
-
-            try
-            {
-                var pendingWindow = _serviceProvider.GetRequiredService<PendingCorrespondencesWindow>();
-                pendingWindow.Owner = this;
-                var dialogResult = pendingWindow.ShowDialog();
-
-                if (pendingWindow.HasChanges && _editorViewModel.SelectedCase != null)
-                {
-                    await RefreshCaseDataAsync();
-                }
-
-                await LoadPendingCorrespondencesCountAsync();
-
-                if (dialogResult == true && pendingWindow.SelectedCorrespondenceToOpen != null)
-                {
-                    await NavigateToCaseCorrespondenceAsync(
-                        pendingWindow.SelectedCorrespondenceToOpen.CaseId,
-                        pendingWindow.SelectedCorrespondenceToOpen.CorrespondenceId);
-                }
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowError("فشل في فتح نافذة المراسلات بانتظار الرد", ex.Message);
-            }
-        }
-
-        private async Task NavigateToCaseCorrespondenceAsync(int caseId, int correspondenceId)
-        {
-            if (_isRestoringDatabase) return;
-
-            if (_editorViewModel.SelectedCase?.Id != caseId && !await ConfirmUnsavedChangesBeforeNavigationAsync())
-            {
-                return;
-            }
-
-            if (_listFilterViewModel.AllCaseItems.All(c => c.Id != caseId))
-            {
-                var freshItems = await _caseService.GetCaseListItemsAsync(includeSummaryDetails: false);
-                var sqlCounts = await _listFilterViewModel.LoadQuickFilterChipCountsAsync();
-                SyncViewModelFromSidebarControls();
-                _listFilterViewModel.AllCaseItems = _listFilterViewModel.IsMonthlyGroupingEnabled
-                    ? CaseListFilterViewModel.SortCaseListItemsForMonthlyGrouping(freshItems, _listFilterViewModel.SortBy)
-                    : CaseListFilterViewModel.SortCaseListItems(freshItems, _listFilterViewModel.SortBy);
-                RefreshResponsibleEmployeeFilterOptions();
-                ApplyQuickFilterChipCounts(sqlCounts);
-                UpdateCasesList();
-            }
-
-            if (_listFilterViewModel.AllCaseItems.All(c => c.Id != caseId))
-            {
-                WpfMessageBox.Show(
-                    "الشكوى المرتبطة بهذه المراسلة غير موجودة حالياً في قاعدة البيانات.",
-                    "الشكوى غير موجودة",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-                return;
-            }
-
-            bool isVisibleInSidebar = CasesListBox.Items.OfType<CaseListItem>().Any(c => c.Id == caseId);
-            if (!isVisibleInSidebar)
-            {
-                _quickSearchDebounceTimer.Stop();
-                _listFilterViewModel.ClearAllFilters();
-                SyncSidebarControlsFromViewModel();
-                UpdateQuickFilterChipStyles();
-                UpdateCasesList();
-                UpdateFilterIndicators();
-            }
-
-            await SwitchToCaseAsync(caseId);
-            if (_editorViewModel.SelectedCase?.Id != caseId) return;
-
-            if (CasesListBox.Items.OfType<CaseListItem>().FirstOrDefault(c => c.Id == caseId) is CaseListItem visibleCase)
-            {
-                CasesListBox.ScrollIntoView(visibleCase);
-            }
-
-            if (CaseDetailsTabControl != null && CorrespondencesTabItem != null)
-            {
-                CaseDetailsTabControl.SelectedItem = CorrespondencesTabItem;
-            }
-
-            CorrespondencesPanel.SelectAndScrollTo(correspondenceId);
-        }
-
-        private async void AdvancedSearchButton_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                var advancedSearchWindow = _serviceProvider.GetRequiredService<AdvancedSearchWindow>();
-                advancedSearchWindow.Owner = this;
-                if (advancedSearchWindow.ShowDialog() == true)
-                {
-                    var results = advancedSearchWindow.SearchResults ?? new List<Case>();
-                    SyncViewModelFromSidebarControls();
-                    _listFilterViewModel.AdvancedSearchResults = CaseListFilterViewModel.SortCaseList(results, _listFilterViewModel.SortBy);
-                    UpdateCasesList();
-
-                    if (advancedSearchWindow.SelectedCase != null)
-                    {
-                        await SwitchToCaseAsync(advancedSearchWindow.SelectedCase.Id);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowError("فشل في فتح نافذة البحث المتقدم", ex.Message, "تأكد من أن النافذة متاحة وحاول مرة أخرى");
-            }
-        }
-
-        private async void BackupButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (!EnsureAdminOrShowDenied()) return;
-
-            await _loadingService.ExecuteWithLoadingAsync(async () =>
-            {
-                try
-                {
-                    var backupService = _serviceProvider.GetRequiredService<IBackupService>();
-                    await backupService.CreateBackupAsync();
-                    RefreshExternalBackupReminder();
-                    _notificationService.ShowSuccess("تم إنشاء نسخة قاعدة البيانات الاحتياطية بنجاح");
-                }
-                catch (UnauthorizedAccessException ex)
-                {
-                    WpfMessageBox.Show(ex.Message, "صلاحيات غير كافية", MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
-                catch (Exception ex)
-                {
-                    _notificationService.ShowFileError("إنشاء النسخة الاحتياطية", ex);
-                }
-            }, "جاري إنشاء النسخة الاحتياطية...");
-        }
-
-        // ============================================================
-        // Export, PDF & Printing Handlers (via CaseExportPrintCoordinator)
-        // ============================================================
-        private List<CaseListItem> GetCurrentlyDisplayedCaseItems()
-        {
-            return CasesListBox == null
-                ? new List<CaseListItem>()
-                : CasesListBox.Items.OfType<CaseListItem>().ToList();
-        }
-
-        private async Task<List<Case>> LoadCurrentlyDisplayedFullCasesAsync(CancellationToken cancellationToken = default)
-        {
-            var ids = GetCurrentlyDisplayedCaseItems().Select(c => c.Id).ToList();
-            return ids.Count == 0
-                ? new List<Case>()
-                : await _caseService.GetCasesByIdsForExportAsync(ids, cancellationToken);
-        }
-
-        private void ExportButton_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                var displayedIds = GetCurrentlyDisplayedCaseItems().Select(c => c.Id).ToList();
-                if (displayedIds.Count == 0)
-                {
-                    _notificationService.ShowWarning("لا توجد شكاوى معروضة حالياً للتصدير");
-                    return;
-                }
-
-                var saveFileDialog = new Microsoft.Win32.SaveFileDialog
-                {
-                    Title = "تصدير البيانات",
-                    Filter = "ملف Excel (*.xlsx)|*.xlsx|ملف CSV (*.csv)|*.csv",
-                    FilterIndex = 1,
-                    DefaultExt = ".xlsx",
-                    AddExtension = true,
-                    FileName = _exportPrintCoordinator.GetDefaultTabularExportFileName()
-                };
-
-                if (saveFileDialog.ShowDialog(this) != true) return;
-
-                var target = CaseExportPrintCoordinator.ResolveTabularExportTarget(
-                    saveFileDialog.FileName,
-                    saveFileDialog.FilterIndex);
-
-                SyncViewModelFromSidebarControls();
-                var filterSummary = _listFilterViewModel.BuildActiveFilterSummaryForPdf();
-
-                var progressDialog = new ExportProgressDialog(
-                    target.ExportAsCsv ? "تصدير البيانات إلى CSV" : "تصدير البيانات إلى Excel (مؤشرات وتفاصيل)",
-                    async (progress, token) =>
-                    {
-                        progress.Report(new ExportProgressInfo
-                        {
-                            ProcessedRows = 0,
-                            TotalRows = displayedIds.Count,
-                            StageMessage = "جاري قراءة تفاصيل الشكاوى للتصدير...",
-                            IsIndeterminate = true
-                        });
-                        var fullCases = await _caseService.GetCasesByIdsForExportAsync(displayedIds, token);
-                        return await _exportPrintCoordinator.ExportCasesTabularAsync(
-                            fullCases,
-                            target.ResolvedFilePath,
-                            target.ExportAsCsv,
-                            progress,
-                            token,
-                            reportTitle: "ملخص مؤشرات الشكاوى المعروضة",
-                            filterSummary: filterSummary);
-                    })
-                {
-                    Owner = this
-                };
-
-                progressDialog.ShowDialog();
-
-                if (progressDialog.WasCancelled)
-                {
-                    _notificationService.ShowWarning("تم إلغاء عملية التصدير ولم يتم حفظ أي ملف.");
-                    return;
-                }
-
-                if (progressDialog.ExportException != null)
-                {
-                    if (progressDialog.ExportException is IOException)
-                    {
-                        _notificationService.ShowError(
-                            "تعذر حفظ ملف التصدير",
-                            "الملف مفتوح حالياً في برنامج آخر (مثل Excel)، برجاء إغلاقه والمحاولة مرة أخرى.",
-                            "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
-                        return;
-                    }
-
-                    _notificationService.ShowFileError("تصدير البيانات", progressDialog.ExportException);
-                    return;
-                }
-
-                if (progressDialog.IsCompleted)
-                {
-                    _notificationService.ShowSuccess($"تم تصدير {displayedIds.Count} شكوى بنجاح إلى {target.ResolvedFilePath}");
-                }
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowFileError("تصدير البيانات", ex);
-            }
-        }
-
-        private async void ExportSingleCaseWord_Click(object sender, RoutedEventArgs e)
-        {
-            if (_editorViewModel.SelectedCase == null)
-            {
-                _notificationService.ShowWarning("يرجى اختيار شكوى أولاً لتصدير بطاقتها بصيغة Word");
-                return;
-            }
-
-            try
-            {
-                SetStatus(StatusLoading);
-                Case fullCase;
-                using (BusyScope.Enter(ExportSingleCaseWordButton))
-                {
-                    try { fullCase = await LoadFullCaseForPrintAsync(_editorViewModel.SelectedCase.Id, _editorViewModel.SelectedCase); }
-                    finally { SetStatus(StatusReady); }
-                }
-
-                var saveFileDialog = new Microsoft.Win32.SaveFileDialog
-                {
-                    Title = "حفظ بطاقة الشكوى بصيغة Word",
-                    Filter = "مستند Word (*.docx)|*.docx",
-                    DefaultExt = ".docx",
-                    AddExtension = true,
-                    FileName = _exportPrintCoordinator.GetDefaultCaseCardWordFileName(fullCase)
-                };
-
-                if (saveFileDialog.ShowDialog(this) != true) return;
-
-                var filePath = CaseExportPrintCoordinator.EnsureDocxExtension(saveFileDialog.FileName);
-
-                using (BusyScope.Enter(ExportSingleCaseWordButton))
-                await _loadingService.ExecuteWithLoadingAsync(async () =>
-                {
-                    SetStatus("جاري إنشاء بطاقة الشكوى بصيغة Word...");
-                    try
-                    {
-                        await _exportPrintCoordinator.ExportSingleCaseWordAsync(fullCase, filePath, actorId: App.CurrentUser?.Id);
-                        _notificationService.ShowSuccess(
-                            "تم تصدير بطاقة الشكوى بصيغة Word بنجاح",
-                            $"تم حفظ بطاقة الشكوى رقم {CaseNumberHelper.GetDisplayNumber(fullCase)} في:\n{filePath}");
-                    }
-                    finally { SetStatus(StatusReady); }
-                }, "جاري إنشاء بطاقة الشكوى بصيغة Word...");
-            }
-            catch (IOException)
-            {
-                SetStatus(StatusReady);
-                _notificationService.ShowError(
-                    "تعذر حفظ ملف Word",
-                    "الملف مفتوح حالياً في برنامج آخر (مثل Microsoft Word)، يرجى إغلاقه والمحاولة مرة أخرى.",
-                    "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
-            }
-            catch (Exception ex)
-            {
-                SetStatus(StatusReady);
-                _notificationService.ShowFileError("تصدير بطاقة الشكوى بصيغة Word", ex);
-            }
-        }
-
-        private void ExportManagementSummaryWord_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                var displayedIds = GetCurrentlyDisplayedCaseItems().Select(c => c.Id).ToList();
-                if (displayedIds.Count == 0)
-                {
-                    _notificationService.ShowWarning("لا توجد شكاوى معروضة حالياً لتصدير الملخص الإداري");
-                    return;
-                }
-
-                SyncViewModelFromSidebarControls();
-                var filterSummary = _listFilterViewModel.BuildActiveFilterSummaryForPdf();
-
-                var saveFileDialog = new Microsoft.Win32.SaveFileDialog
-                {
-                    Title = "حفظ الملخص الإداري للشكاوى بصيغة Word",
-                    Filter = "مستند Word (*.docx)|*.docx",
-                    DefaultExt = ".docx",
-                    AddExtension = true,
-                    FileName = _exportPrintCoordinator.GetDefaultManagementSummaryWordFileName()
-                };
-
-                if (saveFileDialog.ShowDialog(this) != true) return;
-
-                var filePath = CaseExportPrintCoordinator.EnsureDocxExtension(saveFileDialog.FileName);
-
-                var progressDialog = new ExportProgressDialog(
-                    "تصدير الملخص الإداري بصيغة Word",
-                    async (progress, token) =>
-                    {
-                        var filteredCases = await _caseService.GetCasesByIdsForExportAsync(displayedIds, token);
-                        return await _exportPrintCoordinator.ExportManagementSummaryWordAsync(
-                            filteredCases,
-                            filePath,
-                            reportTitle: "الملخص الإداري للشكاوى المعروضة",
-                            filterSummary: filterSummary,
-                            statistics: null,
-                            progress: progress,
-                            cancellationToken: token,
-                            actorId: App.CurrentUser?.Id);
-                    })
-                {
-                    Owner = this
-                };
-
-                progressDialog.ShowDialog();
-
-                if (progressDialog.WasCancelled)
-                {
-                    _notificationService.ShowWarning("تم إلغاء تصدير الملخص الإداري ولم يتم حفظ أي ملف.");
-                    return;
-                }
-
-                if (progressDialog.ExportException != null)
-                {
-                    if (progressDialog.ExportException is IOException)
-                    {
-                        _notificationService.ShowError(
-                            "تعذر حفظ ملف Word",
-                            "الملف مفتوح حالياً في برنامج آخر (مثل Microsoft Word)، يرجى إغلاقه والمحاولة مرة أخرى.",
-                            "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
-                        return;
-                    }
-
-                    _notificationService.ShowFileError("تصدير الملخص الإداري بصيغة Word", progressDialog.ExportException);
-                    return;
-                }
-
-                if (progressDialog.IsCompleted)
-                {
-                    _notificationService.ShowSuccess(
-                        "تم تصدير الملخص الإداري Word بنجاح",
-                        $"تم تصدير {displayedIds.Count} شكوى إلى:\n{filePath}");
-                }
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowFileError("تصدير الملخص الإداري بصيغة Word", ex);
-            }
-        }
-
-        private async void GenerateWordLetter_Click(object sender, RoutedEventArgs e)
-        {
-            if (_editorViewModel.SelectedCase == null)
-            {
-                _notificationService.ShowWarning("يرجى اختيار شكوى أولاً لإنشاء خطاب Word من قالب");
-                return;
-            }
-
-            try
-            {
-                SetStatus(StatusLoading);
-                Case fullCase;
-                using (BusyScope.Enter(GenerateWordLetterButton))
-                {
-                    try { fullCase = await LoadFullCaseForPrintAsync(_editorViewModel.SelectedCase.Id, _editorViewModel.SelectedCase); }
-                    finally { SetStatus(StatusReady); }
-                }
-
-                var dialog = _serviceProvider.GetRequiredService<GenerateWordLetterDialog>();
-                dialog.Owner = this;
-                dialog.SetComplaintContext(fullCase);
-
-                if (dialog.ShowDialog() == true && dialog.GenerationResult != null)
-                {
-                    var res = dialog.GenerationResult;
-                    if (dialog.HasDataChanges)
-                    {
-                        await SelectCaseAsync(fullCase.Id);
-                        await LoadPendingCorrespondencesCountAsync();
-                    }
-
-                    var details = $"تم حفظ الخطاب في:\n{res.OutputFilePath}";
-                    if (res.LoggedCorrespondence != null)
-                    {
-                        details += $"\nتم تسجيل المراسلة الصادرة رقم {res.LoggedCorrespondence.YearlySequenceNumber}";
-                    }
-                    if (res.AddedAttachment != null)
-                    {
-                        details += $"\nتم إرفاق الملف بالشكوى: {res.AddedAttachment.FileName}";
-                    }
-
-                    _notificationService.ShowSuccess("تم إنشاء خطاب Word بنجاح", details);
-                }
-            }
-            catch (Exception ex)
-            {
-                SetStatus(StatusReady);
-                _notificationService.ShowFileError("إنشاء خطاب Word من قالب", ex);
-            }
-        }
-
-        private async void ExportCaseDossier_Click(object sender, RoutedEventArgs e)
-        {
-            if (_editorViewModel.SelectedCase == null)
-            {
-                _notificationService.ShowWarning("يرجى اختيار شكوى أولاً لتصدير ملفها الشامل");
-                return;
-            }
-
-            try
-            {
-                SetStatus(StatusLoading);
-                Case fullCase;
-                using (BusyScope.Enter(ExportCaseDossierButton))
-                {
-                    try { fullCase = await LoadFullCaseForPrintAsync(_editorViewModel.SelectedCase.Id, _editorViewModel.SelectedCase); }
-                    finally { SetStatus(StatusReady); }
-                }
-
-                var saveFileDialog = new Microsoft.Win32.SaveFileDialog
-                {
-                    Title = "حفظ ملف الشكوى الشامل (ZIP)",
-                    Filter = "حزمة ملف الشكوى المضغوطة (*.zip)|*.zip",
-                    DefaultExt = ".zip",
-                    AddExtension = true,
-                    FileName = _exportPrintCoordinator.GetDefaultCaseDossierZipFileName(fullCase)
-                };
-
-                if (saveFileDialog.ShowDialog(this) != true) return;
-
-                var filePath = CaseExportPrintCoordinator.EnsureZipExtension(saveFileDialog.FileName);
-                CaseDossierExportResult? dossierResult = null;
-
-                var progressDialog = new ExportProgressDialog(
-                    "تصدير ملف الشكوى الشامل (ZIP)",
-                    async (progress, token) =>
-                    {
-                        dossierResult = await _exportPrintCoordinator.ExportCaseDossierAsync(fullCase, filePath, progress, token);
-                        return dossierResult.ZipFilePath;
-                    })
-                {
-                    Owner = this
-                };
-
-                progressDialog.ShowDialog();
-
-                if (progressDialog.WasCancelled)
-                {
-                    _notificationService.ShowWarning("تم إلغاء تصدير ملف الشكوى الشامل ولم يتم حفظ أي ملف.");
-                    return;
-                }
-
-                if (progressDialog.ExportException != null)
-                {
-                    if (progressDialog.ExportException is IOException)
-                    {
-                        _notificationService.ShowError(
-                            "تعذر حفظ حزمة ملف الشكوى",
-                            "الملف مفتوح حالياً في برنامج آخر، يرجى إغلاقه أو اختيار اسم مختلف ثم المحاولة مرة أخرى.",
-                            "أغلق الملف ثم أعد المحاولة");
-                        return;
-                    }
-
-                    _notificationService.ShowFileError("تصدير ملف الشكوى الشامل", progressDialog.ExportException);
-                    return;
-                }
-
-                if (progressDialog.IsCompleted && dossierResult != null)
-                {
-                    if (dossierResult.HasWarnings)
-                    {
-                        _notificationService.ShowWarning(
-                            $"تم تصدير ملف الشكوى الشامل مع تنبيه: تعذر تضمين {dossierResult.MissingOrUnreadableAttachments.Count + dossierResult.SkippedBlockedFiles.Count} ملف (التفاصيل في ملخص_حزمة_الشكوى.txt).");
-                    }
-                    else
-                    {
-                        _notificationService.ShowSuccess(
-                            "تم تصدير ملف الشكوى الشامل بنجاح",
-                            $"تم حفظ الحزمة ({dossierResult.ExportedAttachmentsCount} مرفق و{dossierResult.CorrespondencesCount} مراسلة) في:\n{dossierResult.ZipFilePath}");
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                SetStatus(StatusReady);
-                _notificationService.ShowFileError("تصدير ملف الشكوى الشامل", ex);
-            }
-        }
-
-        private async void ExportSingleCasePdf_Click(object sender, RoutedEventArgs e)
-        {
-            if (_editorViewModel.SelectedCase == null)
-            {
-                _notificationService.ShowWarning("يرجى اختيار شكوى أولاً لتصديرها بصيغة PDF");
-                return;
-            }
-
-            try
-            {
-                SetStatus(StatusLoading);
-                Case fullCase;
-                using (BusyScope.Enter(ExportSingleCasePdfButton))
-                {
-                    try { fullCase = await LoadFullCaseForPrintAsync(_editorViewModel.SelectedCase.Id, _editorViewModel.SelectedCase); }
-                    finally { SetStatus(StatusReady); }
-                }
-
-                var saveFileDialog = new Microsoft.Win32.SaveFileDialog
-                {
-                    Title = "حفظ تقرير الشكوى بصيغة PDF",
-                    Filter = "ملف PDF (*.pdf)|*.pdf",
-                    DefaultExt = ".pdf",
-                    AddExtension = true,
-                    FileName = _exportPrintCoordinator.GetDefaultSingleCasePdfFileName(fullCase.Id)
-                };
-
-                if (saveFileDialog.ShowDialog(this) != true) return;
-
-                var filePath = CaseExportPrintCoordinator.EnsurePdfExtension(saveFileDialog.FileName);
-
-                using (BusyScope.Enter(ExportSingleCasePdfButton))
-                await _loadingService.ExecuteWithLoadingAsync(async () =>
-                {
-                    SetStatus("جاري إنشاء تقرير PDF...");
-                    try
-                    {
-                        await _exportPrintCoordinator.ExportSingleCasePdfAsync(fullCase, filePath, App.CurrentUser?.Id);
-                        _notificationService.ShowSuccess("تم تصدير تقرير PDF بنجاح", $"تم حفظ تقرير الشكوى رقم {CaseNumberHelper.GetDisplayNumber(fullCase)} في:\n{filePath}");
-                    }
-                    finally { SetStatus(StatusReady); }
-                }, "جاري إنشاء تقرير الشكوى بصيغة PDF...");
-            }
-            catch (IOException)
-            {
-                SetStatus(StatusReady);
-                _notificationService.ShowError(
-                    "تعذر حفظ ملف PDF",
-                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، برجاء إغلاقه والمحاولة مرة أخرى.",
-                    "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
-            }
-            catch (Exception ex)
-            {
-                SetStatus(StatusReady);
-                _notificationService.ShowFileError("تصدير تقرير الشكوى بصيغة PDF", ex);
-            }
-        }
-
-        private async void ExportFilteredCasesPdf_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                var displayedIds = GetCurrentlyDisplayedCaseItems().Select(c => c.Id).ToList();
-                if (displayedIds.Count == 0)
-                {
-                    _notificationService.ShowWarning("لا توجد شكاوى معروضة حالياً لتصديرها إلى PDF");
-                    return;
-                }
-
-                SyncViewModelFromSidebarControls();
-                var filterSummary = _listFilterViewModel.BuildActiveFilterSummaryForPdf();
-
-                var saveFileDialog = new Microsoft.Win32.SaveFileDialog
-                {
-                    Title = "حفظ تقرير ملخص الشكاوى المفلترة بصيغة PDF",
-                    Filter = "ملف PDF (*.pdf)|*.pdf",
-                    DefaultExt = ".pdf",
-                    AddExtension = true,
-                    FileName = _exportPrintCoordinator.GetDefaultFilteredCasesPdfFileName()
-                };
-
-                if (saveFileDialog.ShowDialog(this) != true) return;
-
-                var filePath = CaseExportPrintCoordinator.EnsurePdfExtension(saveFileDialog.FileName);
-
-                await _loadingService.ExecuteWithLoadingAsync(async () =>
-                {
-                    SetStatus("جاري إنشاء تقرير PDF...");
-                    try
-                    {
-                        var filteredCases = await _caseService.GetCasesByIdsForExportAsync(displayedIds);
-                        await _exportPrintCoordinator.ExportFilteredCasesPdfAsync(
-                            filteredCases,
-                            filePath,
-                            filterSummary,
-                            App.CurrentUser?.Id);
-                        _notificationService.ShowSuccess("تم تصدير تقرير PDF بنجاح", $"تم تصدير {filteredCases.Count} شكوى إلى:\n{filePath}");
-                    }
-                    finally { SetStatus(StatusReady); }
-                }, "جاري إنشاء تقرير ملخص الشكاوى بصيغة PDF...");
-            }
-            catch (IOException)
-            {
-                SetStatus(StatusReady);
-                _notificationService.ShowError(
-                    "تعذر حفظ ملف PDF",
-                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، برجاء إغلاقه والمحاولة مرة أخرى.",
-                    "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
-            }
-            catch (Exception ex)
-            {
-                SetStatus(StatusReady);
-                _notificationService.ShowFileError("تصدير ملخص الشكاوى بصيغة PDF", ex);
-            }
-        }
-
-        private async void ExportCaseCorrespondencesPdf_Click(object? sender, EventArgs e)
-        {
-            if (_editorViewModel.SelectedCase == null)
-            {
-                _notificationService.ShowWarning("يرجى اختيار شكوى أولاً لتصدير مراسلاتها بصيغة PDF");
-                return;
-            }
-
-            try
-            {
-                SetStatus(StatusLoading);
-                Case fullCase;
-                using (BusyScope.Enter(CorrespondencesPanel.ExportPdfActionButton))
-                {
-                    try { fullCase = await LoadFullCaseForPrintAsync(_editorViewModel.SelectedCase.Id, _editorViewModel.SelectedCase); }
-                    finally { SetStatus(StatusReady); }
-                }
-
-                var correspondences = fullCase.Correspondences?.ToList() ?? new List<Correspondence>();
-                if (correspondences.Count == 0)
-                {
-                    _notificationService.ShowWarning("لا توجد مراسلات مسجلة لهذه الشكوى لتصديرها إلى PDF");
-                    return;
-                }
-
-                var saveFileDialog = new Microsoft.Win32.SaveFileDialog
-                {
-                    Title = "حفظ تقرير مراسلات الشكوى بصيغة PDF",
-                    Filter = "ملف PDF (*.pdf)|*.pdf",
-                    DefaultExt = ".pdf",
-                    AddExtension = true,
-                    FileName = _exportPrintCoordinator.GetDefaultCaseCorrespondencesPdfFileName(fullCase.Id)
-                };
-
-                if (saveFileDialog.ShowDialog(this) != true) return;
-
-                var filePath = CaseExportPrintCoordinator.EnsurePdfExtension(saveFileDialog.FileName);
-
-                using (BusyScope.Enter(CorrespondencesPanel.ExportPdfActionButton))
-                await _loadingService.ExecuteWithLoadingAsync(async () =>
-                {
-                    SetStatus("جاري إنشاء تقرير المراسلات PDF...");
-                    try
-                    {
-                        await _exportPrintCoordinator.ExportCaseCorrespondencesPdfAsync(
-                            fullCase,
-                            correspondences,
-                            filePath,
-                            App.CurrentUser?.Id);
-                        _notificationService.ShowSuccess("تم تصدير تقرير المراسلات بنجاح", $"تم تصدير {correspondences.Count} مراسلة إلى:\n{filePath}");
-                    }
-                    finally { SetStatus(StatusReady); }
-                }, "جاري إنشاء تقرير المراسلات بصيغة PDF...");
-            }
-            catch (IOException)
-            {
-                SetStatus(StatusReady);
-                _notificationService.ShowError(
-                    "تعذر حفظ ملف PDF",
-                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، برجاء إغلاقه والمحاولة مرة أخرى.",
-                    "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
-            }
-            catch (Exception ex)
-            {
-                SetStatus(StatusReady);
-                _notificationService.ShowFileError("تصدير تقرير المراسلات بصيغة PDF", ex);
-            }
-        }
-
-        private async void ExportAllCorrespondencesPdf_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                List<Correspondence> correspondences = new();
-                await _loadingService.ExecuteWithLoadingAsync(async () =>
-                {
-                    SetStatus(StatusLoading);
-                    try { correspondences = await _exportPrintCoordinator.GetAllCorrespondencesAsync(); }
-                    finally { SetStatus(StatusReady); }
-                }, "جاري تحميل المراسلات...");
-
-                if (correspondences.Count == 0)
-                {
-                    _notificationService.ShowWarning("لا توجد مراسلات مسجلة في النظام لتصديرها إلى PDF");
-                    return;
-                }
-
-                var saveFileDialog = new Microsoft.Win32.SaveFileDialog
-                {
-                    Title = "حفظ تقرير المراسلات بصيغة PDF",
-                    Filter = "ملف PDF (*.pdf)|*.pdf",
-                    DefaultExt = ".pdf",
-                    AddExtension = true,
-                    FileName = _exportPrintCoordinator.GetDefaultAllCorrespondencesPdfFileName()
-                };
-
-                if (saveFileDialog.ShowDialog(this) != true) return;
-
-                var filePath = CaseExportPrintCoordinator.EnsurePdfExtension(saveFileDialog.FileName);
-
-                await _loadingService.ExecuteWithLoadingAsync(async () =>
-                {
-                    SetStatus("جاري إنشاء تقرير المراسلات PDF...");
-                    try
-                    {
-                        await _exportPrintCoordinator.ExportAllCorrespondencesPdfAsync(
-                            correspondences,
-                            filePath,
-                            App.CurrentUser?.Id);
-                        _notificationService.ShowSuccess("تم تصدير تقرير المراسلات بنجاح", $"تم تصدير {correspondences.Count} مراسلة إلى:\n{filePath}");
-                    }
-                    finally { SetStatus(StatusReady); }
-                }, "جاري إنشاء تقرير المراسلات بصيغة PDF...");
-            }
-            catch (IOException)
-            {
-                SetStatus(StatusReady);
-                _notificationService.ShowError(
-                    "تعذر حفظ ملف PDF",
-                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، برجاء إغلاقه والمحاولة مرة أخرى.",
-                    "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
-            }
-            catch (Exception ex)
-            {
-                SetStatus(StatusReady);
-                _notificationService.ShowFileError("تصدير تقرير المراسلات بصيغة PDF", ex);
-            }
-        }
-
-        private async Task<Case> LoadFullCaseForPrintAsync(int caseId, Case fallbackCase)
-        {
-            Case fullCase = fallbackCase;
-            await _loadingService.ExecuteWithLoadingAsync(async () =>
-            {
-                await _caseDataLoadLock.WaitAsync();
-                try
-                {
-                    fullCase = await _exportPrintCoordinator.LoadFullCaseForPrintAsync(caseId, fallbackCase);
-                }
-                finally
-                {
-                    _caseDataLoadLock.Release();
-                }
-            }, "جاري تجهيز التقرير للطباعة...");
-
-            return fullCase;
-        }
-
-        private async void PrintAllCasesButton_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                var displayedCases = await LoadCurrentlyDisplayedFullCasesAsync();
-                if (displayedCases.Count == 0)
-                {
-                    _notificationService.ShowWarning("لا توجد شكاوى معروضة حالياً للطباعة");
-                    return;
-                }
-
-                var printPreviewWindow = new PrintPreviewWindow(_exportPrintCoordinator.PrintService, displayedCases)
-                {
-                    Owner = this
-                };
-                printPreviewWindow.ShowDialog();
-            }
-            catch (Exception ex)
-            {
-                _notificationService.ShowError("فشل في طباعة قائمة الشكاوى", ex.Message, "تأكد من إعدادات الطباعة وحاول مرة أخرى");
-            }
-        }
-
-        // ============================================================
-        // Case Card, Quick Actions & Window Lifecycle
-        // ============================================================
-        private async void CaseCard_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
-        {
-            if (sender is Border border && border.DataContext is CaseListItem caseItem)
-            {
-                e.Handled = true;
-                try
-                {
-                    await SwitchToCaseAsync(caseItem.Id);
-                }
-                catch (Exception ex)
-                {
-                    _notificationService.ShowError("خطأ في تحميل بيانات الشكوى", ex.Message);
-                }
-            }
-        }
-
-        private async void QuickView_Click(object sender, RoutedEventArgs e)
-        {
-            if (sender is System.Windows.Controls.Button button && button.Tag is int caseId)
-            {
-                try
-                {
-                    await SwitchToCaseAsync(caseId);
-                    if (_editorViewModel.SelectedCase?.Id == caseId)
-                    {
-                        _notificationService.ShowInfo("تم عرض تفاصيل الشكوى");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _notificationService.ShowError("خطأ في عرض تفاصيل الشكوى", ex.Message);
-                }
-            }
-        }
-
-        private async void QuickEdit_Click(object sender, RoutedEventArgs e)
-        {
-            if (sender is System.Windows.Controls.Button button && button.Tag is int caseId)
-            {
-                try
-                {
-                    await SwitchToCaseAsync(caseId);
-                    if (_editorViewModel.SelectedCase?.Id != caseId) return;
-
-                    var selectedCase = _editorViewModel.SelectedCase;
-
-                    if (selectedCase != null)
-                    {
-                        var caseDetailWindow = new CaseDetailWindow(
-                            _caseService,
-                            _serviceProvider.GetRequiredService<IEmployeeService>(),
-                            _attachmentsViewModel.FileManager,
-                            selectedCase,
-                            _serviceProvider.GetService<ISettingsService>(),
-                            lookupManagementService: _lookupManagementService,
-                            meterFaultService: _serviceProvider.GetService<ICaseMeterFaultService>(),
-                            technicalDetailsService: _serviceProvider.GetService<ICaseTechnicalDetailsService>())
-                        {
-                            Owner = this
-                        };
-
-                        var saved = caseDetailWindow.ShowDialog() == true;
-                        if (saved || caseDetailWindow.HasChildChanges)
-                        {
-                            await RefreshCasesPreservingFiltersAsync(StatusSaved, selectCaseId: caseId);
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    SetStatus(StatusReady);
-                    _notificationService.ShowError("فشل في فتح نافذة التعديل", ex.Message, "تأكد من أن النافذة متاحة وحاول مرة أخرى");
-                }
-            }
-        }
 
         protected override void OnSourceInitialized(EventArgs e)
         {
@@ -5532,6 +2693,7 @@ namespace CustomerIssuesManager
                 {
                     _editorViewModel.HasUnsavedChanges = false;
                     TechnicalDetailsPanel?.DiscardUnsavedChanges();
+                CaseActionsPanel?.DiscardUnsavedChanges();
                     if (!_isNavigatingToDashboard && !_isSwitchingUser)
                     {
                         _shutdownAfterClose = true;
@@ -5678,11 +2840,25 @@ namespace CustomerIssuesManager
                 _currentUserSession.SessionChanged -= CurrentUserSession_SessionChanged;
             }
 
-            _timer?.Stop();
+            if (_timer != null)
+            {
+                _timer.Stop();
+                _timer.Tick -= Timer_Tick;
+            }
             if (_quickSearchDebounceTimer != null)
             {
                 _quickSearchDebounceTimer.Stop();
                 _quickSearchDebounceTimer.Tick -= QuickSearchDebounceTimer_Tick;
+            }
+            if (_caseDataLoadLock.CurrentCount > 0)
+            {
+                try
+                {
+                    _caseDataLoadLock.Dispose();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
             }
             base.OnClosed(e);
 
@@ -5708,17 +2884,5 @@ namespace CustomerIssuesManager
             }
         }
 
-        private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject
-        {
-            var current = child;
-            while (current != null)
-            {
-                if (current is T target) return target;
-                current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
-                    ? VisualTreeHelper.GetParent(current)
-                    : LogicalTreeHelper.GetParent(current);
-            }
-            return null;
-        }
     }
 }

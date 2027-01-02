@@ -300,28 +300,28 @@ public partial class CaseSubscriberTransferPanel : System.Windows.Controls.UserC
         var today = _timeProvider.GetLocalNow().Date;
 
         var transferDate = TransferDatePicker.SelectedDate.Value.Date;
-        if (!ValidateDatePickerNotFuture(TransferDatePicker, transferDate, "تاريخ نقل رقم المشترك", today))
+        if (!ValidateDatePickerNotFuture(TransferDatePicker, transferDate, "تاريخ نقل رقم المشترك", today, _loadedRecord?.TransferDate))
         {
             return false;
         }
 
         DateTime? previousContractDate = PreviousContractDatePicker.SelectedDate?.Date;
         if (previousContractDate.HasValue &&
-            !ValidateDatePickerNotFuture(PreviousContractDatePicker, previousContractDate.Value, "تاريخ تعاقد العميل السابق", today))
+            !ValidateDatePickerNotFuture(PreviousContractDatePicker, previousContractDate.Value, "تاريخ تعاقد العميل السابق", today, _loadedRecord?.PreviousContractDate))
         {
             return false;
         }
 
         DateTime? newContractDate = NewContractDatePicker.SelectedDate?.Date;
         if (newContractDate.HasValue &&
-            !ValidateDatePickerNotFuture(NewContractDatePicker, newContractDate.Value, "تاريخ تعاقد العميل الجديد", today))
+            !ValidateDatePickerNotFuture(NewContractDatePicker, newContractDate.Value, "تاريخ تعاقد العميل الجديد", today, _loadedRecord?.NewContractDate))
         {
             return false;
         }
 
         DateTime? actualGasStartDate = ActualGasStartDatePicker.SelectedDate?.Date;
         if (actualGasStartDate.HasValue &&
-            !ValidateDatePickerNotFuture(ActualGasStartDatePicker, actualGasStartDate.Value, "تاريخ بدء الاستهلاك الفعلي للغاز", today))
+            !ValidateDatePickerNotFuture(ActualGasStartDatePicker, actualGasStartDate.Value, "تاريخ بدء الاستهلاك الفعلي للغاز", today, _loadedRecord?.ActualGasConsumptionStartDate))
         {
             return false;
         }
@@ -376,9 +376,14 @@ public partial class CaseSubscriberTransferPanel : System.Windows.Controls.UserC
         }
     }
 
-    private static bool ValidateDatePickerNotFuture(DatePicker picker, DateTime date, string fieldLabel, DateTime today)
+    private static bool ValidateDatePickerNotFuture(
+        DatePicker picker,
+        DateTime date,
+        string fieldLabel,
+        DateTime today,
+        DateTime? originalStoredValue = null)
     {
-        var check = CaseDateValidator.ValidateNotFutureDate(date, fieldLabel, today: today);
+        var check = CaseDateValidator.ValidateNotFutureDate(date, fieldLabel, originalStoredValue: originalStoredValue, today: today);
         if (!check.IsValid)
         {
             ValidationHelper.SetFieldError(picker, check.ErrorMessage ?? $"{fieldLabel} غير صالح.");

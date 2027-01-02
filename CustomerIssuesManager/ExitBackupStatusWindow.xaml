@@ -11,7 +11,7 @@
         ShowInTaskbar="False"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="13"
+        FontSize="{StaticResource FontSizeBody}"
         Background="{StaticResource SurfaceMainBrush}">
 
     <Grid>
@@ -21,9 +21,12 @@
         </Grid.RowDefinitions>
 
         <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="16,11">
-            <TextBlock Text="💾 حفظ النسخة الاحتياطية قبل الإغلاق"
-                       Style="{StaticResource PageHeaderTextStyle}"
-                       FontSize="15"/>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Path Style="{StaticResource AppIconPathStyle}" Width="16" Height="16" Data="{StaticResource IconBackupGeometry}" Fill="{StaticResource HeaderTextBrush}" Margin="0,0,8,0"/>
+                <TextBlock Text="حفظ النسخة الاحتياطية قبل الإغلاق"
+                           Style="{StaticResource PageHeaderTextStyle}"
+                           FontSize="{StaticResource FontSizeSectionHeader}"/>
+            </StackPanel>
         </Border>
 
         <StackPanel Grid.Row="1" Margin="18,16" VerticalAlignment="Center">

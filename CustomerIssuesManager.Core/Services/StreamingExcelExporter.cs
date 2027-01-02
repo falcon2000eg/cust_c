@@ -104,10 +104,11 @@ internal static class StreamingExcelExporter
     private static readonly double[] DefaultDetailsColumnWidths =
     {
         16, 26, 22, 20, 15, 13, 18, 18, 20, 20,
-        20, 16, 16, 16, 28, 30, 38, 38, 16, 16, 15
+        20, 16, 16, 16, 28, 30, 38, 38, 16, 16, 15,
+        15, 20, 18, 18
     };
 
-    private static readonly HashSet<int> CenteredDetailColumns = new() { 0, 2, 4, 5, 6, 7, 11, 12, 13, 18, 19, 20 };
+    private static readonly HashSet<int> CenteredDetailColumns = new() { 0, 2, 4, 5, 6, 7, 11, 12, 13, 18, 19, 20, 21, 23 };
     private static readonly HashSet<int> WrappedDetailColumns = new() { 14, 15, 16, 17 };
 
     public static void WriteStandardCasesWorkbook(
@@ -141,7 +142,7 @@ internal static class StreamingExcelExporter
         {
             Id = sheetRelId,
             SheetId = 1,
-            Name = "الحالات"
+            Name = "الشكاوى"
         });
         workbookPart.Workbook = workbook;
         workbook.Save();
@@ -426,6 +427,7 @@ internal static class StreamingExcelExporter
         public Dictionary<string, int> Categories { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, int> Employees { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, int> AgingBuckets { get; } = new(StringComparer.Ordinal);
+        public int UnknownAgeCount { get; set; }
     }
 
     private static void StreamDetailsWorksheet(
@@ -584,6 +586,10 @@ internal static class StreamingExcelExporter
                 if (!string.IsNullOrEmpty(bucket))
                 {
                     agg.AgingBuckets[bucket] = agg.AgingBuckets.TryGetValue(bucket, out int bCnt) ? bCnt + 1 : 1;
+                }
+                else if (CaseStatuses.IsActive(caseItem.Status))
+                {
+                    agg.UnknownAgeCount++;
                 }
             }
 
@@ -779,7 +785,7 @@ internal static class StreamingExcelExporter
                 ? string.Empty
                 : string.Equals(catLabel, "غير مصنف", StringComparison.Ordinal)
                     ? $"COUNTBLANK({detailsRef}!$D$2:$D${lastDataRow})"
-                    : CaseExportService.StartsWithFormulaTrigger(catLabel)
+                    : CaseExportService.NeedsExactCountFormula(catLabel)
                         ? $"SUMPRODUCT(--({detailsRef}!$D$2:$D${lastDataRow}=A{r}))"
                         : $"COUNTIF({detailsRef}!$D$2:$D${lastDataRow},A{r})";
 
@@ -812,7 +818,7 @@ internal static class StreamingExcelExporter
                 ? string.Empty
                 : string.Equals(empLabel, "غير محدد", StringComparison.Ordinal)
                     ? $"COUNTBLANK({detailsRef}!$K$2:$K${lastDataRow})"
-                    : CaseExportService.StartsWithFormulaTrigger(empLabel)
+                    : CaseExportService.NeedsExactCountFormula(empLabel)
                         ? $"SUMPRODUCT(--({detailsRef}!$K$2:$K${lastDataRow}=A{r}))"
                         : $"COUNTIF({detailsRef}!$K$2:$K${lastDataRow},A{r})";
 
@@ -825,17 +831,28 @@ internal static class StreamingExcelExporter
 
         // Section 5: Active Complaint Aging Breakdown
         WriteKpiSectionHeaderRows(writer, merges, ref r, "توزيع الشكاوى النشطة حسب الشريحة العمرية", "الشريحة العمرية", "عدد الشكاوى النشطة", "النسبة");
-        int agingFirstRow = r;
-        int agingTotalRow = agingFirstRow + CaseAgingHelper.AllBuckets.Count;
-
+        var agingRowsData = new List<(string Label, int Count)>();
         for (int i = 0; i < CaseAgingHelper.AllBuckets.Count; i++)
         {
             var bucket = CaseAgingHelper.AllBuckets[i];
             int count = agg.AgingBuckets.TryGetValue(bucket, out int cnt) ? cnt : 0;
+            agingRowsData.Add((bucket, count));
+        }
+
+        if (agg.UnknownAgeCount > 0)
+        {
+            agingRowsData.Add(("غير محدد التاريخ", agg.UnknownAgeCount));
+        }
+
+        int agingFirstRow = r;
+        int agingTotalRow = agingFirstRow + agingRowsData.Count;
+
+        for (int i = 0; i < agingRowsData.Count; i++)
+        {
             bool zebra = i % 2 == 1;
             writer.WriteStartElement(new Row { RowIndex = (uint)r, Height = 22D, CustomHeight = true });
-            WriteSafeStyledTextCell(writer, $"A{r}", bucket, zebra ? StyleKpiLabelZebra : StyleKpiLabel, zebra ? StyleKpiLabelZebraQuote : StyleKpiLabelQuote);
-            WriteNumericCell(writer, $"B{r}", count, zebra ? StyleKpiCountZebra : StyleKpiCount);
+            WriteSafeStyledTextCell(writer, $"A{r}", agingRowsData[i].Label, zebra ? StyleKpiLabelZebra : StyleKpiLabel, zebra ? StyleKpiLabelZebraQuote : StyleKpiLabelQuote);
+            WriteNumericCell(writer, $"B{r}", agingRowsData[i].Count, zebra ? StyleKpiCountZebra : StyleKpiCount);
             WriteFormulaCell(writer, $"C{r}", $"IF(B{agingTotalRow}>0,B{r}/B{agingTotalRow},0)", zebra ? StyleKpiPercentZebra : StyleKpiPercent);
             writer.WriteEndElement();
             r++;
@@ -1054,6 +1071,10 @@ internal static class StreamingExcelExporter
         buffer[18] = FormatDecimal(caseItem.LastMeterReading);
         buffer[19] = CaseExportService.FormatExportDate(caseItem.LastReadingDate);
         buffer[20] = FormatDecimal(caseItem.DebtAmount);
+        if (buffer.Length > 21) buffer[21] = CaseV2ExportFormatter.FormatSubscriberType(caseItem.SubscriberType, string.Empty);
+        if (buffer.Length > 22) buffer[22] = CaseV2ExportFormatter.FormatBusinessActivity(caseItem, string.Empty);
+        if (buffer.Length > 23) buffer[23] = CaseV2ExportFormatter.FormatMeterNumber(caseItem.MeterNumber, string.Empty);
+        if (buffer.Length > 24) buffer[24] = CaseV2ExportFormatter.FormatMeterCode(caseItem, string.Empty);
     }
 
     private static void FillKpiExportRowBuffer(Case caseItem, string[] buffer)
@@ -1079,6 +1100,10 @@ internal static class StreamingExcelExporter
         buffer[18] = FormatDecimal(caseItem.LastMeterReading);
         buffer[19] = DateDisplayFormatter.FormatDate(caseItem.LastReadingDate);
         buffer[20] = FormatDecimal(caseItem.DebtAmount);
+        if (buffer.Length > 21) buffer[21] = CaseV2ExportFormatter.FormatSubscriberType(caseItem.SubscriberType, string.Empty);
+        if (buffer.Length > 22) buffer[22] = CaseV2ExportFormatter.FormatBusinessActivity(caseItem, string.Empty);
+        if (buffer.Length > 23) buffer[23] = CaseV2ExportFormatter.FormatMeterNumber(caseItem.MeterNumber, string.Empty);
+        if (buffer.Length > 24) buffer[24] = CaseV2ExportFormatter.FormatMeterCode(caseItem, string.Empty);
     }
 
     private static string FormatDecimal(decimal? value) =>

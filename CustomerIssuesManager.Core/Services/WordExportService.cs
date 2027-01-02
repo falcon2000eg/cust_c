@@ -51,6 +51,7 @@ public sealed class WordExportService : IWordExportService
             var hasSubscriber = !string.IsNullOrWhiteSpace(subscriberDisplay);
 
             var correspondences = (caseData.Correspondences ?? Enumerable.Empty<Correspondence>())
+                .Where(c => c != null && !c.IsDeleted)
                 .OrderBy(c => c.SentDate)
                 .ThenBy(c => c.YearlySequenceNumber, StringComparer.Ordinal)
                 .ToList();
@@ -143,6 +144,26 @@ public sealed class WordExportService : IWordExportService
                     WordRtlDocumentBuilder.CreateTableCell("حُلّت بواسطة", widthPct: 18, isLabel: true),
                     WordRtlDocumentBuilder.CreateTableCell(WordRtlDocumentBuilder.SafeText(caseData.SolvedBy?.Name), widthPct: 32)));
 
+                if (CaseV2ExportFormatter.HasAnySubscriberOrMeterV2Fields(caseData))
+                {
+                    var meterNum = CaseV2ExportFormatter.FormatMeterNumber(caseData.MeterNumber);
+                    var hasMeterNum = !string.Equals(meterNum, "—", StringComparison.Ordinal);
+
+                    metaTable.AppendChild(WordRtlDocumentBuilder.CreateTableRow(
+                        isHeader: false,
+                        WordRtlDocumentBuilder.CreateTableCell("نوع المشترك", widthPct: 18, isLabel: true),
+                        WordRtlDocumentBuilder.CreateTableCell(CaseV2ExportFormatter.FormatSubscriberType(caseData.SubscriberType), widthPct: 32),
+                        WordRtlDocumentBuilder.CreateTableCell("النشاط التجاري", widthPct: 18, isLabel: true),
+                        WordRtlDocumentBuilder.CreateTableCell(CaseV2ExportFormatter.FormatBusinessActivity(caseData), widthPct: 32)));
+
+                    metaTable.AppendChild(WordRtlDocumentBuilder.CreateTableRow(
+                        isHeader: false,
+                        WordRtlDocumentBuilder.CreateTableCell("رقم العداد", widthPct: 18, isLabel: true),
+                        WordRtlDocumentBuilder.CreateTableCell(meterNum, widthPct: 32, isLtr: hasMeterNum, fontName: hasMeterNum ? WordRtlDocumentBuilder.DefaultMonoFont : null),
+                        WordRtlDocumentBuilder.CreateTableCell("كود العداد", widthPct: 18, isLabel: true),
+                        WordRtlDocumentBuilder.CreateTableCell(CaseV2ExportFormatter.FormatMeterCode(caseData), widthPct: 32)));
+                }
+
                 WordRtlDocumentBuilder.AppendToBody(body, metaTable);
 
                 progress?.Report(new ExportProgressInfo
@@ -163,6 +184,9 @@ public sealed class WordExportService : IWordExportService
                 WordRtlDocumentBuilder.AppendToBody(body, WordRtlDocumentBuilder.CreateBodyParagraph(
                     WordRtlDocumentBuilder.SafeText(caseData.ActionsTaken, "لا توجد إجراءات مسجلة حتى الآن."),
                     shadingHex: WordRtlDocumentBuilder.ColorZebraBg));
+
+                // Conditional v2.0 Technical Details & CaseActions Timeline (rendered only when populated)
+                AppendV2TechnicalAndActionsSections(body, caseData, generatedAt.Date, cancellationToken);
 
                 progress?.Report(new ExportProgressInfo
                 {
@@ -333,6 +357,14 @@ public sealed class WordExportService : IWordExportService
                     Label: bucket,
                     Count: snapshot.Count(c => string.Equals(CaseAgingHelper.GetActiveCaseAgingBucket(c, today), bucket, StringComparison.Ordinal))))
                 .ToList();
+
+            int unknownAgeCount = snapshot.Count(c =>
+                CaseStatuses.IsActive(c.Status) &&
+                CaseAgingHelper.GetActiveCaseAgingBucket(c, today) == null);
+            if (unknownAgeCount > 0)
+            {
+                agingGroups.Add(("غير محدد التاريخ", unknownAgeCount));
+            }
 
             WordRtlDocumentBuilder.WriteAtomicDocx(resolvedPath, doc =>
             {
@@ -518,6 +550,178 @@ public sealed class WordExportService : IWordExportService
 
             return resolvedPath;
         }, cancellationToken);
+    }
+
+    private static void AppendV2TechnicalAndActionsSections(
+        Body body,
+        Case caseData,
+        DateTime referenceToday,
+        CancellationToken cancellationToken)
+    {
+        var faults = CaseV2ExportFormatter.FormatMeterFaults(caseData, referenceToday);
+        if (faults.Count > 0)
+        {
+            WordRtlDocumentBuilder.AppendToBody(body, WordRtlDocumentBuilder.CreateSectionHeading(
+                $"أعطال العداد ({faults.Count.ToString(CultureInfo.InvariantCulture)})"));
+
+            var faultTable = WordRtlDocumentBuilder.CreateRtlTable();
+            faultTable.AppendChild(WordRtlDocumentBuilder.CreateTableRow(
+                isHeader: true,
+                WordRtlDocumentBuilder.CreateTableCell("نوع العطل", widthPct: 18, isHeader: true),
+                WordRtlDocumentBuilder.CreateTableCell("بداية العطل", widthPct: 13, isHeader: true),
+                WordRtlDocumentBuilder.CreateTableCell("عودة العداد", widthPct: 13, isHeader: true),
+                WordRtlDocumentBuilder.CreateTableCell("فترة المحاسبة", widthPct: 18, isHeader: true),
+                WordRtlDocumentBuilder.CreateTableCell("مدة العطل", widthPct: 14, isHeader: true),
+                WordRtlDocumentBuilder.CreateTableCell("ملاحظات", widthPct: 24, isHeader: true)));
+
+            for (int i = 0; i < faults.Count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var f = faults[i];
+                var rowBg = i % 2 == 1 ? WordRtlDocumentBuilder.ColorZebraBg : WordRtlDocumentBuilder.ColorWhite;
+                faultTable.AppendChild(WordRtlDocumentBuilder.CreateTableRow(
+                    isHeader: false,
+                    WordRtlDocumentBuilder.CreateTableCell(f.FaultTypeName, widthPct: 18, backgroundHex: rowBg, halfPoints: 18),
+                    WordRtlDocumentBuilder.CreateTableCell(f.StartDate, widthPct: 13, isLtr: !string.Equals(f.StartDate, "—", StringComparison.Ordinal), centered: true, backgroundHex: rowBg, halfPoints: 18),
+                    WordRtlDocumentBuilder.CreateTableCell(f.ReturnDateOrOngoing, widthPct: 13, isLtr: !f.IsOngoing && !string.Equals(f.ReturnDateOrOngoing, "—", StringComparison.Ordinal), centered: true, backgroundHex: rowBg, halfPoints: 18),
+                    WordRtlDocumentBuilder.CreateTableCell(f.BillingPeriod, widthPct: 18, centered: true, backgroundHex: rowBg, halfPoints: 18),
+                    WordRtlDocumentBuilder.CreateTableCell(f.DaysDisplay, widthPct: 14, centered: true, backgroundHex: rowBg, halfPoints: 18),
+                    WordRtlDocumentBuilder.CreateTableCell(f.Notes, widthPct: 24, backgroundHex: rowBg, halfPoints: 18)));
+            }
+
+            WordRtlDocumentBuilder.AppendToBody(body, faultTable);
+        }
+
+        var readingError = CaseV2ExportFormatter.FormatReadingError(caseData);
+        if (readingError != null)
+        {
+            WordRtlDocumentBuilder.AppendToBody(body, WordRtlDocumentBuilder.CreateSectionHeading("بيانات خطأ القراءة"));
+            var errTable = WordRtlDocumentBuilder.CreateRtlTable();
+
+            errTable.AppendChild(WordRtlDocumentBuilder.CreateTableRow(
+                isHeader: false,
+                WordRtlDocumentBuilder.CreateTableCell("القراءة الخاطئة", widthPct: 20, isLabel: true),
+                WordRtlDocumentBuilder.CreateTableCell(readingError.WrongReading, widthPct: 30, isLtr: true),
+                WordRtlDocumentBuilder.CreateTableCell("القراءة الصحيحة", widthPct: 20, isLabel: true),
+                WordRtlDocumentBuilder.CreateTableCell(readingError.CorrectReading, widthPct: 30, isLtr: true)));
+
+            errTable.AppendChild(WordRtlDocumentBuilder.CreateTableRow(
+                isHeader: false,
+                WordRtlDocumentBuilder.CreateTableCell("الفرق الحسابي", widthPct: 20, isLabel: true),
+                WordRtlDocumentBuilder.CreateTableCell(readingError.Difference, widthPct: 30, isLtr: true),
+                WordRtlDocumentBuilder.CreateTableCell("اتجاه الفرق", widthPct: 20, isLabel: true),
+                WordRtlDocumentBuilder.CreateTableCell(readingError.Direction, widthPct: 30)));
+
+            errTable.AppendChild(WordRtlDocumentBuilder.CreateTableRow(
+                isHeader: false,
+                WordRtlDocumentBuilder.CreateTableCell("تاريخ بداية الخطأ", widthPct: 20, isLabel: true),
+                WordRtlDocumentBuilder.CreateTableCell(readingError.StartDate, widthPct: 30, isLtr: !string.Equals(readingError.StartDate, "—", StringComparison.Ordinal)),
+                WordRtlDocumentBuilder.CreateTableCell("تاريخ القراءة الصحيحة", widthPct: 20, isLabel: true),
+                WordRtlDocumentBuilder.CreateTableCell(readingError.CorrectDate, widthPct: 30, isLtr: !string.Equals(readingError.CorrectDate, "—", StringComparison.Ordinal))));
+
+            errTable.AppendChild(WordRtlDocumentBuilder.CreateTableRow(
+                isHeader: false,
+                WordRtlDocumentBuilder.CreateTableCell("مدة الخطأ", widthPct: 20, isLabel: true),
+                WordRtlDocumentBuilder.CreateTableCell(readingError.Duration, widthPct: 30),
+                WordRtlDocumentBuilder.CreateTableCell("المتسبب في الخطأ", widthPct: 20, isLabel: true),
+                WordRtlDocumentBuilder.CreateTableCell(readingError.CausedBy, widthPct: 30)));
+
+            errTable.AppendChild(WordRtlDocumentBuilder.CreateTableRow(
+                isHeader: false,
+                WordRtlDocumentBuilder.CreateTableCell("معالجة فرق الاستهلاك", widthPct: 20, isLabel: true),
+                WordRtlDocumentBuilder.CreateTableCell(readingError.HandlingNotes, widthPct: 80, gridSpan: 3)));
+
+            WordRtlDocumentBuilder.AppendToBody(body, errTable);
+        }
+
+        var tampering = CaseV2ExportFormatter.FormatTampering(caseData);
+        if (tampering != null)
+        {
+            WordRtlDocumentBuilder.AppendToBody(body, WordRtlDocumentBuilder.CreateSectionHeading("بيانات العبث بالعداد"));
+            var tampTable = WordRtlDocumentBuilder.CreateRtlTable();
+
+            tampTable.AppendChild(WordRtlDocumentBuilder.CreateTableRow(
+                isHeader: false,
+                WordRtlDocumentBuilder.CreateTableCell("نوع العبث", widthPct: 20, isLabel: true),
+                WordRtlDocumentBuilder.CreateTableCell(tampering.TamperingTypeName, widthPct: 30),
+                WordRtlDocumentBuilder.CreateTableCell("تاريخ ضبط العبث", widthPct: 20, isLabel: true),
+                WordRtlDocumentBuilder.CreateTableCell(tampering.DetectedDate, widthPct: 30, isLtr: !string.Equals(tampering.DetectedDate, "—", StringComparison.Ordinal))));
+
+            tampTable.AppendChild(WordRtlDocumentBuilder.CreateTableRow(
+                isHeader: false,
+                WordRtlDocumentBuilder.CreateTableCell("تفاصيل واقعة العبث", widthPct: 20, isLabel: true),
+                WordRtlDocumentBuilder.CreateTableCell(tampering.Details, widthPct: 80, gridSpan: 3)));
+
+            WordRtlDocumentBuilder.AppendToBody(body, tampTable);
+        }
+
+        var transfer = CaseV2ExportFormatter.FormatTransfer(caseData);
+        if (transfer != null)
+        {
+            WordRtlDocumentBuilder.AppendToBody(body, WordRtlDocumentBuilder.CreateSectionHeading("بيانات نقل رقم المشترك"));
+            var trTable = WordRtlDocumentBuilder.CreateRtlTable();
+            bool hasTransSub = !string.Equals(transfer.TransferredSubscriberNumber, "—", StringComparison.Ordinal);
+
+            trTable.AppendChild(WordRtlDocumentBuilder.CreateTableRow(
+                isHeader: false,
+                WordRtlDocumentBuilder.CreateTableCell("رقم المشترك المنقول", widthPct: 20, isLabel: true),
+                WordRtlDocumentBuilder.CreateTableCell(transfer.TransferredSubscriberNumber, widthPct: 30, isLtr: hasTransSub, fontName: hasTransSub ? WordRtlDocumentBuilder.DefaultMonoFont : null),
+                WordRtlDocumentBuilder.CreateTableCell("تاريخ النقل", widthPct: 20, isLabel: true),
+                WordRtlDocumentBuilder.CreateTableCell(transfer.TransferDate, widthPct: 30, isLtr: !string.Equals(transfer.TransferDate, "—", StringComparison.Ordinal))));
+
+            trTable.AppendChild(WordRtlDocumentBuilder.CreateTableRow(
+                isHeader: false,
+                WordRtlDocumentBuilder.CreateTableCell("العميل السابق", widthPct: 20, isLabel: true),
+                WordRtlDocumentBuilder.CreateTableCell(transfer.PreviousCustomerName, widthPct: 30),
+                WordRtlDocumentBuilder.CreateTableCell("تاريخ تعاقد السابق", widthPct: 20, isLabel: true),
+                WordRtlDocumentBuilder.CreateTableCell(transfer.PreviousContractDate, widthPct: 30, isLtr: !string.Equals(transfer.PreviousContractDate, "—", StringComparison.Ordinal))));
+
+            trTable.AppendChild(WordRtlDocumentBuilder.CreateTableRow(
+                isHeader: false,
+                WordRtlDocumentBuilder.CreateTableCell("العميل الجديد", widthPct: 20, isLabel: true),
+                WordRtlDocumentBuilder.CreateTableCell(transfer.NewCustomerName, widthPct: 30),
+                WordRtlDocumentBuilder.CreateTableCell("تاريخ تعاقد الجديد", widthPct: 20, isLabel: true),
+                WordRtlDocumentBuilder.CreateTableCell(transfer.NewContractDate, widthPct: 30, isLtr: !string.Equals(transfer.NewContractDate, "—", StringComparison.Ordinal))));
+
+            trTable.AppendChild(WordRtlDocumentBuilder.CreateTableRow(
+                isHeader: false,
+                WordRtlDocumentBuilder.CreateTableCell("بدء الاستهلاك الفعلي", widthPct: 20, isLabel: true),
+                WordRtlDocumentBuilder.CreateTableCell(transfer.ActualConsumptionStartDate, widthPct: 30, isLtr: !string.Equals(transfer.ActualConsumptionStartDate, "—", StringComparison.Ordinal)),
+                WordRtlDocumentBuilder.CreateTableCell("ملاحظات النقل", widthPct: 20, isLabel: true),
+                WordRtlDocumentBuilder.CreateTableCell(transfer.Notes, widthPct: 30)));
+
+            WordRtlDocumentBuilder.AppendToBody(body, trTable);
+        }
+
+        var actions = CaseV2ExportFormatter.FormatActiveCaseActions(caseData);
+        if (actions.Count > 0)
+        {
+            WordRtlDocumentBuilder.AppendToBody(body, WordRtlDocumentBuilder.CreateSectionHeading(
+                $"السجل الزمني للإجراءات ({actions.Count.ToString(CultureInfo.InvariantCulture)})"));
+
+            var actTable = WordRtlDocumentBuilder.CreateRtlTable();
+            actTable.AppendChild(WordRtlDocumentBuilder.CreateTableRow(
+                isHeader: true,
+                WordRtlDocumentBuilder.CreateTableCell("التاريخ", widthPct: 15, isHeader: true),
+                WordRtlDocumentBuilder.CreateTableCell("نوع الإجراء", widthPct: 20, isHeader: true),
+                WordRtlDocumentBuilder.CreateTableCell("الموظف", widthPct: 20, isHeader: true),
+                WordRtlDocumentBuilder.CreateTableCell("الملاحظات والتفاصيل", widthPct: 45, isHeader: true)));
+
+            for (int i = 0; i < actions.Count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var act = actions[i];
+                var rowBg = i % 2 == 1 ? WordRtlDocumentBuilder.ColorZebraBg : WordRtlDocumentBuilder.ColorWhite;
+                actTable.AppendChild(WordRtlDocumentBuilder.CreateTableRow(
+                    isHeader: false,
+                    WordRtlDocumentBuilder.CreateTableCell(act.ActionDate, widthPct: 15, isLtr: !string.Equals(act.ActionDate, "—", StringComparison.Ordinal), centered: true, backgroundHex: rowBg, halfPoints: 18),
+                    WordRtlDocumentBuilder.CreateTableCell(act.ActionType, widthPct: 20, centered: true, backgroundHex: rowBg, halfPoints: 18),
+                    WordRtlDocumentBuilder.CreateTableCell(act.PerformedByName, widthPct: 20, backgroundHex: rowBg, halfPoints: 18),
+                    WordRtlDocumentBuilder.CreateTableCell(act.Notes, widthPct: 45, backgroundHex: rowBg, halfPoints: 18)));
+            }
+
+            WordRtlDocumentBuilder.AppendToBody(body, actTable);
+        }
     }
 
     private static string FormatDateOrDash(DateTime? date) =>

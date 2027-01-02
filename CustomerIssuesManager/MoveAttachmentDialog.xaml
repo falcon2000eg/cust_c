@@ -9,7 +9,7 @@
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="13"
+        FontSize="{StaticResource FontSizeBody}"
         Background="{StaticResource SurfaceMainBrush}">
 
     <Grid>
@@ -24,7 +24,10 @@
         <!-- Header -->
         <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="18,12">
             <StackPanel>
-                <TextBlock Text="↪ نقل المرفق إلى شكوى أخرى" Style="{StaticResource PageHeaderTextStyle}"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Width="18" Height="18" Data="{StaticResource IconMoveGeometry}" Fill="{StaticResource HeaderTextBrush}" Margin="0,0,8,0"/>
+                    <TextBlock Text="نقل المرفق إلى شكوى أخرى" Style="{StaticResource PageHeaderTextStyle}"/>
+                </StackPanel>
                 <TextBlock Text="اختر الشكوى المستهدفة من القائمة بالأسفل (يمكنك البحث برقم الشكوى أو اسم العميل أو رقم المشترك)"
                            Style="{StaticResource HeaderSubtitleTextStyle}"
                            TextWrapping="Wrap"
@@ -138,7 +141,7 @@
                     Style="{StaticResource EmptyStateOverlayStyle}"
                     Margin="1,28,1,1">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16">
-                    <TextBlock Text="🔎" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                    <Path Style="{StaticResource AppEmptyStateIconPathStyle}" Data="{StaticResource IconSearchGeometry}" Margin="0,0,0,6"/>
                     <TextBlock x:Name="EmptyStateTitleTextBlock"
                                Text="لا توجد شكاوى متاحة للنقل"
                                Style="{StaticResource EmptyStateTitleStyle}"/>
@@ -170,14 +173,18 @@
 
                 <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Left">
                     <Button x:Name="MoveButton"
-                            Content="↪ نقل المرفق"
                             Style="{StaticResource SuccessButtonStyle}"
                             IsDefault="True"
                             IsEnabled="False"
                             MinWidth="120"
                             Margin="0,2,8,2"
                             ToolTip="تأكيد نقل المرفق إلى الشكوى المحددة (Enter)"
-                            Click="MoveButton_Click"/>
+                            Click="MoveButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconMoveGeometry}" Margin="0,0,5,0"/>
+                            <TextBlock Text="نقل المرفق" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="CancelButton"
                             Content="إلغاء"
                             Style="{StaticResource SecondaryButtonStyle}"

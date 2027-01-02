@@ -252,7 +252,7 @@ public sealed class ExtraFieldsTests : IDisposable
         await caseService.ExportCasesToExcelAsync(exportCases, xlsxPath);
 
         var csvRows = ReadCsvRows(csvPath);
-        Assert.Equal("عنوان القضية", csvRows[0][14]);
+        Assert.Equal("موضوع الشكوى", csvRows[0][14]);
         var updatedRow = Assert.Single(csvRows.Skip(1), r => r[1] == "محمود عبد الفتاح");
         Assert.Equal("تعديل عنوان الشكوى المالية", updatedRow[14]);
         var nullTitleRow = Assert.Single(csvRows.Skip(1), r => r[1] == "هالة سمير");
@@ -263,7 +263,7 @@ public sealed class ExtraFieldsTests : IDisposable
         using (var wb = new XLWorkbook(xlsxPath))
         {
             var ws = wb.Worksheets.First();
-            Assert.Equal("عنوان القضية", ws.Cell(1, 15).GetString());
+            Assert.Equal("موضوع الشكوى", ws.Cell(1, 15).GetString());
 
             int formulaExcelRow = Enumerable.Range(2, exportCases.Count)
                 .Single(r => ws.Cell(r, 2).GetString() == "عميل اختبار معادلة");
@@ -279,9 +279,9 @@ public sealed class ExtraFieldsTests : IDisposable
         var reloadedWithoutTitle = await caseService.GetCaseByIdAsync(withoutTitle.Id);
 
         var textReportWithTitle = await caseService.GenerateCaseReportAsync(withTitle.Id);
-        Assert.Contains("عنوان القضية: تعديل عنوان الشكوى المالية", textReportWithTitle);
+        Assert.Contains("موضوع الشكوى: تعديل عنوان الشكوى المالية", textReportWithTitle);
         var textReportWithoutTitle = await caseService.GenerateCaseReportAsync(withoutTitle.Id);
-        Assert.Contains("عنوان القضية: —", textReportWithoutTitle);
+        Assert.Contains("موضوع الشكوى: —", textReportWithoutTitle);
 
         RunOnStaThread(() =>
         {
@@ -289,17 +289,17 @@ public sealed class ExtraFieldsTests : IDisposable
 
             var docWithTitle = printService.BuildCaseReportDocument(reloadedWithTitle);
             var textWithTitle = ExtractPlainText(docWithTitle);
-            Assert.Contains("عنوان القضية", textWithTitle);
+            Assert.Contains("موضوع الشكوى", textWithTitle);
             Assert.Contains("تعديل عنوان الشكوى المالية", textWithTitle);
 
             var docWithoutTitle = printService.BuildCaseReportDocument(reloadedWithoutTitle);
             var textWithoutTitle = ExtractPlainText(docWithoutTitle);
-            Assert.Contains("عنوان القضية", textWithoutTitle);
+            Assert.Contains("موضوع الشكوى", textWithoutTitle);
             Assert.Contains("—", textWithoutTitle);
 
             var listDoc = printService.BuildCasesListDocument(new[] { reloadedWithTitle, reloadedWithoutTitle });
             var listText = ExtractPlainText(listDoc);
-            Assert.Contains("عنوان القضية", listText);
+            Assert.Contains("موضوع الشكوى", listText);
             Assert.Contains("تعديل عنوان الشكوى المالية", listText);
             var table = Assert.Single(listDoc.Blocks.OfType<Table>());
             Assert.Equal(11, table.Columns.Count);

@@ -181,16 +181,19 @@ namespace CustomerIssuesManager.Services
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            var iconText = new TextBlock
+            var iconPath = new System.Windows.Shapes.Path
             {
-                Text = config.Icon,
-                FontSize = 15,
-                Foreground = WpfBrushes.White,
+                Data = Geometry.Parse(config.IconPathData),
+                Fill = WpfBrushes.White,
+                Width = 18,
+                Height = 18,
+                Stretch = Stretch.Uniform,
                 VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 1, 8, 0)
+                Margin = new Thickness(0, 2, 8, 0),
+                IsHitTestVisible = false
             };
-            Grid.SetColumn(iconText, 0);
-            grid.Children.Add(iconText);
+            Grid.SetColumn(iconPath, 0);
+            grid.Children.Add(iconPath);
 
             var contentPanel = new StackPanel();
             Grid.SetColumn(contentPanel, 1);
@@ -383,28 +386,28 @@ namespace CustomerIssuesManager.Services
                 {
                     BackgroundColor = WpfColor.FromRgb(0x15, 0x80, 0x3D), // #15803D (5.02:1 with White)
                     BorderColor = WpfColor.FromRgb(0x16, 0x65, 0x34),
-                    Icon = "✅",
+                    IconPathData = "M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M10,17L5,12L6.41,10.59L10,14.17L17.59,6.58L19,8L10,17Z",
                     Title = "نجح"
                 },
                 CoreNotificationType.Error => new NotificationConfig
                 {
                     BackgroundColor = WpfColor.FromRgb(0xB9, 0x1C, 0x1C), // #B91C1C (6.47:1 with White)
                     BorderColor = WpfColor.FromRgb(0x99, 0x1B, 0x1B),
-                    Icon = "❌",
+                    IconPathData = "M12,2C17.53,2 22,6.47 22,12C22,17.53 17.53,22 12,22C6.47,22 2,17.53 2,12C2,6.47 6.47,2 12,2M15.59,7L12,10.59L8.41,7L7,8.41L10.59,12L7,15.59L8.41,17L12,13.41L15.59,17L17,15.59L13.41,12L17,8.41L15.59,7Z",
                     Title = "خطأ"
                 },
                 CoreNotificationType.Warning => new NotificationConfig
                 {
                     BackgroundColor = WpfColor.FromRgb(0xB4, 0x53, 0x09), // #B45309 (5.02:1 with White)
                     BorderColor = WpfColor.FromRgb(0x92, 0x40, 0x0E),
-                    Icon = "⚠",
+                    IconPathData = "M13,14H11V10H13M13,18H11V16H13M1,21H23L12,2L1,21Z",
                     Title = "تحذير"
                 },
                 _ => new NotificationConfig
                 {
                     BackgroundColor = WpfColor.FromRgb(0x1D, 0x4E, 0xD8), // #1D4ED8 (6.70:1 with White)
                     BorderColor = WpfColor.FromRgb(0x1E, 0x40, 0xAF),
-                    Icon = "ℹ",
+                    IconPathData = "M11,9H13V7H11M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M11,17H13V11H11V17Z",
                     Title = "معلومات"
                 }
             };
@@ -414,7 +417,7 @@ namespace CustomerIssuesManager.Services
         {
             public WpfColor BackgroundColor { get; set; }
             public WpfColor BorderColor { get; set; }
-            public string Icon { get; set; } = string.Empty;
+            public string IconPathData { get; set; } = string.Empty;
             public string Title { get; set; } = string.Empty;
         }
     }

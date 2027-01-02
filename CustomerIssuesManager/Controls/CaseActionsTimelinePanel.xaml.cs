@@ -49,6 +49,9 @@ public partial class CaseActionsTimelinePanel : System.Windows.Controls.UserCont
 
     public CaseAction? SelectedAction => ActionsDataGrid.SelectedItem as CaseAction;
     public bool IsInlineFormOpen => ActionFormPanel.Visibility == Visibility.Visible;
+    public bool HasUnsavedChanges => IsInlineFormOpen && _isFormDirty && !string.IsNullOrWhiteSpace(ActionNotesTextBox.Text);
+
+    public void DiscardUnsavedChanges() => HideFormSilently();
 
     public void Initialize(
         ICaseActionService caseActionService,
@@ -343,7 +346,18 @@ public partial class CaseActionsTimelinePanel : System.Windows.Controls.UserCont
             return;
         }
 
-        await ShowFormAsync(null);
+        try
+        {
+            await ShowFormAsync(null);
+        }
+        catch (Exception ex)
+        {
+            WpfMessageBox.Show(
+                $"تعذر فتح نموذج إضافة إجراء:\n{ex.Message}",
+                "خطأ",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
     }
 
     private async void EditActionButton_Click(object sender, RoutedEventArgs e)
@@ -353,19 +367,41 @@ public partial class CaseActionsTimelinePanel : System.Windows.Controls.UserCont
             return;
         }
 
-        await ShowFormAsync(SelectedAction);
+        try
+        {
+            await ShowFormAsync(SelectedAction);
+        }
+        catch (Exception ex)
+        {
+            WpfMessageBox.Show(
+                $"تعذر فتح نموذج تعديل الإجراء:\n{ex.Message}",
+                "خطأ",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
     }
 
     private async void ActionsDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (_isBusy || FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+        if (_isBusy || WpfVisualTreeHelper.FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
         {
             return;
         }
 
         if (SelectedAction != null)
         {
-            await ShowFormAsync(SelectedAction);
+            try
+            {
+                await ShowFormAsync(SelectedAction);
+            }
+            catch (Exception ex)
+            {
+                WpfMessageBox.Show(
+                    $"تعذر فتح نموذج تعديل الإجراء:\n{ex.Message}",
+                    "خطأ",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
         }
     }
 
@@ -395,7 +431,7 @@ public partial class CaseActionsTimelinePanel : System.Windows.Controls.UserCont
         var dateCheck = CaseDateValidator.ValidateNotFutureDate(
             actionDate,
             "تاريخ الإجراء",
-            originalStoredValue: null,
+            originalStoredValue: _editingAction?.ActionDate,
             today: _timeProvider.GetLocalNow().Date);
         if (!dateCheck.IsValid)
         {
@@ -530,7 +566,18 @@ public partial class CaseActionsTimelinePanel : System.Windows.Controls.UserCont
             return;
         }
 
-        await ReloadCurrentCaseActionsAsync(_currentCaseId.Value);
+        try
+        {
+            await ReloadCurrentCaseActionsAsync(_currentCaseId.Value);
+        }
+        catch (Exception ex)
+        {
+            WpfMessageBox.Show(
+                $"تعذر تحديث السجل الزمني للإجراءات:\n{ex.Message}",
+                "خطأ في التحديث",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
     }
 
     private async Task ReloadCurrentCaseActionsAsync(int caseId)
@@ -558,21 +605,4 @@ public partial class CaseActionsTimelinePanel : System.Windows.Controls.UserCont
         UpdateToolbarState();
     }
 
-    private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject
-    {
-        var current = child;
-        while (current != null)
-        {
-            if (current is T target)
-            {
-                return target;
-            }
-
-            current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
-                ? VisualTreeHelper.GetParent(current)
-                : LogicalTreeHelper.GetParent(current);
-        }
-
-        return null;
-    }
 }

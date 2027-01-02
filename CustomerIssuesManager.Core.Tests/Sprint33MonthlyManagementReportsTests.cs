@@ -912,11 +912,13 @@ public sealed class Sprint33MonthlyManagementReportsTests : IDisposable
         Assert.DoesNotContain("📋", dialogXaml, StringComparison.Ordinal);
         Assert.DoesNotContain("DangerButtonStyle", dialogXaml, StringComparison.Ordinal);
 
-        // 3. Entry points wired cleanly without touching DashboardMoreMenuItem
+        // 3. Entry points wired cleanly inside DashboardReportsPrintMenuItem & MainReportsPrintMenuItem (D2.2/D2.3)
         var dashboardXaml = File.ReadAllText(Path.Combine(repoRoot, "CustomerIssuesManager", "DashboardWindow.xaml"));
-        Assert.Contains("x:Name=\"OpenMonthlyReportButton\"", dashboardXaml, StringComparison.Ordinal);
+        Assert.Contains("x:Name=\"DashboardReportsPrintMenuItem\"", dashboardXaml, StringComparison.Ordinal);
+        Assert.Contains("x:Name=\"OpenMonthlyReportMenuItem\"", dashboardXaml, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"DashboardMoreMenuItem\"", dashboardXaml, StringComparison.Ordinal);
-        Assert.Contains("Header=\"⚙ المزيد\"", dashboardXaml, StringComparison.Ordinal);
+        Assert.Contains("Data=\"{StaticResource IconMoreGeometry}\"", dashboardXaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("Header=\"⚙ المزيد\"", dashboardXaml, StringComparison.Ordinal);
 
         var mainXaml = File.ReadAllText(Path.Combine(repoRoot, "CustomerIssuesManager", "MainWindow.xaml"));
         Assert.Contains("x:Name=\"MonthlyReportMenuItem\"", mainXaml, StringComparison.Ordinal);

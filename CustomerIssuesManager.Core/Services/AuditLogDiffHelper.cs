@@ -319,7 +319,7 @@ public static class AuditLogDiffHelper
     {
         "التاريخ",
         "نوع الإجراء",
-        "رقم القضية",
+        "رقم الشكوى",
         "نفذ بواسطة",
         "الوصف",
         "ملخص التغييرات"
@@ -571,25 +571,50 @@ public static class AuditLogDiffHelper
 
         await Task.Run(() =>
         {
-            var directory = Path.GetDirectoryName(filePath);
+            var targetFullPath = Path.GetFullPath(filePath);
+            var directory = Path.GetDirectoryName(targetFullPath);
             if (!string.IsNullOrEmpty(directory))
             {
                 Directory.CreateDirectory(directory);
             }
 
-            using var writer = new StreamWriter(
-                filePath,
-                append: false,
-                new UTF8Encoding(encoderShouldEmitUTF8Identifier: true))
-            {
-                NewLine = "\r\n"
-            };
+            var tempFilePath = Path.Combine(
+                directory ?? Path.GetTempPath(),
+                $".{Path.GetFileName(targetFullPath)}.{Guid.NewGuid():N}.tmp");
 
-            writer.WriteLine(string.Join(",", AuditCsvHeaders.Select(FormatCsvField)));
-
-            foreach (var row in rows)
+            try
             {
-                writer.WriteLine(string.Join(",", row.Select(FormatCsvField)));
+                using (var writer = new StreamWriter(
+                    tempFilePath,
+                    append: false,
+                    new UTF8Encoding(encoderShouldEmitUTF8Identifier: true)))
+                {
+                    writer.NewLine = "\r\n";
+                    writer.WriteLine(string.Join(",", AuditCsvHeaders.Select(FormatCsvField)));
+
+                    foreach (var row in rows)
+                    {
+                        writer.WriteLine(string.Join(",", row.Select(FormatCsvField)));
+                    }
+
+                    writer.Flush();
+                }
+
+                File.Move(tempFilePath, targetFullPath, overwrite: true);
+            }
+            finally
+            {
+                if (File.Exists(tempFilePath))
+                {
+                    try
+                    {
+                        File.Delete(tempFilePath);
+                    }
+                    catch
+                    {
+                        // Best-effort cleanup of temp CSV file
+                    }
+                }
             }
         });
 

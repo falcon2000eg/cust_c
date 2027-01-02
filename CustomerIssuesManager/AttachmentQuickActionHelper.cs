@@ -95,7 +95,7 @@ internal static class AttachmentQuickActionHelper
         if (string.IsNullOrWhiteSpace(resolvedPath))
         {
             WpfMessageBox.Show(
-                "المرفق ده ملوش مسار ملف محفوظ.",
+                "لا يوجد مسار ملف محفوظ لهذا المرفق.",
                 "تعذر فتح الملف",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
@@ -115,8 +115,8 @@ internal static class AttachmentQuickActionHelper
         if (!fileExists)
         {
             WpfMessageBox.Show(
-                $"مش قادرين نلاقي الملف '{safeName}'.\n\n" +
-                "ممكن يكون الملف اتمسح أو اتنقل من مكانه، أو كان محفوظ على فلاشة أو قرص خارجي مش متوصل دلوقتي.\n\n" +
+                $"تعذر العثور على الملف '{safeName}'.\n\n" +
+                "قد يكون الملف قد حُذف أو نُقل من مكانه، أو كان محفوظاً على وسيط تخزين خارجي غير متصل حالياً.\n\n" +
                 $"المسار المحفوظ:\n{resolvedPath}",
                 "الملف غير موجود",
                 MessageBoxButton.OK,
@@ -154,7 +154,7 @@ internal static class AttachmentQuickActionHelper
         if (string.IsNullOrWhiteSpace(resolvedPath))
         {
             WpfMessageBox.Show(
-                "المرفق ده ملوش مسار ملف محفوظ لفتح موقعه.",
+                "لا يوجد مسار ملف محفوظ لهذا المرفق لفتح موقعه.",
                 "تعذر فتح موقع الملف",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
@@ -187,7 +187,7 @@ internal static class AttachmentQuickActionHelper
             }
 
             WpfMessageBox.Show(
-                $"تعذر فتح موقع الملف لأن الملف ومجلده مش موجودين حالياً على الجهاز.\n\nالمسار المحفوظ:\n{resolvedPath}",
+                $"تعذر فتح موقع الملف لأن الملف ومجلده غير موجودين حالياً على الجهاز.\n\nالمسار المحفوظ:\n{resolvedPath}",
                 "الموقع غير موجود",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);

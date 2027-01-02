@@ -1,6 +1,7 @@
 using CustomerIssuesManager.Core.Models;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 
@@ -54,6 +55,34 @@ public static class ComplaintSummaryFormatter
         lines.Add($"الأولوية: {CasePriorities.Normalize(caseData.Priority)}");
         lines.Add($"الموظف المسؤول: {SafeText(caseData.ResponsibleEmployee?.Name, "غير محدد")}");
 
+        if (caseData.SubscriberType.HasValue)
+        {
+            var activity = CaseV2ExportFormatter.FormatBusinessActivity(caseData, string.Empty);
+            var typeLine = string.IsNullOrEmpty(activity)
+                ? CaseV2ExportFormatter.FormatSubscriberType(caseData.SubscriberType)
+                : $"{CaseV2ExportFormatter.FormatSubscriberType(caseData.SubscriberType)} ({activity})";
+            lines.Add($"نوع المشترك: {typeLine}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(caseData.MeterNumber) || !string.IsNullOrWhiteSpace(caseData.MeterCode?.Name))
+        {
+            var meterParts = new List<string>(2);
+            if (!string.IsNullOrWhiteSpace(caseData.MeterNumber))
+            {
+                meterParts.Add($"رقم {caseData.MeterNumber.Trim()}");
+            }
+            if (!string.IsNullOrWhiteSpace(caseData.MeterCode?.Name))
+            {
+                meterParts.Add($"كود: {caseData.MeterCode.Name.Trim()}");
+            }
+            lines.Add($"بيانات العداد: {string.Join(" | ", meterParts)}");
+        }
+
+        if (caseData.DebtAmount.HasValue)
+        {
+            lines.Add($"مبلغ المديونية: {caseData.DebtAmount.Value.ToString("N2", CultureInfo.InvariantCulture)} ج.م");
+        }
+
         if (!string.IsNullOrWhiteSpace(caseData.Title))
         {
             lines.Add($"موضوع الشكوى: {NormalizeSingleLine(caseData.Title, effectiveMaxSnippet)}");
@@ -68,9 +97,45 @@ public static class ComplaintSummaryFormatter
             lines.Add(resolutionLine);
         }
 
+        AppendConditionalV2TechnicalSummaries(lines, caseData);
+
         lines.Add(BuildLatestCorrespondenceSummary(caseData.Correspondences, effectiveMaxSnippet));
 
         return string.Join(Environment.NewLine, lines);
+    }
+
+    private static void AppendConditionalV2TechnicalSummaries(List<string> lines, Case caseData)
+    {
+        var today = DateTime.Today;
+        var faultsSummary = CaseV2ExportFormatter.BuildMeterFaultsOneLineSummary(caseData, today, string.Empty);
+        if (!string.IsNullOrEmpty(faultsSummary))
+        {
+            lines.Add($"أعطال العداد: {faultsSummary}");
+        }
+
+        var readingErrorSummary = CaseV2ExportFormatter.BuildReadingErrorOneLineSummary(caseData, string.Empty);
+        if (!string.IsNullOrEmpty(readingErrorSummary))
+        {
+            lines.Add($"خطأ القراءة: {readingErrorSummary}");
+        }
+
+        var tamperingSummary = CaseV2ExportFormatter.BuildTamperingOneLineSummary(caseData, string.Empty);
+        if (!string.IsNullOrEmpty(tamperingSummary))
+        {
+            lines.Add($"العبث بالعداد: {tamperingSummary}");
+        }
+
+        var transferSummary = CaseV2ExportFormatter.BuildTransferOneLineSummary(caseData, string.Empty);
+        if (!string.IsNullOrEmpty(transferSummary))
+        {
+            lines.Add($"نقل المشترك: {transferSummary}");
+        }
+
+        var activeActionsCount = CaseV2ExportFormatter.FormatActiveCaseActions(caseData).Count;
+        if (activeActionsCount > 0)
+        {
+            lines.Add($"الإجراءات الزمنية المسجلة: {activeActionsCount.ToString(CultureInfo.InvariantCulture)}");
+        }
     }
 
     private static string BuildResolutionSummary(Case caseData, int maxSnippetLength)

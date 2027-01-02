@@ -8,7 +8,7 @@
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="13"
+        FontSize="{StaticResource FontSizeBody}"
         Background="{StaticResource SurfaceMainBrush}">
 
     <Grid>
@@ -23,7 +23,10 @@
         <!-- Header -->
         <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="16,12">
             <StackPanel>
-                <TextBlock Text="👥 إدارة الموظفين" Style="{StaticResource PageHeaderTextStyle}"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Width="18" Height="18" Data="{StaticResource IconUsersGeometry}" Fill="{StaticResource HeaderTextBrush}" Margin="0,0,8,0"/>
+                    <TextBlock Text="إدارة الموظفين" Style="{StaticResource PageHeaderTextStyle}"/>
+                </StackPanel>
                 <TextBlock Text="إضافة وتعديل وحذف الموظفين وتفعيل أو إيقاف حساباتهم في النظام"
                            Style="{StaticResource HeaderSubtitleTextStyle}"
                            TextWrapping="Wrap"
@@ -46,49 +49,73 @@
                          TextChanged="SearchTextBox_TextChanged"
                          ToolTip="ابحث باسم الموظف أو المنصب أو رقم الأداء"/>
                 <Button x:Name="AddEmployeeActionButton"
-                        Content="➕ إضافة موظف"
                         Style="{StaticResource SuccessButtonStyle}"
                         Margin="0,2,8,2"
                         ToolTip="إظهار نموذج إضافة موظف جديد للنظام"
-                        Click="AddEmployee_Click"/>
+                        Click="AddEmployee_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconAddGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="إضافة موظف" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="EditEmployeeActionButton"
-                        Content="✏ تعديل"
                         Style="{StaticResource PrimaryButtonStyle}"
                         IsEnabled="False"
                         ToolTipService.ShowOnDisabled="True"
                         Margin="0,2,8,2"
                         ToolTip="اختر موظفاً من الجدول لتعديل بياناته وصلاحيته"
-                        Click="EditEmployee_Click"/>
+                        Click="EditEmployee_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconEditGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="تعديل" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="ResetPasswordActionButton"
-                        Content="🔑 إعادة تعيين كلمة المرور"
                         Style="{StaticResource WarningButtonStyle}"
                         IsEnabled="False"
                         ToolTipService.ShowOnDisabled="True"
                         Margin="0,2,8,2"
                         ToolTip="اختر موظفاً من الجدول لتعيين كلمة مرور مؤقتة وإلغاء أي قفل مؤقت"
-                        Click="ResetPassword_Click"/>
+                        Click="ResetPassword_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconKeyGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="إعادة تعيين كلمة المرور" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="UnlockEmployeeActionButton"
-                        Content="🔓 فك القفل"
                         Style="{StaticResource AccentButtonStyle}"
                         IsEnabled="False"
                         ToolTipService.ShowOnDisabled="True"
                         Margin="0,2,8,2"
                         ToolTip="اختر موظفاً مقفولاً أو لديه محاولات دخول فاشلة لإلغاء القفل المؤقت"
-                        Click="UnlockEmployee_Click"/>
+                        Click="UnlockEmployee_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconUnlockGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="فك القفل" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="DeleteEmployeeActionButton"
-                        Content="🗑 إيقاف الحساب"
                         Style="{StaticResource DangerButtonStyle}"
                         IsEnabled="False"
                         ToolTipService.ShowOnDisabled="True"
                         Margin="0,2,8,2"
                         ToolTip="اختر موظفاً من الجدول لإيقاف حسابه في النظام"
-                        Click="DeleteEmployee_Click"/>
+                        Click="DeleteEmployee_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconDeleteGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="إيقاف الحساب" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="RefreshEmployeesButton"
-                        Content="🔄 تحديث"
                         Style="{StaticResource SecondaryButtonStyle}"
                         Margin="0,2,0,2"
                         ToolTip="تحديث وإعادة تحميل قائمة الموظفين"
-                        Click="RefreshButton_Click"/>
+                        Click="RefreshButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconRefreshGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="تحديث" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
             </WrapPanel>
         </Border>
 
@@ -173,7 +200,7 @@
 
                         <TextBlock Text="سيُجبر الموظف الجديد على تغيير كلمة المرور المؤقتة عند أول تسجيل دخول."
                                    Style="{StaticResource MutedTextStyle}"
-                                   FontSize="11.5"
+                                   FontSize="{StaticResource FontSizeMicro}"
                                    Margin="0,0,0,4"/>
                     </StackPanel>
 
@@ -243,7 +270,7 @@
                             Style="{StaticResource EmptyStateOverlayStyle}"
                             Margin="1,28,1,1">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock Text="👥" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                            <Path Style="{StaticResource AppEmptyStateIconPathStyle}" Data="{StaticResource IconUsersGeometry}" Margin="0,0,0,6"/>
                             <TextBlock Text="لا يوجد موظفون مطابقون حالياً"
                                        Style="{StaticResource EmptyStateTitleStyle}"/>
                             <TextBlock Text="جرّب مسح نص البحث أو إضافة موظف جديد."

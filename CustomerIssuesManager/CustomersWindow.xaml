@@ -10,7 +10,7 @@
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="13"
+        FontSize="{StaticResource FontSizeBody}"
         Background="{StaticResource SurfaceMainBrush}">
 
     <Grid>
@@ -30,7 +30,10 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                    <TextBlock Text="👤 سجل المشتركين" Style="{StaticResource PageHeaderTextStyle}"/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppIconPathStyle}" Width="18" Height="18" Data="{StaticResource IconUserGeometry}" Fill="{StaticResource HeaderTextBrush}" Margin="0,0,8,0"/>
+                        <TextBlock Text="سجل المشتركين" Style="{StaticResource PageHeaderTextStyle}"/>
+                    </StackPanel>
                     <TextBlock x:Name="HeaderSubtitleTextBlock"
                                Text="إدارة بيانات المشتركين وعرض سجل جميع شكاوى كل مشترك (انقر مرتين لفتح ملف المشترك)"
                                Style="{StaticResource HeaderSubtitleTextStyle}"
@@ -39,11 +42,15 @@
 
                 <Button Grid.Column="1"
                         x:Name="RefreshButton"
-                        Content="🔄 تحديث"
                         Style="{StaticResource SuccessButtonStyle}"
                         VerticalAlignment="Center"
                         ToolTip="تحديث قائمة المشتركين"
-                        Click="RefreshButton_Click"/>
+                        Click="RefreshButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconRefreshGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="تحديث" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
             </Grid>
         </Border>
 
@@ -69,13 +76,17 @@
 
                 <Button Grid.Column="1"
                         x:Name="ClearSearchButton"
-                        Content="🧹 مسح"
                         Style="{StaticResource SecondaryButtonStyle}"
                         Margin="8,0,0,0"
                         IsEnabled="False"
                         ToolTipService.ShowOnDisabled="True"
                         ToolTip="مسح نص البحث"
-                        Click="ClearSearchButton_Click"/>
+                        Click="ClearSearchButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconClearFilterGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="مسح" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
 
                 <TextBlock Grid.Column="2"
                            x:Name="CountTextBlock"
@@ -112,7 +123,7 @@
                                         <Run Text="عنوان السكن: " FontWeight="Bold"/>
                                         <Run Text="{Binding Address, TargetNullValue='—'}"/>
                                     </TextBlock>
-                                    <TextBlock Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" FontSize="12">
+                                    <TextBlock Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" FontSize="{StaticResource FontSizeCaption}">
                                         <Run Text="ملاحظات: " FontWeight="Bold"/>
                                         <Run Text="{Binding Notes, TargetNullValue='—'}"/>
                                     </TextBlock>
@@ -134,7 +145,7 @@
                         Style="{StaticResource EmptyStateOverlayStyle}"
                         Margin="1,28,1,1">
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <TextBlock Text="👤" FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                        <Path Style="{StaticResource AppEmptyStateIconPathStyle}" Data="{StaticResource IconUserGeometry}" Margin="0,0,0,6"/>
                         <TextBlock x:Name="EmptyStateTitleTextBlock"
                                    Text="لا يوجد مشتركون مسجلون حالياً"
                                    Style="{StaticResource EmptyStateTitleStyle}"/>
@@ -156,7 +167,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0"
                                        x:Name="FormHeaderTextBlock"
-                                       Text="➕ إضافة مشترك جديد"
+                                       Text="إضافة مشترك جديد"
                                        Style="{StaticResource SectionHeaderTextStyle}"
                                        VerticalAlignment="Center"/>
                             <Button Grid.Column="1"
@@ -164,7 +175,7 @@
                                     Content="جديد"
                                     Style="{StaticResource SecondaryButtonStyle}"
                                     Padding="10,4"
-                                    FontSize="12"
+                                    FontSize="{StaticResource FontSizeCaption}"
                                     ToolTip="تفريغ النموذج لإضافة مشترك جديد"
                                     Click="NewCustomerModeButton_Click"/>
                         </Grid>
@@ -225,18 +236,22 @@
                                  Margin="0,0,0,12"/>
 
                         <Button x:Name="SaveCustomerButton"
-                                Content="💾 حفظ المشترك"
                                 Style="{StaticResource SuccessButtonStyle}"
                                 Height="36"
                                 TabIndex="5"
                                 Margin="0,0,0,8"
                                 AutomationProperties.Name="حفظ بيانات المشترك"
                                 ToolTip="حفظ بيانات المشترك"
-                                Click="SaveCustomerButton_Click"/>
+                                Click="SaveCustomerButton_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconSaveGeometry}" Margin="0,0,5,0"/>
+                                <TextBlock x:Name="SaveCustomerButtonTextBlock" Text="حفظ المشترك" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
 
                         <TextBlock Text="ملاحظة: الإضافة والتعديل متاحة لجميع الموظفين، بينما الحذف متاح لمدير النظام فقط دون المساس بسجل الشكاوى."
                                    Style="{StaticResource MutedTextStyle}"
-                                   FontSize="11.5"
+                                   FontSize="{StaticResource FontSizeMicro}"
                                    TextWrapping="Wrap"/>
                     </StackPanel>
                 </ScrollViewer>
@@ -257,21 +272,29 @@
 
                 <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="OpenProfileButton"
-                            Content="👤 عرض ملف المشترك"
                             Style="{StaticResource PrimaryButtonStyle}"
                             IsEnabled="False"
                             ToolTipService.ShowOnDisabled="True"
                             ToolTip="اختر مشتركاً من الجدول لعرض ملفه وتاريخ شكاواه"
                             Margin="0,2,8,2"
-                            Click="OpenProfileButton_Click"/>
+                            Click="OpenProfileButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconUserGeometry}" Margin="0,0,5,0"/>
+                            <TextBlock Text="عرض ملف المشترك" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="DeleteCustomerButton"
-                            Content="🗑 حذف المشترك (مدير فقط)"
                             Style="{StaticResource DangerButtonStyle}"
                             IsEnabled="False"
                             ToolTipService.ShowOnDisabled="True"
                             ToolTip="حذف ملف المشترك من السجل مع الإبقاء على جميع شكاواه (لمدير النظام فقط)"
                             Margin="0,2,0,2"
-                            Click="DeleteCustomerButton_Click"/>
+                            Click="DeleteCustomerButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconDeleteGeometry}" Margin="0,0,5,0"/>
+                            <TextBlock Text="حذف المشترك (مدير فقط)" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                 </WrapPanel>
 
                 <Button Grid.Column="1"

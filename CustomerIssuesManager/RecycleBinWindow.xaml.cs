@@ -62,8 +62,25 @@ public partial class RecycleBinWindow : Window
     public RecycleBinWindow(
         IRecycleBinService recycleBinService,
         ICurrentUserSession currentUserSession)
+        : this(recycleBinService, currentUserSession, appResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal RecycleBinWindow(
+        IRecycleBinService recycleBinService,
+        ICurrentUserSession currentUserSession,
+        ResourceDictionary? appResources)
+    {
+        if (appResources != null)
+        {
+            Resources.MergedDictionaries.Add(appResources);
+        }
+
+        using (StaTestResourceContext.Push(appResources))
+        {
+            InitializeComponent();
+        }
+
         _recycleBinService = recycleBinService ?? throw new ArgumentNullException(nameof(recycleBinService));
         _currentUserSession = currentUserSession ?? throw new ArgumentNullException(nameof(currentUserSession));
         _notificationService = new NotificationService(this);
@@ -91,6 +108,12 @@ public partial class RecycleBinWindow : Window
         {
             if (_isClosingDueToDemotion || !IsLoaded)
             {
+                return;
+            }
+
+            if (_isBusy)
+            {
+                _pendingDemotionClose = true;
                 return;
             }
 
@@ -127,12 +150,14 @@ public partial class RecycleBinWindow : Window
 
     private void RecycleBinWindow_PreviewKeyDown(object sender, WpfKeyEventArgs e)
     {
-        if (e.Key == Key.Escape)
+        if (e.Key == Key.Escape && !_isBusy)
         {
             e.Handled = true;
             Close();
         }
     }
+
+    private bool _pendingDemotionClose;
 
     public async Task ReloadAfterDatabaseRestoreAsync()
     {
@@ -141,15 +166,18 @@ public partial class RecycleBinWindow : Window
 
     private bool IsCasesTabActive => RecycleBinTabControl?.SelectedIndex == 0;
 
-    private async Task LoadRecycleBinAsync()
+    private async Task LoadRecycleBinAsync(bool manageBusyFlag = true)
     {
         if (!_currentUserSession.IsAdmin)
         {
             return;
         }
 
-        _isBusy = true;
-        UpdateActionButtonsState();
+        if (manageBusyFlag)
+        {
+            _isBusy = true;
+            UpdateActionButtonsState();
+        }
 
         try
         {
@@ -180,10 +208,19 @@ public partial class RecycleBinWindow : Window
         }
         finally
         {
-            _isBusy = false;
-            if (IsLoaded)
+            if (manageBusyFlag)
             {
-                UpdateActionButtonsState();
+                _isBusy = false;
+                if (IsLoaded)
+                {
+                    UpdateActionButtonsState();
+                }
+
+                if (_pendingDemotionClose && !_currentUserSession.IsAdmin && !_isClosingDueToDemotion && IsLoaded)
+                {
+                    _isClosingDueToDemotion = true;
+                    Close();
+                }
             }
         }
     }
@@ -585,7 +622,7 @@ public partial class RecycleBinWindow : Window
                 await action();
             }
 
-            await LoadRecycleBinAsync();
+            await LoadRecycleBinAsync(manageBusyFlag: false);
 
             if (System.Windows.Application.Current is App currentApp)
             {
@@ -611,6 +648,12 @@ public partial class RecycleBinWindow : Window
             if (IsLoaded)
             {
                 UpdateActionButtonsState();
+            }
+
+            if (_pendingDemotionClose && !_currentUserSession.IsAdmin && !_isClosingDueToDemotion && IsLoaded)
+            {
+                _isClosingDueToDemotion = true;
+                Close();
             }
         }
     }

@@ -101,156 +101,311 @@ namespace CustomerIssuesManager.Core.Services
         }
 
         public string SettingsFilePath => _settingsFilePath;
-        public string? GetLastLoadWarning() => _lastLoadWarning;
+        public string? GetLastLoadWarning()
+        {
+            lock (_fileLock)
+            {
+                return _lastLoadWarning;
+            }
+        }
 
         #region Attachment Settings
-        public string GetAttachmentManagementMode() => _settings.AttachmentManagementMode;
+        public string GetAttachmentManagementMode()
+        {
+            lock (_fileLock)
+            {
+                return _settings.AttachmentManagementMode;
+            }
+        }
 
         public void SetAttachmentManagementMode(string mode)
         {
             _currentUserSession?.EnsureAdmin();
-            var oldValue = _settings.AttachmentManagementMode;
-            _settings.AttachmentManagementMode = mode;
-            SaveSettingsWithRollback(() => _settings.AttachmentManagementMode = oldValue);
+            string oldValue;
+            lock (_fileLock)
+            {
+                oldValue = _settings.AttachmentManagementMode;
+                _settings.AttachmentManagementMode = mode;
+                SaveSettingsWithRollback(() => _settings.AttachmentManagementMode = oldValue);
+            }
             OnSettingsChanged("AttachmentManagementMode", oldValue, mode, "Attachment");
         }
 
-        public string GetCustomAttachmentsFolder() => _settings.CustomAttachmentsFolder;
+        public string GetCustomAttachmentsFolder()
+        {
+            lock (_fileLock)
+            {
+                return _settings.CustomAttachmentsFolder;
+            }
+        }
 
         public void SetCustomAttachmentsFolder(string folderPath)
         {
             _currentUserSession?.EnsureAdmin();
-            var oldValue = _settings.CustomAttachmentsFolder;
-            var normalized = NormalizeConfiguredAttachmentsFolder(folderPath);
-            _settings.CustomAttachmentsFolder = normalized;
-            SaveSettingsWithRollback(() => _settings.CustomAttachmentsFolder = oldValue);
+            string oldValue;
+            string normalized;
+            lock (_fileLock)
+            {
+                oldValue = _settings.CustomAttachmentsFolder;
+                normalized = NormalizeConfiguredAttachmentsFolder(folderPath);
+                if (!TryValidateCustomAttachmentsFolder(
+                        normalized,
+                        GetSettingsBaseDirectory(),
+                        _settings.DatabasePath,
+                        DatabasePathResolver.BackupsPath,
+                        DatabasePathResolver.AppBaseDirectory,
+                        out var pathError))
+                {
+                    throw new ArgumentException(pathError, nameof(folderPath));
+                }
+
+                _settings.CustomAttachmentsFolder = normalized;
+                SaveSettingsWithRollback(() => _settings.CustomAttachmentsFolder = oldValue);
+            }
             OnSettingsChanged("CustomAttachmentsFolder", oldValue, normalized, "Attachment");
         }
 
-        public bool GetOrganizeByDate() => _settings.OrganizeByDate;
+        public bool GetOrganizeByDate()
+        {
+            lock (_fileLock)
+            {
+                return _settings.OrganizeByDate;
+            }
+        }
 
         public void SetOrganizeByDate(bool organizeByDate)
         {
             _currentUserSession?.EnsureAdmin();
-            var oldValue = _settings.OrganizeByDate;
-            _settings.OrganizeByDate = organizeByDate;
-            SaveSettingsWithRollback(() => _settings.OrganizeByDate = oldValue);
+            bool oldValue;
+            lock (_fileLock)
+            {
+                oldValue = _settings.OrganizeByDate;
+                _settings.OrganizeByDate = organizeByDate;
+                SaveSettingsWithRollback(() => _settings.OrganizeByDate = oldValue);
+            }
             OnSettingsChanged("OrganizeByDate", oldValue, organizeByDate, "Attachment");
         }
         #endregion
 
         #region UI Settings
-        public bool GetShowNotifications() => _settings.ShowNotifications;
+        public bool GetShowNotifications()
+        {
+            lock (_fileLock)
+            {
+                return _settings.ShowNotifications;
+            }
+        }
 
         public void SetShowNotifications(bool showNotifications)
         {
             _currentUserSession?.EnsureAdmin();
-            var oldValue = _settings.ShowNotifications;
-            _settings.ShowNotifications = showNotifications;
-            SaveSettingsWithRollback(() => _settings.ShowNotifications = oldValue);
+            bool oldValue;
+            lock (_fileLock)
+            {
+                oldValue = _settings.ShowNotifications;
+                _settings.ShowNotifications = showNotifications;
+                SaveSettingsWithRollback(() => _settings.ShowNotifications = oldValue);
+            }
             OnSettingsChanged("ShowNotifications", oldValue, showNotifications, "UI");
         }
 
-        public string GetLanguage() => _settings.Language;
+        public string GetLanguage()
+        {
+            lock (_fileLock)
+            {
+                return _settings.Language;
+            }
+        }
 
         public void SetLanguage(string language)
         {
             _currentUserSession?.EnsureAdmin();
-            var oldValue = _settings.Language;
-            _settings.Language = language;
-            SaveSettingsWithRollback(() => _settings.Language = oldValue);
+            string oldValue;
+            lock (_fileLock)
+            {
+                oldValue = _settings.Language;
+                _settings.Language = language;
+                SaveSettingsWithRollback(() => _settings.Language = oldValue);
+            }
             OnSettingsChanged("Language", oldValue, language, "UI");
         }
         #endregion
 
         #region Backup Settings
-        public bool GetAutoBackup() => _settings.AutoBackup;
+        public bool GetAutoBackup()
+        {
+            lock (_fileLock)
+            {
+                return _settings.AutoBackup;
+            }
+        }
 
         public void SetAutoBackup(bool autoBackup)
         {
             _currentUserSession?.EnsureAdmin();
-            var oldValue = _settings.AutoBackup;
-            _settings.AutoBackup = autoBackup;
-            SaveSettingsWithRollback(() => _settings.AutoBackup = oldValue);
+            bool oldValue;
+            lock (_fileLock)
+            {
+                oldValue = _settings.AutoBackup;
+                _settings.AutoBackup = autoBackup;
+                SaveSettingsWithRollback(() => _settings.AutoBackup = oldValue);
+            }
             OnSettingsChanged("AutoBackup", oldValue, autoBackup, "Backup");
         }
 
-        public int GetBackupCount() => _settings.BackupCount;
+        public int GetBackupCount()
+        {
+            lock (_fileLock)
+            {
+                return _settings.BackupCount;
+            }
+        }
 
         public void SetBackupCount(int count)
         {
             _currentUserSession?.EnsureAdmin();
-            var oldValue = _settings.BackupCount;
-            _settings.BackupCount = count;
-            SaveSettingsWithRollback(() => _settings.BackupCount = oldValue);
+            int oldValue;
+            lock (_fileLock)
+            {
+                oldValue = _settings.BackupCount;
+                _settings.BackupCount = count;
+                SaveSettingsWithRollback(() => _settings.BackupCount = oldValue);
+            }
             OnSettingsChanged("BackupCount", oldValue, count, "Backup");
         }
 
-        public int GetBackupRetention() => _settings.BackupRetention;
+        public int GetBackupRetention()
+        {
+            lock (_fileLock)
+            {
+                return _settings.BackupRetention;
+            }
+        }
 
         public void SetBackupRetention(int days)
         {
             _currentUserSession?.EnsureAdmin();
-            var oldValue = _settings.BackupRetention;
-            _settings.BackupRetention = days;
-            SaveSettingsWithRollback(() => _settings.BackupRetention = oldValue);
+            int oldValue;
+            lock (_fileLock)
+            {
+                oldValue = _settings.BackupRetention;
+                _settings.BackupRetention = days;
+                SaveSettingsWithRollback(() => _settings.BackupRetention = oldValue);
+            }
             OnSettingsChanged("BackupRetention", oldValue, days, "Backup");
         }
 
-        public int GetWeeklyBackupRetentionWeeks() => _settings.WeeklyBackupRetentionWeeks;
+        public int GetWeeklyBackupRetentionWeeks()
+        {
+            lock (_fileLock)
+            {
+                return _settings.WeeklyBackupRetentionWeeks;
+            }
+        }
 
         public void SetWeeklyBackupRetentionWeeks(int weeks)
         {
             _currentUserSession?.EnsureAdmin();
-            var oldValue = _settings.WeeklyBackupRetentionWeeks;
-            _settings.WeeklyBackupRetentionWeeks = weeks;
-            SaveSettingsWithRollback(() => _settings.WeeklyBackupRetentionWeeks = oldValue);
+            int oldValue;
+            lock (_fileLock)
+            {
+                oldValue = _settings.WeeklyBackupRetentionWeeks;
+                _settings.WeeklyBackupRetentionWeeks = weeks;
+                SaveSettingsWithRollback(() => _settings.WeeklyBackupRetentionWeeks = oldValue);
+            }
             OnSettingsChanged("WeeklyBackupRetentionWeeks", oldValue, weeks, "Backup");
         }
 
-        public string GetSecondaryBackupFolder() => _settings.SecondaryBackupFolder;
+        public string GetSecondaryBackupFolder()
+        {
+            lock (_fileLock)
+            {
+                return _settings.SecondaryBackupFolder;
+            }
+        }
 
         public void SetSecondaryBackupFolder(string folderPath)
         {
             _currentUserSession?.EnsureAdmin();
-            var oldValue = _settings.SecondaryBackupFolder;
-            var oldConfiguredAt = _settings.SecondaryBackupFolderConfiguredAtUtc;
-            var oldSecondaryError = _settings.LastSecondaryBackupFailureMessage;
-            var normalized = string.IsNullOrWhiteSpace(folderPath) ? string.Empty : folderPath.Trim();
+            string oldValue;
+            string normalized;
+            lock (_fileLock)
+            {
+                oldValue = _settings.SecondaryBackupFolder;
+                var oldConfiguredAt = _settings.SecondaryBackupFolderConfiguredAtUtc;
+                var oldSecondaryError = _settings.LastSecondaryBackupFailureMessage;
+                normalized = string.IsNullOrWhiteSpace(folderPath) ? string.Empty : folderPath.Trim();
 
-            _settings.SecondaryBackupFolder = normalized;
-            if (string.IsNullOrWhiteSpace(normalized))
-            {
-                _settings.SecondaryBackupFolderConfiguredAtUtc = null;
-                _settings.LastSecondaryBackupFailureMessage = null;
-            }
-            else if (!string.Equals(oldValue, normalized, StringComparison.OrdinalIgnoreCase) ||
-                     !_settings.SecondaryBackupFolderConfiguredAtUtc.HasValue)
-            {
-                _settings.SecondaryBackupFolderConfiguredAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
-                _settings.LastSecondaryBackupFailureMessage = null;
-            }
+                _settings.SecondaryBackupFolder = normalized;
+                if (string.IsNullOrWhiteSpace(normalized))
+                {
+                    _settings.SecondaryBackupFolderConfiguredAtUtc = null;
+                    _settings.LastSecondaryBackupFailureMessage = null;
+                }
+                else if (!string.Equals(oldValue, normalized, StringComparison.OrdinalIgnoreCase) ||
+                         !_settings.SecondaryBackupFolderConfiguredAtUtc.HasValue)
+                {
+                    _settings.SecondaryBackupFolderConfiguredAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
+                    _settings.LastSecondaryBackupFailureMessage = null;
+                }
 
-            SaveSettingsWithRollback(() =>
-            {
-                _settings.SecondaryBackupFolder = oldValue;
-                _settings.SecondaryBackupFolderConfiguredAtUtc = oldConfiguredAt;
-                _settings.LastSecondaryBackupFailureMessage = oldSecondaryError;
-            });
+                SaveSettingsWithRollback(() =>
+                {
+                    _settings.SecondaryBackupFolder = oldValue;
+                    _settings.SecondaryBackupFolderConfiguredAtUtc = oldConfiguredAt;
+                    _settings.LastSecondaryBackupFailureMessage = oldSecondaryError;
+                });
+            }
             OnSettingsChanged("SecondaryBackupFolder", oldValue, normalized, "Backup");
         }
 
-        public DateTime? GetLastSuccessfulBackupUtc() => _settings.LastSuccessfulBackupUtc;
+        public DateTime? GetLastSuccessfulBackupUtc()
+        {
+            lock (_fileLock)
+            {
+                return _settings.LastSuccessfulBackupUtc;
+            }
+        }
 
-        public DateTime? GetLastSecondaryBackupUtc() => _settings.LastSecondaryBackupUtc;
+        public DateTime? GetLastSecondaryBackupUtc()
+        {
+            lock (_fileLock)
+            {
+                return _settings.LastSecondaryBackupUtc;
+            }
+        }
 
-        public DateTime? GetSecondaryBackupFolderConfiguredAtUtc() => _settings.SecondaryBackupFolderConfiguredAtUtc;
+        public DateTime? GetSecondaryBackupFolderConfiguredAtUtc()
+        {
+            lock (_fileLock)
+            {
+                return _settings.SecondaryBackupFolderConfiguredAtUtc;
+            }
+        }
 
-        public string? GetLastVerifiedBackupDbFingerprint() => _settings.LastVerifiedBackupDbFingerprint;
+        public string? GetLastVerifiedBackupDbFingerprint()
+        {
+            lock (_fileLock)
+            {
+                return _settings.LastVerifiedBackupDbFingerprint;
+            }
+        }
 
-        public string? GetLastBackupFailureMessage() => _settings.LastBackupFailureMessage;
+        public string? GetLastBackupFailureMessage()
+        {
+            lock (_fileLock)
+            {
+                return _settings.LastBackupFailureMessage;
+            }
+        }
 
-        public string? GetLastSecondaryBackupFailureMessage() => _settings.LastSecondaryBackupFailureMessage;
+        public string? GetLastSecondaryBackupFailureMessage()
+        {
+            lock (_fileLock)
+            {
+                return _settings.LastSecondaryBackupFailureMessage;
+            }
+        }
 
         public void RecordBackupOutcome(
             bool primarySucceeded,
@@ -299,15 +454,26 @@ namespace CustomerIssuesManager.Core.Services
         #endregion
 
         #region Database Settings
-        public string GetDatabasePath() => _settings.DatabasePath;
+        public string GetDatabasePath()
+        {
+            lock (_fileLock)
+            {
+                return _settings.DatabasePath;
+            }
+        }
 
         public void SetDatabasePath(string path)
         {
             _currentUserSession?.EnsureAdmin();
-            var oldValue = _settings.DatabasePath;
-            var normalized = NormalizeConfiguredDatabasePath(path);
-            _settings.DatabasePath = normalized;
-            SaveSettingsWithRollback(() => _settings.DatabasePath = oldValue);
+            string oldValue;
+            string normalized;
+            lock (_fileLock)
+            {
+                oldValue = _settings.DatabasePath;
+                normalized = NormalizeConfiguredDatabasePath(path);
+                _settings.DatabasePath = normalized;
+                SaveSettingsWithRollback(() => _settings.DatabasePath = oldValue);
+            }
             OnSettingsChanged("DatabasePath", oldValue, normalized, "Database");
         }
         #endregion
@@ -315,6 +481,8 @@ namespace CustomerIssuesManager.Core.Services
         #region Import/Export
         public async Task<bool> ExportSettingsAsync(string filePath)
         {
+            _currentUserSession?.EnsureAdmin();
+
             try
             {
                 var json = await GetSettingsAsJsonAsync();
@@ -349,7 +517,15 @@ namespace CustomerIssuesManager.Core.Services
 
         public async Task<string> GetSettingsAsJsonAsync()
         {
-            return await Task.Run(() => JsonSerializer.Serialize(_settings, WriteJsonOptions));
+            _currentUserSession?.EnsureAdmin();
+
+            return await Task.Run(() =>
+            {
+                lock (_fileLock)
+                {
+                    return JsonSerializer.Serialize(_settings, WriteJsonOptions);
+                }
+            });
         }
 
         public async Task<bool> LoadSettingsFromJsonAsync(string json)
@@ -359,14 +535,38 @@ namespace CustomerIssuesManager.Core.Services
             try
             {
                 var importedSettings = await Task.Run(() => JsonSerializer.Deserialize<AppSettings>(json));
-                if (importedSettings != null)
+                if (importedSettings == null)
                 {
-                    var previous = _settings;
-                    _settings = importedSettings;
-                    SaveSettingsWithRollback(() => _settings = previous);
-                    return true;
+                    return false;
                 }
-                return false;
+
+                // Normalize, clamp, and validate on the candidate copy BEFORE mutating live _settings (AUD-013)
+                var candidate = NormalizeAndClampImportedSettings(importedSettings);
+                var candidateErrors = CollectValidationErrors(candidate);
+                if (candidateErrors.Count > 0)
+                {
+                    lock (_fileLock)
+                    {
+                        _validationErrors.Clear();
+                        _validationErrors.AddRange(candidateErrors);
+                    }
+
+                    _loggingService?.LogWarning(
+                        $"Rejected imported settings JSON due to validation errors: {string.Join(" | ", candidateErrors)}");
+                    return false;
+                }
+
+                AppSettings previous;
+                lock (_fileLock)
+                {
+                    previous = _settings;
+                    _settings = candidate;
+                    SaveSettingsWithRollback(() => _settings = previous);
+                    _validationErrors.Clear();
+                }
+
+                OnSettingsChanged("ImportSettings", previous, candidate, "General");
+                return true;
             }
             catch (Exception ex)
             {
@@ -379,36 +579,251 @@ namespace CustomerIssuesManager.Core.Services
         #region Validation
         public bool ValidateSettings()
         {
-            _validationErrors.Clear();
-
-            if (string.IsNullOrWhiteSpace(_settings.AttachmentManagementMode))
-                _validationErrors.Add("وضع إدارة المرفقات مطلوب");
-
-            if (_settings.BackupCount < MinBackupCount || _settings.BackupCount > MaxBackupCount)
-                _validationErrors.Add($"عدد النسخ الاحتياطية يجب أن يكون بين {MinBackupCount} و {MaxBackupCount}");
-
-            if (_settings.BackupRetention < MinBackupRetentionDays || _settings.BackupRetention > MaxBackupRetentionDays)
-                _validationErrors.Add($"فترة الاحتفاظ اليومي بالنسخ الاحتياطية يجب أن تكون بين {MinBackupRetentionDays} و {MaxBackupRetentionDays} يوم");
-
-            if (_settings.WeeklyBackupRetentionWeeks < MinWeeklyBackupRetentionWeeks || _settings.WeeklyBackupRetentionWeeks > MaxWeeklyBackupRetentionWeeks)
-                _validationErrors.Add($"فترة الاحتفاظ الأسبوعي يجب أن تكون بين {MinWeeklyBackupRetentionWeeks} و {MaxWeeklyBackupRetentionWeeks} أسبوع");
-
-            return _validationErrors.Count == 0;
+            lock (_fileLock)
+            {
+                var errors = CollectValidationErrors(_settings);
+                _validationErrors.Clear();
+                _validationErrors.AddRange(errors);
+                return _validationErrors.Count == 0;
+            }
         }
 
-        public List<string> GetValidationErrors() => new List<string>(_validationErrors);
+        private List<string> CollectValidationErrors(AppSettings candidate)
+        {
+            var errors = new List<string>();
+
+            if (string.IsNullOrWhiteSpace(candidate.AttachmentManagementMode))
+                errors.Add("وضع إدارة المرفقات مطلوب");
+
+            if (candidate.BackupCount < MinBackupCount || candidate.BackupCount > MaxBackupCount)
+                errors.Add($"عدد النسخ الاحتياطية يجب أن يكون بين {MinBackupCount} و {MaxBackupCount}");
+
+            if (candidate.BackupRetention < MinBackupRetentionDays || candidate.BackupRetention > MaxBackupRetentionDays)
+                errors.Add($"فترة الاحتفاظ اليومي بالنسخ الاحتياطية يجب أن تكون بين {MinBackupRetentionDays} و {MaxBackupRetentionDays} يوم");
+
+            if (candidate.WeeklyBackupRetentionWeeks < MinWeeklyBackupRetentionWeeks || candidate.WeeklyBackupRetentionWeeks > MaxWeeklyBackupRetentionWeeks)
+                errors.Add($"فترة الاحتفاظ الأسبوعي يجب أن تكون بين {MinWeeklyBackupRetentionWeeks} و {MaxWeeklyBackupRetentionWeeks} أسبوع");
+
+            if (!TryValidateCustomAttachmentsFolder(
+                    candidate.CustomAttachmentsFolder,
+                    GetSettingsBaseDirectory(),
+                    candidate.DatabasePath,
+                    DatabasePathResolver.BackupsPath,
+                    DatabasePathResolver.AppBaseDirectory,
+                    out var attachmentsFolderError) &&
+                !string.IsNullOrWhiteSpace(attachmentsFolderError))
+            {
+                errors.Add(attachmentsFolderError);
+            }
+
+            return errors;
+        }
+
+        private AppSettings NormalizeAndClampImportedSettings(AppSettings raw)
+        {
+            return new AppSettings
+            {
+                AttachmentManagementMode = string.IsNullOrWhiteSpace(raw.AttachmentManagementMode)
+                    ? DefaultAttachmentMode
+                    : raw.AttachmentManagementMode.Trim(),
+                CustomAttachmentsFolder = NormalizeConfiguredAttachmentsFolder(raw.CustomAttachmentsFolder),
+                OrganizeByDate = raw.OrganizeByDate,
+                ShowNotifications = raw.ShowNotifications,
+                Language = string.IsNullOrWhiteSpace(raw.Language) ? "ar" : raw.Language.Trim(),
+                AutoBackup = raw.AutoBackup,
+                BackupCount = Math.Clamp(raw.BackupCount, MinBackupCount, MaxBackupCount),
+                BackupRetention = Math.Clamp(raw.BackupRetention, MinBackupRetentionDays, MaxBackupRetentionDays),
+                WeeklyBackupRetentionWeeks = Math.Clamp(raw.WeeklyBackupRetentionWeeks, MinWeeklyBackupRetentionWeeks, MaxWeeklyBackupRetentionWeeks),
+                SecondaryBackupFolder = string.IsNullOrWhiteSpace(raw.SecondaryBackupFolder)
+                    ? string.Empty
+                    : raw.SecondaryBackupFolder.Trim(),
+                SecondaryBackupFolderConfiguredAtUtc = raw.SecondaryBackupFolderConfiguredAtUtc,
+                LastSuccessfulBackupUtc = raw.LastSuccessfulBackupUtc,
+                LastSecondaryBackupUtc = raw.LastSecondaryBackupUtc,
+                LastVerifiedBackupDbFingerprint = raw.LastVerifiedBackupDbFingerprint,
+                LastBackupFailureMessage = raw.LastBackupFailureMessage,
+                LastSecondaryBackupFailureMessage = raw.LastSecondaryBackupFailureMessage,
+                DatabasePath = NormalizeConfiguredDatabasePath(raw.DatabasePath)
+            };
+        }
+
+        public static bool TryValidateCustomAttachmentsFolder(
+            string? customAttachmentsFolder,
+            string? dataRootPath,
+            string? databasePath,
+            string? backupsDirectory,
+            string? appBaseDirectory,
+            out string? errorMessage)
+        {
+            errorMessage = null;
+            if (string.IsNullOrWhiteSpace(customAttachmentsFolder))
+            {
+                return true;
+            }
+
+            var resolvedDataRoot = string.IsNullOrWhiteSpace(dataRootPath)
+                ? DatabasePathResolver.DataRootPath
+                : dataRootPath;
+
+            string candidateFullPath;
+            try
+            {
+                var trimmed = customAttachmentsFolder.Trim();
+                candidateFullPath = Path.IsPathFullyQualified(trimmed)
+                    ? Path.GetFullPath(trimmed)
+                    : Path.GetFullPath(DatabasePathResolver.ResolveAttachmentsDirectory(trimmed, resolvedDataRoot));
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                errorMessage = "مسار مجلد المرفقات المخصص غير صالح. يرجى اختيار مسار مجلد صحيح.";
+                return false;
+            }
+
+            if (IsDriveOrFilesystemRoot(candidateFullPath))
+            {
+                errorMessage = "لا يمكن اختيار جذر القرص كمجلد مرفقات مخصص. يرجى اختيار مجلد فرعي مخصص للمرفقات فقط.";
+                return false;
+            }
+
+            if (TryNormalizeDirectoryPath(resolvedDataRoot, out var normalizedDataRoot) &&
+                IsSameOrAncestorPath(candidateFullPath, normalizedDataRoot))
+            {
+                errorMessage = "لا يمكن اختيار مجلد بيانات البرنامج الرئيسي أو أي مجلد أب له كمجلد مرفقات مخصص لحماية قاعدة البيانات والنسخ الاحتياطية.";
+                return false;
+            }
+
+            if (TryNormalizeDirectoryPath(DatabasePathResolver.DataRootPath, out var normalizedGlobalDataRoot) &&
+                IsSameOrAncestorPath(candidateFullPath, normalizedGlobalDataRoot))
+            {
+                errorMessage = "لا يمكن اختيار مجلد بيانات البرنامج الرئيسي أو أي مجلد أب له كمجلد مرفقات مخصص لحماية قاعدة البيانات والنسخ الاحتياطية.";
+                return false;
+            }
+
+            var resolvedDbPath = string.IsNullOrWhiteSpace(databasePath)
+                ? DatabasePathResolver.GetDefaultDatabasePath(resolvedDataRoot)
+                : DatabasePathResolver.ResolveDatabasePath(databasePath, resolvedDataRoot);
+            var activeDbDirectory = Path.GetDirectoryName(resolvedDbPath);
+            if (TryNormalizeDirectoryPath(activeDbDirectory, out var normalizedDbDir) &&
+                IsSameOrAncestorPath(candidateFullPath, normalizedDbDir))
+            {
+                errorMessage = "لا يمكن اختيار مجلد قاعدة البيانات النشطة أو أي مجلد أب له كمجلد مرفقات مخصص لحماية قاعدة البيانات.";
+                return false;
+            }
+
+            if (TryNormalizeDirectoryPath(appBaseDirectory, out var normalizedAppBase) &&
+                IsSameOrAncestorPath(candidateFullPath, normalizedAppBase))
+            {
+                errorMessage = "لا يمكن اختيار مجلد تشغيل البرنامج أو أي مجلد أب له كمجلد مرفقات مخصص.";
+                return false;
+            }
+
+            var effectiveBackupsDir = string.IsNullOrWhiteSpace(backupsDirectory)
+                ? DatabasePathResolver.GetDefaultBackupsDirectory(resolvedDataRoot)
+                : backupsDirectory;
+            if (TryNormalizeDirectoryPath(effectiveBackupsDir, out var normalizedBackupsDir) &&
+                (IsSameOrAncestorPath(candidateFullPath, normalizedBackupsDir) ||
+                 IsSameOrAncestorPath(normalizedBackupsDir, candidateFullPath)))
+            {
+                errorMessage = "لا يمكن اختيار مجلد النسخ الاحتياطية أو أي مجلد متداخل معه كمجلد مرفقات مخصص لحماية النسخ الاحتياطية.";
+                return false;
+            }
+
+            return true;
+        }
+
+        internal static bool IsSameOrAncestorPath(string potentialAncestorOrSame, string targetPath)
+        {
+            if (!TryNormalizeDirectoryPath(potentialAncestorOrSame, out var ancestor) ||
+                !TryNormalizeDirectoryPath(targetPath, out var target))
+            {
+                return false;
+            }
+
+            if (string.Equals(ancestor, target, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            var ancestorPrefix = ancestor.EndsWith(Path.DirectorySeparatorChar)
+                ? ancestor
+                : ancestor + Path.DirectorySeparatorChar;
+            return target.StartsWith(ancestorPrefix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsDriveOrFilesystemRoot(string fullPath)
+        {
+            if (string.IsNullOrWhiteSpace(fullPath))
+            {
+                return true;
+            }
+
+            if (Path.GetDirectoryName(fullPath) == null)
+            {
+                return true;
+            }
+
+            var root = Path.GetPathRoot(fullPath);
+            if (string.IsNullOrWhiteSpace(root))
+            {
+                return false;
+            }
+
+            return string.Equals(
+                fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool TryNormalizeDirectoryPath(string? path, out string normalized)
+        {
+            normalized = string.Empty;
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return false;
+            }
+
+            try
+            {
+                var full = Path.GetFullPath(path.Trim());
+                var root = Path.GetPathRoot(full);
+                if (!string.IsNullOrWhiteSpace(root) && full.Length > root.Length)
+                {
+                    full = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                }
+
+                normalized = full;
+                return true;
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                return false;
+            }
+        }
+
+        public List<string> GetValidationErrors()
+        {
+            lock (_fileLock)
+            {
+                return new List<string>(_validationErrors);
+            }
+        }
 
         public void ResetToDefaults()
         {
             _currentUserSession?.EnsureAdmin();
 
-            var preservedDatabasePath = !string.IsNullOrWhiteSpace(_settings.DatabasePath)
-                ? NormalizeConfiguredDatabasePath(_settings.DatabasePath)
-                : DatabasePathResolver.DefaultDatabaseFileName;
+            lock (_fileLock)
+            {
+                var preservedDatabasePath = !string.IsNullOrWhiteSpace(_settings.DatabasePath)
+                    ? NormalizeConfiguredDatabasePath(_settings.DatabasePath)
+                    : DatabasePathResolver.DefaultDatabaseFileName;
 
-            var previous = _settings;
-            _settings = CreateDefaultSettings(preservedDatabasePath);
-            SaveSettingsWithRollback(() => _settings = previous);
+                var previous = _settings;
+                _settings = CreateDefaultSettings(preservedDatabasePath);
+                SaveSettingsWithRollback(() => _settings = previous);
+                _validationErrors.Clear();
+            }
+
             OnSettingsChanged("ResetToDefaults", null, null, "General");
         }
         #endregion

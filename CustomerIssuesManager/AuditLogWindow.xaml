@@ -7,7 +7,7 @@
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="13"
+        FontSize="{StaticResource FontSizeBody}"
         Background="{StaticResource SurfaceMainBrush}">
 
     <Grid>
@@ -37,22 +37,34 @@
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="ViewDetailsButton"
-                            Content="👁 عرض التفاصيل"
                             Style="{StaticResource PrimaryButtonStyle}"
                             Margin="0,0,8,0"
                             ToolTip="عرض فروق السجل المحدد باللغة العربية (أو انقر مرتين على الصف)"
-                            Click="ViewDetailsButton_Click"/>
+                            Click="ViewDetailsButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconViewGeometry}" Margin="0,0,5,0"/>
+                            <TextBlock Text="عرض التفاصيل" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="ExportCsvButton"
-                            Content="📤 تصدير CSV"
                             Style="{StaticResource SuccessButtonStyle}"
                             Margin="0,0,8,0"
                             ToolTip="تصدير الصفوف المفلترة المعروضة حالياً إلى ملف CSV آمن"
-                            Click="ExportCsvButton_Click"/>
+                            Click="ExportCsvButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconExportGeometry}" Margin="0,0,5,0"/>
+                            <TextBlock Text="تصدير CSV" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="RefreshButton"
-                            Content="🔄 تحديث"
                             Style="{StaticResource CompactDarkHeaderButtonStyle}"
                             ToolTip="إعادة تحميل سجل التدقيق"
-                            Click="RefreshButton_Click"/>
+                            Click="RefreshButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconRefreshGeometry}" Margin="0,0,5,0"/>
+                            <TextBlock Text="تحديث" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </Grid>
         </Border>
@@ -79,7 +91,7 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                        <Label Content="بحث نصي:" Target="{Binding ElementName=SearchTextBox}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                        <Label Content="بحث نصي:" Target="{Binding ElementName=SearchTextBox}" Style="{StaticResource CompactFieldLabelStyle}"/>
                         <TextBox x:Name="SearchTextBox"
                                  Padding="8,5"
                                  TabIndex="0"
@@ -89,7 +101,7 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Margin="0,0,8,0">
-                        <Label Content="نوع الإجراء:" Target="{Binding ElementName=ActionTypeComboBox}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                        <Label Content="نوع الإجراء:" Target="{Binding ElementName=ActionTypeComboBox}" Style="{StaticResource CompactFieldLabelStyle}"/>
                         <ComboBox x:Name="ActionTypeComboBox"
                                   DisplayMemberPath="DisplayName"
                                   TabIndex="1"
@@ -98,7 +110,7 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="2" Margin="0,0,8,0">
-                        <Label Content="الموظف المنفذ:" Target="{Binding ElementName=EmployeeComboBox}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                        <Label Content="الموظف المنفذ:" Target="{Binding ElementName=EmployeeComboBox}" Style="{StaticResource CompactFieldLabelStyle}"/>
                         <ComboBox x:Name="EmployeeComboBox"
                                   DisplayMemberPath="DisplayName"
                                   TabIndex="2"
@@ -107,23 +119,27 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="3" Margin="0,0,8,0">
-                        <Label Content="من تاريخ:" Target="{Binding ElementName=FromDatePicker}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                        <Label Content="من تاريخ:" Target="{Binding ElementName=FromDatePicker}" Style="{StaticResource CompactFieldLabelStyle}"/>
                         <DatePicker x:Name="FromDatePicker" Width="140" TabIndex="3" AutomationProperties.Name="من تاريخ"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="4">
-                        <Label Content="إلى تاريخ:" Target="{Binding ElementName=ToDatePicker}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                        <Label Content="إلى تاريخ:" Target="{Binding ElementName=ToDatePicker}" Style="{StaticResource CompactFieldLabelStyle}"/>
                         <DatePicker x:Name="ToDatePicker" Width="140" TabIndex="4" AutomationProperties.Name="إلى تاريخ"/>
                     </StackPanel>
                 </Grid>
 
                 <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
                     <Button x:Name="SearchButton"
-                            Content="🔍 تطبيق الفلاتر"
                             Style="{StaticResource PrimaryButtonStyle}"
                             Padding="14,5"
                             Margin="0,0,8,0"
-                            Click="SearchButton_Click"/>
+                            Click="SearchButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconSearchGeometry}" Margin="0,0,5,0"/>
+                            <TextBlock Text="تطبيق الفلاتر" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="ClearFiltersButton"
                             Content="مسح الفلاتر"
                             Style="{StaticResource SecondaryButtonStyle}"
@@ -163,7 +179,7 @@
                                         <Run Text="الوصف الكامل: " FontWeight="Bold"/>
                                         <Run Text="{Binding DescriptionDisplay}"/>
                                     </TextBlock>
-                                    <TextBlock Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" FontSize="12">
+                                    <TextBlock Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" FontSize="{StaticResource FontSizeCaption}">
                                         <Run Text="النطاق: " FontWeight="Bold"/>
                                         <Run Text="{Binding ScopeDisplay}"/>
                                         <Run Text="   •   نُفذ بواسطة: " FontWeight="Bold"/>

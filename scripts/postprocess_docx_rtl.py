@@ -244,7 +244,14 @@ def update_styles_xml(data: bytes, body_half_pts: int) -> bytes:
     root = etree.fromstring(data)
 
     doc_defaults = get_or_create(root, "docDefaults", insert_first=True)
-    rpr_default = get_or_create(doc_defaults, "rPrDefault")
+    rpr_default = doc_defaults.find(f"{W}rPrDefault")
+    if rpr_default is None:
+        rpr_default = w_el("rPrDefault")
+        ppr_existing = doc_defaults.find(f"{W}pPrDefault")
+        if ppr_existing is not None:
+            doc_defaults.insert(list(doc_defaults).index(ppr_existing), rpr_default)
+        else:
+            doc_defaults.insert(0, rpr_default)
     rpr = get_or_create(rpr_default, "rPr")
     set_fonts(rpr, ARABIC_FONT)
     set_size(rpr, body_half_pts)
@@ -682,23 +689,44 @@ def register_header_footer(
         existing_ids.add(rid)
         return rid
 
-    hdr_rid = next_rid()
-    ftr_rid = next_rid()
+    hdr_type = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header"
+    ftr_type = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer"
 
-    etree.SubElement(
-        rels_root,
-        f"{{{REL_NS}}}Relationship",
-        Id=hdr_rid,
-        Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header",
-        Target="header_guide.xml",
-    )
-    etree.SubElement(
-        rels_root,
-        f"{{{REL_NS}}}Relationship",
-        Id=ftr_rid,
-        Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer",
-        Target="footer_guide.xml",
-    )
+    existing_hdr = None
+    existing_ftr = None
+    for el in list(rels_root):
+        target = el.get("Target", "")
+        rel_type = el.get("Type", "")
+        if target == "header_guide.xml" and rel_type == hdr_type:
+            if existing_hdr is None:
+                existing_hdr = el.get("Id", "")
+            else:
+                rels_root.remove(el)
+        elif target == "footer_guide.xml" and rel_type == ftr_type:
+            if existing_ftr is None:
+                existing_ftr = el.get("Id", "")
+            else:
+                rels_root.remove(el)
+
+    hdr_rid = existing_hdr or next_rid()
+    if existing_hdr is None:
+        etree.SubElement(
+            rels_root,
+            f"{{{REL_NS}}}Relationship",
+            Id=hdr_rid,
+            Type=hdr_type,
+            Target="header_guide.xml",
+        )
+
+    ftr_rid = existing_ftr or next_rid()
+    if existing_ftr is None:
+        etree.SubElement(
+            rels_root,
+            f"{{{REL_NS}}}Relationship",
+            Id=ftr_rid,
+            Type=ftr_type,
+            Target="footer_guide.xml",
+        )
 
     ct_root = etree.fromstring(ct_bytes)
     existing_parts = {el.get("PartName", "") for el in ct_root}
@@ -838,7 +866,7 @@ def postprocess_docx(docx_path: str, body_pt: float = 10.5, version: str = "1.3.
             for name, content in files.items():
                 zout.writestr(name, content)
 
-        shutil.move(tmp_path, docx_path)
+        os.replace(tmp_path, docx_path)
     finally:
         if os.path.exists(tmp_path):
             try:

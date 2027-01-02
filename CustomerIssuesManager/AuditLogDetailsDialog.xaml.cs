@@ -16,8 +16,22 @@ public partial class AuditLogDetailsDialog : Window
     private AuditDiffResult _currentDiff = new();
 
     public AuditLogDetailsDialog(AuditLog auditLog, string? caseDisplayLabel = null)
+        : this(auditLog, caseDisplayLabel, testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal AuditLogDetailsDialog(AuditLog auditLog, string? caseDisplayLabel, ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
+
         _auditLog = auditLog ?? throw new ArgumentNullException(nameof(auditLog));
         _caseDisplayLabel = caseDisplayLabel;
 
@@ -154,8 +168,14 @@ public partial class AuditLogDetailsDialog : Window
                 }
             }
 
-            System.Windows.Clipboard.SetText(sb.ToString());
-            WpfMessageBox.Show("تم نسخ تفاصيل حركة سجل التدقيق إلى الحافظة.", "تم النسخ", MessageBoxButton.OK, MessageBoxImage.Information);
+            if (Services.ClipboardHelper.TrySetText(sb.ToString(), out var clipboardError))
+            {
+                WpfMessageBox.Show("تم نسخ تفاصيل حركة سجل التدقيق إلى الحافظة.", "تم النسخ", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            else
+            {
+                WpfMessageBox.Show(clipboardError ?? "تعذر النسخ إلى الحافظة.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
         catch (Exception ex)
         {

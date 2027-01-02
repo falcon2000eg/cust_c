@@ -151,12 +151,10 @@ public partial class ExcelImportWindow : System.Windows.Window
                 "تم حفظ القالب الرسمي بنجاح",
                 $"تم حفظ قالب استيراد الشكاوى (مع ورقة التعليمات والقيم المرجعية) في:\n{savedPath}");
         }
-        catch (IOException)
+        catch (IOException ioEx)
         {
-            _notificationService.ShowError(
-                "تعذر حفظ القالب",
-                "الملف مفتوح حالياً في برنامج آخر (مثل Excel). يرجى إغلاقه أو اختيار اسم آخر والمحاولة مرة أخرى.",
-                "أغلق الملف ثم أعد المحاولة");
+            var err = ExportIoErrorFormatter.Describe(ioEx, "القالب", "Excel");
+            _notificationService.ShowError(err.Title, err.Message, err.Hint);
         }
         catch (Exception ex)
         {
@@ -439,6 +437,12 @@ public partial class ExcelImportWindow : System.Windows.Window
                 $"اكتمل الاستيراد بنجاح: {result.ImportedCount} شكوى مستوردة • النسخة الاحتياطية: {result.PreImportBackupFileName}";
 
             _notificationService.ShowSuccess("اكتمل الاستيراد من Excel بنجاح", completionDetails);
+
+            // Release CTS before refreshing preview so the Cancel button hides immediately
+            _activeCts?.Dispose();
+            _activeCts = null;
+            CancelImportButton.IsEnabled = false;
+            CancelImportButton.Visibility = Visibility.Collapsed;
 
             // Refresh preview against updated DB so accidental double-import is immediately flagged as duplicate
             await RunPreviewAsync(_currentPreview.SourceFilePath);

@@ -48,6 +48,7 @@ public partial class App : WpfApplication
     private int _exitBackupHandled;
     private bool _isSwitchingUser;
     private bool _isRestoringDatabase;
+    private bool _isRestoreFlowActive;
     private bool _isHandlingForcedLogout;
     private bool _databaseInitialized;
     private bool _hasAuthenticatedSession;
@@ -80,272 +81,6 @@ public partial class App : WpfApplication
         _currentUserSession.SessionChanged += CurrentUserSession_SessionChanged;
     }
 
-    internal static void ConfigureServices(IServiceCollection services)
-    {
-        ArgumentNullException.ThrowIfNull(services);
-
-        // Register Core Security, Time & Session Singletons first
-        services.AddSingleton(TimeProvider.System);
-        services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
-        services.AddSingleton<ICurrentUserSession, CurrentUserSession>();
-
-        // Register Core Singleton Logging and Settings Services BEFORE DbContextFactory
-        // (avoids captive-dependency issues when resolving ISettingsService inside AddDbContextFactory)
-        services.AddSingleton<ILoggingService, LoggingService>();
-        services.AddSingleton<ISettingsService>(provider =>
-            new SettingsService(
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetService<ILoggingService>(),
-                provider.GetRequiredService<TimeProvider>()));
-
-        // Register IDbContextFactory<AppDbContext> using the unified DatabasePathResolver path
-        // so every operation runs inside a short-lived DbContext instead of a shared session-wide instance
-        services.AddDbContextFactory<AppDbContext>((serviceProvider, options) =>
-        {
-            var settingsService = serviceProvider.GetRequiredService<ISettingsService>();
-            var databasePath = DatabasePathResolver.ResolveDatabasePath(settingsService.GetDatabasePath());
-            DatabasePathResolver.EnsureDatabaseDirectoryExists(databasePath);
-            options.UseSqlite(DatabasePathResolver.BuildConnectionString(databasePath));
-        });
-
-        // Register File Manager as Singleton before Case/RecycleBin services so they receive it via DI
-        services.AddSingleton<IFileManagerService>(provider =>
-            new FileManagerService(
-                provider.GetRequiredService<ISettingsService>(),
-                provider.GetRequiredService<ICurrentUserSession>(),
-                timeProvider: provider.GetRequiredService<TimeProvider>()));
-
-        // Register Stateless Factory-Backed Services as Singletons (all 5 cohesive Case domain services registered explicitly)
-        services.AddSingleton<ICorrespondenceService>(provider =>
-            new CorrespondenceService(
-                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetService<ILoggingService>(),
-                provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<ICaseExportService>(provider =>
-            new CaseExportService(
-                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<ICaseStatisticsService>(provider =>
-            new CaseStatisticsService(
-                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<IRecycleBinService>(provider =>
-            new RecycleBinService(
-                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetRequiredService<IFileManagerService>(),
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetService<ILoggingService>(),
-                provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<ICaseService>(provider =>
-            new CaseService(
-                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetRequiredService<IFileManagerService>(),
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetRequiredService<ICorrespondenceService>(),
-                provider.GetRequiredService<ICaseExportService>(),
-                provider.GetRequiredService<ICaseStatisticsService>(),
-                provider.GetRequiredService<IRecycleBinService>(),
-                provider.GetService<ILoggingService>(),
-                provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<IAuthService>(provider =>
-            new AuthService(
-                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetRequiredService<IPasswordHasher>(),
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetRequiredService<TimeProvider>(),
-                provider.GetService<ILoggingService>()));
-        services.AddSingleton<IEmployeeService>(provider =>
-            new EmployeeService(
-                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetRequiredService<IPasswordHasher>(),
-                provider.GetService<ILoggingService>(),
-                provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<IBackupService>(provider =>
-            new BackupService(
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetRequiredService<ISettingsService>(),
-                provider.GetService<ILoggingService>(),
-                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetRequiredService<IFileManagerService>(),
-                provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<IDatabaseMigrationService>(provider =>
-            new DatabaseMigrationService(
-                provider.GetRequiredService<IBackupService>(),
-                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetService<ILoggingService>()));
-        services.AddSingleton<IDatabaseMaintenanceService>(provider =>
-            new DatabaseMaintenanceService(
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetRequiredService<ISettingsService>(),
-                provider.GetRequiredService<IBackupService>(),
-                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetService<ILoggingService>(),
-                provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<IAttachmentsHealthService>(provider =>
-            new AttachmentsHealthService(
-                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetRequiredService<IFileManagerService>(),
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetService<ILoggingService>(),
-                provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<ISupportBundleService>(provider =>
-            new SupportBundleService(
-                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetRequiredService<ISettingsService>(),
-                provider.GetRequiredService<IFileManagerService>(),
-                provider.GetRequiredService<IAttachmentsHealthService>(),
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetService<ILoggingService>(),
-                provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<IPrintService>(provider =>
-            new PrintService(
-                provider.GetRequiredService<ICaseService>(),
-                provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<IPdfReportService>(provider =>
-            new PdfReportService(provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<IWordExportService>(provider =>
-            new WordExportService(provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<IWordTemplateService>(provider =>
-            new WordTemplateService(
-                provider.GetRequiredService<ICaseService>(),
-                provider.GetRequiredService<ICorrespondenceService>(),
-                provider.GetRequiredService<IFileManagerService>(),
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<ICaseDossierExportService>(provider =>
-            new CaseDossierExportService(
-                provider.GetRequiredService<ICaseService>(),
-                provider.GetRequiredService<IWordExportService>(),
-                provider.GetRequiredService<IFileManagerService>(),
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<ICaseActionService>(provider =>
-            new CaseActionService(
-                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetService<ILoggingService>(),
-                provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<IMyWorkQueueService>(provider =>
-            new MyWorkQueueService(
-                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<IBulkCaseOperationsService>(provider =>
-            new BulkCaseOperationsService(
-                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetService<ILoggingService>(),
-                provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<IExcelCaseImportService>(provider =>
-            new ExcelCaseImportService(
-                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetRequiredService<IBackupService>(),
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetService<ILoggingService>(),
-                provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<IMonthlyManagementReportService>(provider =>
-            new MonthlyManagementReportService(
-                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetRequiredService<ICaseStatisticsService>(),
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetService<ILoggingService>(),
-                provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<ILookupManagementService>(provider =>
-            new LookupManagementService(
-                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetService<ILoggingService>(),
-                provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<ICaseMeterFaultService>(provider =>
-            new CaseMeterFaultService(
-                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetRequiredService<TimeProvider>(),
-                provider.GetService<ILoggingService>()));
-        services.AddSingleton<ICaseTechnicalDetailsService>(provider =>
-            new CaseTechnicalDetailsService(
-                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetRequiredService<TimeProvider>(),
-                provider.GetService<ILoggingService>()));
-        services.AddSingleton<IFlexibleExcelReportService>(provider =>
-            new FlexibleExcelReportService(
-                provider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetRequiredService<TimeProvider>(),
-                provider.GetService<ILoggingService>()));
-
-        // Register MainWindow ViewModels & Coordinators (single unambiguous public constructors)
-        services.AddTransient<CaseListFilterViewModel>();
-        services.AddTransient<CaseEditorViewModel>();
-        services.AddTransient<CaseAttachmentsViewModel>();
-        services.AddTransient<CaseCorrespondencesViewModel>();
-        services.AddTransient<CaseExportPrintCoordinator>();
-
-        // Register Windows with DI / factories to resolve dependencies
-        services.AddTransient<MainWindow>();
-        services.AddTransient<LoginWindow>(provider =>
-            new LoginWindow(
-                provider,
-                provider.GetRequiredService<IAuthService>(),
-                provider.GetRequiredService<IPasswordHasher>()
-            ));
-        services.AddTransient<InitialAdminSetupDialog>(provider =>
-            new InitialAdminSetupDialog(
-                provider.GetRequiredService<IAuthService>(),
-                provider.GetRequiredService<IPasswordHasher>()
-            ));
-        services.AddTransient<CaseDetailWindow>();
-        services.AddTransient<DashboardWindow>();
-        services.AddTransient<AllCasesWindow>();
-        services.AddTransient<ManageEmployeesWindow>();
-        services.AddTransient<ManageCategoriesWindow>();
-        services.AddTransient<ManageLookupsWindow>();
-        services.AddTransient<AuditLogWindow>();
-        services.AddTransient<RecycleBinWindow>(provider =>
-            new RecycleBinWindow(
-                provider.GetRequiredService<IRecycleBinService>(),
-                provider.GetRequiredService<ICurrentUserSession>()));
-        services.AddTransient<CustomersWindow>(provider =>
-            new CustomersWindow(
-                provider.GetRequiredService<ICaseService>(),
-                provider.GetRequiredService<IEmployeeService>(),
-                provider.GetRequiredService<IFileManagerService>(),
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetRequiredService<ISettingsService>(),
-                provider.GetRequiredService<ICaseTechnicalDetailsService>()));
-        services.AddTransient<SubscriberProfileWindow>(provider =>
-            new SubscriberProfileWindow(
-                provider.GetRequiredService<ICaseService>(),
-                provider.GetRequiredService<IEmployeeService>(),
-                provider.GetRequiredService<IFileManagerService>(),
-                provider.GetRequiredService<ISettingsService>(),
-                provider.GetRequiredService<ICurrentUserSession>(),
-                provider.GetRequiredService<ICaseTechnicalDetailsService>()));
-        services.AddTransient<SettingsWindow>(provider =>
-            new SettingsWindow(
-                provider.GetRequiredService<IBackupService>(),
-                provider.GetRequiredService<IFileManagerService>(),
-                provider.GetRequiredService<ISettingsService>(),
-                provider.GetRequiredService<IDatabaseMaintenanceService>(),
-                provider,
-                provider.GetRequiredService<IAttachmentsHealthService>(),
-                provider.GetRequiredService<ISupportBundleService>()
-            ));
-        services.AddTransient<AdvancedSearchWindow>();
-        services.AddTransient<PendingCorrespondencesWindow>();
-        services.AddTransient<MyWorkWindow>();
-        services.AddTransient<ExcelImportWindow>();
-        services.AddTransient<MonthlyReportDialog>();
-        services.AddTransient<FlexibleReportBuilderWindow>();
-        services.AddTransient<CorrespondenceDialog>();
-        services.AddTransient<GenerateWordLetterDialog>();
-        services.AddTransient<SplashScreen>();
-        services.AddTransient<DiagnosticWindow>();
-    }
 
     private void CurrentUserSession_SessionChanged(object? sender, EventArgs e)
     {
@@ -395,6 +130,9 @@ public partial class App : WpfApplication
                     case SettingsWindow settingsWindow:
                         settingsWindow.PrepareForForceCloseWithoutShutdown();
                         break;
+                    case CaseDetailWindow detailWindow:
+                        detailWindow.PrepareForForceCloseForRestore();
+                        break;
                 }
 
                 try
@@ -432,86 +170,6 @@ public partial class App : WpfApplication
         }
     }
 
-    private void TaskScheduler_UnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
-    {
-        TryLogCrashException("Unobserved task exception occurred", e.Exception);
-        e.SetObserved();
-    }
-
-    private void CurrentDomain_UnhandledException(object sender, UnhandledExceptionEventArgs e)
-    {
-        var ex = e.ExceptionObject as Exception
-            ?? new Exception($"Unhandled non-Exception error: {e.ExceptionObject}");
-        TryLogCrashException($"AppDomain unhandled exception (IsTerminating={e.IsTerminating})", ex);
-    }
-
-    private void TryLogCrashException(string contextMessage, Exception exception)
-    {
-        try
-        {
-            var loggingService = _serviceProvider?.GetService<ILoggingService>();
-            if (loggingService != null)
-            {
-                loggingService.LogCritical(contextMessage, exception);
-                return;
-            }
-
-            // Fallback strictly to DatabasePathResolver.LogsPath (never AppContext.BaseDirectory in Standard Mode)
-            var fallbackLogger = new LoggingService(DatabasePathResolver.LogsPath);
-            fallbackLogger.LogCritical(contextMessage, exception);
-        }
-        catch
-        {
-            System.Diagnostics.Debug.WriteLine($"{contextMessage}: {exception}");
-        }
-    }
-
-    private void App_DispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
-    {
-        // Prevent cascading modal dialogs if another UI/layout exception fires while handling or shutting down
-        if (Interlocked.Exchange(ref _handlingUnhandledException, 1) == 1)
-        {
-            e.Handled = true;
-            return;
-        }
-
-        e.Handled = true;
-        bool isShuttingDown = false;
-
-        try
-        {
-            System.Diagnostics.Debug.WriteLine($"Unhandled Exception: {e.Exception.Message}");
-            System.Diagnostics.Debug.WriteLine($"Stack Trace: {e.Exception.StackTrace}");
-
-            TryLogCrashException("Unhandled dispatcher exception occurred", e.Exception);
-
-            System.Windows.MessageBox.Show(
-                $"حدث خطأ غير متوقع:\n{e.Exception.Message}\n\nسيتم إغلاق التطبيق.",
-                "خطأ في النظام",
-                System.Windows.MessageBoxButton.OK,
-                System.Windows.MessageBoxImage.Error);
-
-            isShuttingDown = true;
-            this.Shutdown();
-        }
-        catch
-        {
-            System.Windows.MessageBox.Show(
-                "حدث خطأ خطير في النظام. سيتم إغلاق التطبيق.",
-                "خطأ خطير",
-                System.Windows.MessageBoxButton.OK,
-                System.Windows.MessageBoxImage.Error);
-            isShuttingDown = true;
-            this.Shutdown();
-        }
-        finally
-        {
-            if (!isShuttingDown)
-            {
-                Interlocked.Exchange(ref _handlingUnhandledException, 0);
-            }
-        }
-    }
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -794,9 +452,21 @@ public partial class App : WpfApplication
         }
 
         _isSwitchingUser = true;
+        bool switchedShutdownMode = false;
         try
         {
-            // Step 1: Resolve unsaved changes on any open MainWindow before closing anything
+            // Step 0: Do not switch user while an import/export operation holds active DB connections
+            if (HasActiveImportOrExportWindow())
+            {
+                System.Windows.MessageBox.Show(
+                    "يرجى انتظار انتهاء عملية الاستيراد أو التصدير الجارية قبل تبديل المستخدم.",
+                    "عملية جارية",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return false;
+            }
+
+            // Step 1: Resolve unsaved changes on any open MainWindow / CaseDetailWindow before closing anything
             var openMainWindows = Windows.OfType<MainWindow>().ToList();
             foreach (var mainWindow in openMainWindows)
             {
@@ -807,8 +477,30 @@ public partial class App : WpfApplication
                 }
             }
 
+            var dirtyDetailWindows = Windows.OfType<CaseDetailWindow>()
+                .Where(w => w.HasUnsavedChangesForRestore())
+                .ToList();
+            if (dirtyDetailWindows.Count > 0)
+            {
+                var owner = dirtyDetailWindows.FirstOrDefault(w => w.IsActive && w.IsLoaded && w.IsVisible)
+                    ?? dirtyDetailWindows.FirstOrDefault(w => w.IsLoaded && w.IsVisible);
+                var confirmed = ArabicConfirmDialog.Confirm(
+                    owner,
+                    title: "تعديلات غير محفوظة قبل تبديل المستخدم",
+                    message: "توجد تعديلات غير محفوظة في نافذة تفاصيل شكوى مفتوحة.\nستؤدي متابعة تبديل المستخدم إلى تجاهل هذه التعديلات.\n\nهل تريد المتابعة؟",
+                    confirmButtonText: "متابعة وتجاهل التعديلات",
+                    cancelButtonText: "إلغاء",
+                    tone: ArabicConfirmTone.Warning,
+                    isDestructive: true);
+                if (!confirmed)
+                {
+                    return false;
+                }
+            }
+
             // Step 2: Switch to explicit shutdown before closing all open windows so WPF does not terminate the app
             this.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            switchedShutdownMode = true;
 
             var openWindows = Windows.OfType<Window>().ToList();
             foreach (var window in openWindows)
@@ -821,229 +513,39 @@ public partial class App : WpfApplication
                     case DashboardWindow dashboardWindow:
                         dashboardWindow.PrepareForForceCloseWithoutShutdown();
                         break;
+                    case SettingsWindow settingsWindow:
+                        settingsWindow.PrepareForForceCloseWithoutShutdown();
+                        break;
+                    case CaseDetailWindow detailWindow:
+                        detailWindow.PrepareForForceCloseForRestore();
+                        break;
                 }
 
                 window.Close();
             }
 
             ClearCurrentUser();
-            await ShowAuthFlowAsync();
-            return true;
+            var authFlowShown = await ShowAuthFlowAsync();
+            if (!authFlowShown || Windows.Count == 0)
+            {
+                Shutdown();
+            }
+            return authFlowShown;
         }
         finally
         {
             _isSwitchingUser = false;
-        }
-    }
-
-    private static void TryActivateExistingInstanceWindow()
-    {
-        try
-        {
-            using var current = Process.GetCurrentProcess();
-            var otherProcesses = Process.GetProcessesByName(current.ProcessName);
-            foreach (var proc in otherProcesses)
+            if (switchedShutdownMode)
             {
-                try
+                this.ShutdownMode = ShutdownMode.OnLastWindowClose;
+                if (Windows.Count == 0)
                 {
-                    if (proc.Id == current.Id)
-                    {
-                        continue;
-                    }
-
-                    var handle = proc.MainWindowHandle;
-                    if (handle != IntPtr.Zero)
-                    {
-                        if (IsIconic(handle))
-                        {
-                            ShowWindow(handle, SwRestore);
-                        }
-
-                        SetForegroundWindow(handle);
-                        break;
-                    }
-                }
-                catch
-                {
-                    // Best-effort window activation only
-                }
-                finally
-                {
-                    proc.Dispose();
+                    Shutdown();
                 }
             }
         }
-        catch
-        {
-            // Ignore process enumeration failures
-        }
     }
 
-    public bool ShouldRunGracefulExitBackupOnWindowClose(Window closingWindow)
-    {
-        if (_serviceProvider == null ||
-            !_databaseInitialized ||
-            !_hasAuthenticatedSession ||
-            _isSwitchingUser ||
-            _isRestoringDatabase ||
-            _isHandlingForcedLogout ||
-            Volatile.Read(ref _exitBackupHandled) != 0)
-        {
-            return false;
-        }
-
-        // Only trigger exit backup when closing the last primary session window
-        var otherSessionWindowOpen = Windows.OfType<Window>()
-            .Any(w => !ReferenceEquals(w, closingWindow) && (w is CustomerIssuesManager.MainWindow || w is DashboardWindow));
-        if (otherSessionWindowOpen)
-        {
-            return false;
-        }
-
-        try
-        {
-            var settingsService = _serviceProvider.GetRequiredService<ISettingsService>();
-            if (!settingsService.GetAutoBackup())
-            {
-                return false;
-            }
-
-            var backupService = _serviceProvider.GetRequiredService<IBackupService>();
-            return backupService.HasDatabaseChangedSinceLastBackup();
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    public Task RunGracefulExitBackupAsync(Window? ownerWindow = null)
-    {
-        if (_serviceProvider == null || !_databaseInitialized || !_hasAuthenticatedSession)
-        {
-            return Task.CompletedTask;
-        }
-
-        if (Interlocked.CompareExchange(ref _exitBackupHandled, 1, 0) != 0)
-        {
-            return Task.CompletedTask;
-        }
-
-        try
-        {
-            var loggingService = _serviceProvider.GetRequiredService<ILoggingService>();
-            var settingsService = _serviceProvider.GetRequiredService<ISettingsService>();
-            var backupService = _serviceProvider.GetRequiredService<IBackupService>();
-
-            if (!settingsService.GetAutoBackup())
-            {
-                return Task.CompletedTask;
-            }
-
-            if (!backupService.HasDatabaseChangedSinceLastBackup())
-            {
-                loggingService.LogInformation("Graceful exit: skipped exit backup (no database changes since last verified backup).");
-                return Task.CompletedTask;
-            }
-
-            var statusWindow = new ExitBackupStatusWindow(
-                progress => backupService.CreateExitBackupIfChangedAsync(progress));
-
-            if (ownerWindow != null && ownerWindow.IsVisible)
-            {
-                statusWindow.Owner = ownerWindow;
-            }
-            else
-            {
-                statusWindow.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            }
-
-            statusWindow.ShowDialog();
-
-            if (statusWindow.BackupException != null)
-            {
-                loggingService.LogError("Graceful exit backup failed; temporary files cleaned up and prior backups preserved.", statusWindow.BackupException);
-            }
-            else if (statusWindow.Result?.Created == true)
-            {
-                loggingService.LogInformation($"Graceful exit backup completed at '{statusWindow.Result.BackupFilePath}'.");
-            }
-        }
-        catch (Exception ex)
-        {
-            try
-            {
-                _serviceProvider.GetService<ILoggingService>()?.LogError("Error during graceful exit backup.", ex);
-            }
-            catch
-            {
-                System.Diagnostics.Debug.WriteLine($"Error during graceful exit backup: {ex.Message}");
-            }
-        }
-
-        return Task.CompletedTask;
-    }
-
-    protected override void OnExit(ExitEventArgs e)
-    {
-        try
-        {
-            if (_serviceProvider != null && _databaseInitialized && _hasAuthenticatedSession)
-            {
-                var loggingService = _serviceProvider.GetRequiredService<ILoggingService>();
-                var settingsService = _serviceProvider.GetRequiredService<ISettingsService>();
-                var backupService = _serviceProvider.GetRequiredService<IBackupService>();
-
-                loggingService.LogInformation("Application shutting down...");
-
-                // Fallback only if shutdown bypassed window-close graceful exit coordination.
-                // Run off the WPF UI SynchronizationContext to prevent any UI-thread deadlock, with NO 15-second hard truncation.
-                if (Interlocked.CompareExchange(ref _exitBackupHandled, 1, 0) == 0 &&
-                    settingsService.GetAutoBackup())
-                {
-                    var result = Task.Run(() => backupService.CreateExitBackupIfChangedAsync())
-                        .GetAwaiter()
-                        .GetResult();
-
-                    if (result.Created)
-                    {
-                        loggingService.LogInformation($"OnExit fallback backup completed and verified at '{result.BackupFilePath}'.");
-                    }
-                    else
-                    {
-                        loggingService.LogInformation($"OnExit fallback backup skipped: {result.SkipReason}");
-                    }
-                }
-
-                loggingService.LogInformation("Application shutdown completed");
-            }
-        }
-        catch (Exception ex)
-        {
-            try
-            {
-                _serviceProvider?.GetService<ILoggingService>()?.LogError("Error during application shutdown backup.", ex);
-            }
-            catch
-            {
-                System.Diagnostics.Debug.WriteLine($"Error during shutdown: {ex.Message}");
-            }
-        }
-        finally
-        {
-            try
-            {
-                _singleInstanceGuard?.Dispose();
-                _singleInstanceGuard = null;
-            }
-            catch
-            {
-                // Best-effort mutex cleanup
-            }
-        }
-
-        base.OnExit(e);
-    }
 
     public static void SetCurrentUser(Employee employee)
     {
@@ -1070,10 +572,18 @@ public partial class App : WpfApplication
 
     public async Task<BackupRestoreResult> RestoreDatabaseAndRefreshAsync(string backupFilePath)
     {
-        var backupService = _serviceProvider.GetRequiredService<IBackupService>();
-        var migrationService = _serviceProvider.GetRequiredService<IDatabaseMigrationService>();
-        var preparedMainWindows = new List<MainWindow>();
-        var preparedForRestore = false;
+        if (_isRestoringDatabase || _isRestoreFlowActive)
+        {
+            throw new InvalidOperationException("توجد عملية استعادة قاعدة بيانات جارية بالفعل. يرجى الانتظار حتى انتهائها.");
+        }
+
+        _isRestoreFlowActive = true;
+        try
+        {
+            var backupService = _serviceProvider.GetRequiredService<IBackupService>();
+            var migrationService = _serviceProvider.GetRequiredService<IDatabaseMigrationService>();
+            var preparedMainWindows = new List<MainWindow>();
+            var preparedForRestore = false;
 
         // R3 Pre-flight Guard 1: Block restore while any import/export holds active SQLite writers/readers
         var hasActiveImportOrExport = await Dispatcher.InvokeAsync(HasActiveImportOrExportWindow);
@@ -1223,6 +733,11 @@ public partial class App : WpfApplication
         {
             _isRestoringDatabase = false;
         }
+        }
+        finally
+        {
+            _isRestoreFlowActive = false;
+        }
     }
 
     private static byte[]? ComputePasswordHashDigest(string? passwordHash)
@@ -1362,6 +877,9 @@ public partial class App : WpfApplication
                         break;
                     case SettingsWindow settingsWindow:
                         settingsWindow.PrepareForForceCloseWithoutShutdown();
+                        break;
+                    case CaseDetailWindow detailWindow:
+                        detailWindow.PrepareForForceCloseForRestore();
                         break;
                 }
 
@@ -1523,6 +1041,12 @@ public partial class App : WpfApplication
                 case DashboardWindow dashboardWindow:
                     await dashboardWindow.RefreshAfterCategoryChangesAsync();
                     break;
+                case AllCasesWindow allCasesWindow:
+                    await allCasesWindow.RefreshCategoriesAsync();
+                    break;
+                case FlexibleReportBuilderWindow flexWindow:
+                    await flexWindow.RefreshCategoriesAsync();
+                    break;
             }
         }
     }
@@ -1541,6 +1065,37 @@ public partial class App : WpfApplication
                     break;
                 case CaseDetailWindow detailWindow:
                     await detailWindow.RefreshLookupsAsync();
+                    break;
+                case FlexibleReportBuilderWindow flexWindow:
+                    await flexWindow.RefreshLookupsAsync();
+                    break;
+            }
+        }
+    }
+
+    public async Task RefreshEmployeesAcrossOpenWindowsAsync()
+    {
+        var openWindows = await Dispatcher.InvokeAsync(() =>
+            WpfApplication.Current?.Windows.OfType<Window>().ToList() ?? new List<Window>());
+
+        foreach (var window in openWindows)
+        {
+            switch (window)
+            {
+                case MainWindow mainWindow:
+                    await mainWindow.RefreshEmployeesAsync();
+                    break;
+                case CaseDetailWindow detailWindow:
+                    await detailWindow.RefreshEmployeesAsync();
+                    break;
+                case AllCasesWindow allCasesWindow:
+                    await allCasesWindow.RefreshEmployeesAsync();
+                    break;
+                case AuditLogWindow auditLogWindow:
+                    await auditLogWindow.RefreshEmployeesAsync();
+                    break;
+                case FlexibleReportBuilderWindow flexWindow:
+                    await flexWindow.RefreshEmployeesAsync();
                     break;
             }
         }

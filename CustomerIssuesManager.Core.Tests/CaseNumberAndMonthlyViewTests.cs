@@ -465,14 +465,14 @@ public sealed class CaseNumberAndMonthlyViewTests : IDisposable
         }
 
         Assert.Equal(2, csvRows.Count);
-        Assert.Equal(21, csvRows[0].Length);
+        Assert.Equal(25, csvRows[0].Length);
         Assert.Equal("رقم الشكوى", csvRows[0][0]);
         Assert.Equal("2026-12-0001", csvRows[1][0]);
 
         using (var wb = new XLWorkbook(xlsxPath))
         {
             var ws = wb.Worksheets.First();
-            Assert.Equal(21, ws.LastColumnUsed()!.ColumnNumber());
+            Assert.Equal(25, ws.LastColumnUsed()!.ColumnNumber());
             Assert.Equal("رقم الشكوى", ws.Cell(1, 1).GetString());
             Assert.Equal("2026-12-0001", ws.Cell(2, 1).GetString());
             Assert.Equal(XLDataType.Text, ws.Cell(2, 1).DataType);

@@ -23,8 +23,22 @@ namespace CustomerIssuesManager
         public Case? SelectedCase { get; private set; }
 
         public AdvancedSearchWindow(ICaseService caseService)
+            : this(caseService, testResources: null)
         {
-            InitializeComponent();
+        }
+
+        internal AdvancedSearchWindow(ICaseService caseService, ResourceDictionary? testResources)
+        {
+            if (testResources != null)
+            {
+                Resources.MergedDictionaries.Add(testResources);
+            }
+
+            using (StaTestResourceContext.Push(testResources))
+            {
+                InitializeComponent();
+            }
+
             _caseService = caseService;
             _notificationService = new NotificationService(this);
 
@@ -147,7 +161,10 @@ namespace CustomerIssuesManager
             if (!_hasSearched)
             {
                 ResultsStatusTextBlock.Text = "جاهز للبحث";
-                ResultsEmptyStateIconTextBlock.Text = "🔎";
+                if (TryFindResource("IconSearchGeometry") is System.Windows.Media.Geometry searchGeom)
+                {
+                    ResultsEmptyStateIconPath.Data = searchGeom;
+                }
                 ResultsEmptyStateTitleTextBlock.Text = "لم يتم تنفيذ بحث بعد";
                 ResultsEmptyStateHintTextBlock.Text = "أدخل معايير البحث بالأعلى واضغط على «بحث» لعرض النتائج هنا.";
                 ResultsEmptyStatePanel.Visibility = Visibility.Visible;
@@ -158,7 +175,10 @@ namespace CustomerIssuesManager
             if (SearchResults.Count == 0)
             {
                 ResultsStatusTextBlock.Text = "لا توجد نتائج مطابقة";
-                ResultsEmptyStateIconTextBlock.Text = "📭";
+                if (TryFindResource("IconEmptyListGeometry") is System.Windows.Media.Geometry emptyGeom)
+                {
+                    ResultsEmptyStateIconPath.Data = emptyGeom;
+                }
                 ResultsEmptyStateTitleTextBlock.Text = "لم يتم العثور على نتائج مطابقة لمعايير البحث الحالية";
                 ResultsEmptyStateHintTextBlock.Text = "جرّب تخفيف المعايير أو اضغط على «مسح» ثم حاول مرة أخرى.";
                 ResultsEmptyStatePanel.Visibility = Visibility.Visible;
@@ -279,7 +299,7 @@ namespace CustomerIssuesManager
 
         private void ResultsDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
-            if (FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+            if (WpfVisualTreeHelper.FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
             {
                 return;
             }
@@ -336,22 +356,5 @@ namespace CustomerIssuesManager
             Close();
         }
 
-        private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject
-        {
-            var current = child;
-            while (current != null)
-            {
-                if (current is T target)
-                {
-                    return target;
-                }
-
-                current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
-                    ? VisualTreeHelper.GetParent(current)
-                    : LogicalTreeHelper.GetParent(current);
-            }
-
-            return null;
-        }
     }
 }

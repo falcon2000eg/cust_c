@@ -9,13 +9,13 @@
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="13"
+        FontSize="{StaticResource FontSizeBody}"
         Background="{StaticResource SurfaceMainBrush}">
 
     <Window.Resources>
         <Style x:Key="PendingFilterChipStyle" TargetType="Button">
             <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
             <Setter Property="Background" Value="{StaticResource SurfaceWhiteBrush}"/>
@@ -90,8 +90,11 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                    <TextBlock Text="⏳ مراسلات بانتظار الرد"
-                               Style="{StaticResource PageHeaderTextStyle}"/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppIconPathStyle}" Width="18" Height="18" Data="{StaticResource IconPendingGeometry}" Fill="{StaticResource HeaderTextBrush}" Margin="0,0,8,0"/>
+                        <TextBlock Text="مراسلات بانتظار الرد"
+                                   Style="{StaticResource PageHeaderTextStyle}"/>
+                    </StackPanel>
                     <TextBlock x:Name="HeaderSummaryTextBlock"
                                Text="جاري تحميل المراسلات..."
                                Style="{StaticResource HeaderSubtitleTextStyle}"
@@ -100,11 +103,15 @@
 
                 <Button Grid.Column="1"
                         x:Name="RefreshButton"
-                        Content="🔄 تحديث"
                         Style="{StaticResource SuccessButtonStyle}"
                         VerticalAlignment="Center"
                         ToolTip="تحديث قائمة المراسلات بانتظار الرد"
-                        Click="RefreshButton_Click"/>
+                        Click="RefreshButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconRefreshGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="تحديث" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
             </Grid>
         </Border>
 
@@ -135,12 +142,16 @@
 
                     <Button Grid.Column="1"
                             x:Name="ClearSearchButton"
-                            Content="🧹 مسح"
                             Style="{StaticResource SecondaryButtonStyle}"
                             Margin="8,0,0,0"
                             IsEnabled="False"
                             ToolTip="مسح نص البحث والفلاتر"
-                            Click="ClearSearchButton_Click"/>
+                            Click="ClearSearchButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconClearFilterGeometry}" Margin="0,0,5,0"/>
+                            <TextBlock Text="مسح" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                 </Grid>
 
                 <Grid Grid.Row="1">
@@ -194,7 +205,7 @@
                                     <Run Text="الموضوع: " FontWeight="Bold"/>
                                     <Run Text="{Binding Subject, TargetNullValue='—'}"/>
                                 </TextBlock>
-                                <TextBlock Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" FontSize="12">
+                                <TextBlock Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" FontSize="{StaticResource FontSizeCaption}">
                                     <Run Text="المرسل: " FontWeight="Bold"/>
                                     <Run Text="{Binding Sender, TargetNullValue='—'}"/>
                                     <Run Text="   •   المستلم: " FontWeight="Bold"/>
@@ -233,7 +244,7 @@
                                                Style="{StaticResource LtrDataGridCellTextStyle}"
                                                Foreground="#FFFFFF"
                                                FontWeight="Bold"
-                                               FontSize="11.5"
+                                               FontSize="{StaticResource FontSizeMicro}"
                                                TextAlignment="Center"/>
                                 </Border>
                             </DataTemplate>
@@ -259,7 +270,7 @@
                     Style="{StaticResource EmptyStateOverlayStyle}"
                     Margin="1,28,1,1">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <TextBlock x:Name="EmptyStateIconTextBlock" Text="✅" FontSize="30" HorizontalAlignment="Center" Margin="0,0,0,8"/>
+                    <Path x:Name="EmptyStateIconPath" Style="{StaticResource AppEmptyStateIconPathStyle}" Data="{StaticResource IconToggleActivateGeometry}" Fill="{StaticResource SuccessBrush}" Margin="0,0,0,8"/>
                     <TextBlock x:Name="EmptyStateTitleTextBlock"
                                Text="لا توجد مراسلات بانتظار الرد حالياً"
                                Style="{StaticResource EmptyStateTitleStyle}"/>
@@ -284,19 +295,27 @@
 
                 <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="OpenCaseButton"
-                            Content="📂 فتح الشكوى"
                             Style="{StaticResource PrimaryButtonStyle}"
                             IsEnabled="False"
                             Margin="0,2,8,2"
                             ToolTip="الانتقال مباشرة للشكوى وتبويب المراسلات"
-                            Click="OpenCaseButton_Click"/>
+                            Click="OpenCaseButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconFolderOpenGeometry}" Margin="0,0,5,0"/>
+                            <TextBlock Text="فتح الشكوى" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="RecordReplyButton"
-                            Content="✏ تسجيل الرد"
                             Style="{StaticResource SuccessButtonStyle}"
                             IsEnabled="False"
                             Margin="0,2,8,2"
                             ToolTip="فتح نافذة المراسلة لتسجيل الرد وتحديث القائمة فوراً"
-                            Click="RecordReplyButton_Click"/>
+                            Click="RecordReplyButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconEditGeometry}" Margin="0,0,5,0"/>
+                            <TextBlock Text="تسجيل الرد" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                 </WrapPanel>
 
                 <Button Grid.Column="1"

@@ -402,12 +402,21 @@ public static class LegacyDataMigrationService
         }
     }
 
-    private static void BackupSqliteDatabaseToTemp(string stagedSourceDbPath, string tempTargetDbPath)
+    private const int BackupConnectionDefaultTimeoutSeconds = 15;
+    private const int BackupBusyTimeoutMilliseconds = 3000;
+    private const int MaxBackupLockRetries = 6;
+    private const int InitialBackupLockRetryDelayMs = 100;
+
+    private static void BackupSqliteDatabaseToTemp(
+        string stagedSourceDbPath,
+        string tempTargetDbPath,
+        CancellationToken cancellationToken = default)
     {
         var sourceCs = new SqliteConnectionStringBuilder
         {
             DataSource = stagedSourceDbPath,
             Mode = SqliteOpenMode.ReadWrite,
+            DefaultTimeout = BackupConnectionDefaultTimeoutSeconds,
             Pooling = false
         }.ToString();
 
@@ -415,24 +424,42 @@ public static class LegacyDataMigrationService
         {
             DataSource = tempTargetDbPath,
             Mode = SqliteOpenMode.ReadWriteCreate,
+            DefaultTimeout = BackupConnectionDefaultTimeoutSeconds,
             Pooling = false
         }.ToString();
 
-        try
+        for (var attempt = 1; attempt <= MaxBackupLockRetries; attempt++)
         {
-            using var sourceConn = new SqliteConnection(sourceCs);
-            using var destConn = new SqliteConnection(destCs);
-            sourceConn.Open();
-            destConn.Open();
-            sourceConn.BackupDatabase(destConn);
+            cancellationToken.ThrowIfCancellationRequested();
 
-            SqliteConnection.ClearPool(destConn);
-            SqliteConnection.ClearPool(sourceConn);
+            try
+            {
+                using var sourceConn = new SqliteConnection(sourceCs);
+                using var destConn = new SqliteConnection(destCs);
+                sourceConn.Open();
+                destConn.Open();
+                ConfigureBusyTimeout(sourceConn);
+                ConfigureBusyTimeout(destConn);
+                sourceConn.BackupDatabase(destConn);
+                return;
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode is 5 or 6 && attempt < MaxBackupLockRetries)
+            {
+                TryDeleteFileQuietly(tempTargetDbPath);
+                var delayMs = InitialBackupLockRetryDelayMs * (1 << (attempt - 1));
+                if (cancellationToken.WaitHandle.WaitOne(delayMs))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+            }
         }
-        finally
-        {
-            SqliteConnection.ClearAllPools();
-        }
+    }
+
+    private static void ConfigureBusyTimeout(SqliteConnection connection)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = $"PRAGMA busy_timeout = {BackupBusyTimeoutMilliseconds};";
+        cmd.ExecuteNonQuery();
     }
 
     private static void VerifySqliteHeader(string dbPath)
@@ -465,37 +492,30 @@ public static class LegacyDataMigrationService
         {
             DataSource = dbPath,
             Mode = SqliteOpenMode.ReadOnly,
+            DefaultTimeout = BackupConnectionDefaultTimeoutSeconds,
             Pooling = false
         }.ToString();
 
-        try
+        using var conn = new SqliteConnection(cs);
+        conn.Open();
+        ConfigureBusyTimeout(conn);
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "PRAGMA integrity_check;";
+
+        var rows = new List<string>();
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
         {
-            using var conn = new SqliteConnection(cs);
-            conn.Open();
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = "PRAGMA integrity_check;";
-
-            var rows = new List<string>();
-            using var reader = cmd.ExecuteReader();
-            while (reader.Read())
+            if (!reader.IsDBNull(0))
             {
-                if (!reader.IsDBNull(0))
-                {
-                    rows.Add(reader.GetString(0));
-                }
-            }
-
-            SqliteConnection.ClearPool(conn);
-
-            if (rows.Count != 1 || !string.Equals(rows[0], "ok", StringComparison.OrdinalIgnoreCase))
-            {
-                var detail = rows.Count > 0 ? string.Join(" | ", rows.Take(3)) : "نتيجة غير صالحة";
-                throw new IOException($"فشل فحص سلامة قاعدة البيانات (PRAGMA integrity_check): {detail}");
+                rows.Add(reader.GetString(0));
             }
         }
-        finally
+
+        if (rows.Count != 1 || !string.Equals(rows[0], "ok", StringComparison.OrdinalIgnoreCase))
         {
-            SqliteConnection.ClearAllPools();
+            var detail = rows.Count > 0 ? string.Join(" | ", rows.Take(3)) : "نتيجة غير صالحة";
+            throw new IOException($"فشل فحص سلامة قاعدة البيانات (PRAGMA integrity_check): {detail}");
         }
     }
 

@@ -32,8 +32,25 @@ public partial class ManageCategoriesWindow : Window
     public ManageCategoriesWindow(
         ICaseService caseService,
         ICurrentUserSession currentUserSession)
+        : this(caseService, currentUserSession, appResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal ManageCategoriesWindow(
+        ICaseService caseService,
+        ICurrentUserSession currentUserSession,
+        ResourceDictionary? appResources)
+    {
+        if (appResources != null)
+        {
+            Resources.MergedDictionaries.Add(appResources);
+        }
+
+        using (StaTestResourceContext.Push(appResources))
+        {
+            InitializeComponent();
+        }
+
         _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
         _currentUserSession = currentUserSession ?? throw new ArgumentNullException(nameof(currentUserSession));
         _notificationService = new NotificationService(this);
@@ -61,6 +78,12 @@ public partial class ManageCategoriesWindow : Window
         {
             if (_isClosingDueToDemotion || !IsLoaded)
             {
+                return;
+            }
+
+            if (_isActionInProgress)
+            {
+                _pendingDemotionClose = true;
                 return;
             }
 
@@ -97,7 +120,7 @@ public partial class ManageCategoriesWindow : Window
 
     private void ManageCategoriesWindow_PreviewKeyDown(object sender, WpfKeyEventArgs e)
     {
-        if (e.Key == Key.Escape)
+        if (e.Key == Key.Escape && !_isActionInProgress)
         {
             if (CategoryFormPanel.Visibility == Visibility.Visible)
             {
@@ -110,6 +133,8 @@ public partial class ManageCategoriesWindow : Window
             Close();
         }
     }
+
+    private bool _pendingDemotionClose;
 
     public async Task ReloadAfterDatabaseRestoreAsync()
     {
@@ -166,9 +191,12 @@ public partial class ManageCategoriesWindow : Window
         if (ToggleActiveButton != null)
         {
             ToggleActiveButton.IsEnabled = hasSelection;
-            ToggleActiveButton.Content = selected is { IsActive: false }
-                ? "✅ إعادة تفعيل"
-                : "⏸ تعطيل (أرشفة)";
+            if (ToggleActiveButtonTextBlock != null)
+            {
+                ToggleActiveButtonTextBlock.Text = selected is { IsActive: false }
+                    ? "إعادة تفعيل"
+                    : "تعطيل (أرشفة)";
+            }
             ToggleActiveButton.ToolTip = !hasSelection
                 ? "اختر تصنيفاً من الجدول لأرشفته أو إعادة تفعيله"
                 : selected!.IsActive
@@ -181,10 +209,10 @@ public partial class ManageCategoriesWindow : Window
             bool canDelete = hasSelection && selected!.CaseCount == 0;
             DeleteCategoryButton.IsEnabled = canDelete;
             DeleteCategoryButton.ToolTip = !hasSelection
-                ? "اختر تصنيفاً غير مرتبط بمشاكل لحذفه"
+                ? "اختر تصنيفاً غير مرتبط بشكاوى لحذفه"
                 : canDelete
                     ? $"حذف التصنيف '{selected!.CategoryName}' نهائياً"
-                    : $"لا يمكن حذف التصنيف '{selected!.CategoryName}' لأنه مرتبط بـ {selected.CaseCount} مشكلة — يمكنك تعطيله بدلاً من الحذف";
+                    : $"لا يمكن حذف التصنيف '{selected!.CategoryName}' لأنه مرتبط بـ {selected.CaseCount} شكوى — يمكنك تعطيله بدلاً من الحذف";
         }
     }
 
@@ -235,7 +263,7 @@ public partial class ManageCategoriesWindow : Window
             ColorCodeTextBox.Text = CaseService.DefaultCategoryColorCode;
             IsActiveCheckBox.IsChecked = true;
             IsActiveCheckBox.IsEnabled = false;
-            SaveCategoryButton.Content = "💾 إضافة";
+            SaveCategoryButtonTextBlock.Text = "إضافة";
         }
         else
         {
@@ -250,7 +278,7 @@ public partial class ManageCategoriesWindow : Window
                 : categoryToEdit.ColorCode;
             IsActiveCheckBox.IsChecked = categoryToEdit.IsActive;
             IsActiveCheckBox.IsEnabled = true;
-            SaveCategoryButton.Content = "💾 تحديث";
+            SaveCategoryButtonTextBlock.Text = "تحديث";
         }
 
         ValidationHelper.ClearValidationError(CategoryNameTextBox);
@@ -296,11 +324,17 @@ public partial class ManageCategoriesWindow : Window
 
     private void CategoriesDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
+        if (WpfVisualTreeHelper.FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+        {
+            return;
+        }
+
         if (CategoriesDataGrid.SelectedItem is CategorySummary selected)
         {
             ShowForm(selected);
         }
     }
+
 
     private void CategoriesDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -378,6 +412,7 @@ public partial class ManageCategoriesWindow : Window
         var isActive = IsActiveCheckBox.IsChecked ?? true;
         var actorId = _currentUserSession.CurrentUserId;
 
+        _isActionInProgress = true;
         try
         {
             using (BusyScope.Enter(SaveCategoryButton, CancelFormButton))
@@ -405,6 +440,15 @@ public partial class ManageCategoriesWindow : Window
         catch (Exception ex)
         {
             _notificationService.ShowNotification($"خطأ أثناء حفظ التصنيف: {ex.Message}", NotificationType.Error);
+        }
+        finally
+        {
+            _isActionInProgress = false;
+            if (_pendingDemotionClose && !_currentUserSession.IsAdmin && !_isClosingDueToDemotion && IsLoaded)
+            {
+                _isClosingDueToDemotion = true;
+                Close();
+            }
         }
     }
 

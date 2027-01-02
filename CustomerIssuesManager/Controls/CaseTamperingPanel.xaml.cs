@@ -311,7 +311,11 @@ public partial class CaseTamperingPanel : System.Windows.Controls.UserControl
 
         var today = _timeProvider.GetLocalNow().Date;
         var detectedDate = DetectedDatePicker.SelectedDate.Value.Date;
-        var dateCheck = CaseDateValidator.ValidateNotFutureDate(detectedDate, "تاريخ ضبط العبث", today: today);
+        var dateCheck = CaseDateValidator.ValidateNotFutureDate(
+            detectedDate,
+            "تاريخ ضبط العبث",
+            originalStoredValue: _loadedRecord?.DetectedDate,
+            today: today);
         if (!dateCheck.IsValid)
         {
             ValidationHelper.SetFieldError(DetectedDatePicker, dateCheck.ErrorMessage ?? "تاريخ ضبط العبث غير صالح.");

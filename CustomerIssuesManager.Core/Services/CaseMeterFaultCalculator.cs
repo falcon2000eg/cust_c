@@ -68,6 +68,21 @@ public static class CaseMeterFaultCalculator
     }
 
     /// <summary>
+    /// يحسب عدد أيام العطل بأمان مع حماية انحراف ساعة الجهاز (AUD-011):
+    /// يعيد 0 بدلاً من رمي استثناء إذا كان تاريخ النهاية الفعلي أقدم من تاريخ البداية.
+    /// </summary>
+    public static int ComputeFaultDaysSafe(DateTime faultStartDate, DateTime? meterReturnDate, DateTime today)
+    {
+        var effectiveEndDate = meterReturnDate?.Date ?? today.Date;
+        if (effectiveEndDate < faultStartDate.Date)
+        {
+            return 0;
+        }
+
+        return ComputeFaultDays(faultStartDate, meterReturnDate, today);
+    }
+
+    /// <summary>
     /// يحسب إجمالي أيام العطل لشكوى عبر جمع الفترات المغلقة والمستمرة ديناميكياً.
     /// </summary>
     public static int ComputeTotalFaultDays(IEnumerable<MeterFaultInterval> faults, DateTime today)
@@ -134,7 +149,9 @@ public static class CaseMeterFaultCalculator
         DateTime? billingPeriodTo,
         DateTime today,
         IEnumerable<MeterFaultInterval> existingActiveFaults,
-        int? excludeFaultId = null)
+        int? excludeFaultId = null,
+        DateTime? originalFaultStartDate = null,
+        DateTime? originalMeterReturnDate = null)
     {
         ArgumentNullException.ThrowIfNull(existingActiveFaults);
 
@@ -146,7 +163,11 @@ public static class CaseMeterFaultCalculator
             return MeterFaultValidationResult.Invalid("يرجى تحديد تاريخ بداية عطل صالح.");
         }
 
-        var startFutureCheck = CaseDateValidator.ValidateNotFutureDate(start, "تاريخ بداية العطل", today: localToday);
+        var startFutureCheck = CaseDateValidator.ValidateNotFutureDate(
+            start,
+            "تاريخ بداية العطل",
+            originalStoredValue: originalFaultStartDate,
+            today: localToday);
         if (!startFutureCheck.IsValid)
         {
             return MeterFaultValidationResult.Invalid(startFutureCheck.ErrorMessage!);
@@ -161,7 +182,11 @@ public static class CaseMeterFaultCalculator
                 return MeterFaultValidationResult.Invalid("تاريخ عودة العداد غير صالح.");
             }
 
-            var returnFutureCheck = CaseDateValidator.ValidateNotFutureDate(ret, "تاريخ عودة العداد", today: localToday);
+            var returnFutureCheck = CaseDateValidator.ValidateNotFutureDate(
+                ret,
+                "تاريخ عودة العداد",
+                originalStoredValue: originalMeterReturnDate,
+                today: localToday);
             if (!returnFutureCheck.IsValid)
             {
                 return MeterFaultValidationResult.Invalid(returnFutureCheck.ErrorMessage!);

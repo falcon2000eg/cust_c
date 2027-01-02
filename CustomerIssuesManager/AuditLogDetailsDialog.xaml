@@ -7,7 +7,7 @@
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="13"
+        FontSize="{StaticResource FontSizeBody}"
         Background="{StaticResource SurfaceMainBrush}">
 
     <Grid>
@@ -201,11 +201,15 @@
                 Padding="14,8">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button x:Name="CopyDetailsButton"
-                        Content="📋 نسخ التفاصيل"
                         Style="{StaticResource PrimaryButtonStyle}"
                         Padding="14,6"
                         Margin="0,0,8,0"
-                        Click="CopyDetailsButton_Click"/>
+                        Click="CopyDetailsButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconCopySummaryGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="نسخ التفاصيل" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="CloseButton"
                         Content="إغلاق"
                         Style="{StaticResource SecondaryButtonStyle}"

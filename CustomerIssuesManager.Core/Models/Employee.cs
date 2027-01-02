@@ -39,9 +39,31 @@ public class Employee
     public DateTime? LockoutEndUtc { get; set; }
 
     [NotMapped]
-    public bool IsCurrentlyLockedOut =>
-        LockoutEndUtc.HasValue &&
-        DateTime.SpecifyKind(LockoutEndUtc.Value, DateTimeKind.Utc) > DateTime.UtcNow;
+    public bool IsCurrentlyLockedOut => IsLockedOutAt(DateTime.UtcNow);
+
+    public bool IsLockedOutAt(DateTime referenceUtc)
+    {
+        if (!LockoutEndUtc.HasValue)
+        {
+            return false;
+        }
+
+        var lockoutUtc = LockoutEndUtc.Value.Kind switch
+        {
+            DateTimeKind.Utc => LockoutEndUtc.Value,
+            DateTimeKind.Local => LockoutEndUtc.Value.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(LockoutEndUtc.Value, DateTimeKind.Utc)
+        };
+
+        var normalizedRefUtc = referenceUtc.Kind switch
+        {
+            DateTimeKind.Utc => referenceUtc,
+            DateTimeKind.Local => referenceUtc.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(referenceUtc, DateTimeKind.Utc)
+        };
+
+        return lockoutUtc > normalizedRefUtc;
+    }
 
     [NotMapped]
     public bool HasLockoutState => FailedLoginAttempts > 0 || LockoutEndUtc.HasValue;

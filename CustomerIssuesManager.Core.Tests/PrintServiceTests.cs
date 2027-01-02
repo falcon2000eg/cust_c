@@ -67,7 +67,7 @@ public sealed class PrintServiceTests : IDisposable
             Assert.Equal(new Thickness(PrintService.DefaultPageMargin), doc.PagePadding);
 
             var allText = ExtractPlainText(doc);
-            Assert.Contains("تقرير تفصيلي لحالة عميل", allText);
+            Assert.Contains("تقرير تفصيلي لشكوى عميل", allText);
             Assert.Contains("أحمد محمود علي", allText);
             Assert.Contains("01/09/15/15/01/01/00", allText);
             Assert.Contains("2026/001", allText);
@@ -213,8 +213,8 @@ public sealed class PrintServiceTests : IDisposable
             Assert.Equal(double.PositiveInfinity, doc.ColumnWidth);
 
             var allText = ExtractPlainText(doc);
-            Assert.Contains("تقرير قائمة المشاكل", allText);
-            Assert.Contains("عدد المشاكل: 3", allText);
+            Assert.Contains("تقرير قائمة الشكاوى", allText);
+            Assert.Contains("عدد الشكاوى: 3", allText);
             Assert.Contains("01/09/15/15/01/01/00", allText);
             Assert.Contains("LEGACY-42", allText);
             Assert.Contains("02/03/04/05/06/07/08", allText);
@@ -240,8 +240,8 @@ public sealed class PrintServiceTests : IDisposable
             var doc = printService.BuildCasesListDocument(Array.Empty<Case>());
             var allText = ExtractPlainText(doc);
 
-            Assert.Contains("عدد المشاكل: 0", allText);
-            Assert.Contains("لا توجد مشاكل معروضة في هذا التقرير.", allText);
+            Assert.Contains("عدد الشكاوى: 0", allText);
+            Assert.Contains("لا توجد شكاوى معروضة في هذا التقرير.", allText);
             Assert.Empty(doc.Blocks.OfType<Table>());
         });
     }
@@ -437,7 +437,7 @@ public sealed class PrintServiceTests : IDisposable
             Assert.Contains("2026", allText);
             Assert.Contains("2025", allText);
 
-            Assert.Contains("توزيع عمر الحالات النشطة", allText);
+            Assert.Contains("توزيع عمر الشكاوى النشطة", allText);
 
             var tables = doc.Blocks.OfType<Table>().ToList();
             Assert.Equal(5, tables.Count);
@@ -494,6 +494,64 @@ public sealed class PrintServiceTests : IDisposable
             Assert.True(capturedOrientations[1].PreferLandscape);
             Assert.False(capturedOrientations[2].PreferLandscape);
             Assert.False(capturedOrientations[3].PreferLandscape);
+        });
+    }
+
+    [Fact]
+    public void BuildCaseReportDocument_ExcludesSoftDeletedInMemoryCorrespondences_Aud019()
+    {
+        RunOnStaThread(() =>
+        {
+            using var context = CreateInitializedContext();
+            var printService = new PrintService(new CaseService(context), new StubDocumentPrinter(_ => PrintResult.Success()));
+            var sampleCase = CreateSampleCase("01091515010100");
+            sampleCase.Correspondences.Add(new Correspondence
+            {
+                Id = 999,
+                CaseId = sampleCase.Id,
+                YearlySequenceNumber = "2026/999",
+                Sender = "جهة محذوفة",
+                MessageContent = "محتوى مراسلة محذوفة لا يجب طباعته",
+                SentDate = new DateTime(2026, 12, 22, 9, 0, 0),
+                IsDeleted = true,
+                DeletedAt = new DateTime(2026, 12, 23, 9, 0, 0)
+            });
+
+            var doc = printService.BuildCaseReportDocument(sampleCase);
+            var allText = ExtractPlainText(doc);
+
+            Assert.DoesNotContain("2026/999", allText);
+            Assert.DoesNotContain("محتوى مراسلة محذوفة لا يجب طباعته", allText);
+        });
+    }
+
+    [Fact]
+    public void BuildStatisticsReportDocument_ShowsUnknownAgeRowOnlyWhenPositive_Aud021()
+    {
+        RunOnStaThread(() =>
+        {
+            using var context = CreateInitializedContext();
+            var printService = new PrintService(new CaseService(context), new StubDocumentPrinter(_ => PrintResult.Success()));
+
+            var statsWithUnknown = new CaseStatistics
+            {
+                TotalCases = 2,
+                ActiveCases = 2,
+                ActiveCasesUnderOneYear = 1,
+                ActiveCasesUnknownAge = 1
+            };
+            var textWith = ExtractPlainText(printService.BuildStatisticsReportDocument(statsWithUnknown));
+            Assert.Contains("غير محدد التاريخ", textWith);
+
+            var statsWithoutUnknown = new CaseStatistics
+            {
+                TotalCases = 1,
+                ActiveCases = 1,
+                ActiveCasesUnderOneYear = 1,
+                ActiveCasesUnknownAge = 0
+            };
+            var textWithout = ExtractPlainText(printService.BuildStatisticsReportDocument(statsWithoutUnknown));
+            Assert.DoesNotContain("غير محدد التاريخ", textWithout);
         });
     }
 

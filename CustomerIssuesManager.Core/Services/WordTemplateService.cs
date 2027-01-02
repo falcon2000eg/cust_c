@@ -33,7 +33,8 @@ public sealed class WordTemplateService : IWordTemplateService
         "TodayDate",
         "Phone",
         "LastMeterReading",
-        "LastReadingDate"
+        "LastReadingDate",
+        "MeterNumber"
     };
 
     private static readonly IReadOnlyList<WordTemplatePlaceholderInfo> SupportedPlaceholders = new[]
@@ -57,7 +58,15 @@ public sealed class WordTemplateService : IWordTemplateService
         new WordTemplatePlaceholderInfo("{{LastMeterReading}}", "آخر قراءة للعداد", "قيمة آخر قراءة مسجلة للعداد"),
         new WordTemplatePlaceholderInfo("{{LastReadingDate}}", "تاريخ آخر قراءة", "تاريخ آخر قراءة مسجلة بصيغة yyyy/MM/dd"),
         new WordTemplatePlaceholderInfo("{{DebtAmount}}", "مبلغ المديونية", "مبلغ المديونية المسجل على الشكوى"),
-        new WordTemplatePlaceholderInfo("{{CurrentEmployee}}", "الموظف الحالي", "اسم الموظف القائم بإصدار الخطاب")
+        new WordTemplatePlaceholderInfo("{{CurrentEmployee}}", "الموظف الحالي", "اسم الموظف القائم بإصدار الخطاب"),
+        new WordTemplatePlaceholderInfo("{{SubscriberType}}", "نوع المشترك", "نوع المشترك (منزلي / تجاري / غير محدد)"),
+        new WordTemplatePlaceholderInfo("{{BusinessActivity}}", "النشاط التجاري", "النشاط التجاري المسجل للمشترك التجاري"),
+        new WordTemplatePlaceholderInfo("{{MeterNumber}}", "رقم العداد", "رقم العداد المسجل على الشكوى"),
+        new WordTemplatePlaceholderInfo("{{MeterCode}}", "كود العداد", "كود العداد من القائمة المرجعية"),
+        new WordTemplatePlaceholderInfo("{{MeterFaultsSummary}}", "ملخص أعطال العداد", "ملخص عدد فترات وإجمالي أيام أعطال العداد"),
+        new WordTemplatePlaceholderInfo("{{ReadingErrorSummary}}", "ملخص خطأ القراءة", "ملخص القراءة الخاطئة والصحيحة والفرق واتجاهه"),
+        new WordTemplatePlaceholderInfo("{{TamperingSummary}}", "ملخص العبث بالعداد", "ملخص نوع العبث وتاريخ ضبطه"),
+        new WordTemplatePlaceholderInfo("{{TransferSummary}}", "ملخص نقل المشترك", "ملخص واقعة نقل رقم المشترك بين العميلين")
     };
 
     private readonly ICaseService _caseService;
@@ -378,31 +387,53 @@ public sealed class WordTemplateService : IWordTemplateService
             }
             else
             {
-                var copiedPath = _fileManagerService.CopyFileToCaseFolder(targetFullPath, caseData.Id);
-                if (!string.IsNullOrWhiteSpace(copiedPath) && File.Exists(copiedPath))
+                string? copiedPath = null;
+                try
                 {
-                    var fi = new FileInfo(copiedPath);
-                    var templateDisplayName = Path.GetFileNameWithoutExtension(sourceTemplateFullPath).Replace('_', ' ');
-                    var attachment = new Attachment
+                    copiedPath = _fileManagerService.CopyFileToCaseFolder(targetFullPath, caseData.Id);
+                    if (!string.IsNullOrWhiteSpace(copiedPath) && File.Exists(copiedPath))
                     {
-                        CaseId = caseData.Id,
-                        FileName = Path.GetFileName(copiedPath),
-                        FilePath = _fileManagerService.ToStoredManagedPath(copiedPath),
-                        FileType = _fileManagerService.GetFileType(copiedPath),
-                        FileSize = fi.Length,
-                        Description = $"خطاب مولّد من القالب: {templateDisplayName}",
-                        UploadDate = _timeProvider.GetLocalNow().DateTime,
-                        UploadedById = actorId > 0 ? actorId : caseData.CreatedById
-                    };
+                        var fi = new FileInfo(copiedPath);
+                        var templateDisplayName = Path.GetFileNameWithoutExtension(sourceTemplateFullPath).Replace('_', ' ');
+                        var attachment = new Attachment
+                        {
+                            CaseId = caseData.Id,
+                            FileName = Path.GetFileName(copiedPath),
+                            FilePath = _fileManagerService.ToStoredManagedPath(copiedPath),
+                            FileType = _fileManagerService.GetFileType(copiedPath),
+                            FileSize = fi.Length,
+                            Description = $"خطاب مولّد من القالب: {templateDisplayName}",
+                            UploadDate = _timeProvider.GetLocalNow().DateTime,
+                            UploadedById = actorId > 0 ? actorId : caseData.CreatedById
+                        };
 
-                    addedAttachment = await _caseService.AddAttachmentAsync(
-                        attachment,
-                        actorId: actorId > 0 ? actorId : null,
-                        isCopiedToCaseFolder: true);
+                        addedAttachment = await _caseService.AddAttachmentAsync(
+                            attachment,
+                            actorId: actorId > 0 ? actorId : null,
+                            isCopiedToCaseFolder: true);
+                    }
+                    else
+                    {
+                        warnings.Add("تعذر نسخ الخطاب إلى مجلد مرفقات الشكوى.");
+                    }
                 }
-                else
+                catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    warnings.Add("تعذر نسخ الخطاب إلى مجلد مرفقات الشكوى.");
+                    if (!string.IsNullOrWhiteSpace(copiedPath))
+                    {
+                        try
+                        {
+                            _fileManagerService.DeleteManagedFile(copiedPath);
+                        }
+                        catch
+                        {
+                            // Best-effort cleanup of orphaned attachment copy
+                        }
+                    }
+
+                    warnings.Add(loggedCorrespondence != null
+                        ? $"تم إنشاء الخطاب وتسجيل المراسلة برقم ({loggedCorrespondence.YearlySequenceNumber}) بنجاح، ولكن تعذر إرفاق الخطاب بالشكوى تلقائياً: {ex.Message}"
+                        : $"تم إنشاء وحفظ الخطاب بنجاح، ولكن تعذر إرفاقه بالشكوى تلقائياً: {ex.Message}");
                 }
             }
         }
@@ -450,7 +481,15 @@ public sealed class WordTemplateService : IWordTemplateService
             ["DebtAmount"] = caseData.DebtAmount.HasValue
                 ? $"{caseData.DebtAmount.Value.ToString("N2", CultureInfo.InvariantCulture)} ج.م"
                 : "—",
-            ["CurrentEmployee"] = WordRtlDocumentBuilder.SafeText(_currentUserSession.CurrentUser?.Name, "—")
+            ["CurrentEmployee"] = WordRtlDocumentBuilder.SafeText(_currentUserSession.CurrentUser?.Name, "—"),
+            ["SubscriberType"] = CaseV2ExportFormatter.FormatSubscriberType(caseData.SubscriberType),
+            ["BusinessActivity"] = CaseV2ExportFormatter.FormatBusinessActivity(caseData),
+            ["MeterNumber"] = CaseV2ExportFormatter.FormatMeterNumber(caseData.MeterNumber),
+            ["MeterCode"] = CaseV2ExportFormatter.FormatMeterCode(caseData),
+            ["MeterFaultsSummary"] = CaseV2ExportFormatter.BuildMeterFaultsOneLineSummary(caseData, now.Date),
+            ["ReadingErrorSummary"] = CaseV2ExportFormatter.BuildReadingErrorOneLineSummary(caseData),
+            ["TamperingSummary"] = CaseV2ExportFormatter.BuildTamperingOneLineSummary(caseData),
+            ["TransferSummary"] = CaseV2ExportFormatter.BuildTransferOneLineSummary(caseData)
         };
     }
 

@@ -84,25 +84,39 @@ if ($null -ne $pyCmd) {
     }
 }
 
-$outDir = Split-Path -Parent $OutputDocx
+$resolvedDocx = [System.IO.Path]::GetFullPath($OutputDocx)
+$outDir = Split-Path -Parent $resolvedDocx
 if (-not (Test-Path -LiteralPath $outDir)) {
     New-Item -ItemType Directory -Path $outDir -Force | Out-Null
 }
 
+$resolvedPdf = [System.IO.Path]::GetFullPath($OutputPdf)
+if (-not $SkipPdf) {
+    $pdfDir = Split-Path -Parent $resolvedPdf
+    if (-not (Test-Path -LiteralPath $pdfDir)) {
+        New-Item -ItemType Directory -Path $pdfDir -Force | Out-Null
+    }
+}
+
 Write-Host "[1/3] Converting Markdown to DOCX via Pandoc..." -ForegroundColor Cyan
-& $PandocExe $SourceMarkdown --from=gfm --to=docx --output=$OutputDocx
+& $PandocExe $SourceMarkdown --from=gfm --to=docx --output=$resolvedDocx
 if ($LASTEXITCODE -ne 0) {
+    if (Test-Path -LiteralPath $resolvedDocx) {
+        Remove-Item -LiteralPath $resolvedDocx -Force -ErrorAction SilentlyContinue
+    }
     throw "Pandoc failed with exit code $LASTEXITCODE."
 }
 
 Write-Host "[2/3] Applying Arabic RTL styling, tables, callouts, and headers/footers (v$NormalizedVersion)..." -ForegroundColor Cyan
 $bodyPtInvariant = $BodyFontPt.ToString([System.Globalization.CultureInfo]::InvariantCulture)
-& $PythonExe $PostProcessScript $OutputDocx --body-pt $bodyPtInvariant --version $NormalizedVersion
+& $PythonExe $PostProcessScript $resolvedDocx --body-pt $bodyPtInvariant --version $NormalizedVersion
 if ($LASTEXITCODE -ne 0) {
+    if (Test-Path -LiteralPath $resolvedDocx) {
+        Remove-Item -LiteralPath $resolvedDocx -Force -ErrorAction SilentlyContinue
+    }
     throw "RTL post-processor failed with exit code $LASTEXITCODE."
 }
 
-$resolvedDocx = (Resolve-Path -LiteralPath $OutputDocx).Path
 Write-Host "      Generated DOCX: $resolvedDocx" -ForegroundColor Green
 
 if ($SkipPdf) {
@@ -170,7 +184,7 @@ try {
     #   Item         = 0  (wdExportDocumentContent)
     #   CreateBookmarks = 1 (wdExportCreateHeadingBookmarks)
     $doc.ExportAsFixedFormat(
-        $OutputPdf,
+        $resolvedPdf,
         17,
         $false,
         0,
@@ -251,14 +265,16 @@ finally {
     }
 }
 
-if (-not (Test-Path -LiteralPath $OutputPdf)) {
-    throw "Expected PDF output was not created: $OutputPdf"
+if (-not (Test-Path -LiteralPath $resolvedPdf)) {
+    throw "Expected PDF output was not created: $resolvedPdf"
 }
 
-$resolvedPdf = (Resolve-Path -LiteralPath $OutputPdf).Path
 Write-Host "      Generated PDF : $resolvedPdf ($pageCount pages)" -ForegroundColor Green
 
 if ($pageCount -lt $MinPages -or $pageCount -gt $MaxPages) {
+    if (Test-Path -LiteralPath $resolvedPdf) {
+        Remove-Item -LiteralPath $resolvedPdf -Force -ErrorAction SilentlyContinue
+    }
     throw "Generated PDF page count ($pageCount) is outside the target window ($MinPages-$MaxPages pages). Adjust -BodyFontPt or spacing."
 }
 

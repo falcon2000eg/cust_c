@@ -34,14 +34,14 @@ public static class SearchFieldTypes
     public const string Comprehensive = "شامل";
     public const string CaseNumber = "رقم الشكوى";
     public const string CustomerName = "اسم العميل";
-    public const string Title = "عنوان القضية";
+    public const string Title = "موضوع الشكوى";
     public const string SubscriberNumber = "رقم المشترك";
     public const string Phone = "رقم الهاتف";
     public const string Address = "العنوان";
-    public const string Category = "تصنيف المشكلة";
-    public const string Status = "حالة المشكلة";
+    public const string Category = "تصنيف الشكوى";
+    public const string Status = "حالة الشكوى";
     public const string EmployeeName = "اسم الموظف";
-    public const string ProblemDescription = "وصف المشكلة";
+    public const string ProblemDescription = "وصف الشكوى";
     public const string ActionsTaken = "الإجراءات المتخذة";
 }
 

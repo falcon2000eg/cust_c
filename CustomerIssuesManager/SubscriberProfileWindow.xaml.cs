@@ -168,7 +168,7 @@ public partial class SubscriberProfileWindow : Window
     {
         if (profile == null)
         {
-            CustomerNameTitleTextBlock.Text = "👤 ملف مشترك غير مسجّل";
+            CustomerNameTitleTextBlock.Text = "ملف مشترك غير مسجّل";
             SubscriberNumberHeaderTextBlock.Text = SubscriberNumberFormatter.FormatForDisplay(_subscriberNumber);
             SubscriberFormatBadgeText.Text = "غير مسجّل";
             EditCustomerNameTextBox.Text = string.Empty;
@@ -188,7 +188,7 @@ public partial class SubscriberProfileWindow : Window
             return;
         }
 
-        CustomerNameTitleTextBlock.Text = $"👤 {profile.PrimaryCustomerName}";
+        CustomerNameTitleTextBlock.Text = profile.PrimaryCustomerName;
         SubscriberNumberHeaderTextBlock.Text = string.IsNullOrWhiteSpace(profile.DisplaySubscriberNumber)
             ? "—"
             : profile.DisplaySubscriberNumber;
@@ -206,9 +206,9 @@ public partial class SubscriberProfileWindow : Window
         EditAddressTextBox.Text = profile.Address ?? string.Empty;
         EditNotesTextBox.Text = profile.Notes ?? string.Empty;
 
-        EditCustomerInfoButton.Content = profile.CustomerRecord != null
-            ? "💾 حفظ تعديلات المشترك"
-            : "💾 تسجيل في سجل المشتركين";
+        EditCustomerInfoButtonTextBlock.Text = profile.CustomerRecord != null
+            ? "حفظ تعديلات المشترك"
+            : "تسجيل في سجل المشتركين";
 
         if (profile.KnownCustomerNames.Count > 1)
         {
@@ -311,6 +311,12 @@ public partial class SubscriberProfileWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
             EditCustomerNameTextBox.Focus();
+            return;
+        }
+
+        if (!ValidationHelper.ValidatePhoneNumber(EditPhoneTextBox, isRequired: false))
+        {
+            EditPhoneTextBox.Focus();
             return;
         }
 
@@ -426,7 +432,7 @@ public partial class SubscriberProfileWindow : Window
 
     private async void CasesTimelineDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+        if (WpfVisualTreeHelper.FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
         {
             return;
         }
@@ -436,7 +442,7 @@ public partial class SubscriberProfileWindow : Window
 
     private async void TransferHistoryDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+        if (WpfVisualTreeHelper.FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
         {
             return;
         }
@@ -529,21 +535,4 @@ public partial class SubscriberProfileWindow : Window
         Close();
     }
 
-    private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject
-    {
-        var current = child;
-        while (current != null)
-        {
-            if (current is T target)
-            {
-                return target;
-            }
-
-            current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
-                ? VisualTreeHelper.GetParent(current)
-                : LogicalTreeHelper.GetParent(current);
-        }
-
-        return null;
-    }
 }

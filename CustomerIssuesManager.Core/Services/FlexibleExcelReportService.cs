@@ -492,13 +492,17 @@ public sealed class FlexibleExcelReportService : IFlexibleExcelReportService
     private static IQueryable<Case> BuildFilteredCasesQuery(AppDbContext context, FlexibleReportFilterCriteria filters)
     {
         IQueryable<Case> query = context.Cases.AsNoTracking();
+        var minValidDate = new DateTime(1901, 1, 1);
 
         if (filters.FromDate.HasValue)
         {
             var fromInclusive = filters.FromDate.Value.Date;
             query = filters.DateField == FlexibleReportDateField.CreatedDate
                 ? query.Where(c => c.CreatedDate != null && c.CreatedDate >= fromInclusive)
-                : query.Where(c => (c.ReceivedDate ?? c.CreatedDate) >= fromInclusive);
+                : query.Where(c =>
+                    c.ReceivedDate != null && c.ReceivedDate >= minValidDate
+                        ? c.ReceivedDate >= fromInclusive
+                        : (c.CreatedDate != null && c.CreatedDate >= fromInclusive));
         }
 
         if (filters.ToDate.HasValue)
@@ -506,7 +510,10 @@ public sealed class FlexibleExcelReportService : IFlexibleExcelReportService
             var toExclusive = filters.ToDate.Value.Date.AddDays(1);
             query = filters.DateField == FlexibleReportDateField.CreatedDate
                 ? query.Where(c => c.CreatedDate != null && c.CreatedDate < toExclusive)
-                : query.Where(c => (c.ReceivedDate ?? c.CreatedDate) < toExclusive);
+                : query.Where(c =>
+                    c.ReceivedDate != null && c.ReceivedDate >= minValidDate
+                        ? c.ReceivedDate < toExclusive
+                        : (c.CreatedDate != null && c.CreatedDate < toExclusive));
         }
 
         if (!string.IsNullOrWhiteSpace(filters.Status))
@@ -633,11 +640,24 @@ public sealed class FlexibleExcelReportService : IFlexibleExcelReportService
                      ((hasNormText && c.NormalizedSearchText.Contains(normalizedText)) ||
                       (hasSubLower && c.NormalizedSearchText.Contains(strippedSubLower)) ||
                       (hasMeterToken && c.NormalizedSearchText.Contains(meterToken)))) ||
+                    (c.NormalizedSearchText == null &&
+                     (c.CustomerName.Contains(rawSearch) ||
+                      (c.Title != null && c.Title.Contains(rawSearch)) ||
+                      (c.SubscriberNumber != null && c.SubscriberNumber.Contains(rawSearch)) ||
+                      (c.MeterNumber != null && c.MeterNumber.Contains(rawSearch)) ||
+                      (c.Phone != null && c.Phone.Contains(rawSearch)))) ||
                     (hasSubUpper && c.NormalizedSubscriberDigits != null &&
                      c.NormalizedSubscriberDigits.Contains(strippedSubUpper)) ||
                     (hasP0 && c.CaseNumber != null && c.CaseNumber.Contains(p0)) ||
                     (hasP1 && c.CaseNumber != null && c.CaseNumber.Contains(p1)) ||
-                    (hasP2 && c.CaseNumber != null && c.CaseNumber.Contains(p2)));
+                    (hasP2 && c.CaseNumber != null && c.CaseNumber.Contains(p2)) ||
+                    (c.SubscriberTransfer != null &&
+                     ((c.SubscriberTransfer.PreviousCustomerName != null &&
+                       c.SubscriberTransfer.PreviousCustomerName.Contains(rawSearch)) ||
+                      (c.SubscriberTransfer.NewCustomerName != null &&
+                       c.SubscriberTransfer.NewCustomerName.Contains(rawSearch)) ||
+                      (hasSubUpper && c.SubscriberTransfer.NormalizedSubscriberDigits != null &&
+                       c.SubscriberTransfer.NormalizedSubscriberDigits.Contains(strippedSubUpper)))));
             }
         }
 
@@ -675,6 +695,7 @@ public sealed class FlexibleExcelReportService : IFlexibleExcelReportService
             MeterCodeName = c.MeterCode != null ? c.MeterCode.Name : null,
             LastMeterReading = c.LastMeterReading,
             LastReadingDate = c.LastReadingDate,
+            DebtAmount = c.DebtAmount,
 
             HasReadingError = c.MeterReadingError != null,
             ReadingErrorWrongReading = c.MeterReadingError != null ? (decimal?)c.MeterReadingError.WrongReading : null,
@@ -977,6 +998,7 @@ public sealed class FlexibleExcelReportService : IFlexibleExcelReportService
                 string.IsNullOrWhiteSpace(row.MeterCodeName) ? "غير محدد" : row.MeterCodeName.Trim(),
             FlexibleReportFieldCatalog.Keys.LastMeterReading => FormatDecimal(row.LastMeterReading),
             FlexibleReportFieldCatalog.Keys.LastReadingDate => DateDisplayFormatter.FormatDate(row.LastReadingDate, string.Empty),
+            FlexibleReportFieldCatalog.Keys.DebtAmount => FormatDecimal(row.DebtAmount),
 
             // 3. ملخص أعطال العداد
             FlexibleReportFieldCatalog.Keys.MeterFaultsCount =>
@@ -1471,6 +1493,7 @@ public sealed class FlexibleExcelReportService : IFlexibleExcelReportService
         public string? MeterCodeName { get; init; }
         public decimal? LastMeterReading { get; init; }
         public DateTime? LastReadingDate { get; init; }
+        public decimal? DebtAmount { get; init; }
 
         public bool HasReadingError { get; init; }
         public decimal? ReadingErrorWrongReading { get; init; }

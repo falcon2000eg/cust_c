@@ -20,8 +20,25 @@ public partial class InitialAdminSetupDialog : Window
     public Employee? SetupAdmin { get; private set; }
 
     public InitialAdminSetupDialog(IAuthService authService, IPasswordHasher passwordHasher)
+        : this(authService, passwordHasher, testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal InitialAdminSetupDialog(
+        IAuthService authService,
+        IPasswordHasher passwordHasher,
+        ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
+
         _authService = authService ?? throw new ArgumentNullException(nameof(authService));
         _passwordHasher = passwordHasher ?? throw new ArgumentNullException(nameof(passwordHasher));
 

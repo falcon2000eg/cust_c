@@ -541,7 +541,10 @@ public sealed class CaseListFilterViewModel : ViewModelBase
             var c = _allCases[i];
             if (CaseStatuses.IsActive(c.Status)) activeCount++;
             if (string.Equals(CasePriorities.Normalize(c.Priority), CasePriorities.Urgent, StringComparison.Ordinal)) urgentCount++;
-            if (c.CreatedDate.HasValue && c.CreatedDate.Value.Year == now.Year && c.CreatedDate.Value.Month == now.Month) currentMonthCount++;
+            var effectiveDate = c.ReceivedDate.HasValue && c.ReceivedDate.Value.Year > 1900
+                ? c.ReceivedDate
+                : c.CreatedDate;
+            if (effectiveDate.HasValue && effectiveDate.Value.Year == now.Year && effectiveDate.Value.Month == now.Month) currentMonthCount++;
         }
 
         return new QuickFilterChipCounts(totalCount, activeCount, urgentCount, currentMonthCount);
@@ -559,7 +562,10 @@ public sealed class CaseListFilterViewModel : ViewModelBase
             var c = _allCaseItems[i];
             if (CaseStatuses.IsActive(c.Status)) activeCount++;
             if (string.Equals(CasePriorities.Normalize(c.Priority), CasePriorities.Urgent, StringComparison.Ordinal)) urgentCount++;
-            if (c.CreatedDate.HasValue && c.CreatedDate.Value.Year == now.Year && c.CreatedDate.Value.Month == now.Month) currentMonthCount++;
+            var effectiveDate = c.ReceivedDate.HasValue && c.ReceivedDate.Value.Year > 1900
+                ? c.ReceivedDate
+                : c.CreatedDate;
+            if (effectiveDate.HasValue && effectiveDate.Value.Year == now.Year && effectiveDate.Value.Month == now.Month) currentMonthCount++;
         }
 
         return new QuickFilterChipCounts(totalCount, activeCount, urgentCount, currentMonthCount);

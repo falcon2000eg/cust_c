@@ -23,8 +23,25 @@ public partial class ExportProgressDialog : Window
     public ExportProgressDialog(
         string dialogTitle,
         Func<IProgress<ExportProgressInfo>, CancellationToken, Task<string>> exportOperation)
+        : this(dialogTitle, exportOperation, testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal ExportProgressDialog(
+        string dialogTitle,
+        Func<IProgress<ExportProgressInfo>, CancellationToken, Task<string>> exportOperation,
+        ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
+
         _exportOperation = exportOperation ?? throw new ArgumentNullException(nameof(exportOperation));
 
         if (!string.IsNullOrWhiteSpace(dialogTitle))
@@ -36,6 +53,15 @@ public partial class ExportProgressDialog : Window
         SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
         Loaded += ExportProgressDialog_Loaded;
         Closing += ExportProgressDialog_Closing;
+    }
+
+    internal void PrepareForTestClose()
+    {
+        _canClose = true;
+        if (!_isRunning)
+        {
+            _cts.Dispose();
+        }
     }
 
     private async void ExportProgressDialog_Loaded(object sender, RoutedEventArgs e)

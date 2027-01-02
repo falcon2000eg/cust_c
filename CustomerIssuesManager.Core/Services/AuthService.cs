@@ -103,40 +103,78 @@ public class AuthService : IAuthService
 
     public void ClearLoginLockout(int employeeId)
     {
-        ClearLoginLockoutInternalAsync(employeeId).GetAwaiter().GetResult();
+        _currentUserSession?.EnsureAdmin();
+
+        // Offload to ThreadPool so sync-over-async cannot deadlock when called on a UI SynchronizationContext
+        Task.Run(() => ClearLoginLockoutInternalAsync(employeeId)).GetAwaiter().GetResult();
     }
 
     private async Task ClearLoginLockoutInternalAsync(int employeeId)
     {
-        var dbLock = await AdminGuardLock.AcquireAsync(_contextFactory, _sharedContext);
+        var dbLock = await AdminGuardLock.AcquireAsync(_contextFactory, _sharedContext).ConfigureAwait(false);
         try
         {
-            await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext);
+            await using var lease = await DbContextLease.AcquireAsync(_contextFactory, _sharedContext).ConfigureAwait(false);
             var context = lease.Context;
 
             var startedTransaction = context.Database.CurrentTransaction == null;
             await using var transaction = startedTransaction
-                ? await context.Database.BeginTransactionAsync()
+                ? await context.Database.BeginTransactionAsync().ConfigureAwait(false)
                 : null;
 
             try
             {
-                var employee = await context.Employees.FirstOrDefaultAsync(e => e.Id == employeeId);
+                var employee = await context.Employees.FirstOrDefaultAsync(e => e.Id == employeeId).ConfigureAwait(false);
                 if (employee != null && (employee.FailedLoginAttempts != 0 || employee.LockoutEndUtc.HasValue))
                 {
+                    var previousFailedAttempts = employee.FailedLoginAttempts;
+                    var previousLockoutEndUtc = employee.LockoutEndUtc.HasValue
+                        ? NormalizeUtc(employee.LockoutEndUtc.Value)
+                        : (DateTime?)null;
+
                     employee.FailedLoginAttempts = 0;
                     employee.LockoutEndUtc = null;
-                    await context.SaveChangesAsync();
+
+                    var actorId = _currentUserSession?.CurrentUserId ?? employee.Id;
+                    var actorName = _currentUserSession?.CurrentUser?.Name ?? employee.Name;
+
+                    context.AuditLogs.Add(new AuditLog
+                    {
+                        CaseId = null,
+                        ActionType = "إلغاء قفل تسجيل الدخول",
+                        ActionDescription = $"تم إلغاء قفل تسجيل الدخول للموظف '{employee.Name}' بواسطة مدير النظام",
+                        PerformedById = actorId,
+                        PerformedBy = null!,
+                        PerformedByName = actorName,
+                        Timestamp = _timeProvider.GetLocalNow().DateTime,
+                        OldValues = JsonSerializer.Serialize(new
+                        {
+                            targetEmployeeId = employee.Id,
+                            targetEmployeeName = employee.Name,
+                            FailedAttemptsCount = previousFailedAttempts,
+                            LockoutEndUtc = previousLockoutEndUtc
+                        }, ReadableAuditJsonOptions),
+                        NewValues = JsonSerializer.Serialize(new
+                        {
+                            targetEmployeeId = employee.Id,
+                            targetEmployeeName = employee.Name,
+                            FailedAttemptsCount = 0,
+                            LockoutEndUtc = (DateTime?)null,
+                            UnlockedByAdmin = true
+                        }, ReadableAuditJsonOptions)
+                    });
+
+                    await context.SaveChangesAsync().ConfigureAwait(false);
                 }
 
                 if (transaction != null)
                 {
-                    await transaction.CommitAsync();
+                    await transaction.CommitAsync().ConfigureAwait(false);
                 }
             }
             catch (Exception ex)
             {
-                await RollbackTransactionSafelyAsync(transaction, ex, nameof(ClearLoginLockout));
+                await RollbackTransactionSafelyAsync(transaction, ex, nameof(ClearLoginLockout)).ConfigureAwait(false);
                 throw;
             }
         }

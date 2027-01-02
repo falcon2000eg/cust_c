@@ -448,10 +448,12 @@ public class Sprint28BUiTerminologyAndFormattingTests
     [Fact]
     public void LayoutNavigationAndModalGuards_MeetSprint28BContracts()
     {
-        // DashboardWindow groups secondary actions into «المزيد» menu
+        // DashboardWindow groups secondary actions into «المزيد» menu with vector icon (D2.3)
         var dashboardXaml = File.ReadAllText(Path.Combine(UiProjectDir, "DashboardWindow.xaml"));
         Assert.Contains("x:Name=\"DashboardMoreMenuItem\"", dashboardXaml);
-        Assert.Contains("Header=\"⚙ المزيد\"", dashboardXaml);
+        Assert.Contains("Data=\"{StaticResource IconMoreGeometry}\"", dashboardXaml);
+        Assert.Contains("Text=\"المزيد\"", dashboardXaml);
+        Assert.DoesNotContain("Header=\"⚙ المزيد\"", dashboardXaml);
 
         // MainWindow places QuickSearchBox at top (Grid.Row="0") and preserves VirtualizingPanel Recycling
         var mainXaml = File.ReadAllText(Path.Combine(UiProjectDir, "MainWindow.xaml"));

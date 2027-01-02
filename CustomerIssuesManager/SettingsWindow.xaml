@@ -7,7 +7,7 @@
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="13"
+        FontSize="{StaticResource FontSizeBody}"
         Background="{StaticResource SurfaceMainBrush}">
 
     <Grid>
@@ -20,7 +20,14 @@
         <!-- Header -->
         <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="18,12">
             <StackPanel>
-                <TextBlock Text="⚙ إعدادات النظام" Style="{StaticResource PageHeaderTextStyle}"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}"
+                          Width="18" Height="18"
+                          Data="{StaticResource IconSettingsGeometry}"
+                          Fill="{StaticResource HeaderTextBrush}"
+                          Margin="0,0,8,0"/>
+                    <TextBlock Text="إعدادات النظام" Style="{StaticResource PageHeaderTextStyle}"/>
+                </StackPanel>
                 <TextBlock Text="إدارة التخزين، المرفقات، النسخ الاحتياطي، الصيانة، وتفضيلات الإشعارات"
                            Style="{StaticResource HeaderSubtitleTextStyle}"
                            TextWrapping="Wrap"
@@ -36,7 +43,13 @@
                     AutomationProperties.Name="أقسام إعدادات النظام">
 
             <!-- Tab 1: Storage & Database -->
-            <TabItem Header="🗂 التخزين وقاعدة البيانات">
+            <TabItem>
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconFolderOpenGeometry}" Fill="{StaticResource TextPrimaryBrush}" Margin="0,0,6,0"/>
+                        <TextBlock Text="التخزين وقاعدة البيانات" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </TabItem.Header>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14,12">
                     <StackPanel>
                         <!-- Storage Mode & Active Data Paths -->
@@ -70,12 +83,16 @@
                                              ToolTip="يحدد هل يتم حفظ البيانات في مجلد بيانات المستخدم (الوضع القياسي) أم بجانب ملف البرنامج (الوضع المحمول)"/>
                                     <Button x:Name="OpenDataRootFolderButton"
                                             Grid.Column="2"
-                                            Content="📂 فتح مجلد البيانات"
                                             MinWidth="155"
                                             Style="{StaticResource AccentButtonStyle}"
                                             AutomationProperties.Name="فتح مجلد البيانات الرئيسي"
                                             ToolTip="فتح مجلد البيانات الرئيسي النشط في مستكشف الملفات"
-                                            Click="OpenDataRootFolder_Click"/>
+                                            Click="OpenDataRootFolder_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconFolderOpenGeometry}" Margin="0,0,5,0"/>
+                                            <TextBlock Text="فتح مجلد البيانات" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
                                 </Grid>
 
                                 <Grid>
@@ -143,12 +160,16 @@
                                              ToolTip="المسار الفعلي لملف قاعدة البيانات النشط حالياً"/>
                                     <Button x:Name="OpenDatabaseFolderButton"
                                             Grid.Column="1"
-                                            Content="📂 فتح مجلد قاعدة البيانات"
                                             MinWidth="170"
                                             Style="{StaticResource SecondaryButtonStyle}"
                                             AutomationProperties.Name="فتح مجلد قاعدة البيانات"
                                             ToolTip="فتح المجلد الذي يحتوي على ملف قاعدة البيانات النشط في مستكشف الملفات"
-                                            Click="OpenDatabaseFolder_Click"/>
+                                            Click="OpenDatabaseFolder_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconFolderOpenGeometry}" Margin="0,0,5,0"/>
+                                            <TextBlock Text="فتح مجلد قاعدة البيانات" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
                                 </Grid>
                                 <TextBlock Text="ملاحظة: هذا هو المسار الفعلي لقاعدة البيانات النشطة حالياً ولا يمكن تغييره أثناء تشغيل البرنامج. لاستعادة بيانات من نسخة أخرى، استخدم تبويب «النسخ الاحتياطي»."
                                            Style="{StaticResource MutedTextStyle}"
@@ -167,13 +188,17 @@
                             <StackPanel Margin="10">
                                 <WrapPanel Orientation="Horizontal">
                                     <Button x:Name="ShowStorageInfoButton"
-                                            Content="📊 عرض معلومات التخزين"
                                             MinWidth="170"
                                             Margin="0,2,10,2"
                                             Style="{StaticResource SecondaryButtonStyle}"
                                             AutomationProperties.Name="عرض معلومات التخزين"
                                             ToolTip="عرض عدد وحجم الملفات المخزنة ومسار التخزين"
-                                            Click="ShowStorageInfo_Click"/>
+                                            Click="ShowStorageInfo_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconChartGeometry}" Margin="0,0,5,0"/>
+                                            <TextBlock Text="عرض معلومات التخزين" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
                                 </WrapPanel>
                             </StackPanel>
                         </GroupBox>
@@ -182,7 +207,13 @@
             </TabItem>
 
             <!-- Tab 2: Attachments -->
-            <TabItem Header="📎 المرفقات">
+            <TabItem>
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconAttachGeometry}" Fill="{StaticResource TextPrimaryBrush}" Margin="0,0,6,0"/>
+                        <TextBlock Text="المرفقات" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </TabItem.Header>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14,12">
                     <StackPanel>
                         <GroupBox Header="إعدادات حفظ المرفقات"
@@ -240,13 +271,17 @@
 
                                 <WrapPanel Orientation="Horizontal">
                                     <Button x:Name="MigrateLinkedAttachmentsButton"
-                                            Content="📦 ترحيل المرفقات المربوطة القديمة لمجلد البرنامج"
                                             MinWidth="280"
                                             Margin="0,2,0,2"
                                             Style="{StaticResource PrimaryButtonStyle}"
                                             AutomationProperties.Name="ترحيل المرفقات المربوطة القديمة"
                                             ToolTip="نسخ المرفقات القديمة المربوطة بمسارات خارجية إلى مجلد البرنامج وتحويل مساراتها لنسبية مع تقرير بأي ملف مفقود"
-                                            Click="MigrateLinkedAttachments_Click"/>
+                                            Click="MigrateLinkedAttachments_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconSupportBundleGeometry}" Margin="0,0,6,0"/>
+                                            <TextBlock Text="ترحيل المرفقات المربوطة القديمة لمجلد البرنامج" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
                                 </WrapPanel>
                             </StackPanel>
                         </GroupBox>
@@ -255,7 +290,13 @@
             </TabItem>
 
             <!-- Tab 3: Backup & Restore -->
-            <TabItem Header="💾 النسخ الاحتياطي">
+            <TabItem>
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconBackupGeometry}" Fill="{StaticResource TextPrimaryBrush}" Margin="0,0,6,0"/>
+                        <TextBlock Text="النسخ الاحتياطي" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </TabItem.Header>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14,12">
                     <StackPanel>
                         <GroupBox Header="سياسة وإجراءات النسخ الاحتياطي"
@@ -356,40 +397,56 @@
 
                                 <WrapPanel Orientation="Horizontal">
                                     <Button x:Name="CreateFullBackupButton"
-                                            Content="🗜 نسخة كاملة تشمل المرفقات (ZIP)"
                                             MinWidth="245"
                                             Margin="0,2,10,6"
                                             Style="{StaticResource PrimaryButtonStyle}"
                                             AutomationProperties.Name="إنشاء نسخة كاملة تشمل المرفقات"
                                             ToolTip="إنشاء نسخة احتياطية كاملة تشمل قاعدة البيانات وجميع المرفقات المدارة مع تقدير الحجم وتقدم مباشر وبصمة أمان SHA-256"
-                                            Click="CreateFullBackup_Click"/>
+                                            Click="CreateFullBackup_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconZipGeometry}" Margin="0,0,6,0"/>
+                                            <TextBlock Text="نسخة كاملة تشمل المرفقات (ZIP)" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
 
                                     <Button x:Name="CreateBackupButton"
-                                            Content="💾 نسخة قاعدة البيانات (.db)"
                                             MinWidth="195"
                                             Margin="0,2,10,6"
                                             Style="{StaticResource SecondaryButtonStyle}"
                                             AutomationProperties.Name="إنشاء نسخة قاعدة البيانات فقط"
                                             ToolTip="إنشاء نسخة احتياطية سريعة ومفحوصة لملف قاعدة البيانات فقط دون المرفقات"
-                                            Click="CreateBackup_Click"/>
+                                            Click="CreateBackup_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconBackupGeometry}" Margin="0,0,6,0"/>
+                                            <TextBlock Text="نسخة قاعدة البيانات (.db)" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
 
                                     <Button x:Name="RestoreBackupButton"
-                                            Content="♻ استعادة نسخة احتياطية (.zip / .db)"
                                             MinWidth="215"
                                             Margin="0,2,10,6"
                                             Style="{StaticResource WarningButtonStyle}"
                                             AutomationProperties.Name="استعادة نسخة احتياطية"
                                             ToolTip="استعادة نسخة كاملة تشمل المرفقات (ZIP) أو نسخة قاعدة البيانات (.db) مع إنشاء نسخة أمان تلقائياً"
-                                            Click="RestoreBackup_Click"/>
+                                            Click="RestoreBackup_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconRestoreGeometry}" Margin="0,0,6,0"/>
+                                            <TextBlock Text="استعادة نسخة احتياطية (.zip / .db)" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
 
                                     <Button x:Name="VerifyBackupButton"
-                                            Content="🔍 فحص سلامة نسخة احتياطية"
                                             MinWidth="185"
                                             Margin="0,2,0,6"
                                             Style="{StaticResource AccentButtonStyle}"
                                             AutomationProperties.Name="فحص سلامة نسخة احتياطية"
                                             ToolTip="التحقق من سلامة أي ملف نسخة احتياطية (.zip أو .db) باستخدام فحص سلامة قاعدة البيانات وبصمات SHA-256"
-                                            Click="VerifyBackup_Click"/>
+                                            Click="VerifyBackup_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconHealthCheckGeometry}" Margin="0,0,6,0"/>
+                                            <TextBlock Text="فحص سلامة نسخة احتياطية" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
                                 </WrapPanel>
                             </StackPanel>
                         </GroupBox>
@@ -398,11 +455,17 @@
             </TabItem>
 
             <!-- Tab 4: Maintenance, Notifications, Import/Export & Isolated Reset -->
-            <TabItem Header="🛠 الصيانة والمتقدمة">
+            <TabItem>
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconDatabaseOptimizeGeometry}" Fill="{StaticResource TextPrimaryBrush}" Margin="0,0,6,0"/>
+                        <TextBlock Text="الصيانة والمتقدمة" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </TabItem.Header>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14,12">
                     <StackPanel>
                         <!-- Database Maintenance -->
-                        <GroupBox Header="🛠 صيانة قاعدة البيانات"
+                        <GroupBox Header="صيانة قاعدة البيانات"
                                   Margin="0,0,0,14"
                                   FontWeight="SemiBold"
                                   BorderBrush="{StaticResource PrimaryBrush}"
@@ -451,88 +514,106 @@
 
                                 <WrapPanel Orientation="Horizontal">
                                     <Button x:Name="RefreshMaintenanceStatsButton"
-                                            Content="🔄 تحديث الإحصائيات"
                                             MinWidth="145"
                                             Margin="0,2,10,4"
                                             Style="{StaticResource SecondaryButtonStyle}"
                                             AutomationProperties.Name="تحديث إحصائيات صيانة قاعدة البيانات"
                                             ToolTip="إعادة فحص حجم قاعدة البيانات وسجلات التدقيق وملفات النسخ الاحتياطي"
-                                            Click="RefreshMaintenanceStats_Click"/>
+                                            Click="RefreshMaintenanceStats_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconRefreshGeometry}" Margin="0,0,5,0"/>
+                                            <TextBlock Text="تحديث الإحصائيات" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
 
                                     <Button x:Name="RunDatabaseMaintenanceButton"
-                                            Content="🧹 صيانة وضغط قاعدة البيانات (VACUUM)"
                                             MinWidth="240"
                                             Margin="0,2,10,4"
                                             Style="{StaticResource PrimaryButtonStyle}"
                                             AutomationProperties.Name="تشغيل صيانة وضغط قاعدة البيانات"
                                             ToolTip="تنظيف سجلات التدقيق المتضخمة وضغط ملف قاعدة البيانات لاستعادة المساحة"
-                                            Click="RunDatabaseMaintenance_Click"/>
+                                            Click="RunDatabaseMaintenance_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconCleanGeometry}" Margin="0,0,5,0"/>
+                                            <TextBlock Text="صيانة وضغط قاعدة البيانات (VACUUM)" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
 
                                     <Button x:Name="CleanupBackupArtifactsButton"
-                                            Content="🗑 تنظيف ملفات النسخ التالفة/اليتيمة"
                                             MinWidth="230"
                                             Margin="0,2,10,4"
                                             Style="{StaticResource WarningButtonStyle}"
                                             AutomationProperties.Name="تنظيف ملفات النسخ الاحتياطي التالفة واليتيمة"
                                             ToolTip="حذف ملفات النسخ الفارغة (0 بايت) والملفات المؤقتة وملفات journal/wal اليتيمة"
-                                            Click="CleanupBackupArtifacts_Click"/>
+                                            Click="CleanupBackupArtifacts_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconDeleteGeometry}" Margin="0,0,5,0"/>
+                                            <TextBlock Text="تنظيف ملفات النسخ التالفة/اليتيمة" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
 
                                     <Button x:Name="CleanupFilesButton"
-                                            Content="🧹 تنظيف النسخ القديمة حسب السياسة"
                                             MinWidth="220"
                                             Margin="0,2,0,4"
                                             Style="{StaticResource DangerButtonStyle}"
                                             AutomationProperties.Name="تنظيف النسخ الاحتياطية القديمة"
                                             ToolTip="حذف النسخ الاحتياطية القديمة حسب إعدادات الاحتفاظ مع الحفاظ على أحدث نسخة صالحة"
-                                            Click="CleanupFiles_Click"/>
+                                            Click="CleanupFiles_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconCleanGeometry}" Margin="0,0,5,0"/>
+                                            <TextBlock Text="تنظيف النسخ القديمة حسب السياسة" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
                                 </WrapPanel>
 
                                 <Separator Margin="0,10,0,8"/>
 
-                                <TextBlock Text="أوامر صيانة SQLite اليدوية:"
-                                           Style="{StaticResource CardSubtitleTextStyle}"
-                                           Margin="0,0,0,6"/>
+                                <Expander x:Name="AdvancedSqliteCommandsExpander"
+                                          Header="أوامر صيانة SQLite اليدوية المتقدمة"
+                                          IsExpanded="False"
+                                          FontWeight="SemiBold"
+                                          Foreground="{StaticResource TextPrimaryBrush}">
+                                    <WrapPanel Orientation="Horizontal" Margin="0,8,0,2">
+                                        <Button x:Name="RunWalCheckpointButton"
+                                                MinWidth="185"
+                                                Margin="0,2,10,4"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                AutomationProperties.Name="دمج سجل WAL لقاعدة البيانات"
+                                                ToolTip="تنفيذ PRAGMA wal_checkpoint(TRUNCATE) لدمج سجل التغييرات داخل ملف قاعدة البيانات الرئيسي"
+                                                Click="RunWalCheckpoint_Click">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconDatabaseOptimizeGeometry}" Margin="0,0,6,0"/>
+                                                <TextBlock Text="دمج سجل WAL (Checkpoint)" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
 
-                                <WrapPanel Orientation="Horizontal">
-                                    <Button x:Name="RunWalCheckpointButton"
-                                            MinWidth="185"
-                                            Margin="0,2,10,4"
-                                            Style="{StaticResource SecondaryButtonStyle}"
-                                            AutomationProperties.Name="دمج سجل WAL لقاعدة البيانات"
-                                            ToolTip="تنفيذ PRAGMA wal_checkpoint(TRUNCATE) لدمج سجل التغييرات داخل ملف قاعدة البيانات الرئيسي"
-                                            Click="RunWalCheckpoint_Click">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconDatabaseOptimizeGeometry}" Margin="0,0,6,0"/>
-                                            <TextBlock Text="دمج سجل WAL (Checkpoint)" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
+                                        <Button x:Name="RunVacuumOnlyButton"
+                                                MinWidth="175"
+                                                Margin="0,2,10,4"
+                                                Style="{StaticResource PrimaryButtonStyle}"
+                                                AutomationProperties.Name="ضغط قاعدة البيانات VACUUM فقط"
+                                                ToolTip="تنفيذ ضغط SQLite VACUUM لاستعادة المساحة غير المستخدمة دون تعديل السجلات"
+                                                Click="RunVacuumOnly_Click">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconDatabaseOptimizeGeometry}" Margin="0,0,6,0"/>
+                                                <TextBlock Text="ضغط القاعدة (VACUUM)" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
 
-                                    <Button x:Name="RunVacuumOnlyButton"
-                                            MinWidth="175"
-                                            Margin="0,2,10,4"
-                                            Style="{StaticResource PrimaryButtonStyle}"
-                                            AutomationProperties.Name="ضغط قاعدة البيانات VACUUM فقط"
-                                            ToolTip="تنفيذ ضغط SQLite VACUUM لاستعادة المساحة غير المستخدمة دون تعديل السجلات"
-                                            Click="RunVacuumOnly_Click">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconDatabaseOptimizeGeometry}" Margin="0,0,6,0"/>
-                                            <TextBlock Text="ضغط القاعدة (VACUUM)" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
-
-                                    <Button x:Name="RunOptimizeButton"
-                                            MinWidth="185"
-                                            Margin="0,2,0,4"
-                                            Style="{StaticResource AccentButtonStyle}"
-                                            AutomationProperties.Name="تحسين فهارس واستعلامات SQLite"
-                                            ToolTip="تنفيذ PRAGMA optimize لتحديث إحصائيات الفهارس وتحسين أداء الاستعلامات"
-                                            Click="RunOptimize_Click">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconDatabaseOptimizeGeometry}" Margin="0,0,6,0"/>
-                                            <TextBlock Text="تحسين الفهارس (Optimize)" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
-                                </WrapPanel>
+                                        <Button x:Name="RunOptimizeButton"
+                                                MinWidth="185"
+                                                Margin="0,2,0,4"
+                                                Style="{StaticResource AccentButtonStyle}"
+                                                AutomationProperties.Name="تحسين فهارس واستعلامات SQLite"
+                                                ToolTip="تنفيذ PRAGMA optimize لتحديث إحصائيات الفهارس وتحسين أداء الاستعلامات"
+                                                Click="RunOptimize_Click">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconDatabaseOptimizeGeometry}" Margin="0,0,6,0"/>
+                                                <TextBlock Text="تحسين الفهارس (Optimize)" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </WrapPanel>
+                                </Expander>
                             </StackPanel>
                         </GroupBox>
 
@@ -665,22 +746,30 @@
 
                                 <WrapPanel Orientation="Horizontal">
                                     <Button x:Name="ExportSettingsButton"
-                                            Content="📤 تصدير الإعدادات"
                                             MinWidth="150"
                                             Margin="0,2,10,2"
                                             Style="{StaticResource SuccessButtonStyle}"
                                             AutomationProperties.Name="تصدير الإعدادات إلى JSON"
                                             ToolTip="حفظ إعدادات النظام الحالية في ملف JSON"
-                                            Click="ExportSettings_Click"/>
+                                            Click="ExportSettings_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconExportGeometry}" Margin="0,0,5,0"/>
+                                            <TextBlock Text="تصدير الإعدادات" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
 
                                     <Button x:Name="ImportSettingsButton"
-                                            Content="📥 استيراد الإعدادات"
                                             MinWidth="150"
                                             Margin="0,2,0,2"
                                             Style="{StaticResource WarningButtonStyle}"
                                             AutomationProperties.Name="استيراد الإعدادات من JSON"
                                             ToolTip="تحميل إعدادات النظام من ملف JSON محفوظ مسبقاً"
-                                            Click="ImportSettings_Click"/>
+                                            Click="ImportSettings_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconExcelImportGeometry}" Margin="0,0,5,0"/>
+                                            <TextBlock Text="استيراد الإعدادات" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
                                 </WrapPanel>
                             </StackPanel>
                         </GroupBox>
@@ -699,13 +788,17 @@
                                            Margin="0,0,0,10"/>
 
                                 <Button x:Name="ResetSettingsButton"
-                                        Content="🔄 إعادة تعيين الإعدادات الافتراضية"
                                         HorizontalAlignment="Left"
                                         MinWidth="220"
                                         Style="{StaticResource WarningButtonStyle}"
                                         AutomationProperties.Name="إعادة تعيين الإعدادات إلى القيم الافتراضية"
                                         ToolTip="استعادة القيم الافتراضية لتفضيلات النظام فقط دون المساس بقاعدة البيانات أو النسخ الاحتياطية أو المرفقات"
-                                        Click="ResetSettings_Click"/>
+                                        Click="ResetSettings_Click">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconRestoreGeometry}" Margin="0,0,6,0"/>
+                                        <TextBlock Text="إعادة تعيين الإعدادات الافتراضية" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
                         </GroupBox>
                     </StackPanel>
@@ -721,13 +814,17 @@
                 Padding="16,12">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                 <Button x:Name="SaveSettingsButton"
-                        Content="💾 حفظ الإعدادات"
                         MinWidth="145"
                         Margin="0,0,12,0"
                         Style="{StaticResource SuccessButtonStyle}"
                         AutomationProperties.Name="حفظ إعدادات النظام"
                         ToolTip="حفظ جميع التعديلات على الإعدادات"
-                        Click="SaveSettings_Click"/>
+                        Click="SaveSettings_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconSaveGeometry}" Margin="0,0,6,0"/>
+                        <TextBlock Text="حفظ الإعدادات" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
 
                 <Button x:Name="CancelButton"
                         Content="إغلاق"

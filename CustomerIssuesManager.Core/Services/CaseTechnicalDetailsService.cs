@@ -102,18 +102,6 @@ public sealed class CaseTechnicalDetailsService : ICaseTechnicalDetailsService
             throw new ArgumentException("يرجى تحديد تاريخ ظهور قراءة صحيحة صالح.", nameof(request));
         }
 
-        var startFuture = CaseDateValidator.ValidateNotFutureDate(startDate, "تاريخ بداية الخطأ", today: today);
-        if (!startFuture.IsValid)
-        {
-            throw new ArgumentException(startFuture.ErrorMessage, nameof(request));
-        }
-
-        var correctFuture = CaseDateValidator.ValidateNotFutureDate(correctDate, "تاريخ ظهور القراءة الصحيحة", today: today);
-        if (!correctFuture.IsValid)
-        {
-            throw new ArgumentException(correctFuture.ErrorMessage, nameof(request));
-        }
-
         if (correctDate < startDate)
         {
             throw new ArgumentException("تاريخ ظهور القراءة الصحيحة لا يمكن أن يكون قبل تاريخ بداية الخطأ.", nameof(request));
@@ -147,6 +135,26 @@ public sealed class CaseTechnicalDetailsService : ICaseTechnicalDetailsService
 
                 var existing = await context.CaseMeterReadingErrors
                     .FirstOrDefaultAsync(e => e.CaseId == caseId, cancellationToken);
+
+                var startFuture = CaseDateValidator.ValidateNotFutureDate(
+                    startDate,
+                    "تاريخ بداية الخطأ",
+                    originalStoredValue: existing?.ErrorStartDate,
+                    today: today);
+                if (!startFuture.IsValid)
+                {
+                    throw new ArgumentException(startFuture.ErrorMessage, nameof(request));
+                }
+
+                var correctFuture = CaseDateValidator.ValidateNotFutureDate(
+                    correctDate,
+                    "تاريخ ظهور القراءة الصحيحة",
+                    originalStoredValue: existing?.CorrectReadingDate,
+                    today: today);
+                if (!correctFuture.IsValid)
+                {
+                    throw new ArgumentException(correctFuture.ErrorMessage, nameof(request));
+                }
 
                 bool isNew = existing == null;
                 string? oldSnapshot = null;
@@ -367,8 +375,6 @@ public sealed class CaseTechnicalDetailsService : ICaseTechnicalDetailsService
         var today = now.Date;
         var detectedDate = request.DetectedDate.Date;
 
-        ValidateRequiredDateNotFuture(detectedDate, "تاريخ ضبط العبث", today);
-
         var normalizedDetails = CaseAuditSerializer.NormalizeOptionalTextWithMaxLength(
             request.Details,
             CaseMeterTampering.MaxDetailsLength,
@@ -400,6 +406,8 @@ public sealed class CaseTechnicalDetailsService : ICaseTechnicalDetailsService
 
                 var existing = await context.CaseMeterTamperings
                     .FirstOrDefaultAsync(t => t.CaseId == request.CaseId, cancellationToken);
+
+                ValidateRequiredDateNotFuture(detectedDate, "تاريخ ضبط العبث", today, existing?.DetectedDate);
 
                 bool isNew = existing == null;
                 bool isSameTypeAsExisting = existing != null && existing.TamperingTypeId == request.TamperingTypeId;
@@ -669,20 +677,6 @@ public sealed class CaseTechnicalDetailsService : ICaseTechnicalDetailsService
         var today = now.Date;
 
         var transferDate = request.TransferDate.Date;
-        ValidateRequiredDateNotFuture(transferDate, "تاريخ نقل رقم المشترك", today);
-
-        DateTime? previousContractDate = NormalizeOptionalDateNotFuture(
-            request.PreviousContractDate,
-            "تاريخ تعاقد العميل السابق",
-            today);
-        DateTime? newContractDate = NormalizeOptionalDateNotFuture(
-            request.NewContractDate,
-            "تاريخ تعاقد العميل الجديد",
-            today);
-        DateTime? actualGasStartDate = NormalizeOptionalDateNotFuture(
-            request.ActualGasConsumptionStartDate,
-            "تاريخ بدء الاستهلاك الفعلي للغاز",
-            today);
 
         var dbLock = await AcquireDatabaseLockAsync(cancellationToken);
         await dbLock.WaitAsync(cancellationToken);
@@ -703,6 +697,24 @@ public sealed class CaseTechnicalDetailsService : ICaseTechnicalDetailsService
                 // Historical Customer Immutability: NEVER modify Customers or any Case row.
                 var existing = await context.CaseSubscriberTransfers
                     .FirstOrDefaultAsync(tr => tr.CaseId == request.CaseId, cancellationToken);
+
+                ValidateRequiredDateNotFuture(transferDate, "تاريخ نقل رقم المشترك", today, existing?.TransferDate);
+
+                DateTime? previousContractDate = NormalizeOptionalDateNotFuture(
+                    request.PreviousContractDate,
+                    "تاريخ تعاقد العميل السابق",
+                    today,
+                    existing?.PreviousContractDate);
+                DateTime? newContractDate = NormalizeOptionalDateNotFuture(
+                    request.NewContractDate,
+                    "تاريخ تعاقد العميل الجديد",
+                    today,
+                    existing?.NewContractDate);
+                DateTime? actualGasStartDate = NormalizeOptionalDateNotFuture(
+                    request.ActualGasConsumptionStartDate,
+                    "تاريخ بدء الاستهلاك الفعلي للغاز",
+                    today,
+                    existing?.ActualGasConsumptionStartDate);
 
                 bool isNew = existing == null;
                 string? oldSnapshot = null;
@@ -954,21 +966,29 @@ public sealed class CaseTechnicalDetailsService : ICaseTechnicalDetailsService
 
     #endregion
 
-    private static void ValidateRequiredDateNotFuture(DateTime date, string fieldLabel, DateTime today)
+    private static void ValidateRequiredDateNotFuture(
+        DateTime date,
+        string fieldLabel,
+        DateTime today,
+        DateTime? originalStoredValue = null)
     {
         if (date == DateTime.MinValue || date.Year <= CaseAuditSerializer.MinEffectiveYear)
         {
             throw new ArgumentException($"يرجى تحديد {fieldLabel} صالح.");
         }
 
-        var check = CaseDateValidator.ValidateNotFutureDate(date, fieldLabel, today: today);
+        var check = CaseDateValidator.ValidateNotFutureDate(date, fieldLabel, originalStoredValue, today: today);
         if (!check.IsValid)
         {
             throw new ArgumentException(check.ErrorMessage);
         }
     }
 
-    private static DateTime? NormalizeOptionalDateNotFuture(DateTime? rawDate, string fieldLabel, DateTime today)
+    private static DateTime? NormalizeOptionalDateNotFuture(
+        DateTime? rawDate,
+        string fieldLabel,
+        DateTime today,
+        DateTime? originalStoredValue = null)
     {
         if (!rawDate.HasValue)
         {
@@ -976,7 +996,7 @@ public sealed class CaseTechnicalDetailsService : ICaseTechnicalDetailsService
         }
 
         var date = rawDate.Value.Date;
-        ValidateRequiredDateNotFuture(date, fieldLabel, today);
+        ValidateRequiredDateNotFuture(date, fieldLabel, today, originalStoredValue);
         return date;
     }
 

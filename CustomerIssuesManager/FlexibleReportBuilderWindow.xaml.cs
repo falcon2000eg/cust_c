@@ -350,12 +350,13 @@ public partial class FlexibleReportBuilderWindow : Window
         }
         finally
         {
-            if (ReferenceEquals(_previewCts, cts))
+            bool isCurrentPreview = ReferenceEquals(_previewCts, cts);
+            if (isCurrentPreview)
             {
                 _previewCts = null;
             }
             cts.Dispose();
-            if (!_isClosed)
+            if (!_isClosed && isCurrentPreview)
             {
                 SetPreviewLoading(false);
             }
@@ -411,6 +412,12 @@ public partial class FlexibleReportBuilderWindow : Window
         MeterCodeFilterComboBox.ItemsSource = new[] { new FilterOption<int?>(null, CaseFilterHelper.AllSentinel) };
         MeterCodeFilterComboBox.SelectedIndex = 0;
     }
+
+    public Task RefreshCategoriesAsync() => _isClosed ? Task.CompletedTask : LoadDynamicFilterOptionsAsync();
+
+    public Task RefreshLookupsAsync() => _isClosed ? Task.CompletedTask : LoadDynamicFilterOptionsAsync();
+
+    public Task RefreshEmployeesAsync() => _isClosed ? Task.CompletedTask : LoadDynamicFilterOptionsAsync();
 
     private async Task LoadDynamicFilterOptionsAsync()
     {
@@ -760,22 +767,29 @@ public partial class FlexibleReportBuilderWindow : Window
 
         _ = Dispatcher.InvokeAsync(async () =>
         {
-            if (_isClosed)
+            try
             {
-                return;
-            }
+                if (_isClosed)
+                {
+                    return;
+                }
 
-            CancelActivePreview();
-            RefreshFieldCatalogForCurrentSession(resetToDefaultsIfEmpty: true);
+                CancelActivePreview();
+                RefreshFieldCatalogForCurrentSession(resetToDefaultsIfEmpty: true);
 
-            if (IsLoaded && _currentUserSession.IsAuthenticated && _selectedColumns.Count > 0)
-            {
-                await RunPreviewAsync();
+                if (IsLoaded && _currentUserSession.IsAuthenticated && _selectedColumns.Count > 0)
+                {
+                    await RunPreviewAsync();
+                }
+                else if (!_currentUserSession.IsAuthenticated)
+                {
+                    PreviewDataGrid.ItemsSource = null;
+                    EmptyStateOverlay.Visibility = Visibility.Visible;
+                }
             }
-            else if (!_currentUserSession.IsAuthenticated)
+            catch (Exception ex)
             {
-                PreviewDataGrid.ItemsSource = null;
-                EmptyStateOverlay.Visibility = Visibility.Visible;
+                System.Diagnostics.Debug.WriteLine($"FlexibleReportBuilderWindow.SessionChanged error: {ex.Message}");
             }
         });
     }

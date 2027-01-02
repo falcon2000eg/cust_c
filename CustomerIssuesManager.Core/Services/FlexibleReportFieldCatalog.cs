@@ -43,6 +43,7 @@ public static class FlexibleReportFieldCatalog
         public const string MeterCodeName = "MeterCodeName";
         public const string LastMeterReading = "LastMeterReading";
         public const string LastReadingDate = "LastReadingDate";
+        public const string DebtAmount = "DebtAmount";
 
         // 3. ملخص أعطال العداد
         public const string MeterFaultsCount = "MeterFaultsCount";
@@ -121,6 +122,7 @@ public static class FlexibleReportFieldCatalog
         Field(Keys.MeterCodeName, "كود العداد", FlexibleReportFieldGroup.SubscriberAndMeter, width: 18),
         Field(Keys.LastMeterReading, "آخر قراءة للعداد", FlexibleReportFieldGroup.SubscriberAndMeter, width: 16, centered: true),
         Field(Keys.LastReadingDate, "تاريخ آخر قراءة", FlexibleReportFieldGroup.SubscriberAndMeter, width: 16, centered: true),
+        Field(Keys.DebtAmount, "مبلغ المديونية", FlexibleReportFieldGroup.SubscriberAndMeter, width: 16, centered: true),
 
         // 3. ملخص أعطال العداد
         Field(Keys.MeterFaultsCount, "عدد فترات العطل", FlexibleReportFieldGroup.MeterFaultSummary, width: 16, centered: true),

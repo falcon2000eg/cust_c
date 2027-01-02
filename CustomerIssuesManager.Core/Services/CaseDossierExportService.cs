@@ -94,6 +94,7 @@ public sealed class CaseDossierExportService : ICaseDossierExportService
         var safeCaseNumberToken = SanitizeFileNameSegment(caseNumberDisplay, fallback: $"Case_{fullCase.Id}");
 
         var correspondences = (fullCase.Correspondences ?? Enumerable.Empty<Correspondence>())
+            .Where(c => c != null && !c.IsDeleted)
             .OrderBy(c => c.SentDate)
             .ThenBy(c => c.YearlySequenceNumber, StringComparer.Ordinal)
             .ToList();
@@ -544,8 +545,21 @@ public sealed class CaseDossierExportService : ICaseDossierExportService
         sb.AppendLine($"رقم الشكوى: {caseNumberDisplay}");
         sb.AppendLine($"اسم العميل: {fullCase.CustomerName}");
         sb.AppendLine($"رقم المشترك: {SubscriberNumberFormatter.FormatForDisplay(fullCase.SubscriberNumber)}");
+        if (fullCase.SubscriberType.HasValue)
+        {
+            sb.AppendLine($"نوع المشترك: {CaseV2ExportFormatter.FormatSubscriberType(fullCase.SubscriberType)}");
+        }
+        if (!string.IsNullOrWhiteSpace(fullCase.MeterNumber))
+        {
+            sb.AppendLine($"رقم العداد: {CaseV2ExportFormatter.FormatMeterNumber(fullCase.MeterNumber)}");
+        }
         sb.AppendLine($"موضوع الشكوى: {WordRtlDocumentBuilder.SafeText(fullCase.Title)}");
         sb.AppendLine($"حالة الشكوى: {WordRtlDocumentBuilder.SafeText(fullCase.Status)}");
+        var activeActionsCount = CaseV2ExportFormatter.FormatActiveCaseActions(fullCase).Count;
+        if (activeActionsCount > 0)
+        {
+            sb.AppendLine($"عدد الإجراءات الزمنية: {activeActionsCount.ToString(CultureInfo.InvariantCulture)}");
+        }
         sb.AppendLine($"عدد المراسلات: {correspondencesCount.ToString(CultureInfo.InvariantCulture)}");
         sb.AppendLine($"المرفقات المصدّرة: {exportedAttachments.ToString(CultureInfo.InvariantCulture)} من {totalAttachments.ToString(CultureInfo.InvariantCulture)}");
         sb.AppendLine();

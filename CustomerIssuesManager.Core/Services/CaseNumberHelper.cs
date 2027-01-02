@@ -126,6 +126,16 @@ public static class CaseNumberHelper
         return InvalidDateGroupKey;
     }
 
+    public static string GetMonthGroupKey(DateTime? receivedDate, DateTime? createdDate)
+    {
+        if (receivedDate.HasValue && receivedDate.Value.Year > 1900)
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"{receivedDate.Value.Year:D4}-{receivedDate.Value.Month:D2}");
+        }
+
+        return GetMonthGroupKey(createdDate);
+    }
+
     public static string FormatMonthGroupHeader(string? groupKey)
     {
         if (string.IsNullOrWhiteSpace(groupKey) ||

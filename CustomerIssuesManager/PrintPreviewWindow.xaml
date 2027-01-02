@@ -7,7 +7,7 @@
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="13"
+        FontSize="{StaticResource FontSizeBody}"
         Background="{StaticResource SurfaceMainBrush}">
 
     <Grid>
@@ -48,7 +48,7 @@
                         <TextBlock x:Name="ZoomPercentTextBlock"
                                    Text="{Binding ElementName=PrintPreviewViewer, Path=Zoom, StringFormat='{}{0:0}%'}"
                                    Foreground="White"
-                                   FontSize="12"
+                                   FontSize="{StaticResource FontSizeCaption}"
                                    FontWeight="Bold"
                                    FlowDirection="LeftToRight"
                                    MinWidth="42"
@@ -109,11 +109,15 @@
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Left">
                     <Button x:Name="PrintButton"
-                            Content="🖨 طباعة"
                             Click="PrintButton_Click"
                             Style="{StaticResource PrimaryButtonStyle}"
                             ToolTip="إرسال التقرير للطابعة"
-                            Margin="5,0"/>
+                            Margin="5,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconPrintGeometry}" Margin="0,0,5,0"/>
+                            <TextBlock Text="طباعة" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="CancelButton"
                             Content="إغلاق"
                             Click="CancelButton_Click"

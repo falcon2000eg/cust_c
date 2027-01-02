@@ -36,8 +36,28 @@ public partial class MoveAttachmentDialog : Window
         ICaseService caseService,
         IFileManagerService fileManagerService,
         int modifierId)
+        : this(attachment, sourceCaseId, sourceCaseCustomerName, caseService, fileManagerService, modifierId, testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal MoveAttachmentDialog(
+        Attachment attachment,
+        int sourceCaseId,
+        string? sourceCaseCustomerName,
+        ICaseService caseService,
+        IFileManagerService fileManagerService,
+        int modifierId,
+        ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
 
         _attachment = attachment ?? throw new ArgumentNullException(nameof(attachment));
         _sourceCaseId = sourceCaseId;
@@ -181,20 +201,42 @@ public partial class MoveAttachmentDialog : Window
 
     private async void TargetCasesDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+        try
         {
-            return;
-        }
+            if (FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+            {
+                return;
+            }
 
-        if (TargetCasesDataGrid.SelectedItem is Case)
+            if (TargetCasesDataGrid.SelectedItem is Case)
+            {
+                await ExecuteMoveAsync();
+            }
+        }
+        catch (Exception ex)
         {
-            await ExecuteMoveAsync();
+            WpfMessageBox.Show(
+                $"حدث خطأ أثناء تنفيذ نقل المرفق:\n{ex.Message}",
+                "خطأ",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
         }
     }
 
     private async void MoveButton_Click(object sender, RoutedEventArgs e)
     {
-        await ExecuteMoveAsync();
+        try
+        {
+            await ExecuteMoveAsync();
+        }
+        catch (Exception ex)
+        {
+            WpfMessageBox.Show(
+                $"حدث خطأ أثناء تنفيذ نقل المرفق:\n{ex.Message}",
+                "خطأ",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
     }
 
     private async Task ExecuteMoveAsync()
@@ -340,13 +382,17 @@ public partial class MoveAttachmentDialog : Window
 
     private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject
     {
-        while (child != null)
+        var current = child;
+        while (current != null)
         {
-            if (child is T parent)
+            if (current is T parent)
             {
                 return parent;
             }
-            child = VisualTreeHelper.GetParent(child);
+
+            current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
         }
 
         return null;

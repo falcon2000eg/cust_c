@@ -181,6 +181,13 @@ namespace CustomerIssuesManager.Core.Services
                 throw new ArgumentNullException(nameof(employee));
             }
 
+            var trimmedName = employee.Name?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(trimmedName))
+            {
+                throw new ArgumentException("يرجى إدخال اسم الموظف.", nameof(employee));
+            }
+            employee.Name = trimmedName;
+
             var trimmedPerf = employee.PerformanceNumber?.Trim() ?? string.Empty;
             if (string.IsNullOrWhiteSpace(trimmedPerf))
             {
@@ -201,49 +208,57 @@ namespace CustomerIssuesManager.Core.Services
                 employee.Role = EmployeeRoles.Normalize(employee.Role);
             }
 
-            await using var lease = await AcquireContextAsync();
-            var context = lease.Context;
-            await EnsurePerformanceNumberUniqueAsync(context, trimmedPerf);
-
-            var startedTransaction = context.Database.CurrentTransaction == null;
-            await using var transaction = startedTransaction
-                ? await context.Database.BeginTransactionAsync()
-                : null;
-
+            var dbLock = await AdminGuardLock.AcquireAsync(_contextFactory, _sharedContext);
             try
             {
-                context.Employees.Add(employee);
-                await context.SaveChangesAsync();
+                await using var lease = await AcquireContextAsync();
+                var context = lease.Context;
+                await EnsurePerformanceNumberUniqueAsync(context, trimmedPerf);
 
-                var actorId = _currentUserSession?.CurrentUserId ?? employee.Id;
-                var actorName = _currentUserSession?.CurrentUser?.Name ?? employee.Name;
+                var startedTransaction = context.Database.CurrentTransaction == null;
+                await using var transaction = startedTransaction
+                    ? await context.Database.BeginTransactionAsync()
+                    : null;
 
-                context.AuditLogs.Add(new AuditLog
+                try
                 {
-                    CaseId = null,
-                    ActionType = "إضافة موظف",
-                    ActionDescription = $"تمت إضافة الموظف '{employee.Name}' بصلاحية '{EmployeeRoles.GetArabicDisplayName(employee.Role)}'",
-                    PerformedById = actorId,
-                    PerformedBy = null!,
-                    PerformedByName = actorName,
-                    Timestamp = _timeProvider.GetLocalNow().DateTime,
-                    OldValues = null,
-                    NewValues = SerializeEmployeeAuditSnapshot(employee, temporaryPasswordAssigned)
-                });
+                    context.Employees.Add(employee);
+                    await context.SaveChangesAsync();
 
-                await context.SaveChangesAsync();
+                    var actorId = _currentUserSession?.CurrentUserId ?? employee.Id;
+                    var actorName = _currentUserSession?.CurrentUser?.Name ?? employee.Name;
 
-                if (transaction != null)
-                {
-                    await transaction.CommitAsync();
+                    context.AuditLogs.Add(new AuditLog
+                    {
+                        CaseId = null,
+                        ActionType = "إضافة موظف",
+                        ActionDescription = $"تمت إضافة الموظف '{employee.Name}' بصلاحية '{EmployeeRoles.GetArabicDisplayName(employee.Role)}'",
+                        PerformedById = actorId,
+                        PerformedBy = null!,
+                        PerformedByName = actorName,
+                        Timestamp = _timeProvider.GetLocalNow().DateTime,
+                        OldValues = null,
+                        NewValues = SerializeEmployeeAuditSnapshot(employee, temporaryPasswordAssigned)
+                    });
+
+                    await context.SaveChangesAsync();
+
+                    if (transaction != null)
+                    {
+                        await transaction.CommitAsync();
+                    }
+
+                    return employee;
                 }
-
-                return employee;
+                catch (Exception ex)
+                {
+                    await RollbackTransactionSafelyAsync(transaction, ex, nameof(CreateEmployeeInternalAsync));
+                    throw;
+                }
             }
-            catch (Exception ex)
+            finally
             {
-                await RollbackTransactionSafelyAsync(transaction, ex, nameof(CreateEmployeeInternalAsync));
-                throw;
+                dbLock.Release();
             }
         }
 
@@ -255,6 +270,13 @@ namespace CustomerIssuesManager.Core.Services
             {
                 throw new ArgumentNullException(nameof(employee));
             }
+
+            var trimmedName = employee.Name?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(trimmedName))
+            {
+                throw new ArgumentException("يرجى إدخال اسم الموظف.", nameof(employee));
+            }
+            employee.Name = trimmedName;
 
             var trimmedPerf = employee.PerformanceNumber?.Trim() ?? string.Empty;
             if (string.IsNullOrWhiteSpace(trimmedPerf))

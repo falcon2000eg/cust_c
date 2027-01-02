@@ -164,11 +164,37 @@ namespace CustomerIssuesManager
             };
 
             InitializeAdminBulkUi();
+            _currentUserSession.SessionChanged += CurrentUserSession_SessionChanged;
 
             SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
             Loaded += AllCasesWindow_Loaded;
-            Closed += (_, _) => _searchDebounceTimer.Stop();
+            Closed += (_, _) =>
+            {
+                _isWindowClosed = true;
+                _currentUserSession.SessionChanged -= CurrentUserSession_SessionChanged;
+                _searchDebounceTimer.Stop();
+            };
             PreviewKeyDown += AllCasesWindow_PreviewKeyDown;
+        }
+
+        private bool _isWindowClosed;
+
+        private void CurrentUserSession_SessionChanged(object? sender, EventArgs e)
+        {
+            if (_isWindowClosed)
+            {
+                return;
+            }
+
+            _ = Dispatcher.InvokeAsync(() =>
+            {
+                if (_isWindowClosed)
+                {
+                    return;
+                }
+
+                InitializeAdminBulkUi();
+            });
         }
 
         private void InitializeAdminBulkUi()
@@ -231,6 +257,55 @@ namespace CustomerIssuesManager
                 || (BulkActionValueComboBox?.IsDropDownOpen ?? false);
         }
 
+        public async Task RefreshCategoriesAsync()
+        {
+            try
+            {
+                var activeCategories = await _caseService.GetActiveCategoriesAsync();
+                _activeCategories = activeCategories;
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (_isWindowClosed) return;
+                    PopulateFilterOptions();
+                    if (_currentUserSession.IsAdmin)
+                    {
+                        PopulateBulkTargetValues();
+                    }
+                    ApplyFilters();
+                });
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"AllCasesWindow.RefreshCategoriesAsync error: {ex.Message}");
+            }
+        }
+
+        public async Task RefreshEmployeesAsync()
+        {
+            try
+            {
+                var allEmployees = await _employeeService.GetAllEmployeesAsync();
+                _activeEmployees = allEmployees
+                    .Where(emp => emp.IsActive)
+                    .OrderBy(emp => emp.Name)
+                    .ToList();
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (_isWindowClosed) return;
+                    PopulateFilterOptions();
+                    if (_currentUserSession.IsAdmin)
+                    {
+                        PopulateBulkTargetValues();
+                    }
+                    ApplyFilters();
+                });
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"AllCasesWindow.RefreshEmployeesAsync error: {ex.Message}");
+            }
+        }
+
         public async Task ReloadAfterDatabaseRestoreAsync()
         {
             try
@@ -239,7 +314,7 @@ namespace CustomerIssuesManager
                 List<IssueCategory> activeCategories = _activeCategories;
                 List<Employee> activeEmployees = _activeEmployees;
 
-                using (BusyScope.Enter(ExportButton, PrintButton, ImportExcelButton))
+                using (BusyScope.Enter(AllCasesReportsPrintMenuItem, ImportExcelButton))
                 {
                     cases = await _caseService.GetCaseListItemsAsync(includeSummaryDetails: true);
                     if (_currentUserSession.IsAdmin)
@@ -302,8 +377,9 @@ namespace CustomerIssuesManager
 
             var years = new List<string> { CaseFilterHelper.AllSentinel };
             years.AddRange(_allCases
-                .Where(c => c.CreatedDate.HasValue && c.CreatedDate.Value != DateTime.MinValue && c.CreatedDate.Value.Year > 1)
-                .Select(c => c.CreatedDate!.Value.Year)
+                .Select(c => CaseAgingHelper.GetEffectiveCaseDate(c.ReceivedDate, c.CreatedDate))
+                .Where(d => d.HasValue)
+                .Select(d => d!.Value.Year)
                 .Distinct()
                 .OrderByDescending(y => y)
                 .Select(y => y.ToString()));
@@ -602,8 +678,7 @@ namespace CustomerIssuesManager
                     ClearSelectionButton,
                     ExecuteBulkActionButton,
                     BulkSoftDeleteButton,
-                    ExportButton,
-                    PrintButton,
+                    AllCasesReportsPrintMenuItem,
                     ImportExcelButton))
                 {
                     result = await operation();
@@ -817,12 +892,12 @@ namespace CustomerIssuesManager
             }
 
             // Guardrail: Toggling the selection checkbox must NEVER accidentally open CaseDetailWindow
-            if (FindParent<System.Windows.Controls.CheckBox>(e.OriginalSource as DependencyObject) != null)
+            if (WpfVisualTreeHelper.FindParent<System.Windows.Controls.CheckBox>(e.OriginalSource as DependencyObject) != null)
             {
                 return;
             }
 
-            if (FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+            if (WpfVisualTreeHelper.FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
             {
                 return;
             }
@@ -859,7 +934,7 @@ namespace CustomerIssuesManager
                     Owner = this
                 };
 
-                if (detailWindow.ShowDialog() == true)
+                if (detailWindow.ShowDialog() == true || detailWindow.HasChildChanges)
                 {
                     HasChanges = true;
                     await ReloadAfterDatabaseRestoreAsync();
@@ -1122,7 +1197,7 @@ namespace CustomerIssuesManager
             try
             {
                 List<Case> rowsToPrint;
-                using (BusyScope.Enter(PrintButton))
+                using (BusyScope.Enter(PrintMenuItem))
                 {
                     rowsToPrint = await _caseService.GetCasesByIdsForExportAsync(rowIdsToPrint);
                 }
@@ -1151,22 +1226,5 @@ namespace CustomerIssuesManager
             }
         }
 
-        private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject
-        {
-            var current = child;
-            while (current != null)
-            {
-                if (current is T target)
-                {
-                    return target;
-                }
-
-                current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
-                    ? VisualTreeHelper.GetParent(current)
-                    : LogicalTreeHelper.GetParent(current);
-            }
-
-            return null;
-        }
     }
 }

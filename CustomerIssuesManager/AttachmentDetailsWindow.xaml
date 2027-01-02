@@ -9,7 +9,7 @@
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="13"
+        FontSize="{StaticResource FontSizeBody}"
         Background="{StaticResource SurfaceMainBrush}">
 
     <Grid>
@@ -22,7 +22,10 @@
         <!-- Header -->
         <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="18,14">
             <StackPanel>
-                <TextBlock Text="📎 تفاصيل المرفق" Style="{StaticResource PageHeaderTextStyle}"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Width="18" Height="18" Data="{StaticResource IconAttachGeometry}" Fill="{StaticResource HeaderTextBrush}" Margin="0,0,8,0"/>
+                    <TextBlock Text="تفاصيل المرفق" Style="{StaticResource PageHeaderTextStyle}"/>
+                </StackPanel>
                 <TextBlock x:Name="HeaderSubtitleTextBlock"
                            Text=""
                            Style="{StaticResource HeaderSubtitleTextStyle}"
@@ -43,11 +46,14 @@
                         CornerRadius="6"
                         Padding="12,10"
                         Margin="0,0,0,14">
-                    <TextBlock Text="⚠ تنبيه: الملف غير موجود حالياً في المسار المحفوظ على الجهاز (قد يكون حُذف أو نُقل أو موجوداً على قرص خارجي غير متصل)."
-                               Foreground="{StaticResource WarningBannerTextBrush}"
-                               FontSize="12.5"
-                               FontWeight="SemiBold"
-                               TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconAlertGeometry}" Fill="{StaticResource WarningBannerTextBrush}" VerticalAlignment="Top" Margin="0,2,6,0"/>
+                        <TextBlock Text="تنبيه: الملف غير موجود حالياً في المسار المحفوظ على الجهاز (قد يكون حُذف أو نُقل أو موجوداً على قرص خارجي غير متصل)."
+                                   Foreground="{StaticResource WarningBannerTextBrush}"
+                                   FontSize="{StaticResource FontSizeBodyCompact}"
+                                   FontWeight="SemiBold"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
                 </Border>
 
                 <!-- Details Card -->
@@ -69,25 +75,25 @@
                         </Grid.RowDefinitions>
 
                         <TextBlock Grid.Row="0" Grid.Column="0" Text="اسم الملف:" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,8,6" VerticalAlignment="Top"/>
-                        <TextBlock Grid.Row="0" Grid.Column="1" x:Name="FileNameTextBlock" Foreground="{StaticResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6"/>
+                        <TextBlock Grid.Row="0" Grid.Column="1" x:Name="FileNameTextBlock" Foreground="{StaticResource TextPrimaryBrush}" FontSize="{StaticResource FontSizeBody}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6"/>
 
                         <TextBlock Grid.Row="1" Grid.Column="0" Text="نوع الملف:" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,8,6" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Row="1" Grid.Column="1" x:Name="FileTypeTextBlock" Foreground="{StaticResource TextPrimaryBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,6"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" x:Name="FileTypeTextBlock" Foreground="{StaticResource TextPrimaryBrush}" FontSize="{StaticResource FontSizeBody}" TextWrapping="Wrap" Margin="0,6"/>
 
                         <TextBlock Grid.Row="2" Grid.Column="0" Text="حجم الملف:" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,8,6" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Row="2" Grid.Column="1" x:Name="FileSizeTextBlock" Foreground="{StaticResource TextPrimaryBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,6"/>
+                        <TextBlock Grid.Row="2" Grid.Column="1" x:Name="FileSizeTextBlock" Foreground="{StaticResource TextPrimaryBrush}" FontSize="{StaticResource FontSizeBody}" TextWrapping="Wrap" Margin="0,6"/>
 
                         <TextBlock Grid.Row="3" Grid.Column="0" Text="حالة الملف:" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,8,6" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Row="3" Grid.Column="1" x:Name="FileStatusTextBlock" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6"/>
+                        <TextBlock Grid.Row="3" Grid.Column="1" x:Name="FileStatusTextBlock" FontSize="{StaticResource FontSizeBody}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6"/>
 
                         <TextBlock Grid.Row="4" Grid.Column="0" Text="تاريخ الرفع:" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,8,6" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Row="4" Grid.Column="1" x:Name="UploadDateTextBlock" Foreground="{StaticResource TextPrimaryBrush}" FontSize="13" FlowDirection="LeftToRight" TextAlignment="Right" Margin="0,6"/>
+                        <TextBlock Grid.Row="4" Grid.Column="1" x:Name="UploadDateTextBlock" Foreground="{StaticResource TextPrimaryBrush}" FontSize="{StaticResource FontSizeBody}" FlowDirection="LeftToRight" TextAlignment="Right" Margin="0,6"/>
 
                         <TextBlock Grid.Row="5" Grid.Column="0" Text="رفع بواسطة:" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,8,6" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Row="5" Grid.Column="1" x:Name="UploadedByTextBlock" Foreground="{StaticResource TextPrimaryBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,6"/>
+                        <TextBlock Grid.Row="5" Grid.Column="1" x:Name="UploadedByTextBlock" Foreground="{StaticResource TextPrimaryBrush}" FontSize="{StaticResource FontSizeBody}" TextWrapping="Wrap" Margin="0,6"/>
 
                         <TextBlock Grid.Row="6" Grid.Column="0" Text="الوصف:" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,8,6" VerticalAlignment="Top"/>
-                        <TextBlock Grid.Row="6" Grid.Column="1" x:Name="DescriptionTextBlock" Foreground="{StaticResource TextPrimaryBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,6"/>
+                        <TextBlock Grid.Row="6" Grid.Column="1" x:Name="DescriptionTextBlock" Foreground="{StaticResource TextPrimaryBrush}" FontSize="{StaticResource FontSizeBody}" TextWrapping="Wrap" Margin="0,6"/>
 
                         <TextBlock Grid.Row="7" Grid.Column="0" Text="المسار الكامل:" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" Margin="0,8,8,6" VerticalAlignment="Top"/>
                         <TextBox Grid.Row="7" Grid.Column="1"
@@ -99,7 +105,7 @@
                                  BorderBrush="{StaticResource BorderSubtleBrush}"
                                  BorderThickness="1"
                                  Padding="8,6"
-                                 FontSize="12"
+                                 FontSize="{StaticResource FontSizeCaption}"
                                  Foreground="{StaticResource TextPrimaryBrush}"
                                  Margin="0,6"/>
                     </Grid>
@@ -115,24 +121,36 @@
                 Padding="16,12">
             <WrapPanel Orientation="Horizontal" HorizontalAlignment="Left">
                 <Button x:Name="OpenFileButton"
-                        Content="📄 فتح الملف"
                         Style="{StaticResource PrimaryButtonStyle}"
                         ToolTip="فتح المرفق بالبرنامج الافتراضي على الجهاز"
                         Margin="0,2,8,2"
-                        Click="OpenFileButton_Click"/>
+                        Click="OpenFileButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconOpenFileGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="فتح الملف" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="OpenFolderButton"
-                        Content="📂 فتح المجلد"
                         Style="{StaticResource SuccessButtonStyle}"
                         ToolTip="فتح المجلد الذي يحتوي على الملف في مستكشف الملفات"
                         Margin="0,2,8,2"
-                        Click="OpenFolderButton_Click"/>
+                        Click="OpenFolderButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconFolderOpenGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="فتح المجلد" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="MoveAttachmentButton"
-                        Content="↪ نقل لشكوى أخرى"
                         Style="{StaticResource WarningButtonStyle}"
                         ToolTip="نقل هذا المرفق إلى شكوى أخرى"
                         Margin="0,2,8,2"
                         Visibility="Collapsed"
-                        Click="MoveAttachmentButton_Click"/>
+                        Click="MoveAttachmentButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconMoveGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="نقل لشكوى أخرى" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="CloseButton"
                         Content="إغلاق"
                         Style="{StaticResource SecondaryButtonStyle}"

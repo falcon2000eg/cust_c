@@ -1,22 +1,31 @@
 using System.Text;
+using CustomerIssuesManager.Core.Data;
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
 using Xunit;
 
 namespace CustomerIssuesManager.Core.Tests;
 
+[Collection(RealAppDiValidationCollection.Name)]
 public class FileManagerServiceTests : IDisposable
 {
     private readonly string _tempRoot;
+    private readonly IDisposable _pathOverrideScope;
 
     public FileManagerServiceTests()
     {
         _tempRoot = Path.Combine(Path.GetTempPath(), $"FileManagerServiceTests_{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_tempRoot);
+        var isolatedAppBase = Path.Combine(_tempRoot, "DefaultIsolatedAppBase");
+        var isolatedLocalAppData = Path.Combine(_tempRoot, "DefaultIsolatedLocalAppData");
+        Directory.CreateDirectory(isolatedAppBase);
+        Directory.CreateDirectory(isolatedLocalAppData);
+        _pathOverrideScope = DatabasePathResolver.UseTestPathOverrides(isolatedAppBase, isolatedLocalAppData);
     }
 
     public void Dispose()
     {
+        _pathOverrideScope.Dispose();
+
         if (Directory.Exists(_tempRoot))
         {
             try

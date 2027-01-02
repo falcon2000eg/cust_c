@@ -660,7 +660,7 @@ public class Sprint26CustomersSearchAgingExportTests : IDisposable
         using (var wbEmpty = new XLWorkbook(emptyXlsx))
         {
             var wsEmpty = wbEmpty.Worksheets.First();
-            Assert.Equal(21, wsEmpty.LastColumnUsed()!.ColumnNumber());
+            Assert.Equal(25, wsEmpty.LastColumnUsed()!.ColumnNumber());
             Assert.Equal(1, wsEmpty.LastRowUsed()!.RowNumber());
         }
 
@@ -681,7 +681,7 @@ public class Sprint26CustomersSearchAgingExportTests : IDisposable
         {
             var ws = wb.Worksheets.First();
             Assert.Equal(601, ws.LastRowUsed()!.RowNumber());
-            Assert.Equal(21, ws.LastColumnUsed()!.ColumnNumber());
+            Assert.Equal(25, ws.LastColumnUsed()!.ColumnNumber());
 
             // Row 2 has OWASP formula payloads across CustomerName (2), Address (16), ProblemDescription (17), ActionsTaken (18)
             foreach (int col in new[] { 2, 16, 17, 18 })
@@ -701,8 +701,8 @@ public class Sprint26CustomersSearchAgingExportTests : IDisposable
         using (var wbAging = new XLWorkbook(agingReportPath))
         {
             Assert.Equal(2, wbAging.Worksheets.Count);
-            Assert.Equal("ملخص عمر الحالات", wbAging.Worksheet(1).Name);
-            Assert.Equal("تفاصيل الحالات النشطة", wbAging.Worksheet(2).Name);
+            Assert.Equal("ملخص عمر الشكاوى", wbAging.Worksheet(1).Name);
+            Assert.Equal("تفاصيل الشكاوى النشطة", wbAging.Worksheet(2).Name);
         }
 
         // Verify export audit logs written ONLY for the 3 completed exports (zero for cancelled export)

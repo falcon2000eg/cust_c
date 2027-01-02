@@ -12,8 +12,26 @@ namespace CustomerIssuesManager
         public string AttachmentDescription { get; private set; } = string.Empty;
 
         public AttachmentModeDialog(string fileName, string formattedFileSize, bool defaultIsCopy = true)
+            : this(fileName, formattedFileSize, defaultIsCopy, testResources: null)
         {
-            InitializeComponent();
+        }
+
+        internal AttachmentModeDialog(
+            string fileName,
+            string formattedFileSize,
+            bool defaultIsCopy,
+            ResourceDictionary? testResources)
+        {
+            if (testResources != null)
+            {
+                Resources.MergedDictionaries.Add(testResources);
+            }
+
+            using (StaTestResourceContext.Push(testResources))
+            {
+                InitializeComponent();
+            }
+
             InitializeCommon(isBatch: false);
 
             FileNameTextBlock.Text = $"الملف: {fileName}";
@@ -49,9 +67,9 @@ namespace CustomerIssuesManager
             }
 
             Title = "تأكيد إضافة المرفقات";
-            HeaderTitleTextBlock.Text = "📎 تأكيد إضافة المرفقات";
+            HeaderTitleTextBlock.Text = "تأكيد إضافة المرفقات";
             HeaderSubtitleTextBlock.Text = "سيتم نسخ جميع الملفات المحددة بأمان داخل مجلد مرفقات البرنامج";
-            CopyModeTitleTextBlock.Text = "✅ سيتم نسخ جميع الملفات المحددة إلى مجلد مرفقات الشكوى تلقائياً";
+            CopyModeTitleTextBlock.Text = "سيتم نسخ جميع الملفات المحددة إلى مجلد مرفقات الشكوى تلقائياً";
             DescriptionLabelTextBlock.Text = "وصف موحّد للمرفقات (اختياري):";
 
             long totalBytes = 0;

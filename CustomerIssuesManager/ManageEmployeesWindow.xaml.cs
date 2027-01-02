@@ -24,6 +24,7 @@ namespace CustomerIssuesManager
         private Employee? _editingEmployee;
         private bool _isClosingDueToDemotion;
         private bool _isActionInProgress;
+        public bool HasChanges { get; private set; }
 
         public ManageEmployeesWindow(
             IEmployeeService employeeService,
@@ -31,8 +32,28 @@ namespace CustomerIssuesManager
             IPasswordHasher passwordHasher,
             ICurrentUserSession currentUserSession,
             IServiceProvider serviceProvider)
+            : this(employeeService, authService, passwordHasher, currentUserSession, serviceProvider, testResources: null)
         {
-            InitializeComponent();
+        }
+
+        internal ManageEmployeesWindow(
+            IEmployeeService employeeService,
+            IAuthService authService,
+            IPasswordHasher passwordHasher,
+            ICurrentUserSession currentUserSession,
+            IServiceProvider serviceProvider,
+            ResourceDictionary? testResources)
+        {
+            if (testResources != null)
+            {
+                Resources.MergedDictionaries.Add(testResources);
+            }
+
+            using (StaTestResourceContext.Push(testResources))
+            {
+                InitializeComponent();
+            }
+
             _employeeService = employeeService;
             _authService = authService;
             _passwordHasher = passwordHasher;
@@ -62,6 +83,12 @@ namespace CustomerIssuesManager
             {
                 if (_isClosingDueToDemotion || !IsLoaded)
                 {
+                    return;
+                }
+
+                if (_isActionInProgress)
+                {
+                    _pendingDemotionClose = true;
                     return;
                 }
 
@@ -160,20 +187,15 @@ namespace CustomerIssuesManager
             UpdateSelectionActionButtons();
         }
 
+        private bool _pendingDemotionClose;
+
         private async Task LoadEmployees()
         {
             using var _ = BusyScope.Enter(RefreshEmployeesButton);
             try
             {
                 _allEmployees = (await _employeeService.GetAllEmployeesAsync()).ToList();
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    var snapshot = new List<Employee>(_allEmployees);
-                    EmployeesDataGrid.ItemsSource = null;
-                    EmployeesDataGrid.ItemsSource = snapshot;
-                    UpdateEmployeesEmptyState(snapshot.Count);
-                    UpdateSelectionActionButtons();
-                });
+                await Dispatcher.InvokeAsync(ApplyEmployeesSearchFilter);
             }
             catch (Exception ex)
             {
@@ -296,6 +318,7 @@ namespace CustomerIssuesManager
                     _notificationService.ShowNotification(
                         $"تم تعيين كلمة مرور مؤقتة للموظف '{selectedEmployee.Name}'. سيُطلب منه تغييرها عند الدخول القادم.",
                         NotificationType.Success);
+                    HasChanges = true;
                     await LoadEmployees();
                 }
             }
@@ -343,6 +366,7 @@ namespace CustomerIssuesManager
                 _notificationService.ShowNotification(
                     $"تم إلغاء قفل تسجيل الدخول للموظف '{selectedEmployee.Name}' بنجاح.",
                     NotificationType.Success);
+                HasChanges = true;
                 await LoadEmployees();
             }
             catch (Exception ex)
@@ -462,6 +486,7 @@ namespace CustomerIssuesManager
                     NewEmployeePasswordPanel.Visibility = Visibility.Collapsed;
                     EmployeeFormPanel.Visibility = Visibility.Collapsed;
                     AddButton.Tag = null;
+                    HasChanges = true;
                     await LoadEmployees();
                 }
             }
@@ -512,6 +537,7 @@ namespace CustomerIssuesManager
                                 return;
                             }
                             _notificationService.ShowNotification("تم إيقاف حساب الموظف بنجاح", NotificationType.Success);
+                            HasChanges = true;
                             await LoadEmployees();
                         }
                     }
@@ -532,6 +558,11 @@ namespace CustomerIssuesManager
             finally
             {
                 _isActionInProgress = false;
+                if (_pendingDemotionClose && !_currentUserSession.IsAdmin && !_isClosingDueToDemotion && IsLoaded)
+                {
+                    _isClosingDueToDemotion = true;
+                    Close();
+                }
             }
         }
 
@@ -545,22 +576,27 @@ namespace CustomerIssuesManager
             EmployeeFormPanel.Visibility = Visibility.Collapsed;
         }
 
+        private void ApplyEmployeesSearchFilter()
+        {
+            var normalizedTerm = ArabicTextNormalizer.Normalize(SearchTextBox?.Text);
+            var filteredEmployees = string.IsNullOrEmpty(normalizedTerm)
+                ? new List<Employee>(_allEmployees)
+                : _allEmployees.Where(emp =>
+                    ArabicTextNormalizer.ContainsPreNormalized(emp.Name, normalizedTerm) ||
+                    ArabicTextNormalizer.ContainsPreNormalized(emp.Position, normalizedTerm) ||
+                    ArabicTextNormalizer.ContainsPreNormalized(emp.PerformanceNumber, normalizedTerm)
+                ).ToList();
+
+            EmployeesDataGrid.ItemsSource = filteredEmployees;
+            UpdateEmployeesEmptyState(filteredEmployees.Count);
+            UpdateSelectionActionButtons();
+        }
+
         private void SearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
         {
             try
             {
-                var normalizedTerm = ArabicTextNormalizer.Normalize(SearchTextBox.Text);
-                var filteredEmployees = string.IsNullOrEmpty(normalizedTerm)
-                    ? new List<Employee>(_allEmployees)
-                    : _allEmployees.Where(emp =>
-                        ArabicTextNormalizer.ContainsPreNormalized(emp.Name, normalizedTerm) ||
-                        ArabicTextNormalizer.ContainsPreNormalized(emp.Position, normalizedTerm) ||
-                        ArabicTextNormalizer.ContainsPreNormalized(emp.PerformanceNumber, normalizedTerm)
-                    ).ToList();
-
-                EmployeesDataGrid.ItemsSource = filteredEmployees;
-                UpdateEmployeesEmptyState(filteredEmployees.Count);
-                UpdateSelectionActionButtons();
+                ApplyEmployeesSearchFilter();
             }
             catch (Exception ex)
             {

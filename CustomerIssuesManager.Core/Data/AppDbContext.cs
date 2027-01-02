@@ -3,6 +3,7 @@ using CustomerIssuesManager.Core.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using System;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -86,6 +87,16 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Case>()
             .Property(c => c.CaseNumber)
             .HasMaxLength(20);
+
+        // تحويل دفاعي لقراءة العداد القديمة المخزنة كنص (AUD-007): يطبّع الأرقام العربية/الفارسية
+        // ويتجنب تعطل القراءة على القيم النصية غير الرقمية مع الحفاظ على نوع العمود TEXT بلا تغيير في المخطط.
+        var safeNullableDecimalConverter = new ValueConverter<decimal?, string?>(
+            v => v.HasValue ? v.Value.ToString(CultureInfo.InvariantCulture) : null,
+            s => ParseLegacyDecimalOrNull(s));
+
+        modelBuilder.Entity<Case>()
+            .Property(c => c.LastMeterReading)
+            .HasConversion(safeNullableDecimalConverter);
 
         // رمز التزامن التفاؤلي لحماية التعديل المتزامن على المشاكل
         modelBuilder.Entity<Case>()
@@ -608,5 +619,44 @@ public class AppDbContext : DbContext
             new IssueCategory { Id = 10, CategoryName = "هدم وازالة", Description = "طلبات هدم أو إزالة التوصيلات", ColorCode = "#7f8c8d" },
             new IssueCategory { Id = 11, CategoryName = "أخرى", Description = "مشاكل أخرى غير مصنفة", ColorCode = "#95a5a6" }
         );
+    }
+
+    internal static decimal? ParseLegacyDecimalOrNull(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var trimmed = raw.Trim();
+        Span<char> buffer = trimmed.Length <= 64 ? stackalloc char[trimmed.Length] : new char[trimmed.Length];
+        for (int i = 0; i < trimmed.Length; i++)
+        {
+            char ch = trimmed[i];
+            if (ch >= '\u0660' && ch <= '\u0669')
+            {
+                buffer[i] = (char)('0' + (ch - '\u0660'));
+            }
+            else if (ch >= '\u06F0' && ch <= '\u06F9')
+            {
+                buffer[i] = (char)('0' + (ch - '\u06F0'));
+            }
+            else if (ch == '\u066B')
+            {
+                buffer[i] = '.';
+            }
+            else if (ch == '\u066C')
+            {
+                buffer[i] = ',';
+            }
+            else
+            {
+                buffer[i] = ch;
+            }
+        }
+
+        return decimal.TryParse(buffer, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed
+            : null;
     }
 }

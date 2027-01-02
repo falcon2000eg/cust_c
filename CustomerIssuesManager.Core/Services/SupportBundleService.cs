@@ -28,7 +28,7 @@ public static class SupportBundleSanitizer
         RegexOptions.Compiled);
 
     private static readonly Regex Pbkdf2HashRegex = new(
-        @"PBKDF2\$[^\s""',;\}\]]+",
+        @"(?:v\d+\$)?PBKDF2(?:-[A-Z0-9]+)?\$[^\s""',;\}\]]+",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly Regex SecretKeyValueRegex = new(
@@ -148,7 +148,7 @@ public sealed class SupportBundleService : ISupportBundleService
         }
 
         var generatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
-        var cleanAppVersion = string.IsNullOrWhiteSpace(appVersion) ? "1.2.0" : appVersion.Trim();
+        var cleanAppVersion = string.IsNullOrWhiteSpace(appVersion) ? "2.0.0" : appVersion.Trim();
 
         // 1. Collect strictly sanitized diagnostics summary (counts & metadata only — zero customer/complaint PII)
         object diagnosticsSummary = await BuildDiagnosticsSummaryAsync(cleanAppVersion, generatedAtUtc, cancellationToken);
@@ -261,6 +261,15 @@ public sealed class SupportBundleService : ISupportBundleService
         var categoriesCount = await context.IssueCategories.AsNoTracking().CountAsync(cancellationToken);
         var auditLogsCount = await context.AuditLogs.AsNoTracking().CountAsync(cancellationToken);
         var sequenceCountersCount = await context.SequenceCounters.AsNoTracking().CountAsync(cancellationToken);
+        var caseActionsCount = await context.CaseActions.IgnoreQueryFilters().AsNoTracking().CountAsync(cancellationToken);
+        var businessActivitiesCount = await context.BusinessActivities.AsNoTracking().CountAsync(cancellationToken);
+        var meterCodesCount = await context.MeterCodes.AsNoTracking().CountAsync(cancellationToken);
+        var meterFaultTypesCount = await context.MeterFaultTypes.AsNoTracking().CountAsync(cancellationToken);
+        var tamperingTypesCount = await context.TamperingTypes.AsNoTracking().CountAsync(cancellationToken);
+        var caseMeterFaultsCount = await context.CaseMeterFaults.IgnoreQueryFilters().AsNoTracking().CountAsync(cancellationToken);
+        var caseMeterReadingErrorsCount = await context.CaseMeterReadingErrors.IgnoreQueryFilters().AsNoTracking().CountAsync(cancellationToken);
+        var caseMeterTamperingsCount = await context.CaseMeterTamperings.IgnoreQueryFilters().AsNoTracking().CountAsync(cancellationToken);
+        var caseSubscriberTransfersCount = await context.CaseSubscriberTransfers.IgnoreQueryFilters().AsNoTracking().CountAsync(cancellationToken);
 
         var dbPath = DatabasePathResolver.ResolveDatabasePath(_settingsService.GetDatabasePath());
         long dbFileSizeBytes = SafeGetFileLength(dbPath);
@@ -291,7 +300,16 @@ public sealed class SupportBundleService : ISupportBundleService
                 employees = employeesCount,
                 issueCategories = categoriesCount,
                 auditLogs = auditLogsCount,
-                sequenceCounters = sequenceCountersCount
+                sequenceCounters = sequenceCountersCount,
+                caseActions = caseActionsCount,
+                businessActivities = businessActivitiesCount,
+                meterCodes = meterCodesCount,
+                meterFaultTypes = meterFaultTypesCount,
+                tamperingTypes = tamperingTypesCount,
+                caseMeterFaults = caseMeterFaultsCount,
+                caseMeterReadingErrors = caseMeterReadingErrorsCount,
+                caseMeterTamperings = caseMeterTamperingsCount,
+                caseSubscriberTransfers = caseSubscriberTransfersCount
             }
         };
     }
@@ -450,6 +468,7 @@ public sealed class SupportBundleService : ISupportBundleService
                 name.EndsWith(".db-wal", StringComparison.OrdinalIgnoreCase) ||
                 name.EndsWith(".db-shm", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(Path.GetFileName(name), "settings.json", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(Path.GetFileName(name), DatabasePathResolver.PortableModeMarkerFileName, StringComparison.OrdinalIgnoreCase) ||
                 name.StartsWith("Attachments/", StringComparison.OrdinalIgnoreCase) ||
                 name.StartsWith("Backups/", StringComparison.OrdinalIgnoreCase))
             {

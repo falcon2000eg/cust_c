@@ -212,17 +212,19 @@ public static class DatabasePathResolver
         var candidate = configuredPath.Trim();
         if (Path.IsPathFullyQualified(candidate))
         {
-            return Path.GetFullPath(candidate);
+            return TryGetFullPathOrFallback(candidate, GetDefaultBackupsDirectory(rootDirectory));
         }
 
-        var relativeCandidate = candidate.TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var relativeCandidate = SanitizeNonFullyQualifiedRelativeCandidate(candidate);
         if (string.IsNullOrWhiteSpace(relativeCandidate) ||
             string.Equals(relativeCandidate, DefaultBackupsFolderName, StringComparison.OrdinalIgnoreCase))
         {
             return GetDefaultBackupsDirectory(rootDirectory);
         }
 
-        return Path.GetFullPath(Path.Combine(rootDirectory, relativeCandidate));
+        return TryGetFullPathOrFallback(
+            Path.Combine(rootDirectory, relativeCandidate),
+            GetDefaultBackupsDirectory(rootDirectory));
     }
 
     public static string GetDefaultAttachmentsDirectory(string? baseDirectory = null)
@@ -242,36 +244,46 @@ public static class DatabasePathResolver
             ? DefaultAttachmentsFolderName
             : defaultRelativeFolder.Trim();
 
+        var fallbackFullPath = TryGetFullPathOrFallback(
+            Path.Combine(rootDirectory, fallbackFolder),
+            GetDefaultAttachmentsDirectory(rootDirectory));
+
         var candidate = string.IsNullOrWhiteSpace(configuredPath)
             ? fallbackFolder
             : configuredPath.Trim();
 
         if (Path.IsPathFullyQualified(candidate))
         {
-            return Path.GetFullPath(candidate);
+            return TryGetFullPathOrFallback(candidate, fallbackFullPath);
         }
 
-        var relativeCandidate = candidate.TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var relativeCandidate = SanitizeNonFullyQualifiedRelativeCandidate(candidate);
         if (string.IsNullOrWhiteSpace(relativeCandidate))
         {
             relativeCandidate = fallbackFolder;
         }
 
-        return Path.GetFullPath(Path.Combine(rootDirectory, relativeCandidate));
+        return TryGetFullPathOrFallback(Path.Combine(rootDirectory, relativeCandidate), fallbackFullPath);
     }
 
     public static string ResolveDatabasePath(string? configuredPath = null, string? baseDirectory = null)
     {
         var rootDirectory = ResolveRootDirectory(baseDirectory);
+        var defaultPath = GetDefaultDatabasePath(rootDirectory);
 
         if (string.IsNullOrWhiteSpace(configuredPath))
         {
-            return GetDefaultDatabasePath(rootDirectory);
+            return defaultPath;
         }
 
         var candidate = configuredPath.Trim();
 
-        if (candidate.Contains("Data Source=", StringComparison.OrdinalIgnoreCase))
+        if (IsInMemoryDatabasePath(candidate))
+        {
+            return ":memory:";
+        }
+
+        if (LooksLikeConnectionString(candidate))
         {
             try
             {
@@ -286,16 +298,35 @@ public static class DatabasePathResolver
 
         if (string.IsNullOrWhiteSpace(candidate))
         {
-            return GetDefaultDatabasePath(rootDirectory);
+            return defaultPath;
         }
 
-        return Path.IsPathRooted(candidate)
-            ? Path.GetFullPath(candidate)
-            : Path.GetFullPath(Path.Combine(rootDirectory, candidate));
+        if (IsInMemoryDatabasePath(candidate))
+        {
+            return ":memory:";
+        }
+
+        if (Path.IsPathFullyQualified(candidate))
+        {
+            return TryGetFullPathOrFallback(candidate, defaultPath);
+        }
+
+        var relativeCandidate = SanitizeNonFullyQualifiedRelativeCandidate(candidate);
+        if (string.IsNullOrWhiteSpace(relativeCandidate))
+        {
+            return defaultPath;
+        }
+
+        return TryGetFullPathOrFallback(Path.Combine(rootDirectory, relativeCandidate), defaultPath);
     }
 
     public static void EnsureDatabaseDirectoryExists(string databasePath)
     {
+        if (IsInMemoryDatabasePath(databasePath))
+        {
+            return;
+        }
+
         var directory = Path.GetDirectoryName(databasePath);
         if (!string.IsNullOrWhiteSpace(directory))
         {
@@ -305,7 +336,23 @@ public static class DatabasePathResolver
 
     public static string BuildConnectionString(string databasePath)
     {
-        var resolvedPath = ResolveDatabasePath(databasePath);
+        var trimmed = databasePath?.Trim() ?? string.Empty;
+        if (LooksLikeConnectionString(trimmed))
+        {
+            try
+            {
+                var builder = new SqliteConnectionStringBuilder(trimmed);
+                var rawDataSource = builder.DataSource?.Trim();
+                builder.DataSource = ResolveDatabasePath(rawDataSource);
+                return builder.ToString();
+            }
+            catch
+            {
+                // Fall back to standard path resolution below
+            }
+        }
+
+        var resolvedPath = ResolveDatabasePath(trimmed);
         return new SqliteConnectionStringBuilder
         {
             DataSource = resolvedPath
@@ -324,16 +371,17 @@ public static class DatabasePathResolver
         }
 
         var trimmed = path.Trim();
-        var rootDirectory = Path.GetFullPath(ResolveRootDirectory(baseDirectory))
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var rootDirectory = NormalizeDirectory(ResolveRootDirectory(baseDirectory));
 
         try
         {
             string resolved = Path.IsPathFullyQualified(trimmed)
                 ? Path.GetFullPath(trimmed)
-                : Path.GetFullPath(Path.Combine(rootDirectory, trimmed));
+                : Path.GetFullPath(Path.Combine(rootDirectory, SanitizeNonFullyQualifiedRelativeCandidate(trimmed)));
 
-            var rootWithSeparator = rootDirectory + Path.DirectorySeparatorChar;
+            var rootWithSeparator = rootDirectory.EndsWith(Path.DirectorySeparatorChar)
+                ? rootDirectory
+                : rootDirectory + Path.DirectorySeparatorChar;
             if (resolved.StartsWith(rootWithSeparator, StringComparison.OrdinalIgnoreCase))
             {
                 var relative = Path.GetRelativePath(rootDirectory, resolved);
@@ -362,7 +410,52 @@ public static class DatabasePathResolver
 
     private static string NormalizeDirectory(string directory)
     {
-        return Path.GetFullPath(directory.Trim())
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var full = Path.GetFullPath(directory.Trim());
+        var root = Path.GetPathRoot(full);
+        if (!string.IsNullOrWhiteSpace(root) && full.Length > root.Length)
+        {
+            full = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        }
+
+        return full;
+    }
+
+    private static bool IsInMemoryDatabasePath(string? candidate) =>
+        string.Equals(candidate?.Trim(), ":memory:", StringComparison.OrdinalIgnoreCase);
+
+    private static bool LooksLikeConnectionString(string candidate) =>
+        candidate.Contains("Data Source=", StringComparison.OrdinalIgnoreCase) ||
+        candidate.Contains("DataSource=", StringComparison.OrdinalIgnoreCase) ||
+        candidate.Contains("Filename=", StringComparison.OrdinalIgnoreCase);
+
+    private static string SanitizeNonFullyQualifiedRelativeCandidate(string candidate)
+    {
+        var relative = candidate.TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        // Drive-relative paths like "C:custom.db" are rooted on Windows without being fully qualified;
+        // strip the drive prefix so Path.Combine stays strictly contained under rootDirectory.
+        if (relative.Length >= 2 && char.IsLetter(relative[0]) && relative[1] == ':')
+        {
+            relative = relative[2..].TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        }
+
+        return relative;
+    }
+
+    private static string TryGetFullPathOrFallback(string path, string fallback)
+    {
+        try
+        {
+            if (path.IndexOf('\0') >= 0)
+            {
+                return fallback;
+            }
+
+            return Path.GetFullPath(path);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return fallback;
+        }
     }
 }
