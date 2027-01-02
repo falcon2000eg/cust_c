@@ -225,16 +225,16 @@
                         </StackPanel>
                     </Button>
 
-                    <!-- Exit Button (neutral color — never red) -->
-                    <Button x:Name="ExitButton"
+                    <!-- Back to Dashboard Button (replaces Exit button in top bar — Wave G2) -->
+                    <Button x:Name="BackToDashboardButton"
                             Style="{StaticResource SecondaryButtonStyle}"
                             Margin="0,2,8,2"
-                            AutomationProperties.Name="خروج من البرنامج"
-                            ToolTip="إغلاق البرنامج"
-                            Click="Exit_Click">
+                            AutomationProperties.Name="العودة للوحة التحكم"
+                            ToolTip="العودة إلى لوحة التحكم والإحصائيات"
+                            Click="BackToDashboard_Click">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconExitGeometry}" Margin="0,0,6,0"/>
-                            <TextBlock Text="خروج" VerticalAlignment="Center"/>
+                            <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconHomeGeometry}" Margin="0,0,6,0"/>
+                            <TextBlock Text="العودة للوحة التحكم" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
 
@@ -360,9 +360,6 @@
                             <MenuItem Header="عرض جميع الشكاوى" Foreground="{StaticResource TextPrimaryBrush}" Click="ShowAllCases_Click">
                                 <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconListGeometry}"/></MenuItem.Icon>
                             </MenuItem>
-                            <MenuItem Header="العودة للوحة التحكم" Foreground="{StaticResource TextPrimaryBrush}" Click="BackToDashboard_Click">
-                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconHomeGeometry}"/></MenuItem.Icon>
-                            </MenuItem>
                             <Separator/>
                             <MenuItem x:Name="ChangePasswordMenuItem" Header="تغيير كلمة المرور" Foreground="{StaticResource TextPrimaryBrush}" Click="ChangePassword_Click">
                                 <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconKeyGeometry}"/></MenuItem.Icon>
@@ -391,6 +388,14 @@
                                       FontWeight="Bold"
                                       Click="DeleteButton_Click">
                                 <MenuItem.Icon><Path Style="{StaticResource AppDangerMenuIconPathStyle}" Data="{StaticResource IconDeleteGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <Separator/>
+                            <MenuItem x:Name="ExitMenuItem"
+                                      Header="خروج"
+                                      Foreground="{StaticResource TextPrimaryBrush}"
+                                      ToolTip="إغلاق البرنامج"
+                                      Click="Exit_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconExitGeometry}"/></MenuItem.Icon>
                             </MenuItem>
                         </MenuItem>
                     </Menu>

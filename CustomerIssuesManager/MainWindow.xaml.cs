@@ -78,6 +78,7 @@ namespace CustomerIssuesManager
         private bool _allowClose;
         private bool _shutdownAfterClose;
         private bool _isNavigatingToDashboard;
+        private bool _dashboardShownForNavigation;
         private bool _isSwitchingUser;
         private bool _yearlySearchPlaceholderInitialized;
         private bool _isOpeningAttachmentDetails;
@@ -2643,9 +2644,9 @@ namespace CustomerIssuesManager
         {
             if (_allowClose)
             {
-                if (_isNavigatingToDashboard && System.Windows.Application.Current != null)
+                if (_isNavigatingToDashboard)
                 {
-                    System.Windows.Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                    EnsureDashboardWindowShownBeforeClose();
                 }
                 return;
             }
@@ -2717,10 +2718,7 @@ namespace CustomerIssuesManager
 
             if (_isNavigatingToDashboard)
             {
-                if (System.Windows.Application.Current != null)
-                {
-                    System.Windows.Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
-                }
+                EnsureDashboardWindowShownBeforeClose();
                 _allowClose = true;
                 return;
             }
@@ -2873,19 +2871,78 @@ namespace CustomerIssuesManager
                 var app = System.Windows.Application.Current;
                 try
                 {
-                    if (app != null) app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
-                    var dashboardWindow = _serviceProvider.GetRequiredService<DashboardWindow>();
-                    dashboardWindow.Show();
+                    if (!_dashboardShownForNavigation)
+                    {
+                        EnsureDashboardWindowShownBeforeClose();
+                    }
                 }
                 finally
                 {
                     if (app != null) app.ShutdownMode = ShutdownMode.OnLastWindowClose;
                 }
             }
-            else if (_shutdownAfterClose || !System.Windows.Application.Current.Windows.OfType<DashboardWindow>().Any())
+            else if (_shutdownAfterClose || System.Windows.Application.Current == null || !System.Windows.Application.Current.Windows.OfType<DashboardWindow>().Any())
             {
-                System.Windows.Application.Current.Shutdown();
+                System.Windows.Application.Current?.Shutdown();
             }
+        }
+
+        private void EnsureDashboardWindowShownBeforeClose()
+        {
+            if (_dashboardShownForNavigation)
+            {
+                return;
+            }
+
+            var app = System.Windows.Application.Current;
+            if (app != null)
+            {
+                app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            }
+
+            ActivateOrCreateDashboardWindow(
+                app,
+                () => _serviceProvider.GetRequiredService<DashboardWindow>());
+            _dashboardShownForNavigation = true;
+        }
+
+        internal static DashboardWindow ActivateOrCreateDashboardWindow(
+            System.Windows.Application? app,
+            Func<DashboardWindow> createDashboard)
+        {
+            ArgumentNullException.ThrowIfNull(createDashboard);
+
+            var existing = app?.Windows.OfType<DashboardWindow>().FirstOrDefault();
+            if (existing != null)
+            {
+                if (existing.WindowState == WindowState.Minimized)
+                {
+                    existing.WindowState = WindowState.Normal;
+                }
+
+                if (!existing.IsVisible)
+                {
+                    existing.Show();
+                }
+
+                if (app != null)
+                {
+                    app.MainWindow = existing;
+                }
+
+                existing.Activate();
+                return existing;
+            }
+
+            var dashboardWindow = createDashboard();
+            if (app != null)
+            {
+                app.MainWindow = dashboardWindow;
+            }
+
+            dashboardWindow.Show();
+            dashboardWindow.Activate();
+            return dashboardWindow;
         }
 
     }
