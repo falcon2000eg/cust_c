@@ -152,4 +152,23 @@ public class WaveB3WpfRegressionTests
         Assert.Contains("if (switchedShutdownMode)", source);
         Assert.Contains("this.ShutdownMode = ShutdownMode.OnLastWindowClose;", source);
     }
+
+    [Fact]
+    public void SettingsWindow_KeepsDefaultAttachmentsBlankAndRollsBackOnValidationFailure_Aud033()
+    {
+        var source = ReadRepoFile("CustomerIssuesManager/SettingsWindow.xaml.cs");
+        var loadIdx = source.IndexOf("private void LoadCurrentSettings()", StringComparison.Ordinal);
+        Assert.True(loadIdx >= 0);
+        var loadSnippet = source.Substring(loadIdx, Math.Min(900, source.Length - loadIdx));
+        Assert.Contains("? string.Empty", loadSnippet);
+        Assert.DoesNotContain("? _fileManagerService.GetManagedAttachmentsBasePath()", loadSnippet);
+
+        var resetIdx = source.IndexOf("private void ResetAttachmentsFolder_Click(", StringComparison.Ordinal);
+        Assert.True(resetIdx >= 0);
+        var resetSnippet = source.Substring(resetIdx, Math.Min(450, source.Length - resetIdx));
+        Assert.Contains("CustomAttachmentsFolderTextBox.Text = string.Empty;", resetSnippet);
+
+        Assert.Contains("prevCustomAttachments", source);
+        Assert.Contains("أخطاء في الإعدادات (لم يتم حفظ التعديلات)", source);
+    }
 }

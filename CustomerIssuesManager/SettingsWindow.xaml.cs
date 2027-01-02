@@ -167,10 +167,10 @@ namespace CustomerIssuesManager
                 // Display active resolved database path (read-only)
                 DatabasePathTextBox.Text = DatabasePathResolver.ResolveDatabasePath(_settingsService.GetDatabasePath());
 
-                // Load attachment folder (blank means default relative Attachments)
+                // Load attachment folder (blank means default relative Attachments — preserves Portable Mode)
                 var configuredAttachments = _settingsService.GetCustomAttachmentsFolder();
                 CustomAttachmentsFolderTextBox.Text = string.IsNullOrWhiteSpace(configuredAttachments)
-                    ? _fileManagerService.GetManagedAttachmentsBasePath()
+                    ? string.Empty
                     : configuredAttachments;
 
                 // Load UI settings
@@ -450,7 +450,7 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            CustomAttachmentsFolderTextBox.Text = DatabasePathResolver.GetDefaultAttachmentsDirectory();
+            CustomAttachmentsFolderTextBox.Text = string.Empty;
         }
 
         private void SelectSecondaryBackupFolder_Click(object sender, RoutedEventArgs e)
@@ -2031,7 +2031,17 @@ namespace CustomerIssuesManager
                     targetManagedAttachmentsPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
                     StringComparison.OrdinalIgnoreCase);
 
-                // Persist validated settings atomically
+                // Snapshot previous settings so invalid candidate values are never left persisted
+                var prevMode = _settingsService.GetAttachmentManagementMode();
+                var prevCustomAttachments = _settingsService.GetCustomAttachmentsFolder();
+                var prevShowNotifications = _settingsService.GetShowNotifications();
+                var prevAutoBackup = _settingsService.GetAutoBackup();
+                var prevBackupCount = _settingsService.GetBackupCount();
+                var prevBackupRetention = _settingsService.GetBackupRetention();
+                var prevWeeklyRetention = _settingsService.GetWeeklyBackupRetentionWeeks();
+                var prevSecondaryBackup = _settingsService.GetSecondaryBackupFolder();
+
+                // Persist candidate settings
                 SaveAllSettings(
                     SettingsService.DefaultAttachmentMode,
                     customAttachmentsFolder,
@@ -2042,11 +2052,20 @@ namespace CustomerIssuesManager
                     weeklyRetentionWeeks,
                     secondaryBackupFolder);
 
-                // Validate persisted settings state via ISettingsService
+                // Validate persisted settings state via ISettingsService; roll back on failure
                 if (!_settingsService.ValidateSettings())
                 {
-                    var errors = _settingsService.GetValidationErrors();
-                    var errorMessage = "أخطاء في الإعدادات:\n\n" + string.Join("\n", errors);
+                    var errors = _settingsService.GetValidationErrors().ToList();
+                    SaveAllSettings(
+                        prevMode,
+                        prevCustomAttachments,
+                        prevShowNotifications,
+                        prevAutoBackup,
+                        prevBackupCount,
+                        prevBackupRetention,
+                        prevWeeklyRetention,
+                        prevSecondaryBackup);
+                    var errorMessage = "أخطاء في الإعدادات (لم يتم حفظ التعديلات):\n\n" + string.Join("\n", errors);
                     _notificationService.ShowNotification(errorMessage, NotificationType.Error);
                     return;
                 }
