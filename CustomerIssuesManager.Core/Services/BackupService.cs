@@ -3299,7 +3299,7 @@ public class BackupService : IBackupService
                     return;
                 }
 
-                Thread.Sleep(attempt * 50);
+                Thread.Yield();
             }
         }
     }
