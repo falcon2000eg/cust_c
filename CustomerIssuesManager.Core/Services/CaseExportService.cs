@@ -174,7 +174,7 @@ public partial class CaseExportService : ICaseExportService
         report.AppendLine($"آخر قراءة عداد: {FormatExportDecimal(caseData.LastMeterReading)}");
         report.AppendLine($"تاريخ آخر قراءة: {DateDisplayFormatter.FormatDate(caseData.LastReadingDate, "—")}");
         report.AppendLine($"مبلغ المديونية: {(caseData.DebtAmount.HasValue ? $"{caseData.DebtAmount.Value.ToString("N2", CultureInfo.InvariantCulture)} ج.م" : "—")}");
-        report.AppendLine($"تاريخ الاستلام: {DateDisplayFormatter.FormatDate(caseData.ReceivedDate, "—")}");
+        report.AppendLine($"تاريخ الورود: {DateDisplayFormatter.FormatDate(caseData.ReceivedDate, "—")}");
         report.AppendLine($"تاريخ الإنشاء: {DateDisplayFormatter.FormatDateTime(caseData.CreatedDate, "—")}");
         report.AppendLine($"أنشئ بواسطة: {caseData.CreatedBy?.Name ?? ""}");
         report.AppendLine($"تاريخ التعديل: {DateDisplayFormatter.FormatDateTime(caseData.ModifiedDate, "—")}");
