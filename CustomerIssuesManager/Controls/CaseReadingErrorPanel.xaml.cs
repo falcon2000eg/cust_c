@@ -316,7 +316,11 @@ public partial class CaseReadingErrorPanel : System.Windows.Controls.UserControl
         var startDate = ErrorStartDatePicker.SelectedDate.Value.Date;
         var correctDate = CorrectReadingDatePicker.SelectedDate.Value.Date;
 
-        var startCheck = CaseDateValidator.ValidateNotFutureDate(startDate, "تاريخ بداية الخطأ", today: today);
+        var startCheck = CaseDateValidator.ValidateNotFutureDate(
+            startDate,
+            "تاريخ بداية الخطأ",
+            originalStoredValue: _loadedRecord?.ErrorStartDate,
+            today: today);
         if (!startCheck.IsValid)
         {
             ValidationHelper.SetFieldError(ErrorStartDatePicker, startCheck.ErrorMessage ?? "تاريخ بداية الخطأ غير صالح.");
@@ -324,7 +328,11 @@ public partial class CaseReadingErrorPanel : System.Windows.Controls.UserControl
             return false;
         }
 
-        var correctCheck = CaseDateValidator.ValidateNotFutureDate(correctDate, "تاريخ ظهور القراءة الصحيحة", today: today);
+        var correctCheck = CaseDateValidator.ValidateNotFutureDate(
+            correctDate,
+            "تاريخ ظهور القراءة الصحيحة",
+            originalStoredValue: _loadedRecord?.CorrectReadingDate,
+            today: today);
         if (!correctCheck.IsValid)
         {
             ValidationHelper.SetFieldError(CorrectReadingDatePicker, correctCheck.ErrorMessage ?? "تاريخ ظهور القراءة الصحيحة غير صالح.");

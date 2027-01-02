@@ -467,7 +467,8 @@ namespace CustomerIssuesManager
         private bool HasAnyUnsavedChanges()
         {
             return (_editorViewModel.SelectedCase != null && _editorViewModel.HasUnsavedChanges) ||
-                   (TechnicalDetailsPanel?.HasUnsavedChanges == true);
+                   (TechnicalDetailsPanel?.HasUnsavedChanges == true) ||
+                   (CaseActionsPanel?.HasUnsavedChanges == true);
         }
 
         private async Task<bool> SaveAllPendingChangesAsync(bool refreshAfterSave)
@@ -492,6 +493,12 @@ namespace CustomerIssuesManager
                     }
                     return false;
                 }
+            }
+
+            if (CaseActionsPanel?.HasUnsavedChanges == true)
+            {
+                _notificationService?.ShowWarning("توجد ملاحظات إجراء غير محفوظة", "يرجى حفظ أو إلغاء نموذج الإجراء داخل السجل الزمني أولاً.");
+                return false;
             }
 
             return true;
@@ -525,6 +532,7 @@ namespace CustomerIssuesManager
             {
                 _editorViewModel.HasUnsavedChanges = false;
                 TechnicalDetailsPanel?.DiscardUnsavedChanges();
+                CaseActionsPanel?.DiscardUnsavedChanges();
                 return true;
             }
 
@@ -683,6 +691,7 @@ namespace CustomerIssuesManager
             {
                 _editorViewModel.HasUnsavedChanges = false;
                 TechnicalDetailsPanel?.DiscardUnsavedChanges();
+                CaseActionsPanel?.DiscardUnsavedChanges();
                 return true;
             }
 
@@ -1061,6 +1070,7 @@ namespace CustomerIssuesManager
             {
                 _quickSearchDebounceTimer.Stop();
                 TechnicalDetailsPanel?.DiscardUnsavedChanges();
+                CaseActionsPanel?.DiscardUnsavedChanges();
                 _editorViewModel.ClearSelection();
                 _listFilterViewModel.ResetForDatabaseRestore();
 
@@ -5574,6 +5584,7 @@ namespace CustomerIssuesManager
                 {
                     _editorViewModel.HasUnsavedChanges = false;
                     TechnicalDetailsPanel?.DiscardUnsavedChanges();
+                CaseActionsPanel?.DiscardUnsavedChanges();
                     if (!_isNavigatingToDashboard && !_isSwitchingUser)
                     {
                         _shutdownAfterClose = true;

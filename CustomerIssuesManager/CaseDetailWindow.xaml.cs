@@ -325,11 +325,14 @@ public partial class CaseDetailWindow : Window
     {
         _hasUnsavedChanges = false;
         TechnicalDetailsPanel?.DiscardUnsavedChanges();
+        CaseActionsPanel?.DiscardUnsavedChanges();
         _bypassCloseGuard = true;
     }
 
     private bool HasAnyUnsavedChanges() =>
-        _hasUnsavedChanges || (TechnicalDetailsPanel?.HasUnsavedChanges == true);
+        _hasUnsavedChanges ||
+        (TechnicalDetailsPanel?.HasUnsavedChanges == true) ||
+        (CaseActionsPanel?.HasUnsavedChanges == true);
 
     private void CaseDetailWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
@@ -366,6 +369,7 @@ public partial class CaseDetailWindow : Window
         {
             _hasUnsavedChanges = false;
             TechnicalDetailsPanel?.DiscardUnsavedChanges();
+        CaseActionsPanel?.DiscardUnsavedChanges();
             _bypassCloseGuard = true;
             CloseSafely(CreatedCases.Count > 0 || HasChildChanges ? true : false);
         }
@@ -393,6 +397,16 @@ public partial class CaseDetailWindow : Window
                 }
                 return;
             }
+        }
+
+        if (CaseActionsPanel?.HasUnsavedChanges == true)
+        {
+            WpfMessageBox.Show(
+                "توجد بيانات غير محفوظة في نموذج الإجراء داخل السجل الزمني. يرجى حفظ الإجراء أو إلغاؤه أولاً.",
+                "إجراء غير محفوظ",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
         }
 
         if (IsLoaded)
@@ -1573,6 +1587,7 @@ public partial class CaseDetailWindow : Window
             {
                 _hasUnsavedChanges = false;
                 TechnicalDetailsPanel?.DiscardUnsavedChanges();
+        CaseActionsPanel?.DiscardUnsavedChanges();
             }
             else if (choice == ArabicConfirmResult.Primary)
             {

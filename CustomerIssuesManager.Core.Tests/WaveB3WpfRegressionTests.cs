@@ -97,4 +97,20 @@ public class WaveB3WpfRegressionTests
         var dblClickBody = source.Substring(dblClickIdx, Math.Min(350, source.Length - dblClickIdx));
         Assert.Contains("FindParent<DataGridRow>", dblClickBody);
     }
+
+    [Fact]
+    public void TechnicalAndTimelinePanels_PassOriginalStoredValueAndExposeDirtyState_Aud031()
+    {
+        Assert.Contains("originalStoredValue: _editingAction?.ActionDate", ReadRepoFile("CustomerIssuesManager/Controls/CaseActionsTimelinePanel.xaml.cs"));
+        Assert.Contains("public bool HasUnsavedChanges =>", ReadRepoFile("CustomerIssuesManager/Controls/CaseActionsTimelinePanel.xaml.cs"));
+        Assert.Contains("originalStoredValue: _editingFault?.FaultStartDate", ReadRepoFile("CustomerIssuesManager/Controls/CaseMeterFaultsPanel.xaml.cs"));
+        Assert.Contains("originalStoredValue: _editingFault?.MeterReturnDate", ReadRepoFile("CustomerIssuesManager/Controls/CaseMeterFaultsPanel.xaml.cs"));
+        Assert.Contains("originalStoredValue: _loadedRecord?.ErrorStartDate", ReadRepoFile("CustomerIssuesManager/Controls/CaseReadingErrorPanel.xaml.cs"));
+        Assert.Contains("originalStoredValue: _loadedRecord?.CorrectReadingDate", ReadRepoFile("CustomerIssuesManager/Controls/CaseReadingErrorPanel.xaml.cs"));
+        Assert.Contains("originalStoredValue: originalStoredValue", ReadRepoFile("CustomerIssuesManager/Controls/CaseSubscriberTransferPanel.xaml.cs"));
+        Assert.Contains("_loadedRecord?.TransferDate", ReadRepoFile("CustomerIssuesManager/Controls/CaseSubscriberTransferPanel.xaml.cs"));
+        Assert.Contains("originalStoredValue: _loadedRecord?.DetectedDate", ReadRepoFile("CustomerIssuesManager/Controls/CaseTamperingPanel.xaml.cs"));
+        Assert.Contains("CaseActionsPanel?.HasUnsavedChanges", ReadRepoFile("CustomerIssuesManager/MainWindow.xaml.cs"));
+        Assert.Contains("CaseActionsPanel?.HasUnsavedChanges", ReadRepoFile("CustomerIssuesManager/CaseDetailWindow.xaml.cs"));
+    }
 }

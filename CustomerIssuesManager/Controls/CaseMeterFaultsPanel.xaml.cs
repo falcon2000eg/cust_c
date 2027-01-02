@@ -429,7 +429,18 @@ public partial class CaseMeterFaultsPanel : System.Windows.Controls.UserControl
             return;
         }
 
-        await ShowFormAsync(null);
+        try
+        {
+            await ShowFormAsync(null);
+        }
+        catch (Exception ex)
+        {
+            WpfMessageBox.Show(
+                $"تعذر فتح نموذج إضافة عطل العداد:\n{ex.Message}",
+                "خطأ",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
     }
 
     private async void EditFaultButton_Click(object sender, RoutedEventArgs e)
@@ -439,7 +450,18 @@ public partial class CaseMeterFaultsPanel : System.Windows.Controls.UserControl
             return;
         }
 
-        await ShowFormAsync(SelectedFault);
+        try
+        {
+            await ShowFormAsync(SelectedFault);
+        }
+        catch (Exception ex)
+        {
+            WpfMessageBox.Show(
+                $"تعذر فتح نموذج تعديل عطل العداد:\n{ex.Message}",
+                "خطأ",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
     }
 
     private async void FaultsDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -451,7 +473,18 @@ public partial class CaseMeterFaultsPanel : System.Windows.Controls.UserControl
 
         if (SelectedFault != null)
         {
-            await ShowFormAsync(SelectedFault);
+            try
+            {
+                await ShowFormAsync(SelectedFault);
+            }
+            catch (Exception ex)
+            {
+                WpfMessageBox.Show(
+                    $"تعذر فتح نموذج تعديل عطل العداد:\n{ex.Message}",
+                    "خطأ",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
         }
     }
 
@@ -486,7 +519,11 @@ public partial class CaseMeterFaultsPanel : System.Windows.Controls.UserControl
 
         var today = _timeProvider.GetLocalNow().Date;
         var startDate = FaultStartDatePicker.SelectedDate.Value.Date;
-        var startCheck = CaseDateValidator.ValidateNotFutureDate(startDate, "تاريخ بداية العطل", today: today);
+        var startCheck = CaseDateValidator.ValidateNotFutureDate(
+            startDate,
+            "تاريخ بداية العطل",
+            originalStoredValue: _editingFault?.FaultStartDate,
+            today: today);
         if (!startCheck.IsValid)
         {
             ValidationHelper.SetFieldError(FaultStartDatePicker, startCheck.ErrorMessage ?? "تاريخ بداية العطل غير صالح.");
@@ -497,7 +534,11 @@ public partial class CaseMeterFaultsPanel : System.Windows.Controls.UserControl
         DateTime? returnDate = MeterReturnDatePicker.SelectedDate?.Date;
         if (returnDate.HasValue)
         {
-            var retCheck = CaseDateValidator.ValidateNotFutureDate(returnDate, "تاريخ عودة العداد", today: today);
+            var retCheck = CaseDateValidator.ValidateNotFutureDate(
+                returnDate,
+                "تاريخ عودة العداد",
+                originalStoredValue: _editingFault?.MeterReturnDate,
+                today: today);
             if (!retCheck.IsValid)
             {
                 ValidationHelper.SetFieldError(MeterReturnDatePicker, retCheck.ErrorMessage ?? "تاريخ عودة العداد غير صالح.");
@@ -645,7 +686,18 @@ public partial class CaseMeterFaultsPanel : System.Windows.Controls.UserControl
             return;
         }
 
-        await ReloadCurrentCaseFaultsAsync(_currentCaseId.Value);
+        try
+        {
+            await ReloadCurrentCaseFaultsAsync(_currentCaseId.Value);
+        }
+        catch (Exception ex)
+        {
+            WpfMessageBox.Show(
+                $"تعذر تحديث سجل أعطال العداد:\n{ex.Message}",
+                "خطأ في التحديث",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
     }
 
     private async Task ReloadCurrentCaseFaultsAsync(int caseId)
