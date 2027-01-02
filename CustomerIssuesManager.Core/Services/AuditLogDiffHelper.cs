@@ -154,6 +154,8 @@ public static class AuditLogDiffHelper
         ["IsManagedCopy"] = "نسخة داخل مجلد البرنامج",
         ["IsManagedFile"] = "ملف مُدار داخل البرنامج",
         ["Description"] = "الوصف",
+        ["OldDescription"] = "الوصف السابق",
+        ["NewDescription"] = "الوصف الجديد",
         ["UploadedById"] = "رقم رافع المرفق",
 
         // Category fields

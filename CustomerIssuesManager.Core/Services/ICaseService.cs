@@ -19,6 +19,7 @@ namespace CustomerIssuesManager.Core.Services
         Task DeleteCaseAsync(int caseId, int deleterId);
         Task<Attachment> AddAttachmentAsync(Attachment attachment);
         Task<Attachment> AddAttachmentAsync(Attachment attachment, int? actorId, bool? isCopiedToCaseFolder = null);
+        Task<Attachment> UpdateAttachmentDescriptionAsync(int attachmentId, string? description, int? actorId = null);
         Task<Attachment> LinkAttachmentToCorrespondenceAsync(int attachmentId, int correspondenceId, int? actorId = null);
         Task<Attachment> UnlinkAttachmentFromCorrespondenceAsync(int attachmentId, int? actorId = null);
         Task<Attachment> AddCorrespondenceAttachmentFromBytesAsync(

@@ -133,6 +133,127 @@ namespace CustomerIssuesManager.Core.Services
             }
         }
 
+        public async Task<Attachment> UpdateAttachmentDescriptionAsync(
+            int attachmentId,
+            string? description,
+            int? actorId = null)
+        {
+            if (attachmentId <= 0)
+            {
+                throw new ArgumentException("رقم المرفق غير صالح.", nameof(attachmentId));
+            }
+
+            var normalizedDescription = NormalizeOptionalTextWithMaxLength(
+                description,
+                MaxAttachmentDescriptionLength,
+                "وصف المرفق");
+
+            actorId = ResolveAuthenticatedOptionalActorId(actorId);
+
+            await using var lease = await AcquireContextAsync();
+            var context = lease.Context;
+
+            var dbLock = CaseDatabaseLocks.AttachmentOperationLocks.GetOrAdd(
+                CaseDatabaseLocks.GetDatabaseLockKey(context),
+                _ => new SemaphoreSlim(1, 1));
+
+            await dbLock.WaitAsync();
+            try
+            {
+                var attachment = await context.Attachments
+                    .FirstOrDefaultAsync(a => a.Id == attachmentId);
+
+                if (attachment == null)
+                {
+                    var deletedCaseAttachment = await context.Attachments
+                        .IgnoreQueryFilters()
+                        .AsNoTracking()
+                        .Where(a => a.Id == attachmentId)
+                        .Select(a => new { a.Id, IsCaseDeleted = a.Case != null && a.Case.IsDeleted })
+                        .FirstOrDefaultAsync();
+
+                    if (deletedCaseAttachment != null && deletedCaseAttachment.IsCaseDeleted)
+                    {
+                        throw new InvalidOperationException(
+                            "لا يمكن تعديل وصف مرفق يخص شكوى موجودة حالياً في سلة المحذوفات.");
+                    }
+
+                    throw new ArgumentException(
+                        $"المرفق رقم {attachmentId} غير موجود في قاعدة البيانات.",
+                        nameof(attachmentId));
+                }
+
+                var currentNormalized = NormalizeOptionalText(attachment.Description);
+                if (string.Equals(currentNormalized, normalizedDescription, StringComparison.Ordinal))
+                {
+                    return attachment;
+                }
+
+                var startedTransaction = context.Database.CurrentTransaction == null;
+                await using var transaction = startedTransaction
+                    ? await context.Database.BeginTransactionAsync()
+                    : null;
+
+                try
+                {
+                    string? oldDescription = currentNormalized;
+                    attachment.Description = normalizedDescription;
+
+                    var resolvedActor = await ResolveAuditActorAsync(
+                        context,
+                        actorId ?? _currentUserSession?.CurrentUserId ?? (attachment.UploadedById > 0 ? attachment.UploadedById : null));
+
+                    if (resolvedActor != null)
+                    {
+                        context.AuditLogs.Add(new AuditLog
+                        {
+                            CaseId = attachment.CaseId,
+                            ActionType = "تعديل وصف مرفق",
+                            ActionDescription = $"تم تعديل وصف المرفق '{attachment.FileName}' بواسطة {resolvedActor.Name}",
+                            PerformedById = resolvedActor.Id,
+                            PerformedBy = null!,
+                            PerformedByName = resolvedActor.Name,
+                            Timestamp = _timeProvider.GetLocalNow().DateTime,
+                            OldValues = JsonSerializer.Serialize(new
+                            {
+                                AttachmentId = attachment.Id,
+                                attachment.FileName,
+                                Description = oldDescription
+                            }, ReadableAuditJsonOptions),
+                            NewValues = JsonSerializer.Serialize(new
+                            {
+                                AttachmentId = attachment.Id,
+                                attachment.FileName,
+                                Description = normalizedDescription
+                            }, ReadableAuditJsonOptions)
+                        });
+                    }
+
+                    await context.SaveChangesAsync();
+
+                    if (transaction != null)
+                    {
+                        await transaction.CommitAsync();
+                    }
+
+                    return attachment;
+                }
+                catch (Exception ex)
+                {
+                    await TransactionRollbackHelper.RollbackSafelyAsync(
+                        transaction,
+                        ex,
+                        nameof(UpdateAttachmentDescriptionAsync),
+                        _loggingService);
+                    throw;
+                }
+            }
+            finally
+            {
+                dbLock.Release();
+            }
+        }
+
         private static async Task<Correspondence> ValidateCorrespondenceLinkTargetAsync(
             AppDbContext context,
             int expectedCaseId,

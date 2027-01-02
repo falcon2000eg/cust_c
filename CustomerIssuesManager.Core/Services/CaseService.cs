@@ -18,6 +18,7 @@ namespace CustomerIssuesManager.Core.Services
         public const int MaxCaseTitleLength = 200;
         public const int MaxMeterNumberLength = 64;
         public const int MaxManualReferenceNumberLength = 100;
+        public const int MaxAttachmentDescriptionLength = 500;
         private const int MaxCustomerNameLength = 200;
         private const int MaxSubscriberNumberLength = 64;
         private const int MaxCustomerPhoneLength = 50;
