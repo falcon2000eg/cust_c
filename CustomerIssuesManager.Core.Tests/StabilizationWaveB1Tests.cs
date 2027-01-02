@@ -473,4 +473,85 @@ public class StabilizationWaveB1Tests : IDisposable
     }
 
     #endregion
+
+    #region AUD-011 — Clock-Skew Guard in CaseMeterFaultService.MapToDto
+
+    private sealed class FixedTimeProvider(DateTimeOffset fixedUtcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => fixedUtcNow;
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
+    [Fact]
+    public async Task Aud011_GetFaultsForCaseAsync_ClampsOngoingFaultDaysToZeroUnderClockSkew_PreservesWriteValidation()
+    {
+        var root = Path.Combine(_tempRoot, "aud011_clock_skew");
+        var dbPath = Path.Combine(root, "CustomerIssues.db");
+        var backupDir = Path.Combine(root, "Backups");
+        var attachmentsDir = Path.Combine(root, "Attachments");
+        Directory.CreateDirectory(root);
+        Directory.CreateDirectory(backupDir);
+        Directory.CreateDirectory(attachmentsDir);
+
+        var session = CreateAdminSession();
+        var factory = new SimpleDbContextFactory(dbPath);
+        var fileManager = new FileManagerService(attachmentsDir, session);
+        var backupService = new BackupService(dbPath, backupDir, currentUserSession: session, contextFactory: factory);
+        var migrationService = new DatabaseMigrationService(backupService, factory);
+        await migrationService.InitializeDatabaseAsync(backupDir);
+        SqliteConnection.ClearAllPools();
+
+        var caseService = new CaseService(factory, fileManager, session);
+        var createdCase = await caseService.CreateCaseAsync(new Case
+        {
+            CustomerName = "عميل اختبار انحراف الساعة",
+            SubscriberNumber = "01/09/15/15/01/01/00",
+            CategoryId = 1,
+            Category = null!,
+            Status = CaseStatuses.New,
+            CreatedById = 1,
+            CreatedBy = null!
+        }, 1);
+
+        int faultTypeId;
+        await using (var ctx = factory.CreateDbContext())
+        {
+            var faultType = new MeterFaultType { Name = "توقف العداد", IsActive = true };
+            ctx.MeterFaultTypes.Add(faultType);
+            await ctx.SaveChangesAsync();
+            faultTypeId = faultType.Id;
+        }
+
+        // Create an ongoing fault when workstation clock is 2027-05-10
+        var creationClock = new FixedTimeProvider(new DateTimeOffset(2027, 5, 10, 10, 0, 0, TimeSpan.Zero));
+        var faultServiceOnCreation = new CaseMeterFaultService(factory, session, creationClock);
+        await faultServiceOnCreation.AddFaultAsync(createdCase.Id, new SaveCaseMeterFaultRequest
+        {
+            FaultTypeId = faultTypeId,
+            FaultStartDate = new DateTime(2027, 5, 10),
+            MeterReturnDate = null
+        }, actorId: 1);
+
+        // Now simulate workstation clock skewed backward to 2027-05-08 (before FaultStartDate)
+        var skewedClock = new FixedTimeProvider(new DateTimeOffset(2027, 5, 8, 10, 0, 0, TimeSpan.Zero));
+        var faultServiceUnderSkew = new CaseMeterFaultService(factory, session, skewedClock);
+
+        // Read path MUST NOT crash with ArgumentException; FaultDays clamps safely to 0
+        var overview = await faultServiceUnderSkew.GetFaultsForCaseAsync(createdCase.Id);
+        Assert.Single(overview.Faults);
+        Assert.True(overview.HasOngoingFault);
+        Assert.Equal(0, overview.Faults[0].FaultDays);
+        Assert.Equal(0, overview.TotalFaultDays);
+
+        // Write path validation MUST remain strict (rejecting MeterReturnDate < FaultStartDate)
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            faultServiceUnderSkew.AddFaultAsync(createdCase.Id, new SaveCaseMeterFaultRequest
+            {
+                FaultTypeId = faultTypeId,
+                FaultStartDate = new DateTime(2027, 5, 5),
+                MeterReturnDate = new DateTime(2027, 5, 1)
+            }, actorId: 1));
+    }
+
+    #endregion
 }

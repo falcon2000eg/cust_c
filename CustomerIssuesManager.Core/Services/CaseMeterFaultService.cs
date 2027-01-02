@@ -454,10 +454,23 @@ public sealed class CaseMeterFaultService : ICaseMeterFaultService
         return CaseDatabaseLocks.MeterFaultOperationLocks.GetOrAdd(lockKey, _ => new SemaphoreSlim(1, 1));
     }
 
-    private static CaseMeterFaultDto MapToDto(CaseMeterFault entity, MeterFaultType? faultType, DateTime today)
+    private CaseMeterFaultDto MapToDto(CaseMeterFault entity, MeterFaultType? faultType, DateTime today)
     {
         bool isOngoing = !entity.MeterReturnDate.HasValue;
-        int days = CaseMeterFaultCalculator.ComputeFaultDays(entity.FaultStartDate, entity.MeterReturnDate, today);
+        var effectiveEndDate = entity.MeterReturnDate?.Date ?? today.Date;
+        int days;
+        if (effectiveEndDate < entity.FaultStartDate.Date)
+        {
+            _loggingService?.LogWarning(
+                $"Clamped meter fault duration to 0 days on read (FaultId={entity.Id}, CaseId={entity.CaseId}, " +
+                $"FaultStartDate={entity.FaultStartDate:yyyy-MM-dd}, MeterReturnDate={entity.MeterReturnDate?.ToString("yyyy-MM-dd") ?? "ongoing"}, " +
+                $"LocalToday={today:yyyy-MM-dd}).");
+            days = 0;
+        }
+        else
+        {
+            days = CaseMeterFaultCalculator.ComputeFaultDays(entity.FaultStartDate, entity.MeterReturnDate, today);
+        }
 
         return new CaseMeterFaultDto
         {
