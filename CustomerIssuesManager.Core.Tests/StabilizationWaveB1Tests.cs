@@ -722,4 +722,154 @@ public class StabilizationWaveB1Tests : IDisposable
     }
 
     #endregion
+
+    #region AUD-013 — SettingsService Admin RBAC, Import Validation/Clamping & Thread Safety
+
+    [Fact]
+    public async Task Aud013_SettingsService_EnforcesAdminRbac_OnExportAndImport()
+    {
+        var root = Path.Combine(_tempRoot, "aud013_rbac");
+        var appBase = Path.Combine(root, "App");
+        var localAppData = Path.Combine(root, "LocalAppData");
+        Directory.CreateDirectory(appBase);
+        Directory.CreateDirectory(localAppData);
+
+        using var pathScope = DatabasePathResolver.UseTestPathOverrides(appBase, localAppData);
+        var employeeSession = CreateEmployeeSession();
+        var settings = new SettingsService(DatabasePathResolver.SettingsFilePath, employeeSession);
+
+        var exportPath = Path.Combine(root, "exported_settings.json");
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => settings.GetSettingsAsJsonAsync());
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => settings.ExportSettingsAsync(exportPath));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => settings.LoadSettingsFromJsonAsync("{}"));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => settings.ImportSettingsAsync(exportPath));
+        Assert.False(File.Exists(exportPath));
+    }
+
+    [Fact]
+    public async Task Aud013_LoadSettingsFromJsonAsync_ClampsNumericValues_RejectsUnsafePaths_AndRaisesSettingsChanged()
+    {
+        var root = Path.Combine(_tempRoot, "aud013_import_validation");
+        var appBase = Path.Combine(root, "App");
+        var localAppData = Path.Combine(root, "LocalAppData");
+        Directory.CreateDirectory(appBase);
+        Directory.CreateDirectory(localAppData);
+
+        using var pathScope = DatabasePathResolver.UseTestPathOverrides(appBase, localAppData);
+        var dataRoot = DatabasePathResolver.DataRootPath;
+        Directory.CreateDirectory(dataRoot);
+
+        var adminSession = CreateAdminSession();
+        var settings = new SettingsService(DatabasePathResolver.SettingsFilePath, adminSession);
+
+        int changedCount = 0;
+        settings.SettingsChanged += (_, _) => Interlocked.Increment(ref changedCount);
+
+        // 1. Overlapping CustomAttachmentsFolder in imported JSON MUST be rejected without mutating live _settings
+        var unsafeImportJson = $$"""
+        {
+          "AttachmentManagementMode": "CopyToFolder",
+          "CustomAttachmentsFolder": "{{dataRoot.Replace("\\", "\\\\")}}",
+          "BackupCount": 25,
+          "BackupRetention": 60,
+          "WeeklyBackupRetentionWeeks": 12
+        }
+        """;
+
+        bool unsafeResult = await settings.LoadSettingsFromJsonAsync(unsafeImportJson);
+        Assert.False(unsafeResult);
+        Assert.Equal(SettingsService.DefaultBackupCount, settings.GetBackupCount());
+        Assert.Equal(string.Empty, settings.GetCustomAttachmentsFolder());
+        Assert.Equal(0, changedCount);
+        Assert.NotEmpty(settings.GetValidationErrors());
+
+        // 2. Malformed JSON MUST be rejected cleanly without mutating live state
+        bool malformedResult = await settings.LoadSettingsFromJsonAsync("{not-valid-json");
+        Assert.False(malformedResult);
+        Assert.Equal(0, changedCount);
+
+        // 3. Out-of-range numeric settings MUST be clamped, persisted, and fire SettingsChanged
+        const string outOfRangeJson = """
+        {
+          "AttachmentManagementMode": "",
+          "CustomAttachmentsFolder": "",
+          "Language": "",
+          "BackupCount": -99,
+          "BackupRetention": 9999,
+          "WeeklyBackupRetentionWeeks": -5,
+          "AutoBackup": false
+        }
+        """;
+
+        bool clampedResult = await settings.LoadSettingsFromJsonAsync(outOfRangeJson);
+        Assert.True(clampedResult);
+        Assert.Equal(SettingsService.DefaultAttachmentMode, settings.GetAttachmentManagementMode());
+        Assert.Equal("ar", settings.GetLanguage());
+        Assert.Equal(SettingsService.MinBackupCount, settings.GetBackupCount());
+        Assert.Equal(SettingsService.MaxBackupRetentionDays, settings.GetBackupRetention());
+        Assert.Equal(SettingsService.MinWeeklyBackupRetentionWeeks, settings.GetWeeklyBackupRetentionWeeks());
+        Assert.False(settings.GetAutoBackup());
+        Assert.True(settings.ValidateSettings());
+        Assert.Equal(1, changedCount);
+    }
+
+    [Fact]
+    public async Task Aud013_SettingsService_ConcurrentReadsWritesValidationAndTelemetry_AreThreadSafe()
+    {
+        var root = Path.Combine(_tempRoot, "aud013_thread_safety");
+        var appBase = Path.Combine(root, "App");
+        var localAppData = Path.Combine(root, "LocalAppData");
+        Directory.CreateDirectory(appBase);
+        Directory.CreateDirectory(localAppData);
+
+        using var pathScope = DatabasePathResolver.UseTestPathOverrides(appBase, localAppData);
+        var adminSession = CreateAdminSession();
+        var settings = new SettingsService(DatabasePathResolver.SettingsFilePath, adminSession);
+
+        // Subscribe a handler that calls back into getters (proves SettingsChanged fires outside lock without deadlocking)
+        settings.SettingsChanged += (_, _) =>
+        {
+            _ = settings.GetBackupCount();
+            _ = settings.ValidateSettings();
+        };
+
+        var tasks = new Task[8];
+        for (int i = 0; i < 4; i++)
+        {
+            int workerIndex = i;
+            tasks[i] = Task.Run(() =>
+            {
+                for (int iter = 0; iter < 25; iter++)
+                {
+                    settings.RecordBackupOutcome(
+                        primarySucceeded: iter % 2 == 0,
+                        primaryError: iter % 2 == 0 ? null : $"err-{workerIndex}-{iter}",
+                        verifiedDatabaseFingerprint: $"fp-{workerIndex}-{iter}");
+                    _ = settings.ValidateSettings();
+                    _ = settings.GetValidationErrors();
+                }
+            });
+        }
+
+        for (int i = 4; i < 8; i++)
+        {
+            int workerIndex = i;
+            tasks[i] = Task.Run(async () =>
+            {
+                for (int iter = 0; iter < 25; iter++)
+                {
+                    settings.SetBackupCount((iter % 10) + 1);
+                    _ = settings.GetBackupCount();
+                    _ = await settings.GetSettingsAsJsonAsync();
+                    _ = settings.GetLastBackupFailureMessage();
+                }
+            });
+        }
+
+        await Task.WhenAll(tasks);
+        Assert.True(settings.ValidateSettings(), string.Join(" | ", settings.GetValidationErrors()));
+    }
+
+    #endregion
 }
