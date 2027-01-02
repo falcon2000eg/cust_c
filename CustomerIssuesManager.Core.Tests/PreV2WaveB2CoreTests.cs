@@ -491,4 +491,98 @@ public class PreV2WaveB2CoreTests : IDisposable
         });
         Assert.Equal(1, byTransferPrev.TotalMatchingCases);
     }
+
+    private class FailingAttachmentCaseServiceProxy : System.Reflection.DispatchProxy
+    {
+        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name == nameof(ICaseService.AddAttachmentAsync))
+            {
+                return Task.FromException<Attachment>(new IOException("Simulated attachment DB write failure"));
+            }
+
+            if (targetMethod?.Name == nameof(ICaseService.LogSystemAuditAsync))
+            {
+                return Task.CompletedTask;
+            }
+
+            throw new NotImplementedException(targetMethod?.Name);
+        }
+    }
+
+    [Fact]
+    public async Task AUD018_WordTemplateService_CleansUpCopiedFileAndReturnsPartialWarningOnAttachmentFailure()
+    {
+        var options = CreateIsolatedSqliteOptions("aud018.db", out _);
+        int empId;
+        Case seededCase;
+        await using (var ctx = new AppDbContext(options))
+        {
+            await ctx.Database.MigrateAsync();
+            var emp = new Employee { Name = "موظف خطابات", PerformanceNumber = "EMP-018", Role = EmployeeRoles.Admin, IsActive = true };
+            var cat = new IssueCategory { CategoryName = "تصنيف خطاب", IsActive = true };
+            ctx.Employees.Add(emp);
+            ctx.IssueCategories.Add(cat);
+            await ctx.SaveChangesAsync();
+            empId = emp.Id;
+
+            seededCase = new Case
+            {
+                CaseNumber = "2027-01-0001",
+                CustomerName = "عميل خطاب",
+                Title = "موضوع الخطاب",
+                CategoryId = cat.Id,
+                Category = cat,
+                Status = CaseStatuses.New,
+                CreatedById = emp.Id,
+                CreatedBy = emp
+            };
+            ctx.Cases.Add(seededCase);
+            await ctx.SaveChangesAsync();
+        }
+
+        var factory = new SimpleDbContextFactory(options);
+        var session = new CurrentUserSession();
+        session.SetCurrentUser(new Employee { Id = empId, Name = "موظف خطابات", PerformanceNumber = "EMP-018", Role = EmployeeRoles.Admin, IsActive = true });
+
+        var isolatedApp = Path.Combine(_tempRoot, "aud018_app");
+        var isolatedLocal = Path.Combine(_tempRoot, "aud018_local");
+        var managedAttachments = Path.Combine(_tempRoot, "aud018_attachments");
+        Directory.CreateDirectory(isolatedApp);
+        Directory.CreateDirectory(isolatedLocal);
+        Directory.CreateDirectory(managedAttachments);
+        using var scope = DatabasePathResolver.UseTestPathOverrides(isolatedApp, isolatedLocal);
+
+        var fileManager = new FileManagerService(managedAttachments);
+        var corrService = new CorrespondenceService(factory, session);
+        var failingCaseService = System.Reflection.DispatchProxy.Create<ICaseService, FailingAttachmentCaseServiceProxy>();
+        var templateService = new WordTemplateService(failingCaseService, corrService, fileManager, session);
+
+        var templates = templateService.GetAvailableTemplates();
+        Assert.NotEmpty(templates);
+
+        var outputDocx = Path.Combine(_tempRoot, "generated_aud018.docx");
+        var result = await templateService.GenerateLetterFromTemplateAsync(
+            templates[0].FullPath,
+            seededCase,
+            outputDocx,
+            new WordLetterGenerationOptions
+            {
+                LogAsOutgoingCorrespondence = true,
+                AttachToComplaint = true
+            });
+
+        Assert.True(File.Exists(result.OutputFilePath));
+        Assert.NotNull(result.LoggedCorrespondence);
+        Assert.Null(result.AddedAttachment);
+        Assert.NotEmpty(result.Warnings);
+        Assert.Contains(result.Warnings, w => w.Contains("تعذر إرفاق الخطاب بالشكوى تلقائياً", StringComparison.Ordinal));
+
+        // Verify zero orphaned files left in Case_<id> attachments folder
+        var caseFolder = fileManager.GetCaseFolderPath(seededCase.Id);
+        if (Directory.Exists(caseFolder))
+        {
+            Assert.Empty(Directory.GetFiles(caseFolder));
+        }
+    }
 }

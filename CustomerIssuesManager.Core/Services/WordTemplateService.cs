@@ -378,31 +378,53 @@ public sealed class WordTemplateService : IWordTemplateService
             }
             else
             {
-                var copiedPath = _fileManagerService.CopyFileToCaseFolder(targetFullPath, caseData.Id);
-                if (!string.IsNullOrWhiteSpace(copiedPath) && File.Exists(copiedPath))
+                string? copiedPath = null;
+                try
                 {
-                    var fi = new FileInfo(copiedPath);
-                    var templateDisplayName = Path.GetFileNameWithoutExtension(sourceTemplateFullPath).Replace('_', ' ');
-                    var attachment = new Attachment
+                    copiedPath = _fileManagerService.CopyFileToCaseFolder(targetFullPath, caseData.Id);
+                    if (!string.IsNullOrWhiteSpace(copiedPath) && File.Exists(copiedPath))
                     {
-                        CaseId = caseData.Id,
-                        FileName = Path.GetFileName(copiedPath),
-                        FilePath = _fileManagerService.ToStoredManagedPath(copiedPath),
-                        FileType = _fileManagerService.GetFileType(copiedPath),
-                        FileSize = fi.Length,
-                        Description = $"خطاب مولّد من القالب: {templateDisplayName}",
-                        UploadDate = _timeProvider.GetLocalNow().DateTime,
-                        UploadedById = actorId > 0 ? actorId : caseData.CreatedById
-                    };
+                        var fi = new FileInfo(copiedPath);
+                        var templateDisplayName = Path.GetFileNameWithoutExtension(sourceTemplateFullPath).Replace('_', ' ');
+                        var attachment = new Attachment
+                        {
+                            CaseId = caseData.Id,
+                            FileName = Path.GetFileName(copiedPath),
+                            FilePath = _fileManagerService.ToStoredManagedPath(copiedPath),
+                            FileType = _fileManagerService.GetFileType(copiedPath),
+                            FileSize = fi.Length,
+                            Description = $"خطاب مولّد من القالب: {templateDisplayName}",
+                            UploadDate = _timeProvider.GetLocalNow().DateTime,
+                            UploadedById = actorId > 0 ? actorId : caseData.CreatedById
+                        };
 
-                    addedAttachment = await _caseService.AddAttachmentAsync(
-                        attachment,
-                        actorId: actorId > 0 ? actorId : null,
-                        isCopiedToCaseFolder: true);
+                        addedAttachment = await _caseService.AddAttachmentAsync(
+                            attachment,
+                            actorId: actorId > 0 ? actorId : null,
+                            isCopiedToCaseFolder: true);
+                    }
+                    else
+                    {
+                        warnings.Add("تعذر نسخ الخطاب إلى مجلد مرفقات الشكوى.");
+                    }
                 }
-                else
+                catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    warnings.Add("تعذر نسخ الخطاب إلى مجلد مرفقات الشكوى.");
+                    if (!string.IsNullOrWhiteSpace(copiedPath))
+                    {
+                        try
+                        {
+                            _fileManagerService.DeleteManagedFile(copiedPath);
+                        }
+                        catch
+                        {
+                            // Best-effort cleanup of orphaned attachment copy
+                        }
+                    }
+
+                    warnings.Add(loggedCorrespondence != null
+                        ? $"تم إنشاء الخطاب وتسجيل المراسلة برقم ({loggedCorrespondence.YearlySequenceNumber}) بنجاح، ولكن تعذر إرفاق الخطاب بالشكوى تلقائياً: {ex.Message}"
+                        : $"تم إنشاء وحفظ الخطاب بنجاح، ولكن تعذر إرفاقه بالشكوى تلقائياً: {ex.Message}");
                 }
             }
         }
