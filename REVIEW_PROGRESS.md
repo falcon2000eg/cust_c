@@ -1,9 +1,9 @@
 # Pre-v2.0.0 Stabilization — Live Review Progress & Coverage Tracker (REVIEW_PROGRESS.md)
 
-- **Branch:** `stabilize/pre-v2.0-review` (from clean `main` at `f8d9a23`, post-Sprint 39 merge `42856ae`)
-- **Current Pass:** Pass A — Strict Read-Only Inventory & Deep Code Audit (`0` code/XAML/schema/package edits)
-- **Allowed Modified Files in Pass A:** `REVIEW_PROGRESS.md`, `docs/PRE_V2_INVENTORY.md`, `docs/PRE_V2_AUDIT_REPORT.md`
-- **Resume Checkpoint:** **Phase 1 & Phase 2 (Pass A) COMPLETE (`365 / 365` files deep-audited — 100% of `Core` (`174/174`), `WPF` (`138/138`), `Tests` (`49/49`), `packaging/` (`2/2`), & `scripts/` (`2/2`); `AUD-001`–`AUD-040` logged in `docs/PRE_V2_AUDIT_REPORT.md`).** **STOP GATE:** Awaiting user review & approval before updating `docs/PRE_V2_STABILIZATION_PLAN.md` and starting Phase 3 (Pass B).
+- **Branch:** `stabilize/pre-v2.0-review` (from clean `main` at `f8d9a23`, post-Sprint 39 merge `42856ae`; Pass A completed at `d92e355`)
+- **Current Pass:** Phase 3 — Pass B / Wave `B1` (Critical & High Bug Fixes: `AUD-009`, `AUD-001`, `AUD-002`, `AUD-010`, `AUD-011`, `AUD-012`, `AUD-013`)
+- **Locked Guardrails:** Zero new EF Core migrations (22 immutable migrations), zero new NuGet packages, `CustomerIssuesManager.Core` 100% WPF-free, 1 small focused commit per bug, test-first, `%LocalAppData%\CustomerIssuesManager` untouched.
+- **Resume Checkpoint:** **Phase 1 & Phase 2 (Pass A) COMPLETE (`365 / 365` files; `AUD-001`–`AUD-040` at `d92e355`).** User approved Pass A triage (`AUD-005` service-guard tests in `B2` / schema change deferred to `v3.0`; `AUD-025` deferred to Pass E) and Pass B wave split (`B1` → `B2` → `B3`). **Active:** Executing Wave `B1`.
 
 ---
 
@@ -25,7 +25,17 @@
   - [x] **Sub-Pass A3-b1 — 12 Heavy Operational Windows (`24` files, `19,104` lines)** *(Completed 2027-01-02 — `262 / 365` files; `88 / 138` WPF; `AUD-032`–`AUD-036` logged and `AUD-006`/`AUD-009`/`AUD-015`/`AUD-021`/`AUD-029`/`AUD-030`/`AUD-031` expanded in `docs/PRE_V2_AUDIT_REPORT.md`)*
   - [x] **Sub-Pass A3-b2 — 25 Remaining Admin/Utility/Progress/Auth Windows & Dialogs (`50` files, `10,695` lines)** *(Completed 2027-01-02 — `312 / 365` files; `138 / 138` WPF — 100% of Core + WPF audited; `AUD-037`–`AUD-039` logged and `AUD-002`/`AUD-006`/`AUD-036` expanded in `docs/PRE_V2_AUDIT_REPORT.md`)*
 - [x] **Sub-Pass A4 — Audit `CustomerIssuesManager.Core.Tests` (49), `packaging/` (2), `scripts/` (2) + Mandatory Second Pass & Final Report Consolidation** *(Completed 2027-01-02 — `365 / 365` files = 100%; `AUD-040` logged and `AUD-002`/`AUD-006`/`AUD-016`/`AUD-031`/`AUD-038` expanded; full 4-section consolidation of `docs/PRE_V2_AUDIT_REPORT.md`)*
-- [ ] **Stop Gate — User Review & Approval Before Updating `docs/PRE_V2_STABILIZATION_PLAN.md` & Starting Phase 3 (Batch B Bug Fixes)**
+- [x] **Stop Gate — User Review & Approval Before Updating `docs/PRE_V2_STABILIZATION_PLAN.md` & Starting Phase 3 (Batch B Bug Fixes)** *(Approved 2027-01-02: `AUD-005` schema deferred to `v3.0` with service-guard tests in `B2`; `AUD-025` deferred to Pass E; Pass B split into `B1` → `B2` → `B3`)*
+- [~] **Phase 3 — Pass B / Wave B1: Critical & High Bug Fixes (`AUD-009`, `AUD-001`, `AUD-002`, `AUD-010`, `AUD-011`, `AUD-012`, `AUD-013`)**
+  - [ ] `AUD-009` (`Critical`) — `CustomAttachmentsFolder` overlap & cross-volume restore data-loss guard
+  - [ ] `AUD-001` (`High`, `Reproduced`) — `SqliteConnection.BackupDatabase` lock contention (`busy_timeout` + retry + pool hygiene)
+  - [ ] `AUD-002` (`High`, `Reproduced`) — `Progress<T>` ThreadPool callback vs. `cts.Dispose()` race in tests
+  - [ ] `AUD-010` (`High`) — Transactional `CaseService.UpdateCaseAsync` + atomic customer resolution
+  - [ ] `AUD-011` (`High`) — Clock-skew guard in `CaseMeterFaultService.MapToDto`
+  - [ ] `AUD-012` (`High`) — WAL-flagged `.db` backup checkpointing & read-only validation safety
+  - [ ] `AUD-013` (`High`) — `SettingsService` Admin RBAC, import validation/clamping & thread safety
+- [ ] **Phase 3 — Pass B / Wave B2: `Core` Medium/Low Fixes + `AUD-005` Service-Guard Tests** *(Not started — blocked until `B1` gate closes)*
+- [ ] **Phase 3 — Pass B / Wave B3: `WPF` + `scripts/` Medium/Low Fixes** *(Not started — blocked until `B2` gate closes)*
 
 ---
 
