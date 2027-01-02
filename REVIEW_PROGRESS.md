@@ -3,7 +3,7 @@
 - **Branch:** `stabilize/pre-v2.0-review` (from clean `main` at `f8d9a23`, post-Sprint 39 merge `42856ae`)
 - **Current Pass:** Pass A — Strict Read-Only Inventory & Deep Code Audit (`0` code/XAML/schema/package edits)
 - **Allowed Modified Files in Pass A:** `REVIEW_PROGRESS.md`, `docs/PRE_V2_INVENTORY.md`, `docs/PRE_V2_AUDIT_REPORT.md`
-- **Resume Checkpoint:** **Sub-Pass A1 Completed.** Next step on resume: **Sub-Pass A2** (deep file-by-file audit of `CustomerIssuesManager.Core`, 174 files, appending `AUD-xxx` entries directly into `docs/PRE_V2_AUDIT_REPORT.md`).
+- **Resume Checkpoint:** **Sub-Pass A2-a Completed (87 / 365 files deep-audited).** Next step on resume: **Sub-Pass A2-b** (deep file-by-file audit of `CustomerIssuesManager.Core/Services/`, 87 files, appending `AUD-xxx` entries directly into `docs/PRE_V2_AUDIT_REPORT.md`).
 
 ---
 
@@ -15,7 +15,11 @@
   - Executed consecutive Release xUnit runs: Run 1 `495/495` passed (`2m 1s`); Run 2 `494/495` (1 **Reproduced** SQLite lock failure in `BackupService.CreateSqliteBackupFileAsync`); Run 3 aborted at `331` (1 **Reproduced** test-script `Progress<T>`/`CancellationTokenSource.Dispose` race crash in `Sprint30CPerformanceOptimizationTests.cs:648`).
   - Verified `0` vulnerable NuGet packages (direct & transitive via `api.nuget.org`) and confirmed `%LocalAppData%\CustomerIssuesManager` untouched (42 files identical before and after).
   - Authored complete 7-section inventory in `docs/PRE_V2_INVENTORY.md` (2,013 lines).
-- [ ] **Sub-Pass A2 — Phase 2 Deep File-by-File Audit of `CustomerIssuesManager.Core` (174 files)**
+- [x] **Sub-Pass A2-a — Phase 2 Deep Audit of `CustomerIssuesManager.Core` Data, Models, Migrations, Assets & `.csproj` (87 files)** *(Completed 2027-01-02)*
+  - Deep-audited `Data/` (4), `Models/` (34), `Migrations/` (22 `.cs` + 22 `.Designer.cs` metadata/parity + `AppDbContextModelSnapshot.cs`), `Assets/` (3), and `CustomerIssuesManager.Core.csproj` (1).
+  - Verified 100% WPF-free `.csproj`, valid Cairo TrueType fonts (`00 01 00 00`) + SIL OFL 1.1 license, all 17 `AppDbContext` entities & global query filters (zero soft-delete leakage across all 8 complaint-scoped entities), zero `ExecuteUpdate`/`ExecuteDelete` calls bypassing `SaveChanges`, 22/22 `.Designer.cs` migration ID parity, exact `BuildModel` parity between `#22 Designer` and `AppDbContextModelSnapshot.cs`, and SQLite upgrade safety across `#16/#17/#18/#19 → #22`.
+  - Normalized `AUD-001` & `AUD-002` to **`Reproduced`** and logged 6 new findings in `docs/PRE_V2_AUDIT_REPORT.md`: **`AUD-003`**–**`AUD-006`** (`Confirmed by code reading`, Medium), **`AUD-007`** (`Potential (Latent)`, Medium), and **`AUD-008`** (`Potential (Latent)`, Low).
+- [ ] **Sub-Pass A2-b — Phase 2 Deep File-by-File Audit of `CustomerIssuesManager.Core/Services/` (87 files)**
 - [ ] **Sub-Pass A3 — Phase 2 Deep File-by-File Audit of `CustomerIssuesManager` WPF Project (138 files)**
 - [ ] **Sub-Pass A4 — Audit `CustomerIssuesManager.Core.Tests` (49), `packaging/` (2), `scripts/` (2) + Mandatory Second Pass & Final Report Consolidation**
 - [ ] **Stop Gate — User Review & Approval Before Phase 3 (Batch B Bug Fixes)**
@@ -35,99 +39,99 @@
 
 ---
 
-## 3. File-by-File Audit Coverage Register (0 / 365 Deep-Audited; 365 / 365 Inventoried)
+## 3. File-by-File Audit Coverage Register (87 / 365 Deep-Audited; 365 / 365 Inventoried)
 
-### `CustomerIssuesManager.Core` (174 files)
+### `CustomerIssuesManager.Core` (87 / 174 Deep-Audited)
 
 | # | Status | File Path | Lines | Specific Audit Observation |
 | :-: | :---: | :--- | :---: | :--- |
-| 1 | `[ ]` | `CustomerIssuesManager.Core/Assets/Fonts/Cairo-Bold.ttf` | Binary (72904 B) | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 2 | `[ ]` | `CustomerIssuesManager.Core/Assets/Fonts/Cairo-Regular.ttf` | Binary (72752 B) | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 3 | `[ ]` | `CustomerIssuesManager.Core/Assets/Fonts/OFL.txt` | 93 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 4 | `[ ]` | `CustomerIssuesManager.Core/CustomerIssuesManager.Core.csproj` | 47 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 5 | `[ ]` | `CustomerIssuesManager.Core/Data/AppDbContext.cs` | 612 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 6 | `[ ]` | `CustomerIssuesManager.Core/Data/DatabasePathResolver.cs` | 368 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 7 | `[ ]` | `CustomerIssuesManager.Core/Data/DbContextLease.cs` | 48 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 8 | `[ ]` | `CustomerIssuesManager.Core/Data/DesignTimeDbContextFactory.cs` | 15 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 9 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20250720151844_InitialCreate.cs` | 299 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 10 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20250720151844_InitialCreate.Designer.cs` | 440 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 11 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20250720162632_AddEnhancedCategories.cs` | 133 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 12 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20250720162632_AddEnhancedCategories.Designer.cs` | 482 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 13 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261225094941_SyncExistingSchema.cs` | 78 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 14 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261225094941_SyncExistingSchema.Designer.cs` | 486 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 15 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261225095138_PreserveAuditLogsOnCaseDelete.cs` | 60 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 16 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261225095138_PreserveAuditLogsOnCaseDelete.Designer.cs` | 485 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 17 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261225135033_AddCorrespondenceReplyFields.cs` | 69 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 18 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261225135033_AddCorrespondenceReplyFields.Designer.cs` | 500 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 19 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261225140815_AddCasePriority.cs` | 29 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 20 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261225140815_AddCasePriority.Designer.cs` | 506 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 21 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261225142236_AddResponsibleEmployee.cs` | 49 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 22 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261225142236_AddResponsibleEmployee.Designer.cs` | 520 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 23 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261225163747_AddPerformanceIndexes.cs` | 79 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 24 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261225163747_AddPerformanceIndexes.Designer.cs` | 532 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 25 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261225173653_AddCaseTitleAndCorrespondenceRef.cs` | 49 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 26 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261225173653_AddCaseTitleAndCorrespondenceRef.Designer.cs` | 542 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 27 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261225202932_AddEmployeeAuthAndRoles.cs` | 59 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 28 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261225202932_AddEmployeeAuthAndRoles.Designer.cs` | 560 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 29 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261226113200_AddCaseNumber.cs` | 90 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 30 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261226113200_AddCaseNumber.Designer.cs` | 568 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 31 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261230165117_AddCategoryIsActive.cs` | 29 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 32 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261230165117_AddCategoryIsActive.Designer.cs` | 584 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 33 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261230172355_MigrateAttachmentPathsToRelative.cs` | 60 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 34 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261230172355_MigrateAttachmentPathsToRelative.Designer.cs` | 584 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 35 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261230174936_AddCaseConcurrencyVersion.cs` | 29 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 36 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261230174936_AddCaseConcurrencyVersion.Designer.cs` | 590 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 37 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261230181712_AddSoftDeleteAndSequenceCounters.cs` | 238 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 38 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261230181712_AddSoftDeleteAndSequenceCounters.Designer.cs` | 656 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 39 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261230183955_AddCustomersRegistryAndReplyTracking.cs` | 305 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 40 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261230183955_AddCustomersRegistryAndReplyTracking.Designer.cs` | 766 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 41 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261231095806_AddPersistentLoginLockout.cs` | 47 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 42 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261231095806_AddPersistentLoginLockout.Designer.cs` | 775 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 43 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261231194832_AddNormalizedSearchColumnsAndIndexes.cs` | 77 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 44 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261231194832_AddNormalizedSearchColumnsAndIndexes.Designer.cs` | 792 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 45 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261231203156_AddCaseActionsAndCategorySla.cs` | 151 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 46 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20261231203156_AddCaseActionsAndCategorySla.Designer.cs` | 862 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 47 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20270101105304_AddV2LookupsAndCaseSubscriberMeterFields.cs` | 240 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 48 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20270101105304_AddV2LookupsAndCaseSubscriberMeterFields.Designer.cs` | 1035 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 49 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20270101113930_AddCaseMeterFaultsAndReadingErrors.cs` | 109 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 50 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20270101113930_AddCaseMeterFaultsAndReadingErrors.Designer.cs` | 1169 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 51 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20270101120342_AddCaseTamperingAndSubscriberTransfers.cs` | 107 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 52 | `[ ]` | `CustomerIssuesManager.Core/Migrations/20270101120342_AddCaseTamperingAndSubscriberTransfers.Designer.cs` | 1304 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 53 | `[ ]` | `CustomerIssuesManager.Core/Migrations/AppDbContextModelSnapshot.cs` | 1301 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 54 | `[ ]` | `CustomerIssuesManager.Core/Models/Attachment.cs` | 48 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 55 | `[ ]` | `CustomerIssuesManager.Core/Models/AuditLog.cs` | 33 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 56 | `[ ]` | `CustomerIssuesManager.Core/Models/AuditLogQuery.cs` | 30 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 57 | `[ ]` | `CustomerIssuesManager.Core/Models/BulkCaseOperationModels.cs` | 36 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 58 | `[ ]` | `CustomerIssuesManager.Core/Models/Case.cs` | 170 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 59 | `[ ]` | `CustomerIssuesManager.Core/Models/CaseAction.cs` | 112 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 60 | `[ ]` | `CustomerIssuesManager.Core/Models/CaseListItem.cs` | 94 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 61 | `[ ]` | `CustomerIssuesManager.Core/Models/CaseMeterFault.cs` | 104 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 62 | `[ ]` | `CustomerIssuesManager.Core/Models/CaseMeterReadingError.cs` | 92 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 63 | `[ ]` | `CustomerIssuesManager.Core/Models/CaseMeterTampering.cs` | 67 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 64 | `[ ]` | `CustomerIssuesManager.Core/Models/CaseStatistics.cs` | 39 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 65 | `[ ]` | `CustomerIssuesManager.Core/Models/CaseStatuses.cs` | 49 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 66 | `[ ]` | `CustomerIssuesManager.Core/Models/CaseSubscriberTransfer.cs` | 110 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 67 | `[ ]` | `CustomerIssuesManager.Core/Models/CategorySummary.cs` | 20 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 68 | `[ ]` | `CustomerIssuesManager.Core/Models/Correspondence.cs` | 91 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 69 | `[ ]` | `CustomerIssuesManager.Core/Models/Customer.cs` | 50 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 70 | `[ ]` | `CustomerIssuesManager.Core/Models/Employee.cs` | 68 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 71 | `[ ]` | `CustomerIssuesManager.Core/Models/EmployeeRoles.cs` | 62 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 72 | `[ ]` | `CustomerIssuesManager.Core/Models/ExcelImportModels.cs` | 124 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 73 | `[ ]` | `CustomerIssuesManager.Core/Models/ExportProgressInfo.cs` | 27 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 74 | `[ ]` | `CustomerIssuesManager.Core/Models/FlexibleExcelReportModels.cs` | 114 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 75 | `[ ]` | `CustomerIssuesManager.Core/Models/IssueCategory.cs` | 29 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 76 | `[ ]` | `CustomerIssuesManager.Core/Models/LookupEntities.cs` | 171 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 77 | `[ ]` | `CustomerIssuesManager.Core/Models/MonthlyManagementReportModels.cs` | 262 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 78 | `[ ]` | `CustomerIssuesManager.Core/Models/MyWorkQueueModels.cs` | 117 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 79 | `[ ]` | `CustomerIssuesManager.Core/Models/OperationResult.cs` | 77 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 80 | `[ ]` | `CustomerIssuesManager.Core/Models/PendingCorrespondenceItem.cs` | 105 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 81 | `[ ]` | `CustomerIssuesManager.Core/Models/RecycleBinModels.cs` | 57 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 82 | `[ ]` | `CustomerIssuesManager.Core/Models/RelatedCaseItem.cs` | 51 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 83 | `[ ]` | `CustomerIssuesManager.Core/Models/SearchCriteria.cs` | 57 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 84 | `[ ]` | `CustomerIssuesManager.Core/Models/SequenceCounter.cs` | 20 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 85 | `[ ]` | `CustomerIssuesManager.Core/Models/SubscriberProfileModels.cs` | 102 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 86 | `[ ]` | `CustomerIssuesManager.Core/Models/SubscriberTypes.cs` | 38 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 87 | `[ ]` | `CustomerIssuesManager.Core/Models/WordExportModels.cs` | 70 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 1 | `[x]` | `CustomerIssuesManager.Core/Assets/Fonts/Cairo-Bold.ttf` | Binary (72904 B) | Valid TrueType font (`00 01 00 00` header, 72,904 B), copied `PreserveNewest` for QuestPDF RTL Arabic rendering. |
+| 2 | `[x]` | `CustomerIssuesManager.Core/Assets/Fonts/Cairo-Regular.ttf` | Binary (72752 B) | Valid TrueType font (`00 01 00 00` header, 72,752 B), copied `PreserveNewest` for QuestPDF RTL Arabic rendering. |
+| 3 | `[x]` | `CustomerIssuesManager.Core/Assets/Fonts/OFL.txt` | 93 | Complete SIL OFL 1.1 license text for bundled Cairo fonts, copied `PreserveNewest` to output directory. |
+| 4 | `[x]` | `CustomerIssuesManager.Core/CustomerIssuesManager.Core.csproj` | 47 | 100% WPF-free (`Microsoft.NET.Sdk`, zero `<UseWPF>`), Apache-2.0 compatible packages; version `1.3.0` pending Sprint 40 bump; non-UI description has «مشاكل». |
+| 5 | `[x]` | `CustomerIssuesManager.Core/Data/AppDbContext.cs` | 612 | All 8 complaint-scoped entities have matching global query filters (0 soft-delete leaks); 4 unconfigured FKs default to `Cascade` (`AUD-005`); `SynchronizeNormalizedSearchColumns` skips `Customer.NormalizedSubscriberNumber` (debt note). |
+| 6 | `[x]` | `CustomerIssuesManager.Core/Data/DatabasePathResolver.cs` | 368 | `NormalizeDirectory` strips backslash from Windows drive roots (`E:\`→`E:`, `AUD-003`); `ResolveDatabasePath` uses `IsPathRooted` vs `IsPathFullyQualified` & lacks malformed-path guard (`AUD-004`). |
+| 7 | `[x]` | `CustomerIssuesManager.Core/Data/DbContextLease.cs` | 48 | Clean `readonly struct` `IAsyncDisposable` managing factory-owned vs shared `AppDbContext`; no disposal leaks or locking issues. |
+| 8 | `[x]` | `CustomerIssuesManager.Core/Data/DesignTimeDbContextFactory.cs` | 15 | Minimal EF Core design-time factory targeting `Data Source=CustomerIssues.db`; clean, design-time only. |
+| 9 | `[x]` | `CustomerIssuesManager.Core/Migrations/20250720151844_InitialCreate.cs` | 299 | Immutable `#1` schema: creates 6 core tables; `LastMeterReading` created as `string`/`TEXT` (`AUD-007`) and 4 FKs defaulted to `Cascade` (`AUD-005`). |
+| 10 | `[x]` | `CustomerIssuesManager.Core/Migrations/20250720151844_InitialCreate.Designer.cs` | 440 | Generated designer verified: exact migration ID parity, `AppDbContext`, EF Core `ProductVersion` `9.0.7`, immutable. |
+| 11 | `[x]` | `CustomerIssuesManager.Core/Migrations/20250720162632_AddEnhancedCategories.cs` | 133 | Immutable `#2`: updates seed categories `1..5` and inserts `6..11` (historical seed text «مشكلة فواتير»); safe forward/down. |
+| 12 | `[x]` | `CustomerIssuesManager.Core/Migrations/20250720162632_AddEnhancedCategories.Designer.cs` | 482 | Generated designer verified: exact migration ID parity, `AppDbContext`, EF Core `ProductVersion` `9.0.7`, immutable. |
+| 13 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261225094941_SyncExistingSchema.cs` | 78 | Immutable `#3`: alters `PerformanceNumber` to `TEXT`, `Cases.CreatedDate` nullable, adds nullable `Attachments.FileSize`, backfills admin `'1'`. |
+| 14 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261225094941_SyncExistingSchema.Designer.cs` | 486 | Generated designer verified: exact migration ID parity, `AppDbContext`, EF Core `ProductVersion` `8.0.0`, immutable. |
+| 15 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261225095138_PreserveAuditLogsOnCaseDelete.cs` | 60 | Immutable `#4`: makes `AuditLogs.CaseId` nullable with `SetNull` on delete so audit logs survive case deletion. |
+| 16 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261225095138_PreserveAuditLogsOnCaseDelete.Designer.cs` | 485 | Generated designer verified: exact migration ID parity, `AppDbContext`, EF Core `ProductVersion` `8.0.0`, immutable. |
+| 17 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261225135033_AddCorrespondenceReplyFields.cs` | 69 | Immutable `#5`: adds 5 nullable reply/routing columns to `Correspondences`; safe additive change. |
+| 18 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261225135033_AddCorrespondenceReplyFields.Designer.cs` | 500 | Generated designer verified: exact migration ID parity, `AppDbContext`, EF Core `ProductVersion` `8.0.0`, immutable. |
+| 19 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261225140815_AddCasePriority.cs` | 29 | Immutable `#6`: adds `Cases.Priority` non-null with safe default `"متوسطة"`; clean additive migration. |
+| 20 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261225140815_AddCasePriority.Designer.cs` | 506 | Generated designer verified: exact migration ID parity, `AppDbContext`, EF Core `ProductVersion` `8.0.0`, immutable. |
+| 21 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261225142236_AddResponsibleEmployee.cs` | 49 | Immutable `#7`: adds nullable `Cases.ResponsibleEmployeeId`, index, and `SetNull` FK to `Employees`. |
+| 22 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261225142236_AddResponsibleEmployee.Designer.cs` | 520 | Generated designer verified: exact migration ID parity, `AppDbContext`, EF Core `ProductVersion` `8.0.0`, immutable. |
+| 23 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261225163747_AddPerformanceIndexes.cs` | 79 | Immutable `#8`: adds 6 performance indexes + 5 `CREATE INDEX IF NOT EXISTS` statements for legacy DB compatibility. |
+| 24 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261225163747_AddPerformanceIndexes.Designer.cs` | 532 | Generated designer verified: exact migration ID parity, `AppDbContext`, EF Core `ProductVersion` `8.0.0`, immutable. |
+| 25 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261225173653_AddCaseTitleAndCorrespondenceRef.cs` | 49 | Immutable `#9`: adds nullable `Cases.Title` (max 200) and `Correspondences.ManualReferenceNumber` (max 100) + index. |
+| 26 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261225173653_AddCaseTitleAndCorrespondenceRef.Designer.cs` | 542 | Generated designer verified: exact migration ID parity, `AppDbContext`, EF Core `ProductVersion` `8.0.0`, immutable. |
+| 27 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261225202932_AddEmployeeAuthAndRoles.cs` | 59 | Immutable `#10`: adds `MustChangePassword` (default `false`), `PasswordHash`, `Role` (default `"Employee"`); sets seed `Id=1` role `"Employee"` (queued for A2-b check). |
+| 28 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261225202932_AddEmployeeAuthAndRoles.Designer.cs` | 560 | Generated designer verified: exact migration ID parity, `AppDbContext`, EF Core `ProductVersion` `8.0.0`, immutable. |
+| 29 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261226113200_AddCaseNumber.cs` | 90 | Immutable `#11`: adds nullable `Cases.CaseNumber`, backfills `YYYY-MM-NNNN` safely via CTE, adds partial unique index (`IS NOT NULL`). |
+| 30 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261226113200_AddCaseNumber.Designer.cs` | 568 | Generated designer verified: exact migration ID parity, `AppDbContext`, EF Core `ProductVersion` `8.0.0`, immutable. |
+| 31 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261230165117_AddCategoryIsActive.cs` | 29 | Immutable `#12`: adds `IssueCategories.IsActive` with safe default `true`; clean additive migration. |
+| 32 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261230165117_AddCategoryIsActive.Designer.cs` | 584 | Generated designer verified: exact migration ID parity, `AppDbContext`, EF Core `ProductVersion` `8.0.0`, immutable. |
+| 33 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261230172355_MigrateAttachmentPathsToRelative.cs` | 60 | Immutable `#13`: safely converts managed `Attachments/Case_<id>/...` paths to relative forward-slash paths while preserving external paths and rejecting `..`. |
+| 34 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261230172355_MigrateAttachmentPathsToRelative.Designer.cs` | 584 | Generated designer verified: exact migration ID parity, `AppDbContext`, EF Core `ProductVersion` `8.0.0`, immutable. |
+| 35 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261230174936_AddCaseConcurrencyVersion.cs` | 29 | Immutable `#14`: adds `Cases.RowVersion` concurrency token with safe default `1`. |
+| 36 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261230174936_AddCaseConcurrencyVersion.Designer.cs` | 590 | Generated designer verified: exact migration ID parity, `AppDbContext`, EF Core `ProductVersion` `8.0.0`, immutable. |
+| 37 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261230181712_AddSoftDeleteAndSequenceCounters.cs` | 238 | Immutable `#15`: adds soft-delete fields, `SequenceCounters`, deduplicates `YearlySequenceNumber` before unique index, and idempotently seeds counters. |
+| 38 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261230181712_AddSoftDeleteAndSequenceCounters.Designer.cs` | 656 | Generated designer verified: exact migration ID parity, `AppDbContext`, EF Core `ProductVersion` `8.0.0`, immutable. |
+| 39 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261230183955_AddCustomersRegistryAndReplyTracking.cs` | 305 | Immutable `#16` (`v1.0.0` baseline): creates `Customers`, reply tracking columns, `Cases.CustomerId` (`SetNull`), and idempotent Arabic-digit-aware customer backfill. |
+| 40 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261230183955_AddCustomersRegistryAndReplyTracking.Designer.cs` | 766 | Generated designer verified: exact migration ID parity, `AppDbContext`, EF Core `ProductVersion` `8.0.0`, immutable. |
+| 41 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261231095806_AddPersistentLoginLockout.cs` | 47 | Immutable `#17` (`v1.0.1`, upgrade `#16→#22`): adds `FailedLoginAttempts` (default `0`) and nullable `LockoutEndUtc`; safe additive upgrade, no table rebuild. |
+| 42 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261231095806_AddPersistentLoginLockout.Designer.cs` | 775 | Generated designer verified: exact migration ID parity, `AppDbContext`, EF Core `ProductVersion` `10.0.16`, immutable. |
+| 43 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261231194832_AddNormalizedSearchColumnsAndIndexes.cs` | 77 | Immutable `#18` (upgrade `#16/#17→#22`): adds 4 nullable normalized search columns + 2 non-unique indexes; safe additive upgrade, no table rebuild. |
+| 44 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261231194832_AddNormalizedSearchColumnsAndIndexes.Designer.cs` | 792 | Generated designer verified: exact migration ID parity, `AppDbContext`, EF Core `ProductVersion` `10.0.16`, immutable. |
+| 45 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261231203156_AddCaseActionsAndCategorySla.cs` | 151 | Immutable `#19` (`v1.3.0`, upgrade `#16–#18→#22`): adds nullable `IssueCategories.SlaTargetDays` and `CaseActions` table (`Cascade`/`SetNull`); safe additive upgrade. |
+| 46 | `[x]` | `CustomerIssuesManager.Core/Migrations/20261231203156_AddCaseActionsAndCategorySla.Designer.cs` | 862 | Generated designer verified: exact migration ID parity, `AppDbContext`, EF Core `ProductVersion` `10.0.16`, immutable. |
+| 47 | `[x]` | `CustomerIssuesManager.Core/Migrations/20270101105304_AddV2LookupsAndCaseSubscriberMeterFields.cs` | 240 | Immutable `#20` (v2.0): adds 4 nullable `Cases` fields, 4 lookup tables, and 2 `Restrict` FKs on `Cases` (triggers safe SQLite table rebuild with NULL FK columns). |
+| 48 | `[x]` | `CustomerIssuesManager.Core/Migrations/20270101105304_AddV2LookupsAndCaseSubscriberMeterFields.Designer.cs` | 1035 | Generated designer verified: exact migration ID parity, `AppDbContext`, EF Core `ProductVersion` `10.0.16`, immutable. |
+| 49 | `[x]` | `CustomerIssuesManager.Core/Migrations/20270101113930_AddCaseMeterFaultsAndReadingErrors.cs` | 109 | Immutable `#21` (v2.0): creates `CaseMeterFaults` (partial unique ongoing index `"IsDeleted"=0 AND "MeterReturnDate" IS NULL`) and `CaseMeterReadingErrors` (1:0..1); safe additive. |
+| 50 | `[x]` | `CustomerIssuesManager.Core/Migrations/20270101113930_AddCaseMeterFaultsAndReadingErrors.Designer.cs` | 1169 | Generated designer verified: exact migration ID parity, `AppDbContext`, EF Core `ProductVersion` `10.0.16`, immutable. |
+| 51 | `[x]` | `CustomerIssuesManager.Core/Migrations/20270101120342_AddCaseTamperingAndSubscriberTransfers.cs` | 107 | Immutable `#22` (v2.0): creates `CaseMeterTamperings` (1:0..1, `Restrict` type FK) and `CaseSubscriberTransfers` (1:0..1 + transfer history index); safe additive. |
+| 52 | `[x]` | `CustomerIssuesManager.Core/Migrations/20270101120342_AddCaseTamperingAndSubscriberTransfers.Designer.cs` | 1304 | Generated designer verified: exact migration ID parity, `AppDbContext`, EF Core `ProductVersion` `10.0.16`, exact match to snapshot. |
+| 53 | `[x]` | `CustomerIssuesManager.Core/Migrations/AppDbContextModelSnapshot.cs` | 1301 | Exact `BuildModel` parity with `#22 Designer` (zero snapshot drift, EF `10.0.16`); confirms 4 unconfigured `Cascade` FKs (`AUD-005`) and `LastMeterReading` `decimal?` (`AUD-007`). |
+| 54 | `[x]` | `CustomerIssuesManager.Core/Models/Attachment.cs` | 48 | Clean entity; `FormattedFileSize` handles null safely (`"—"`); `UploadDate` defaults to `DateTime.Now`; `UploadedById` FK defaults to `Cascade` (`AUD-005`). |
+| 55 | `[x]` | `CustomerIssuesManager.Core/Models/AuditLog.cs` | 33 | Clean entity preserving nullable `CaseId`; `Timestamp` defaults to `DateTime.Now`; `PerformedById` FK defaults to `Cascade` (`AUD-005`). |
+| 56 | `[x]` | `CustomerIssuesManager.Core/Models/AuditLogQuery.cs` | 30 | Clean query/result DTOs with safe `DefaultMaxRows = 1000` and truncation flag; zero defects. |
+| 57 | `[x]` | `CustomerIssuesManager.Core/Models/BulkCaseOperationModels.cs` | 36 | Clean bulk action enum/progress/result DTOs; `Percentage` safely guards `TotalCount <= 0` and caps at `100.0`. |
+| 58 | `[x]` | `CustomerIssuesManager.Core/Models/Case.cs` | 170 | Core complaint entity + `CasePriorities`; `LastMeterReading` `decimal?` latent legacy-text crash risk (`AUD-007`); `CategoryId` FK defaults to `Cascade` (`AUD-005`); `CreatedDate` defaults to `DateTime.Now`. |
+| 59 | `[x]` | `CustomerIssuesManager.Core/Models/CaseAction.cs` | 112 | Clean timeline entity + `CaseActionTypes` constants matching DB `MaxLength` (`64`/`2000`) and `ADR-01` Arabic labels; zero defects. |
+| 60 | `[x]` | `CustomerIssuesManager.Core/Models/CaseListItem.cs` | 94 | Clean lean projection DTO + `FromCase` null-guarded factory + `QuickFilterChipCountsSummary`; zero defects. |
+| 61 | `[x]` | `CustomerIssuesManager.Core/Models/CaseMeterFault.cs` | 104 | Clean v2.0 1:N fault entity/request/DTOs with `MaxNotesLength = 1000` matching DB and dynamic days display (`"مستمر"`/`"—"`). |
+| 62 | `[x]` | `CustomerIssuesManager.Core/Models/CaseMeterReadingError.cs` | 92 | Clean v2.0 1:0..1 reading-error entity/request/DTOs with `decimal` readings (SQLite `TEXT` — verify queries in A2-b) and matching `MaxLength` (`200`/`1000`). |
+| 63 | `[x]` | `CustomerIssuesManager.Core/Models/CaseMeterTampering.cs` | 67 | Clean v2.0 1:0..1 tampering entity/request/DTOs with `MaxDetailsLength = 2000` matching DB; zero financial fields. |
+| 64 | `[x]` | `CustomerIssuesManager.Core/Models/CaseStatistics.cs` | 39 | Clean statistics DTO with initialized dictionaries and safe defaults; zero defects. |
+| 65 | `[x]` | `CustomerIssuesManager.Core/Models/CaseStatuses.cs` | 49 | Canonical 4 workflow statuses preserved verbatim; `IsActive` treats non-terminal/unknown legacy values as active; `NormalizeOrDefault` preserves legacy values. |
+| 66 | `[x]` | `CustomerIssuesManager.Core/Models/CaseSubscriberTransfer.cs` | 110 | Clean v2.0 1:0..1 transfer entity/request/DTOs + history DTO with `MaxLength` constants (`64`/`200`/`1000`) matching DB schema. |
+| 67 | `[x]` | `CustomerIssuesManager.Core/Models/CategorySummary.cs` | 20 | Clean summary DTO; `StatusDisplay` and `SlaDisplay` null-safe and `ADR-01` compliant. |
+| 68 | `[x]` | `CustomerIssuesManager.Core/Models/Correspondence.cs` | 91 | `IsExpectedReplyOverdue` hardcodes `DateTime.Today` (`AUD-008`); `CreatedById` FK defaults to `Cascade` (`AUD-005`); `SentDate`/`CreatedDate` default to `DateTime.Now`. |
+| 69 | `[x]` | `CustomerIssuesManager.Core/Models/Customer.cs` | 50 | Clean subscriber registry entity matching DB `[MaxLength]` constraints; `NormalizedSubscriberNumber` not auto-synced in `AppDbContext` (verify writes in A2-b). |
+| 70 | `[x]` | `CustomerIssuesManager.Core/Models/Employee.cs` | 68 | `[JsonIgnore]` protects `PasswordHash`; `IsCurrentlyLockedOut` uses `DateTime.UtcNow` and `DateTime.SpecifyKind(..., Utc)` without converting `Local` (`AUD-008`). |
+| 71 | `[x]` | `CustomerIssuesManager.Core/Models/EmployeeRoles.cs` | 62 | Clean 2-role RBAC constants (`Admin`/`Employee`), case-insensitive `IsValid`/`IsAdmin`, safe `Normalize` accepting Arabic admin label. |
+| 72 | `[x]` | `CustomerIssuesManager.Core/Models/ExcelImportModels.cs` | 124 | Clean preview/options/progress/result DTOs; `Percentage` guards `TotalRows <= 0`; `NotesSummary` handles all states cleanly. |
+| 73 | `[x]` | `CustomerIssuesManager.Core/Models/ExportProgressInfo.cs` | 27 | Clean export progress DTO; `Percentage` clamps to `[0, 100]` and handles `TotalRows <= 0` safely. |
+| 74 | `[x]` | `CustomerIssuesManager.Core/Models/FlexibleExcelReportModels.cs` | 114 | Clean v2.0 strongly-typed flexible report enums/criteria/request/preview/export DTOs with RBAC `AdminOnly` flag and zero raw SQL. |
+| 75 | `[x]` | `CustomerIssuesManager.Core/Models/IssueCategory.cs` | 29 | Clean entity with nullable `SlaTargetDays` and `IsActive = true`; `Cases` reverse FK defaults to `Cascade` (`AUD-005`). |
+| 76 | `[x]` | `CustomerIssuesManager.Core/Models/LookupEntities.cs` | 171 | Clean v2.0 `ILookupEntity`, 4 lookup entities (`MaxNameLength = 150`), summary DTO, and `ADR-01`-compliant `LookupEntityMetadata` labels. |
+| 77 | `[x]` | `CustomerIssuesManager.Core/Models/MonthlyManagementReportModels.cs` | 262 | Clean monthly report DTOs with strict `Validate()` (`1901..2100`, `1..12`), `InvariantCulture` formatting, and bounds-checked `ArabicMonthNames.GetMonthName`. |
+| 78 | `[x]` | `CustomerIssuesManager.Core/Models/MyWorkQueueModels.cs` | 117 | Clean daily work queue DTOs; null-safe date/subject formatters and `DueStatusLabel` (minor Arabic dual grammar «يومان», cosmetic only). |
+| 79 | `[x]` | `CustomerIssuesManager.Core/Models/OperationResult.cs` | 77 | Clean WPF-free structured result primitives (`OperationResult`, `OperationResult<T>`, `OperationSeverity`) supporting Core UI isolation. |
+| 80 | `[x]` | `CustomerIssuesManager.Core/Models/PendingCorrespondenceItem.cs` | 105 | Clean pending-reply DTO; `ComputeExpectedReplyStatus` & `ComputeWaitingDays` guard `<= 1900` dates and support injectable `referenceToday` (default `DateTime.Today`). |
+| 81 | `[x]` | `CustomerIssuesManager.Core/Models/RecycleBinModels.cs` | 57 | Clean recycle-bin DTOs (`DeletedCaseItem`, `DeletedCorrespondenceItem`, `PermanentDeleteResult`); zero defects. |
+| 82 | `[x]` | `CustomerIssuesManager.Core/Models/RelatedCaseItem.cs` | 51 | Clean related-case DTO with null-safe `SubjectDisplay`, `FormattedDate`, and `ADR-01` Arabic `MatchReasonArabic`. |
+| 83 | `[x]` | `CustomerIssuesManager.Core/Models/SearchCriteria.cs` | 57 | `SearchFieldTypes` contains forbidden `ADR-01` terms («عنوان القضية», «تصنيف المشكلة», «حالة المشكلة», «وصف المشكلة», «العنوان») (`AUD-006`). |
+| 84 | `[x]` | `CustomerIssuesManager.Core/Models/SequenceCounter.cs` | 20 | Clean sequence counter entity (`SequenceKey` max 64, `Year`, `LastValue`, `UpdatedAt = DateTime.Now`); zero defects. |
+| 85 | `[x]` | `CustomerIssuesManager.Core/Models/SubscriberProfileModels.cs` | 102 | Clean subscriber profile/timeline DTOs; `AgeLabel` safely handles `<= 0` days and `EffectiveDate == null` with `InvariantCulture`. |
+| 86 | `[x]` | `CustomerIssuesManager.Core/Models/SubscriberTypes.cs` | 38 | Clean v2.0 subscriber-type constants (`Residential=1`, `Commercial=2`, null=unspecified) and `ADR-01` Arabic display names. |
+| 87 | `[x]` | `CustomerIssuesManager.Core/Models/WordExportModels.cs` | 70 | Clean Word template/letter/dossier DTOs with safe list defaults and `HasWarnings` computed property; zero defects. |
 | 88 | `[ ]` | `CustomerIssuesManager.Core/Services/AdminGuardLock.cs` | 83 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 89 | `[ ]` | `CustomerIssuesManager.Core/Services/ArabicTextNormalizer.cs` | 139 | *(Inventoried in A1; deep Phase 2 audit pending)* |
 | 90 | `[ ]` | `CustomerIssuesManager.Core/Services/AttachmentsHealthService.cs` | 488 | *(Inventoried in A1; deep Phase 2 audit pending)* |
