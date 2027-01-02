@@ -893,12 +893,12 @@ namespace CustomerIssuesManager
             }
 
             // Guardrail: Toggling the selection checkbox must NEVER accidentally open CaseDetailWindow
-            if (FindParent<System.Windows.Controls.CheckBox>(e.OriginalSource as DependencyObject) != null)
+            if (WpfVisualTreeHelper.FindParent<System.Windows.Controls.CheckBox>(e.OriginalSource as DependencyObject) != null)
             {
                 return;
             }
 
-            if (FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+            if (WpfVisualTreeHelper.FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
             {
                 return;
             }
@@ -1227,22 +1227,5 @@ namespace CustomerIssuesManager
             }
         }
 
-        private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject
-        {
-            var current = child;
-            while (current != null)
-            {
-                if (current is T target)
-                {
-                    return target;
-                }
-
-                current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
-                    ? VisualTreeHelper.GetParent(current)
-                    : LogicalTreeHelper.GetParent(current);
-            }
-
-            return null;
-        }
     }
 }

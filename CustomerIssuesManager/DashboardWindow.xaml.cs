@@ -1282,23 +1282,6 @@ namespace CustomerIssuesManager
                 : filePath + ".pdf";
         }
 
-        private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject
-        {
-            var current = child;
-            while (current != null)
-            {
-                if (current is T target)
-                {
-                    return target;
-                }
-
-                current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
-                    ? VisualTreeHelper.GetParent(current)
-                    : LogicalTreeHelper.GetParent(current);
-            }
-
-            return null;
-        }
 
         private async void ActiveCasesDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
@@ -1307,7 +1290,7 @@ namespace CustomerIssuesManager
                 return;
             }
 
-            if (FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+            if (WpfVisualTreeHelper.FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
             {
                 return;
             }

@@ -242,7 +242,7 @@ public partial class MyWorkWindow : Window
 
     private void Grid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+        if (WpfVisualTreeHelper.FindParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
         {
             return;
         }
@@ -280,21 +280,4 @@ public partial class MyWorkWindow : Window
         Close();
     }
 
-    private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject
-    {
-        var current = child;
-        while (current != null)
-        {
-            if (current is T target)
-            {
-                return target;
-            }
-
-            current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
-                ? VisualTreeHelper.GetParent(current)
-                : LogicalTreeHelper.GetParent(current);
-        }
-
-        return null;
-    }
 }

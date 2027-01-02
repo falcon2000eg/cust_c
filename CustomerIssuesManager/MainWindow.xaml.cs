@@ -864,10 +864,10 @@ namespace CustomerIssuesManager
                 || focused is PasswordBox
                 || focused is System.Windows.Controls.ComboBox
                 || focused is DatePicker
-                || FindParent<System.Windows.Controls.Primitives.TextBoxBase>(focused) != null
-                || FindParent<PasswordBox>(focused) != null
-                || FindParent<System.Windows.Controls.ComboBox>(focused) != null
-                || FindParent<DatePicker>(focused) != null;
+                || WpfVisualTreeHelper.FindParent<System.Windows.Controls.Primitives.TextBoxBase>(focused) != null
+                || WpfVisualTreeHelper.FindParent<PasswordBox>(focused) != null
+                || WpfVisualTreeHelper.FindParent<System.Windows.Controls.ComboBox>(focused) != null
+                || WpfVisualTreeHelper.FindParent<DatePicker>(focused) != null;
         }
 
         private void MarkUnsavedChanges()
@@ -3362,8 +3362,14 @@ namespace CustomerIssuesManager
 
             try
             {
-                System.Windows.Clipboard.SetText(caseNumber);
-                _notificationService.ShowSuccess("تم النسخ", $"تم نسخ رقم الشكوى: {caseNumber}");
+                if (Services.ClipboardHelper.TrySetText(caseNumber, out var clipboardError))
+                {
+                    _notificationService.ShowSuccess("تم النسخ", $"تم نسخ رقم الشكوى: {caseNumber}");
+                }
+                else
+                {
+                    _notificationService.ShowWarning("تعذر النسخ إلى الحافظة", clipboardError ?? "تعذر نسخ رقم الشكوى إلى الحافظة.");
+                }
             }
             catch (Exception ex)
             {
@@ -5847,17 +5853,5 @@ namespace CustomerIssuesManager
             }
         }
 
-        private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject
-        {
-            var current = child;
-            while (current != null)
-            {
-                if (current is T target) return target;
-                current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
-                    ? VisualTreeHelper.GetParent(current)
-                    : LogicalTreeHelper.GetParent(current);
-            }
-            return null;
-        }
     }
 }

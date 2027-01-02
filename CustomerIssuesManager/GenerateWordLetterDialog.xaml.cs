@@ -196,7 +196,7 @@ public partial class GenerateWordLetterDialog : Window
 
     private void PlaceholdersDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (FindParent<System.Windows.Controls.DataGridRow>(e.OriginalSource as DependencyObject) == null)
+        if (WpfVisualTreeHelper.FindParent<System.Windows.Controls.DataGridRow>(e.OriginalSource as DependencyObject) == null)
         {
             return;
         }
@@ -210,23 +210,6 @@ public partial class GenerateWordLetterDialog : Window
         }
     }
 
-    private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject
-    {
-        var current = child;
-        while (current != null)
-        {
-            if (current is T target)
-            {
-                return target;
-            }
-
-            current = current is System.Windows.Media.Visual || current is System.Windows.Media.Media3D.Visual3D
-                ? System.Windows.Media.VisualTreeHelper.GetParent(current)
-                : LogicalTreeHelper.GetParent(current);
-        }
-
-        return null;
-    }
 
     private async void GenerateButton_Click(object sender, RoutedEventArgs e)
     {

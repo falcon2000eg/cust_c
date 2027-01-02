@@ -232,8 +232,14 @@ namespace CustomerIssuesManager
         {
             try
             {
-                System.Windows.Clipboard.SetText(_logBuilder.ToString());
-                LogMessage("📋 تم نسخ السجل إلى الحافظة");
+                if (Services.ClipboardHelper.TrySetText(_logBuilder.ToString(), out var clipboardError))
+                {
+                    LogMessage("📋 تم نسخ السجل إلى الحافظة");
+                }
+                else
+                {
+                    LogMessage($"⚠️ {clipboardError ?? "تعذر نسخ السجل إلى الحافظة."}");
+                }
             }
             catch (Exception ex)
             {

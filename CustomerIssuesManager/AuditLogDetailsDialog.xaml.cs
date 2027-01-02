@@ -154,8 +154,14 @@ public partial class AuditLogDetailsDialog : Window
                 }
             }
 
-            System.Windows.Clipboard.SetText(sb.ToString());
-            WpfMessageBox.Show("تم نسخ تفاصيل حركة سجل التدقيق إلى الحافظة.", "تم النسخ", MessageBoxButton.OK, MessageBoxImage.Information);
+            if (Services.ClipboardHelper.TrySetText(sb.ToString(), out var clipboardError))
+            {
+                WpfMessageBox.Show("تم نسخ تفاصيل حركة سجل التدقيق إلى الحافظة.", "تم النسخ", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            else
+            {
+                WpfMessageBox.Show(clipboardError ?? "تعذر النسخ إلى الحافظة.", "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
         catch (Exception ex)
         {
