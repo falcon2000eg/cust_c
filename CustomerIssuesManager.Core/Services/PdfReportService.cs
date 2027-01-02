@@ -1009,7 +1009,7 @@ namespace CustomerIssuesManager.Core.Services
                                 AddTableHeaderCell(header, "النسبة من النشطة");
                             });
 
-                            var agingItems = new (string Label, int Count)[]
+                            var agingItems = new List<(string Label, int Count)>
                             {
                                 (CaseAgingHelper.UnderOneYear, statistics.ActiveCasesUnderOneYear),
                                 (CaseAgingHelper.OneToThreeYears, statistics.ActiveCasesOneToThreeYears),
@@ -1017,7 +1017,12 @@ namespace CustomerIssuesManager.Core.Services
                                 (CaseAgingHelper.OverFiveYears, statistics.ActiveCasesOverFiveYears)
                             };
 
-                            for (int i = 0; i < agingItems.Length; i++)
+                            if (statistics.ActiveCasesUnknownAge > 0)
+                            {
+                                agingItems.Add(("غير محدد التاريخ", statistics.ActiveCasesUnknownAge));
+                            }
+
+                            for (int i = 0; i < agingItems.Count; i++)
                             {
                                 var (label, count) = agingItems[i];
                                 var bg = i % 2 == 1 ? AlternatingRowHex : WhiteHex;

@@ -779,7 +779,7 @@ internal static class StreamingExcelExporter
                 ? string.Empty
                 : string.Equals(catLabel, "غير مصنف", StringComparison.Ordinal)
                     ? $"COUNTBLANK({detailsRef}!$D$2:$D${lastDataRow})"
-                    : CaseExportService.StartsWithFormulaTrigger(catLabel)
+                    : CaseExportService.NeedsExactCountFormula(catLabel)
                         ? $"SUMPRODUCT(--({detailsRef}!$D$2:$D${lastDataRow}=A{r}))"
                         : $"COUNTIF({detailsRef}!$D$2:$D${lastDataRow},A{r})";
 
@@ -812,7 +812,7 @@ internal static class StreamingExcelExporter
                 ? string.Empty
                 : string.Equals(empLabel, "غير محدد", StringComparison.Ordinal)
                     ? $"COUNTBLANK({detailsRef}!$K$2:$K${lastDataRow})"
-                    : CaseExportService.StartsWithFormulaTrigger(empLabel)
+                    : CaseExportService.NeedsExactCountFormula(empLabel)
                         ? $"SUMPRODUCT(--({detailsRef}!$K$2:$K${lastDataRow}=A{r}))"
                         : $"COUNTIF({detailsRef}!$K$2:$K${lastDataRow},A{r})";
 

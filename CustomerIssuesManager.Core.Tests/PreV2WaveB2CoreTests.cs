@@ -651,4 +651,85 @@ public class PreV2WaveB2CoreTests : IDisposable
         await pdfService.GenerateSingleCaseReportAsync(caseWithDeletedCorr, pdfPath);
         Assert.True(File.Exists(pdfPath) && new FileInfo(pdfPath).Length > 0);
     }
+
+    [Fact]
+    public async Task AUD020_And_AUD021_KpiWildcardFormulasAndAgingUnknownAgeRow_AreAccurate()
+    {
+        var exportService = new CaseExportService(
+            new SimpleDbContextFactory(CreateIsolatedSqliteOptions("aud020.db", out _)));
+
+        var wildcardCat = new IssueCategory { Id = 1, CategoryName = "عدادات *" };
+        var normalCat = new IssueCategory { Id = 2, CategoryName = "عدادات منزلية" };
+        var emp = new Employee { Id = 1, Name = "موظف <أ>", PerformanceNumber = "1" };
+
+        var cases = new List<Case>
+        {
+            new Case
+            {
+                Id = 1,
+                CaseNumber = "2027-01-0001",
+                CustomerName = "عميل 1",
+                CategoryId = 1,
+                Category = wildcardCat,
+                Status = CaseStatuses.New,
+                CreatedById = 1,
+                CreatedBy = emp,
+                ResponsibleEmployeeId = 1,
+                ResponsibleEmployee = emp,
+                CreatedDate = DateTime.Today
+            },
+            new Case
+            {
+                Id = 2,
+                CaseNumber = "2027-01-0002",
+                CustomerName = "عميل 2",
+                CategoryId = 2,
+                Category = normalCat,
+                Status = CaseStatuses.New,
+                CreatedById = 1,
+                CreatedBy = emp,
+                CreatedDate = null,
+                ReceivedDate = null
+            }
+        };
+
+        // AUD-020: ClosedXML KPI sheet must use SUMPRODUCT for wildcard/operator labels
+        var kpiPath = Path.Combine(_tempRoot, "aud020_kpi.xlsx");
+        await exportService.ExportCasesWorkbookWithKpiAsync(cases, kpiPath);
+        using (var wb = new ClosedXML.Excel.XLWorkbook(kpiPath))
+        {
+            var kpiSheet = wb.Worksheet(1);
+            var wildcardCell = kpiSheet.CellsUsed().First(c => c.GetString() == "عدادات *");
+            var formula = kpiSheet.Cell(wildcardCell.Address.RowNumber, 2).FormulaA1;
+            Assert.StartsWith("SUMPRODUCT(", formula, StringComparison.OrdinalIgnoreCase);
+
+            var empCell = kpiSheet.CellsUsed().First(c => c.GetString() == "موظف <أ>");
+            var empFormula = kpiSheet.Cell(empCell.Address.RowNumber, 2).FormulaA1;
+            Assert.StartsWith("SUMPRODUCT(", empFormula, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // AUD-021: Aging Excel must include "غير محدد التاريخ" row and match snapshotActiveCases count
+        var agingPath = Path.Combine(_tempRoot, "aud021_aging.xlsx");
+        var stats = new CaseStatistics
+        {
+            TotalCases = 2,
+            ActiveCases = 2,
+            ActiveCasesUnderOneYear = 1,
+            ActiveCasesUnknownAge = 1
+        };
+        await exportService.ExportAgingReportToExcelAsync(stats, cases, agingPath);
+        using (var wb = new ClosedXML.Excel.XLWorkbook(agingPath))
+        {
+            var summarySheet = wb.Worksheet(1);
+            var unknownCell = summarySheet.CellsUsed().FirstOrDefault(c => c.GetString() == "غير محدد التاريخ");
+            Assert.NotNull(unknownCell);
+            Assert.Equal("1", summarySheet.Cell(unknownCell!.Address.RowNumber, 2).GetString());
+        }
+
+        // AUD-021: Statistics PDF with ActiveCasesUnknownAge > 0 generates cleanly
+        var pdfService = new PdfReportService();
+        var statsPdfPath = Path.Combine(_tempRoot, "aud021_stats.pdf");
+        await pdfService.GenerateStatisticsReportAsync(stats, statsPdfPath);
+        Assert.True(File.Exists(statsPdfPath) && new FileInfo(statsPdfPath).Length > 0);
+    }
 }

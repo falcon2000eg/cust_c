@@ -717,16 +717,42 @@ public class CaseExportService : ICaseExportService
                 sumHeader.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
                 summarySheet.Row(1).Height = ExcelHeaderRowHeight;
 
-                var bucketRows = new (string Label, int Count)[]
+                int underOneYear = 0;
+                int oneToThreeYears = 0;
+                int threeToFiveYears = 0;
+                int overFiveYears = 0;
+                int unknownAge = 0;
+
+                foreach (var c in snapshotActiveCases)
                 {
-                    (CaseAgingHelper.UnderOneYear, statistics.ActiveCasesUnderOneYear),
-                    (CaseAgingHelper.OneToThreeYears, statistics.ActiveCasesOneToThreeYears),
-                    (CaseAgingHelper.ThreeToFiveYears, statistics.ActiveCasesThreeToFiveYears),
-                    (CaseAgingHelper.OverFiveYears, statistics.ActiveCasesOverFiveYears)
+                    var bucket = CaseAgingHelper.GetActiveCaseAgingBucket(c, referenceToday);
+                    if (string.Equals(bucket, CaseAgingHelper.UnderOneYear, StringComparison.Ordinal))
+                        underOneYear++;
+                    else if (string.Equals(bucket, CaseAgingHelper.OneToThreeYears, StringComparison.Ordinal))
+                        oneToThreeYears++;
+                    else if (string.Equals(bucket, CaseAgingHelper.ThreeToFiveYears, StringComparison.Ordinal))
+                        threeToFiveYears++;
+                    else if (string.Equals(bucket, CaseAgingHelper.OverFiveYears, StringComparison.Ordinal))
+                        overFiveYears++;
+                    else
+                        unknownAge++;
+                }
+
+                var bucketRows = new List<(string Label, int Count)>
+                {
+                    (CaseAgingHelper.UnderOneYear, underOneYear),
+                    (CaseAgingHelper.OneToThreeYears, oneToThreeYears),
+                    (CaseAgingHelper.ThreeToFiveYears, threeToFiveYears),
+                    (CaseAgingHelper.OverFiveYears, overFiveYears)
                 };
 
-                int activeTotal = Math.Max(0, statistics.ActiveCases);
-                for (int idx = 0; idx < bucketRows.Length; idx++)
+                if (unknownAge > 0)
+                {
+                    bucketRows.Add(("غير محدد التاريخ", unknownAge));
+                }
+
+                int activeTotal = snapshotActiveCases.Count;
+                for (int idx = 0; idx < bucketRows.Count; idx++)
                 {
                     int r = idx + 2;
                     double pct = activeTotal > 0 ? (double)bucketRows[idx].Count / activeTotal * 100.0 : 0.0;
@@ -739,7 +765,7 @@ public class CaseExportService : ICaseExportService
                     summarySheet.Row(r).Height = ExcelDataRowHeight;
                 }
 
-                int totalRowIdx = bucketRows.Length + 2;
+                int totalRowIdx = bucketRows.Count + 2;
                 summarySheet.Cell(totalRowIdx, 1).Value = "إجمالي الحالات النشطة";
                 summarySheet.Cell(totalRowIdx, 2).Value = activeTotal.ToString(CultureInfo.InvariantCulture);
                 summarySheet.Cell(totalRowIdx, 3).Value = activeTotal > 0 ? "100.0%" : "0.0%";
@@ -811,6 +837,22 @@ public class CaseExportService : ICaseExportService
         return date.Value.TimeOfDay == TimeSpan.Zero
             ? date.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
             : date.Value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+    }
+
+    internal static bool NeedsExactCountFormula(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return false;
+        }
+
+        if (StartsWithFormulaTrigger(value))
+        {
+            return true;
+        }
+
+        // Excel COUNTIF treats '*', '?', '~' as wildcards and leading '<', '>', '=' as comparison operators.
+        return value.IndexOfAny(new[] { '*', '?', '~', '<', '>', '=' }) >= 0;
     }
 
     internal static bool StartsWithFormulaTrigger(string? value)
@@ -1063,9 +1105,9 @@ public class CaseExportService : ICaseExportService
             {
                 sheet.Cell(r, 2).FormulaA1 = $"COUNTBLANK({detailsRef}!$D$2:$D${lastDataRow})";
             }
-            else if (StartsWithFormulaTrigger(catLabel))
+            else if (NeedsExactCountFormula(catLabel))
             {
-                // Criteria starting with '=', '+', '-', '@' are treated as operators by COUNTIF; use literal exact match via SUMPRODUCT
+                // Criteria with wildcards (*, ?, ~) or comparison/formula operators (=, +, -, @, <, >) must use exact literal match via SUMPRODUCT
                 sheet.Cell(r, 2).FormulaA1 = $"SUMPRODUCT(--({detailsRef}!$D$2:$D${lastDataRow}=A{r}))";
             }
             else
@@ -1114,7 +1156,7 @@ public class CaseExportService : ICaseExportService
             {
                 sheet.Cell(r, 2).FormulaA1 = $"COUNTBLANK({detailsRef}!$K$2:$K${lastDataRow})";
             }
-            else if (StartsWithFormulaTrigger(empLabel))
+            else if (NeedsExactCountFormula(empLabel))
             {
                 sheet.Cell(r, 2).FormulaA1 = $"SUMPRODUCT(--({detailsRef}!$K$2:$K${lastDataRow}=A{r}))";
             }
