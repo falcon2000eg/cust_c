@@ -1,6 +1,6 @@
 # Pre-v2.0 Stabilization — Deep Code & Bug Audit Report (`docs/PRE_V2_AUDIT_REPORT.md`)
 
-> **Status:** **PASS A COMPLETE (`365 / 365` files = 100% at `d92e355`; `40` findings: `AUD-001`–`AUD-040`) · PHASE 3 (BATCH B) COMPLETE (`B1` `506/506` + `B2` `522/522` + `B3` `539/539` passing Release tests × 2 consecutive runs, `0` warnings, `0` errors; `AUD-025` deferred to Batch `E`, `AUD-005` FK schema deferred to `v3.0`).**  
+> **Status:** **PASS A COMPLETE (`365 / 365` files = 100% at `d92e355`; `40` findings: `AUD-001`–`AUD-040`) · PHASE 3 (BATCH B) COMPLETE (`B1` `506/506` + `B2` `522/522` + `B3` `539/539`) · PHASE 4 (BATCH C) COMPLETE (`539/539`) · PHASE 5 (BATCH D) COMPLETE (`543/543`) · PHASE 6 (BATCH E) COMPLETE (`547/547` × 2, `0` warnings, `0` errors; `AUD-025` `Fixed in E`; `AUD-005` FK schema deferred to `v3.0`).**  
 > **Branch:** `stabilize/pre-v2.0-review` · **Baseline Commit:** `f8d9a239574be683bf8fda3b8a545b1d235e6021` · **Pass A Commit:** `d92e355` · **Locked Guardrails:** `22` immutable migrations (`0` `PendingModelChangesWarning`), `0` new NuGet packages.
 
 ---
@@ -431,6 +431,7 @@
 
 #### `AUD-025` — Cross-Channel `v2.0` Field Parity Gap Across Non-Flexible Export, Summary, Template & Import Services
 - **ID:** `AUD-025`
+- **Resolution Status:** **`Fixed in E`** (`408480e`, `93a0cda`, `6bd576b`, `2706632`, `5be7bbd`, `f2ed6a3` · `2027-01-02` · `547/547` Release tests × 2, `OpenXmlValidator == 0`, OWASP 6-trigger verified)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `High`
 - **Dimension:** 1 (Logic & Edge Cases) & 11 (Maintainability / Output Consistency)
