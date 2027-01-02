@@ -233,6 +233,127 @@ namespace CustomerIssuesManager.Core.Services
             }
         }
 
+        public async Task<string> SaveBytesToCaseFolderAsync(
+            int caseId,
+            byte[] content,
+            string suggestedFileName,
+            CancellationToken cancellationToken = default)
+        {
+            if (caseId <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(caseId), "رقم الشكوى غير صالح.");
+            }
+
+            if (content == null || content.Length == 0)
+            {
+                throw new ArgumentException("محتوى الملف فارغ ولا يمكن حفظه كمرفق.", nameof(content));
+            }
+
+            if (string.IsNullOrWhiteSpace(suggestedFileName))
+            {
+                throw new ArgumentException("اسم الملف المقترح مطلوب ولا يمكن أن يكون فارغاً.", nameof(suggestedFileName));
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var rawFileName = suggestedFileName.Trim();
+            if (rawFileName.IndexOf('\0') >= 0 ||
+                rawFileName.Contains("..", StringComparison.Ordinal) ||
+                rawFileName.Contains(':', StringComparison.Ordinal) ||
+                rawFileName.Contains('/', StringComparison.Ordinal) ||
+                rawFileName.Contains('\\', StringComparison.Ordinal))
+            {
+                throw new ArgumentException("اسم الملف المقترح يحتوي على مسار أو رموز غير مسموح بها.", nameof(suggestedFileName));
+            }
+
+            if (!IsSupportedCorrespondenceScanExtension(rawFileName))
+            {
+                throw new ArgumentException(
+                    "صيغة الملف غير مدعومة لمرفقات المراسلات. الصيغ المسموحة: JPG, JPEG, PNG, BMP, TIF, TIFF, PDF.",
+                    nameof(suggestedFileName));
+            }
+
+            var extension = Path.GetExtension(rawFileName);
+            var rawStem = Path.GetFileNameWithoutExtension(rawFileName);
+            var invalidChars = Path.GetInvalidFileNameChars();
+            var sanitizedStemChars = rawStem
+                .Select(ch => Array.IndexOf(invalidChars, ch) >= 0 ? '_' : ch)
+                .ToArray();
+            var sanitizedStem = new string(sanitizedStemChars).Trim(' ', '.');
+            if (string.IsNullOrWhiteSpace(sanitizedStem))
+            {
+                sanitizedStem = $"scan_{_timeProvider.GetLocalNow().DateTime:yyyyMMdd_HHmmss}";
+            }
+
+            if (sanitizedStem.Length > 100)
+            {
+                sanitizedStem = sanitizedStem[..100];
+            }
+
+            string safeFileName = sanitizedStem + extension.ToLowerInvariant();
+            string caseFolder = CreateCaseFolder(caseId);
+            string destPath = BuildCollisionSafeCaseFilePath(caseFolder, safeFileName);
+            string normalizedDest = Path.GetFullPath(destPath);
+            if (!IsPathInsideDirectory(normalizedDest, caseFolder))
+            {
+                throw new InvalidOperationException("تعذر تحديد مسار حفظ آمن داخل مجلد مرفقات الشكوى.");
+            }
+
+            string tempPath = Path.Combine(caseFolder, $".{Path.GetFileName(normalizedDest)}.{Guid.NewGuid():N}.tmp");
+
+            try
+            {
+                await using (var tempStream = new FileStream(
+                    tempPath,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None,
+                    bufferSize: AsyncCopyBufferSizeBytes,
+                    FileOptions.Asynchronous))
+                {
+                    await tempStream.WriteAsync(content.AsMemory(), cancellationToken);
+                    await tempStream.FlushAsync(cancellationToken);
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (File.Exists(normalizedDest))
+                {
+                    normalizedDest = Path.GetFullPath(BuildCollisionSafeCaseFilePath(caseFolder, safeFileName));
+                    if (!IsPathInsideDirectory(normalizedDest, caseFolder))
+                    {
+                        throw new InvalidOperationException("تعذر تحديد مسار حفظ آمن داخل مجلد مرفقات الشكوى.");
+                    }
+                }
+
+                File.Move(tempPath, normalizedDest, overwrite: false);
+                return normalizedDest;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is not ArgumentException and not InvalidOperationException)
+            {
+                System.Diagnostics.Debug.WriteLine($"Error saving bytes to {normalizedDest}: {ex.Message}");
+                throw new InvalidOperationException($"فشل في حفظ الملف داخل مجلد الشكوى: {ex.Message}", ex);
+            }
+            finally
+            {
+                if (File.Exists(tempPath))
+                {
+                    try
+                    {
+                        File.Delete(tempPath);
+                    }
+                    catch
+                    {
+                        // Best-effort cleanup of incomplete temp file
+                    }
+                }
+            }
+        }
+
         public async Task<AttachmentBatchCopyResult> CopyFilesToCaseFolderAsync(
             int caseId,
             IReadOnlyList<string> sourcePaths,

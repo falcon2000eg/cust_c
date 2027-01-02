@@ -398,6 +398,7 @@ public sealed class WordTemplateService : IWordTemplateService
                         var attachment = new Attachment
                         {
                             CaseId = caseData.Id,
+                            CorrespondenceId = loggedCorrespondence?.Id,
                             FileName = Path.GetFileName(copiedPath),
                             FilePath = _fileManagerService.ToStoredManagedPath(copiedPath),
                             FileType = _fileManagerService.GetFileType(copiedPath),

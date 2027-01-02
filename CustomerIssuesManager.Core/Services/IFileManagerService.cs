@@ -41,6 +41,11 @@ namespace CustomerIssuesManager.Core.Services
             IProgress<AttachmentCopyProgressInfo>? progress = null,
             CancellationToken cancellationToken = default,
             bool rollbackCopiedOnCancel = true);
+        Task<string> SaveBytesToCaseFolderAsync(
+            int caseId,
+            byte[] content,
+            string suggestedFileName,
+            CancellationToken cancellationToken = default);
         
         // New methods from Python version
         string GetFileType(string fileName);

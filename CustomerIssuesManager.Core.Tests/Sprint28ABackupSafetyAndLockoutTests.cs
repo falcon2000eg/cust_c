@@ -886,13 +886,14 @@ public class Sprint28ABackupSafetyAndLockoutTests : IDisposable
         Assert.False(migrationResult.WasLegacyBootstrapped);
         Assert.True(migrationResult.BackupCreated);
         Assert.True(File.Exists(migrationResult.BackupFilePath));
-        Assert.Equal(6, migrationResult.AppliedMigrations.Count);
+        Assert.Equal(7, migrationResult.AppliedMigrations.Count);
         Assert.EndsWith("_AddPersistentLoginLockout", migrationResult.AppliedMigrations[0], StringComparison.Ordinal);
         Assert.EndsWith("_AddNormalizedSearchColumnsAndIndexes", migrationResult.AppliedMigrations[1], StringComparison.Ordinal);
         Assert.EndsWith("_AddCaseActionsAndCategorySla", migrationResult.AppliedMigrations[2], StringComparison.Ordinal);
         Assert.EndsWith("_AddV2LookupsAndCaseSubscriberMeterFields", migrationResult.AppliedMigrations[3], StringComparison.Ordinal);
         Assert.EndsWith("_AddCaseMeterFaultsAndReadingErrors", migrationResult.AppliedMigrations[4], StringComparison.Ordinal);
         Assert.EndsWith("_AddCaseTamperingAndSubscriberTransfers", migrationResult.AppliedMigrations[5], StringComparison.Ordinal);
+        Assert.EndsWith("_AddCorrespondenceAttachmentLink", migrationResult.AppliedMigrations[6], StringComparison.Ordinal);
 
         // 5. Verify 1:1 pre/post row counts across all 8 tables, integrity_check == "ok", zero FK violations, zero pending migrations
         var countsAfter = await ReadAllTableRowCountsAsync(dbPath, tables);

@@ -219,12 +219,19 @@ public sealed class CaseDossierExportService : ICaseDossierExportService
                     }
 
                     // 4. Write UTF-8 BOM Arabic summary manifest inside ZIP
+                    var activeCorrIds = correspondences.Select(c => c.Id).Where(id => id > 0).ToHashSet();
+                    int linkedToCorrespondenceCount = attachments.Count(a =>
+                        a.CorrespondenceId.HasValue &&
+                        (activeCorrIds.Contains(a.CorrespondenceId.Value) ||
+                         (a.Correspondence != null && !a.Correspondence.IsDeleted)));
+
                     var manifestContent = BuildManifestText(
                         fullCase,
                         caseNumberDisplay,
                         correspondences.Count,
                         attachments.Count,
                         exportedAttachmentsCount,
+                        linkedToCorrespondenceCount,
                         includedEntries,
                         missingOrUnreadable,
                         skippedBlocked,
@@ -435,7 +442,8 @@ public sealed class CaseDossierExportService : ICaseDossierExportService
             "تاريخ الاستلام",
             "محتوى الرد",
             "تاريخ الرد",
-            "كاتب المراسلة"
+            "كاتب المراسلة",
+            "المرفقات المرتبطة"
         };
 
         using var workbook = new XLWorkbook();
@@ -463,11 +471,41 @@ public sealed class CaseDossierExportService : ICaseDossierExportService
         ws.SheetView.FreezeRows(1);
 
         var caseNumber = CaseNumberHelper.GetDisplayNumber(fullCase, string.Empty);
+        var caseAttachmentsByCorrId = (fullCase.Attachments ?? Enumerable.Empty<Attachment>())
+            .Where(a => a != null && a.CorrespondenceId.HasValue)
+            .GroupBy(a => a.CorrespondenceId!.Value)
+            .ToDictionary(g => g.Key, g => g.ToList());
 
         for (int i = 0; i < correspondences.Count; i++)
         {
             var c = correspondences[i];
             int r = i + 2;
+
+            var linkedNames = new List<string>();
+            if (c.Attachments != null && c.Attachments.Count > 0)
+            {
+                foreach (var att in c.Attachments)
+                {
+                    if (!string.IsNullOrWhiteSpace(att?.FileName))
+                    {
+                        linkedNames.Add(att.FileName.Trim());
+                    }
+                }
+            }
+            else if (c.Id > 0 && caseAttachmentsByCorrId.TryGetValue(c.Id, out var fromCase))
+            {
+                foreach (var att in fromCase)
+                {
+                    if (!string.IsNullOrWhiteSpace(att.FileName))
+                    {
+                        linkedNames.Add(att.FileName.Trim());
+                    }
+                }
+            }
+
+            var linkedAttachmentsText = linkedNames.Count > 0
+                ? CaseExportService.SanitizeXmlString(string.Join("، ", linkedNames))
+                : "—";
 
             var values = new[]
             {
@@ -484,7 +522,8 @@ public sealed class CaseDossierExportService : ICaseDossierExportService
                 DateDisplayFormatter.FormatDate(c.DateReceived),
                 c.ResponseContent ?? string.Empty,
                 DateDisplayFormatter.FormatDate(c.ResponseDate),
-                c.CreatedBy?.Name ?? string.Empty
+                c.CreatedBy?.Name ?? string.Empty,
+                linkedAttachmentsText
             };
 
             for (int col = 0; col < values.Length; col++)
@@ -510,15 +549,16 @@ public sealed class CaseDossierExportService : ICaseDossierExportService
             dataRange.Style.Border.OutsideBorderColor = XLColor.FromHtml("#CBD5E1");
             dataRange.Style.Border.InsideBorderColor = XLColor.FromHtml("#CBD5E1");
 
-            // Wrap multiline message/response columns
+            // Wrap multiline message/response and linked-attachments columns
             ws.Range(2, 8, correspondences.Count + 1, 8).Style.Alignment.WrapText = true;
             ws.Range(2, 12, correspondences.Count + 1, 12).Style.Alignment.WrapText = true;
+            ws.Range(2, 15, correspondences.Count + 1, 15).Style.Alignment.WrapText = true;
         }
 
         ws.Range(1, 1, Math.Max(1, correspondences.Count + 1), headers.Length).SetAutoFilter();
         for (int col = 1; col <= headers.Length; col++)
         {
-            ws.Column(col).Width = col is 8 or 12 ? 38 : col is 7 ? 24 : 16;
+            ws.Column(col).Width = col is 8 or 12 ? 38 : col is 7 or 15 ? 28 : 16;
         }
 
         using var fs = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None, FileStreamBufferSize);
@@ -532,6 +572,7 @@ public sealed class CaseDossierExportService : ICaseDossierExportService
         int correspondencesCount,
         int totalAttachments,
         int exportedAttachments,
+        int linkedToCorrespondenceCount,
         IReadOnlyList<string> includedEntries,
         IReadOnlyList<string> missingOrUnreadable,
         IReadOnlyList<string> skippedBlocked,
@@ -562,6 +603,10 @@ public sealed class CaseDossierExportService : ICaseDossierExportService
         }
         sb.AppendLine($"عدد المراسلات: {correspondencesCount.ToString(CultureInfo.InvariantCulture)}");
         sb.AppendLine($"المرفقات المصدّرة: {exportedAttachments.ToString(CultureInfo.InvariantCulture)} من {totalAttachments.ToString(CultureInfo.InvariantCulture)}");
+        if (linkedToCorrespondenceCount > 0)
+        {
+            sb.AppendLine($"المرفقات المرتبطة بمراسلات: {linkedToCorrespondenceCount.ToString(CultureInfo.InvariantCulture)}");
+        }
         sb.AppendLine();
         sb.AppendLine("--- الملفات المضمّنة في الحزمة ---");
         foreach (var entry in includedEntries)

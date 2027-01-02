@@ -16,4 +16,6 @@ public interface ICorrespondenceService
     Task<IEnumerable<Correspondence>> SearchCorrespondencesByYearlyNumberAsync(string yearlyNumber);
     Task<IEnumerable<Correspondence>> GetAllCorrespondencesAsync();
     Task<List<PendingCorrespondenceItem>> GetPendingReplyCorrespondencesAsync();
+    Task<Correspondence?> GetCorrespondenceByIdAsync(int correspondenceId);
+    Task<List<Attachment>> GetCorrespondenceAttachmentsAsync(int correspondenceId);
 }

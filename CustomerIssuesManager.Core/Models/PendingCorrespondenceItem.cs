@@ -27,6 +27,9 @@ public sealed class PendingCorrespondenceItem
     public int WaitingDays { get; init; }
     public string CaseStatus { get; init; } = string.Empty;
     public string CasePriority { get; init; } = CasePriorities.Default;
+    public int AttachmentsCount { get; init; }
+
+    public bool HasAttachments => AttachmentsCount > 0;
 
     public string WaitingSeverity => IsOverdueExpectedReply || WaitingDays >= 14
         ? "Critical"

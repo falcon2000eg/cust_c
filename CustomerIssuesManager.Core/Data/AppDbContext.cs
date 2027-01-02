@@ -510,6 +510,13 @@ public class AppDbContext : DbContext
             .HasForeignKey(att => att.CaseId)
                             .OnDelete(DeleteBehavior.Cascade); // حذف المرفقات عند حذف المشكلة
 
+        // علاقة Attachment الاختيارية مع Correspondence (تعيين فارغ عند الحذف النهائي للمراسلة مع بقاء المرفق بالشكوى)
+        modelBuilder.Entity<Attachment>()
+            .HasOne(att => att.Correspondence)
+            .WithMany(corr => corr.Attachments)
+            .HasForeignKey(att => att.CorrespondenceId)
+            .OnDelete(DeleteBehavior.SetNull);
+
         // علاقة AuditLog مع Case
         modelBuilder.Entity<AuditLog>()
             .HasOne(log => log.Case)
@@ -591,6 +598,9 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<Attachment>()
             .HasIndex(a => a.CaseId);
+
+        modelBuilder.Entity<Attachment>()
+            .HasIndex(a => a.CorrespondenceId);
 
         modelBuilder.Entity<AuditLog>()
             .HasIndex(l => l.CaseId);

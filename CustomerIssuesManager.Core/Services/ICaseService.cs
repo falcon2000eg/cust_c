@@ -19,6 +19,17 @@ namespace CustomerIssuesManager.Core.Services
         Task DeleteCaseAsync(int caseId, int deleterId);
         Task<Attachment> AddAttachmentAsync(Attachment attachment);
         Task<Attachment> AddAttachmentAsync(Attachment attachment, int? actorId, bool? isCopiedToCaseFolder = null);
+        Task<Attachment> UpdateAttachmentDescriptionAsync(int attachmentId, string? description, int? actorId = null);
+        Task<Attachment> LinkAttachmentToCorrespondenceAsync(int attachmentId, int correspondenceId, int? actorId = null);
+        Task<Attachment> UnlinkAttachmentFromCorrespondenceAsync(int attachmentId, int? actorId = null);
+        Task<Attachment> AddCorrespondenceAttachmentFromBytesAsync(
+            int caseId,
+            int correspondenceId,
+            byte[] content,
+            string suggestedFileName,
+            string? description = null,
+            int? actorId = null,
+            CancellationToken cancellationToken = default);
         Task<Attachment> MoveAttachmentToCaseAsync(int attachmentId, int targetCaseId, int modifierId);
         Task<LinkedAttachmentsMigrationResult> MigrateLinkedAttachmentsAsync(
             int? actorId = null,
@@ -105,6 +116,8 @@ namespace CustomerIssuesManager.Core.Services
         Task<IEnumerable<Correspondence>> SearchCorrespondencesByYearlyNumberAsync(string yearlyNumber);
         Task<IEnumerable<Correspondence>> GetAllCorrespondencesAsync();
         Task<List<PendingCorrespondenceItem>> GetPendingReplyCorrespondencesAsync();
+        Task<Correspondence?> GetCorrespondenceByIdAsync(int correspondenceId);
+        Task<List<Attachment>> GetCorrespondenceAttachmentsAsync(int correspondenceId);
         Task<List<Case>> FindCasesBySubscriberNumberAsync(string subscriberNumber, int? excludeCaseId = null);
         Task<List<RelatedCaseItem>> GetRelatedCasesAsync(
             int currentCaseId,

@@ -229,6 +229,11 @@ namespace CustomerIssuesManager
             }
         }
 
+        private void Exit_Click(object sender, RoutedEventArgs e)
+        {
+            this.Close();
+        }
+
         private void DashboardWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
         {
             if (_forceClosing)

@@ -31,6 +31,7 @@ public sealed class Sprint33ReleaseV130PackagingTests : IDisposable
     private const string Migration20Id = "20270101105304_AddV2LookupsAndCaseSubscriberMeterFields";
     private const string Migration21Id = "20270101113930_AddCaseMeterFaultsAndReadingErrors";
     private const string Migration22Id = "20270101120342_AddCaseTamperingAndSubscriberTransfers";
+    private const string Migration23Id = "20270102153347_AddCorrespondenceAttachmentLink";
 
     private readonly string _tempRoot;
 
@@ -283,7 +284,7 @@ public sealed class Sprint33ReleaseV130PackagingTests : IDisposable
         using var ctx = CreateContext(dbPath);
 
         var migrations = ctx.Database.GetMigrations().ToList();
-        Assert.Equal(22, migrations.Count);
+        Assert.Equal(23, migrations.Count);
         Assert.Equal(DatabaseMigrationService.InitialCreateMigrationId, migrations[0]);
         Assert.Equal(Migration16V100Id, migrations[15]);
         Assert.Equal(Migration17V101Id, migrations[16]);
@@ -292,6 +293,7 @@ public sealed class Sprint33ReleaseV130PackagingTests : IDisposable
         Assert.Equal(Migration20Id, migrations[19]);
         Assert.Equal(Migration21Id, migrations[20]);
         Assert.Equal(Migration22Id, migrations[21]);
+        Assert.Equal(Migration23Id, migrations[22]);
         Assert.False(ctx.Database.HasPendingModelChanges());
     }
 
@@ -408,9 +410,9 @@ public sealed class Sprint33ReleaseV130PackagingTests : IDisposable
             preMigrationBackupPath = result.BackupFilePath;
 
             Assert.Equal(
-                new[] { Migration17V101Id, Migration18Id, Migration19Id, Migration20Id, Migration21Id, Migration22Id },
+                new[] { Migration17V101Id, Migration18Id, Migration19Id, Migration20Id, Migration21Id, Migration22Id, Migration23Id },
                 result.AppliedMigrations);
-            Assert.Equal(22, (await migrateCtx.Database.GetAppliedMigrationsAsync()).Count());
+            Assert.Equal(23, (await migrateCtx.Database.GetAppliedMigrationsAsync()).Count());
             Assert.False(migrateCtx.Database.HasPendingModelChanges());
         }
         SqliteConnection.ClearAllPools();
@@ -590,8 +592,8 @@ public sealed class Sprint33ReleaseV130PackagingTests : IDisposable
             Assert.StartsWith("pre_migration_", Path.GetFileName(result.BackupFilePath!), StringComparison.OrdinalIgnoreCase);
             preMigrationBackupPath = result.BackupFilePath;
 
-            Assert.Equal(new[] { Migration18Id, Migration19Id, Migration20Id, Migration21Id, Migration22Id }, result.AppliedMigrations);
-            Assert.Equal(22, (await migrateCtx.Database.GetAppliedMigrationsAsync()).Count());
+            Assert.Equal(new[] { Migration18Id, Migration19Id, Migration20Id, Migration21Id, Migration22Id, Migration23Id }, result.AppliedMigrations);
+            Assert.Equal(23, (await migrateCtx.Database.GetAppliedMigrationsAsync()).Count());
             Assert.False(migrateCtx.Database.HasPendingModelChanges());
         }
         SqliteConnection.ClearAllPools();

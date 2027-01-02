@@ -1058,7 +1058,7 @@ public class PreV2WaveB2CoreTests : IDisposable
         {
             await ctx.Database.MigrateAsync();
             var applied = (await ctx.Database.GetAppliedMigrationsAsync()).ToList();
-            Assert.Equal(22, applied.Count);
+            Assert.Equal(23, applied.Count);
             Assert.False(ctx.Database.HasPendingModelChanges());
 
             var admin = new Employee { Name = "مدير حراسة", PerformanceNumber = "ADM-005", Role = EmployeeRoles.Admin, IsActive = true };

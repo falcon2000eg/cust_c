@@ -324,7 +324,10 @@ public sealed class Phase7FinalStabilizationTests : IDisposable
 
         using (var ctx = provider.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContext())
         {
-            Assert.Equal(22, ctx.Database.GetMigrations().Count());
+            var migrations = ctx.Database.GetMigrations().ToList();
+            Assert.Equal(23, migrations.Count);
+            Assert.Equal("20270101120342_AddCaseTamperingAndSubscriberTransfers", migrations[21]);
+            Assert.Equal("20270102153347_AddCorrespondenceAttachmentLink", migrations[22]);
             Assert.False(ctx.Database.HasPendingModelChanges());
         }
 
@@ -391,12 +394,41 @@ public sealed class Phase7FinalStabilizationTests : IDisposable
             }
         }
 
-        // 2. Exactly 22 immutable migration files (excluding Designer & ModelSnapshot)
+        // 2. Exactly 23 migration files (22 prior immutable migrations intact + Migration #23)
         var migrationsDir = Path.Combine(coreDir, "Migrations");
         var migrationFiles = Directory.GetFiles(migrationsDir, "*_*.cs")
             .Where(p => !p.EndsWith(".Designer.cs", StringComparison.OrdinalIgnoreCase))
+            .Select(Path.GetFileNameWithoutExtension)
+            .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
-        Assert.Equal(22, migrationFiles.Count);
+        Assert.Equal(23, migrationFiles.Count);
+        var expectedPrior22 = new[]
+        {
+            "20250720151844_InitialCreate",
+            "20250720162632_AddEnhancedCategories",
+            "20261225094941_SyncExistingSchema",
+            "20261225095138_PreserveAuditLogsOnCaseDelete",
+            "20261225135033_AddCorrespondenceReplyFields",
+            "20261225140815_AddCasePriority",
+            "20261225142236_AddResponsibleEmployee",
+            "20261225163747_AddPerformanceIndexes",
+            "20261225173653_AddCaseTitleAndCorrespondenceRef",
+            "20261225202932_AddEmployeeAuthAndRoles",
+            "20261226113200_AddCaseNumber",
+            "20261230165117_AddCategoryIsActive",
+            "20261230172355_MigrateAttachmentPathsToRelative",
+            "20261230174936_AddCaseConcurrencyVersion",
+            "20261230181712_AddSoftDeleteAndSequenceCounters",
+            "20261230183955_AddCustomersRegistryAndReplyTracking",
+            "20261231095806_AddPersistentLoginLockout",
+            "20261231194832_AddNormalizedSearchColumnsAndIndexes",
+            "20261231203156_AddCaseActionsAndCategorySla",
+            "20270101105304_AddV2LookupsAndCaseSubscriberMeterFields",
+            "20270101113930_AddCaseMeterFaultsAndReadingErrors",
+            "20270101120342_AddCaseTamperingAndSubscriberTransfers"
+        };
+        Assert.Equal(expectedPrior22, migrationFiles.Take(22).ToArray());
+        Assert.Equal("20270102153347_AddCorrespondenceAttachmentLink", migrationFiles[22]);
 
         // 3. Read-only byte check on packaging/installer.iss
         var issPath = Path.Combine(repoRoot, "packaging", "installer.iss");

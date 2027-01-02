@@ -26,8 +26,30 @@ namespace CustomerIssuesManager.Core.Services
             ".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"
         };
 
+        private static readonly HashSet<string> SupportedCorrespondenceScanExtensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".pdf"
+        };
+
         public static bool IsLargeAttachment(long fileSizeBytes) =>
             fileSizeBytes > LargeAttachmentWarningThresholdBytes;
+
+        public static bool IsSupportedCorrespondenceScanExtension(string? pathOrExtension)
+        {
+            if (string.IsNullOrWhiteSpace(pathOrExtension))
+            {
+                return false;
+            }
+
+            var trimmed = pathOrExtension.Trim();
+            var ext = Path.GetExtension(trimmed);
+            if (string.IsNullOrWhiteSpace(ext) && trimmed.StartsWith(".", StringComparison.Ordinal))
+            {
+                ext = trimmed;
+            }
+
+            return !string.IsNullOrWhiteSpace(ext) && SupportedCorrespondenceScanExtensions.Contains(ext);
+        }
 
         public static bool IsCompressibleImageExtension(string? pathOrExtension)
         {
@@ -721,7 +743,7 @@ namespace CustomerIssuesManager.Core.Services
             var extension = Path.GetExtension(fileName).ToLowerInvariant();
             return extension switch
             {
-                ".jpg" or ".jpeg" or ".png" or ".gif" or ".bmp" => "صورة",
+                ".jpg" or ".jpeg" or ".png" or ".gif" or ".bmp" or ".tif" or ".tiff" => "صورة",
                 ".pdf" => "PDF",
                 ".doc" or ".docx" => "Word",
                 ".xls" or ".xlsx" => "Excel",

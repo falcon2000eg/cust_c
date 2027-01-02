@@ -40,12 +40,20 @@ namespace CustomerIssuesManager
             try
             {
                 var correspondenceDialog = _serviceProvider.GetRequiredService<CorrespondenceDialog>();
+                correspondenceDialog.ConfigureAttachmentSupport(
+                    _editorViewModel.SelectedCase.Id,
+                    _caseService,
+                    _attachmentsViewModel.FileManager,
+                    currentUserId,
+                    _attachmentsViewModel.Attachments);
                 correspondenceDialog.Owner = this;
                 if (correspondenceDialog.ShowDialog() == true)
                 {
+                    CorrespondenceAttachmentSyncResult? attachmentSyncResult = null;
                     using (BusyScope.Enter(
                         CorrespondencesPanel.AddActionButton,
                         CorrespondencesPanel.EditActionButton,
+                        CorrespondencesPanel.OpenPaperOriginalActionButton,
                         CorrespondencesPanel.DeleteActionButton))
                     await _loadingService.ExecuteWithLoadingAsync(async () =>
                     {
@@ -70,21 +78,52 @@ namespace CustomerIssuesManager
                                 CreatedById = correspondenceDialog.SelectedAuthorEmployeeId
                             };
 
-                            await _correspondencesViewModel.AddCorrespondenceAsync(
+                            var savedCorrespondence = await _correspondencesViewModel.AddCorrespondenceAsync(
                                 correspondence,
                                 currentUserId,
                                 correspondenceDialog.SelectedAuthorEmployeeId);
 
+                            if (correspondenceDialog.HasPendingAttachmentChanges)
+                            {
+                                attachmentSyncResult = await CorrespondenceAttachmentSyncHelper.ApplyPendingChangesAsync(
+                                    _editorViewModel.SelectedCase.Id,
+                                    savedCorrespondence.Id,
+                                    currentUserId,
+                                    correspondenceDialog.PendingUnlinkAttachmentIds,
+                                    correspondenceDialog.PendingLinkAttachmentIds,
+                                    correspondenceDialog.PendingNewAttachments,
+                                    _caseService,
+                                    _attachmentsViewModel.FileManager,
+                                    _serviceProvider.GetService<TimeProvider>());
+                            }
+
                             await RefreshCaseDataAsync();
                             await LoadPendingCorrespondencesCountAsync();
                             correspondenceAdded = true;
-                            _notificationService.ShowSuccess("تم إضافة المراسلة بنجاح");
                         }
                         finally
                         {
                             SetStatus(correspondenceAdded ? StatusAdded : StatusReady);
                         }
                     }, "جاري إضافة المراسلة...");
+
+                    if (attachmentSyncResult?.HasFailures == true)
+                    {
+                        var summary = attachmentSyncResult.BuildArabicSummaryMessage();
+                        _notificationService.ShowWarning(summary);
+                        WpfMessageBox.Show(
+                            $"{summary}\n\nتعذر تنفيذ بعض عمليات الأصل الورقي:\n{attachmentSyncResult.BuildFailureDetailsMessage()}",
+                            "حفظ جزئي للأصل الورقي",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Warning);
+                    }
+                    else
+                    {
+                        _notificationService.ShowSuccess(
+                            attachmentSyncResult?.HasAnyChange == true
+                                ? attachmentSyncResult.BuildArabicSummaryMessage()
+                                : "تم إضافة المراسلة بنجاح");
+                    }
                 }
             }
             catch (Exception ex)
@@ -123,6 +162,12 @@ namespace CustomerIssuesManager
             try
             {
                 var correspondenceDialog = _serviceProvider.GetRequiredService<CorrespondenceDialog>();
+                correspondenceDialog.ConfigureAttachmentSupport(
+                    selectedCorrespondence.CaseId,
+                    _caseService,
+                    _attachmentsViewModel.FileManager,
+                    currentUserId,
+                    _attachmentsViewModel.Attachments);
                 correspondenceDialog.LoadForEdit(selectedCorrespondence);
                 correspondenceDialog.Owner = this;
 
@@ -144,9 +189,11 @@ namespace CustomerIssuesManager
                         ExpectedReplyDate = correspondenceDialog.ExpectedReplyDate
                     };
 
+                    CorrespondenceAttachmentSyncResult? attachmentSyncResult = null;
                     using (BusyScope.Enter(
                         CorrespondencesPanel.AddActionButton,
                         CorrespondencesPanel.EditActionButton,
+                        CorrespondencesPanel.OpenPaperOriginalActionButton,
                         CorrespondencesPanel.DeleteActionButton))
                     await _loadingService.ExecuteWithLoadingAsync(async () =>
                     {
@@ -159,21 +206,89 @@ namespace CustomerIssuesManager
                                 currentUserId,
                                 correspondenceDialog.SelectedAuthorEmployeeId);
 
+                            if (correspondenceDialog.HasPendingAttachmentChanges)
+                            {
+                                attachmentSyncResult = await CorrespondenceAttachmentSyncHelper.ApplyPendingChangesAsync(
+                                    selectedCorrespondence.CaseId,
+                                    selectedCorrespondence.Id,
+                                    currentUserId,
+                                    correspondenceDialog.PendingUnlinkAttachmentIds,
+                                    correspondenceDialog.PendingLinkAttachmentIds,
+                                    correspondenceDialog.PendingNewAttachments,
+                                    _caseService,
+                                    _attachmentsViewModel.FileManager,
+                                    _serviceProvider.GetService<TimeProvider>());
+                            }
+
                             await RefreshCaseDataAsync();
                             await LoadPendingCorrespondencesCountAsync();
                             correspondenceSaved = true;
-                            _notificationService.ShowSuccess("تم تعديل المراسلة بنجاح");
                         }
                         finally
                         {
                             SetStatus(correspondenceSaved ? StatusSaved : StatusReady);
                         }
                     }, "جاري حفظ تعديلات المراسلة...");
+
+                    if (attachmentSyncResult?.HasFailures == true)
+                    {
+                        var summary = attachmentSyncResult.BuildArabicSummaryMessage();
+                        _notificationService.ShowWarning(summary);
+                        WpfMessageBox.Show(
+                            $"{summary}\n\nتعذر تنفيذ بعض عمليات الأصل الورقي:\n{attachmentSyncResult.BuildFailureDetailsMessage()}",
+                            "حفظ جزئي للأصل الورقي",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Warning);
+                    }
+                    else
+                    {
+                        _notificationService.ShowSuccess(
+                            attachmentSyncResult?.HasAnyChange == true
+                                ? attachmentSyncResult.BuildArabicSummaryMessage()
+                                : "تم تعديل المراسلة بنجاح");
+                    }
                 }
             }
             catch (Exception ex)
             {
                 _notificationService.ShowDatabaseError("تعديل المراسلة", ex);
+            }
+        }
+
+        private async void CorrespondencesPanel_OpenPaperOriginalRequested(object? sender, Correspondence correspondence)
+        {
+            if (correspondence == null || correspondence.Id <= 0 || _isRestoringDatabase)
+            {
+                return;
+            }
+
+            try
+            {
+                var attachments = await _caseService.GetCorrespondenceAttachmentsAsync(correspondence.Id);
+                if (attachments.Count == 0 && correspondence.Attachments != null && correspondence.Attachments.Count > 0)
+                {
+                    attachments = correspondence.Attachments.ToList();
+                }
+
+                if (attachments.Count == 0)
+                {
+                    _notificationService.ShowWarning("لا يوجد أصل ورقي مرتبط بهذه المراسلة حالياً.");
+                    return;
+                }
+
+                CorrespondenceAttachmentSyncHelper.OpenPaperOriginals(
+                    CorrespondencesPanel,
+                    attachments,
+                    _attachmentsViewModel.FileManager,
+                    () =>
+                    {
+                        CorrespondencesPanel.SelectAndScrollTo(correspondence.Id);
+                        _ = EditSelectedCorrespondenceAsync(showSelectionWarning: false);
+                    });
+            }
+            catch (Exception ex)
+            {
+                _notificationService.ShowError("تعذر فتح الأصل الورقي للمراسلة", ex.Message);
             }
         }
 

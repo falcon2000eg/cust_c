@@ -645,26 +645,76 @@ public class CorrespondenceService : ICorrespondenceService
     {
         await using var lease = await AcquireContextAsync();
         return await lease.Context.Correspondences
-            .AsNoTracking()
+            .AsNoTrackingWithIdentityResolution()
+            .AsSplitQuery()
             .Include(c => c.Case)
             .Include(c => c.CreatedBy)
+            .Include(c => c.Attachments)
+                .ThenInclude(a => a.UploadedBy)
             .Where(c => c.YearlySequenceNumber.Contains(yearlyNumber))
             .OrderByDescending(c => c.SentDate)
             .ToListAsync();
     }
 
     /// <summary>
-    /// الحصول على جميع المراسلات مع بيانات المشكلة المرتبطة ومنشئ المراسلة
+    /// الحصول على جميع المراسلات مع بيانات الشكوى المرتبطة ومنشئ المراسلة والمرفقات المرتبطة بها
     /// </summary>
     public async Task<IEnumerable<Correspondence>> GetAllCorrespondencesAsync()
     {
         await using var lease = await AcquireContextAsync();
         return await lease.Context.Correspondences
-            .AsNoTracking()
+            .AsNoTrackingWithIdentityResolution()
+            .AsSplitQuery()
             .Include(c => c.Case)
             .Include(c => c.CreatedBy)
+            .Include(c => c.Attachments)
+                .ThenInclude(a => a.UploadedBy)
             .OrderByDescending(c => c.SentDate)
             .ThenByDescending(c => c.YearlySequenceNumber)
+            .ToListAsync();
+    }
+
+    /// <summary>
+    /// جلب مراسلة واحدة كاملة مع بيانات الشكوى والكاتب والمرفقات المرتبطة بها
+    /// </summary>
+    public async Task<Correspondence?> GetCorrespondenceByIdAsync(int correspondenceId)
+    {
+        if (correspondenceId <= 0)
+        {
+            return null;
+        }
+
+        await using var lease = await AcquireContextAsync();
+        return await lease.Context.Correspondences
+            .AsNoTrackingWithIdentityResolution()
+            .AsSplitQuery()
+            .Include(c => c.Case)
+            .Include(c => c.CreatedBy)
+            .Include(c => c.Attachments)
+                .ThenInclude(a => a.UploadedBy)
+            .FirstOrDefaultAsync(c => c.Id == correspondenceId);
+    }
+
+    /// <summary>
+    /// جلب المرفقات المرتبطة بمراسلة محددة غير محذوفة
+    /// </summary>
+    public async Task<List<Attachment>> GetCorrespondenceAttachmentsAsync(int correspondenceId)
+    {
+        if (correspondenceId <= 0)
+        {
+            return new List<Attachment>();
+        }
+
+        await using var lease = await AcquireContextAsync();
+        return await lease.Context.Attachments
+            .AsNoTrackingWithIdentityResolution()
+            .Include(a => a.UploadedBy)
+            .Include(a => a.Correspondence)
+            .Where(a => a.CorrespondenceId == correspondenceId &&
+                        a.Correspondence != null &&
+                        !a.Correspondence.IsDeleted)
+            .OrderBy(a => a.UploadDate)
+            .ThenBy(a => a.Id)
             .ToListAsync();
     }
 
@@ -696,7 +746,8 @@ public class CorrespondenceService : ICorrespondenceService
                 co.ExpectedReplyDate,
                 co.ResponseContent,
                 CaseStatus = co.Case != null ? co.Case.Status : string.Empty,
-                CasePriority = co.Case != null ? co.Case.Priority : null
+                CasePriority = co.Case != null ? co.Case.Priority : null,
+                AttachmentsCount = co.Attachments.Count()
             })
             .ToListAsync();
 
@@ -736,7 +787,8 @@ public class CorrespondenceService : ICorrespondenceService
                 DaysPastExpectedReply = daysPastExpected,
                 WaitingDays = PendingCorrespondenceItem.ComputeWaitingDays(row.SentDate, today),
                 CaseStatus = row.CaseStatus ?? string.Empty,
-                CasePriority = CasePriorities.Normalize(row.CasePriority)
+                CasePriority = CasePriorities.Normalize(row.CasePriority),
+                AttachmentsCount = row.AttachmentsCount
             });
         }
 

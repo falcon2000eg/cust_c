@@ -367,6 +367,14 @@
                                       Click="About_Click">
                                 <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconInfoGeometry}"/></MenuItem.Icon>
                             </MenuItem>
+                            <Separator/>
+                            <MenuItem x:Name="DashboardExitMenuItem"
+                                      Header="خروج"
+                                      Foreground="{StaticResource TextPrimaryBrush}"
+                                      ToolTip="إغلاق البرنامج"
+                                      Click="Exit_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconExitGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
                         </MenuItem>
                     </Menu>
                 </WrapPanel>

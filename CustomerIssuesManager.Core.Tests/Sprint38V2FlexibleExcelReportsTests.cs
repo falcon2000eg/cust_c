@@ -902,11 +902,11 @@ public sealed class Sprint38V2FlexibleExcelReportsTests : IDisposable
         var session = new CurrentUserSession();
         session.SetCurrentUser(env.Admin);
 
-        // 1. Verify strictly 22 EF Core migrations and 0 pending model changes
+        // 1. Verify strictly 23 EF Core migrations and 0 pending model changes
         await using (var ctx = await env.Factory.CreateDbContextAsync())
         {
             var migrationsAssembly = ctx.GetService<IMigrationsAssembly>();
-            Assert.Equal(22, migrationsAssembly.Migrations.Count);
+            Assert.Equal(23, migrationsAssembly.Migrations.Count);
             Assert.False(ctx.Database.HasPendingModelChanges());
 
             // 2. Seed 520 cases (> IdQueryBatchSize = 500) with 1 fault on every even case (260) and 1 action on every 5th case (104)

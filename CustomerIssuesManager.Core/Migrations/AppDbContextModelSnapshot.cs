@@ -26,6 +26,9 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Property<int>("CaseId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("CorrespondenceId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Description")
                         .HasColumnType("TEXT");
 
@@ -55,6 +58,8 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CaseId");
+
+                    b.HasIndex("CorrespondenceId");
 
                     b.HasIndex("UploadedById");
 
@@ -184,7 +189,7 @@ namespace CustomerIssuesManager.Core.Migrations
                         .HasColumnType("INTEGER")
                         .HasDefaultValue(false);
 
-                    b.Property<decimal?>("LastMeterReading")
+                    b.Property<string>("LastMeterReading")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("LastReadingDate")
@@ -1012,6 +1017,11 @@ namespace CustomerIssuesManager.Core.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("CustomerIssuesManager.Core.Models.Correspondence", "Correspondence")
+                        .WithMany("Attachments")
+                        .HasForeignKey("CorrespondenceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("CustomerIssuesManager.Core.Models.Employee", "UploadedBy")
                         .WithMany("Attachments")
                         .HasForeignKey("UploadedById")
@@ -1019,6 +1029,8 @@ namespace CustomerIssuesManager.Core.Migrations
                         .IsRequired();
 
                     b.Navigation("Case");
+
+                    b.Navigation("Correspondence");
 
                     b.Navigation("UploadedBy");
                 });
@@ -1252,6 +1264,11 @@ namespace CustomerIssuesManager.Core.Migrations
                     b.Navigation("MeterTampering");
 
                     b.Navigation("SubscriberTransfer");
+                });
+
+            modelBuilder.Entity("CustomerIssuesManager.Core.Models.Correspondence", b =>
+                {
+                    b.Navigation("Attachments");
                 });
 
             modelBuilder.Entity("CustomerIssuesManager.Core.Models.Customer", b =>

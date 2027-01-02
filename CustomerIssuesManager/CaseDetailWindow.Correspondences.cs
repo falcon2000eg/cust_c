@@ -43,6 +43,12 @@ public partial class CaseDetailWindow
             {
                 Owner = this
             };
+            dialog.ConfigureAttachmentSupport(
+                _currentCase!.Id,
+                _caseService,
+                _fileManagerService,
+                App.CurrentUser.Id,
+                _currentCase.Attachments?.ToList());
 
             if (dialog.ShowDialog() == true)
             {
@@ -64,15 +70,43 @@ public partial class CaseDetailWindow
                     CreatedDate = DateTime.Now
                 };
 
-                using (BusyScope.Enter(AddCorrespondenceButton, EditCorrespondenceButton, SaveButton))
+                CorrespondenceAttachmentSyncResult? syncResult = null;
+                using (BusyScope.Enter(AddCorrespondenceButton, EditCorrespondenceButton, OpenPaperOriginalButton, SaveButton))
                 {
-                    await _caseService.AddCorrespondenceAsync(
+                    var savedCorr = await _caseService.AddCorrespondenceAsync(
                         correspondence,
                         App.CurrentUser.Id,
                         dialog.SelectedAuthorEmployeeId);
 
+                    if (dialog.HasPendingAttachmentChanges)
+                    {
+                        syncResult = await CorrespondenceAttachmentSyncHelper.ApplyPendingChangesAsync(
+                            _currentCase.Id,
+                            savedCorr.Id,
+                            App.CurrentUser.Id,
+                            dialog.PendingUnlinkAttachmentIds,
+                            dialog.PendingLinkAttachmentIds,
+                            dialog.PendingNewAttachments,
+                            _caseService,
+                            _fileManagerService,
+                            _timeProvider);
+                    }
+
                     HasChildChanges = true;
                     await ReloadSavedChildCollectionsAsync();
+                }
+
+                if (syncResult?.HasFailures == true)
+                {
+                    WpfMessageBox.Show(
+                        $"{syncResult.BuildArabicSummaryMessage()}\n\nتعذر تنفيذ بعض عمليات الأصل الورقي:\n{syncResult.BuildFailureDetailsMessage()}",
+                        "حفظ جزئي للأصل الورقي",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                }
+                else if (syncResult?.HasAnyChange == true)
+                {
+                    _notificationService.ShowSuccess(syncResult.BuildArabicSummaryMessage());
                 }
             }
         }
@@ -139,6 +173,12 @@ public partial class CaseDetailWindow
         try
         {
             var dialog = new CorrespondenceDialog(_caseService, _employeeService);
+            dialog.ConfigureAttachmentSupport(
+                selected.CaseId,
+                _caseService,
+                _fileManagerService,
+                App.CurrentUser.Id,
+                _currentCase?.Attachments?.ToList());
             dialog.LoadForEdit(selected);
             dialog.Owner = this;
 
@@ -160,15 +200,43 @@ public partial class CaseDetailWindow
                     ExpectedReplyDate = dialog.ExpectedReplyDate
                 };
 
-                using (BusyScope.Enter(AddCorrespondenceButton, EditCorrespondenceButton, SaveButton))
+                CorrespondenceAttachmentSyncResult? syncResult = null;
+                using (BusyScope.Enter(AddCorrespondenceButton, EditCorrespondenceButton, OpenPaperOriginalButton, SaveButton))
                 {
                     await _caseService.UpdateCorrespondenceAsync(
                         payload,
                         App.CurrentUser.Id,
                         dialog.SelectedAuthorEmployeeId);
 
+                    if (dialog.HasPendingAttachmentChanges)
+                    {
+                        syncResult = await CorrespondenceAttachmentSyncHelper.ApplyPendingChangesAsync(
+                            selected.CaseId,
+                            selected.Id,
+                            App.CurrentUser.Id,
+                            dialog.PendingUnlinkAttachmentIds,
+                            dialog.PendingLinkAttachmentIds,
+                            dialog.PendingNewAttachments,
+                            _caseService,
+                            _fileManagerService,
+                            _timeProvider);
+                    }
+
                     HasChildChanges = true;
                     await ReloadSavedChildCollectionsAsync();
+                }
+
+                if (syncResult?.HasFailures == true)
+                {
+                    WpfMessageBox.Show(
+                        $"{syncResult.BuildArabicSummaryMessage()}\n\nتعذر تنفيذ بعض عمليات الأصل الورقي:\n{syncResult.BuildFailureDetailsMessage()}",
+                        "حفظ جزئي للأصل الورقي",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                }
+                else if (syncResult?.HasAnyChange == true)
+                {
+                    _notificationService.ShowSuccess(syncResult.BuildArabicSummaryMessage());
                 }
             }
         }
@@ -183,6 +251,64 @@ public partial class CaseDetailWindow
         finally
         {
             _isProcessingChildAction = false;
+        }
+    }
+
+    private async void OpenPaperOriginalButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (CorrespondencesDataGrid.SelectedItem is Correspondence selected && selected.HasAttachments)
+        {
+            await OpenPaperOriginalsForCorrespondenceAsync(selected);
+        }
+    }
+
+    private async void RowOpenPaperOriginalButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button { Tag: Correspondence row } && row.HasAttachments)
+        {
+            CorrespondencesDataGrid.SelectedItem = row;
+            await OpenPaperOriginalsForCorrespondenceAsync(row);
+        }
+    }
+
+    private async Task OpenPaperOriginalsForCorrespondenceAsync(Correspondence correspondence)
+    {
+        if (!IsEditMode || _isProcessingChildAction)
+        {
+            return;
+        }
+
+        try
+        {
+            var attachments = await _caseService.GetCorrespondenceAttachmentsAsync(correspondence.Id);
+            if (attachments.Count == 0 && correspondence.Attachments != null && correspondence.Attachments.Count > 0)
+            {
+                attachments = correspondence.Attachments.ToList();
+            }
+
+            if (attachments.Count == 0)
+            {
+                _notificationService.ShowWarning("لا يوجد أصل ورقي مرتبط بهذه المراسلة حالياً.");
+                return;
+            }
+
+            CorrespondenceAttachmentSyncHelper.OpenPaperOriginals(
+                CorrespondencesDataGrid,
+                attachments,
+                _fileManagerService,
+                () =>
+                {
+                    CorrespondencesDataGrid.SelectedItem = correspondence;
+                    _ = EditSelectedCorrespondenceAsync(showSelectionWarning: false);
+                });
+        }
+        catch (Exception ex)
+        {
+            WpfMessageBox.Show(
+                $"تعذر فتح الأصل الورقي للمراسلة:\n{ex.Message}",
+                "خطأ في فتح الملف",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
         }
     }
 

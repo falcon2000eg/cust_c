@@ -418,6 +418,100 @@ namespace CustomerIssuesManager
             AttachmentQuickActionHelper.OpenFileLocation(attachment.FilePath, _attachmentsViewModel.FileManager);
         }
 
+        private async void AttachmentsPanel_LinkToCorrespondenceRequested(
+            object? sender,
+            (Attachment Attachment, Correspondence TargetCorrespondence) args)
+        {
+            if (_loadingService.IsLoading || _editorViewModel.IsSaving || _isRestoringDatabase)
+            {
+                return;
+            }
+
+            if (!TryGetCurrentUserId(out int currentUserId)) return;
+
+            try
+            {
+                using (BusyScope.Enter(AttachmentsPanel.AttachActionButton, AttachmentsPanel.DeleteActionButton))
+                await _loadingService.ExecuteWithLoadingAsync(async () =>
+                {
+                    SetStatus(StatusSaving);
+                    try
+                    {
+                        await _caseService.LinkAttachmentToCorrespondenceAsync(
+                            args.Attachment.Id,
+                            args.TargetCorrespondence.Id,
+                            currentUserId);
+                        await RefreshCaseDataAsync();
+                    }
+                    finally
+                    {
+                        SetStatus(StatusSaved);
+                    }
+                }, "جاري ربط المرفق بالمراسلة...");
+
+                UpdateCaseActionControlsState();
+                _notificationService.ShowSuccess(
+                    $"تم ربط المرفق '{args.Attachment.FileName}' بالمراسلة {args.TargetCorrespondence.YearlySequenceNumber}.");
+            }
+            catch (Exception ex)
+            {
+                SetStatus(StatusReady);
+                _notificationService.ShowDatabaseError("ربط المرفق بالمراسلة", ex);
+            }
+        }
+
+        private async void AttachmentsPanel_UnlinkFromCorrespondenceRequested(
+            object? sender,
+            Attachment attachment)
+        {
+            if (_loadingService.IsLoading || _editorViewModel.IsSaving || _isRestoringDatabase)
+            {
+                return;
+            }
+
+            if (!TryGetCurrentUserId(out int currentUserId)) return;
+
+            if (!ArabicConfirmDialog.Confirm(
+                this,
+                "تأكيد فك ارتباط المرفق",
+                $"هل تريد فك ارتباط المرفق '{attachment.FileName}' عن المراسلة ({attachment.LinkedCorrespondenceDisplay})؟\n\nسيبقى الملف محفوظاً داخل مرفقات الشكوى ولن يُحذف.",
+                confirmButtonText: "نعم، فك الارتباط",
+                cancelButtonText: "إلغاء",
+                tone: ArabicConfirmTone.Question,
+                isDestructive: false))
+            {
+                return;
+            }
+
+            try
+            {
+                using (BusyScope.Enter(AttachmentsPanel.AttachActionButton, AttachmentsPanel.DeleteActionButton))
+                await _loadingService.ExecuteWithLoadingAsync(async () =>
+                {
+                    SetStatus(StatusSaving);
+                    try
+                    {
+                        await _caseService.UnlinkAttachmentFromCorrespondenceAsync(
+                            attachment.Id,
+                            currentUserId);
+                        await RefreshCaseDataAsync();
+                    }
+                    finally
+                    {
+                        SetStatus(StatusSaved);
+                    }
+                }, "جاري فك ارتباط المرفق عن المراسلة...");
+
+                UpdateCaseActionControlsState();
+                _notificationService.ShowSuccess($"تم فك ارتباط المرفق '{attachment.FileName}' عن المراسلة.");
+            }
+            catch (Exception ex)
+            {
+                SetStatus(StatusReady);
+                _notificationService.ShowDatabaseError("فك ارتباط المرفق", ex);
+            }
+        }
+
         private async void DeleteAttachmentButton_Click(object? sender, EventArgs e)
         {
             if (_isDeletingAttachment) return;
@@ -588,10 +682,15 @@ namespace CustomerIssuesManager
 
         private void AttachmentDetailsButton_Click(object? sender, EventArgs e)
         {
-            _ = OpenSelectedAttachmentDetailsAsync(showSelectionWarning: true);
+            _ = OpenSelectedAttachmentDetailsAsync(showSelectionWarning: true, focusDescriptionOnOpen: false);
         }
 
-        private async Task OpenSelectedAttachmentDetailsAsync(bool showSelectionWarning)
+        private void EditAttachmentDescriptionButton_Click(object? sender, EventArgs e)
+        {
+            _ = OpenSelectedAttachmentDetailsAsync(showSelectionWarning: true, focusDescriptionOnOpen: true);
+        }
+
+        private async Task OpenSelectedAttachmentDetailsAsync(bool showSelectionWarning, bool focusDescriptionOnOpen = false)
         {
             if (_isOpeningAttachmentDetails) return;
 
@@ -611,7 +710,9 @@ namespace CustomerIssuesManager
                     attachment,
                     _attachmentsViewModel.FileManager,
                     _caseService,
-                    _editorViewModel.SelectedCase?.CustomerName)
+                    _editorViewModel.SelectedCase?.CustomerName,
+                    actorId: App.CurrentUser?.Id,
+                    focusDescriptionOnOpen: focusDescriptionOnOpen)
                 {
                     Owner = this
                 };
@@ -626,6 +727,13 @@ namespace CustomerIssuesManager
                     _notificationService.ShowSuccess(
                         "تم نقل المرفق بنجاح",
                         $"تم نقل المرفق '{attachment.FileName}' إلى الشكوى رقم {targetCase.Id} ({targetCase.CustomerName}).");
+                }
+                else if (detailsWindow.HasChanges)
+                {
+                    await RefreshCaseDataAsync();
+                    UpdateCaseActionControlsState();
+                    SetStatus(StatusSaved);
+                    _notificationService.ShowSuccess("تم تحديث وصف المرفق بنجاح.");
                 }
             }
             catch (Exception ex)

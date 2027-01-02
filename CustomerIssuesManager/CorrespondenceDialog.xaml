@@ -265,7 +265,7 @@
                 </Grid>
 
                 <!-- Response Content -->
-                <StackPanel Margin="0,0,0,4">
+                <StackPanel Margin="0,0,0,12">
                     <Label Content="محتوى الرد:" Style="{StaticResource MutedFieldLabelStyle}"/>
                     <TextBox x:Name="ResponseContentTextBox"
                              Text=""
@@ -275,6 +275,175 @@
                              AcceptsReturn="True"
                              VerticalScrollBarVisibility="Auto"
                              VerticalContentAlignment="Top"/>
+                </StackPanel>
+
+                <!-- Paper Original / Scanned Correspondence Attachments (Wave G2) -->
+                <Separator Margin="0,2,0,10"/>
+
+                <StackPanel Margin="0,0,0,6">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,6">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}"
+                              Data="{StaticResource IconAttachGeometry}"
+                              Fill="{StaticResource PrimaryBrush}"
+                              Margin="0,0,6,0"/>
+                        <TextBlock Text="الأصل الورقي للمراسلة (صور / PDF)"
+                                   Style="{StaticResource SectionHeaderTextStyle}"
+                                   Foreground="{StaticResource PrimaryBrush}"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock x:Name="PaperOriginalCountTextBlock"
+                                   Text=""
+                                   Style="{StaticResource MutedTextStyle}"
+                                   FontWeight="SemiBold"
+                                   Margin="8,0,0,0"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+
+                    <Border Style="{StaticResource AppSubtleCardStyle}" Padding="10,8">
+                        <StackPanel>
+                            <WrapPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <Button x:Name="AttachPaperFileButton"
+                                        Style="{StaticResource PrimaryButtonStyle}"
+                                        Padding="10,5"
+                                        FontSize="{StaticResource FontSizeCaption}"
+                                        Margin="0,2,6,2"
+                                        ToolTipService.ShowOnDisabled="True"
+                                        ToolTip="إرفاق صورة أو ملف PDF كأصل ورقي للمراسلة (JPG, PNG, BMP, TIF, TIFF, PDF)"
+                                        AutomationProperties.Name="إرفاق ملف أصل ورقي"
+                                        Click="AttachPaperFileButton_Click">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconAttachGeometry}" Margin="0,0,5,0"/>
+                                        <TextBlock Text="إرفاق ملف / صفحة" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+
+                                <Button x:Name="PastePaperImageButton"
+                                        Style="{StaticResource AccentButtonStyle}"
+                                        Padding="10,5"
+                                        FontSize="{StaticResource FontSizeCaption}"
+                                        Margin="0,2,6,2"
+                                        ToolTipService.ShowOnDisabled="True"
+                                        ToolTip="لصق صورة ممسوحة من الحافظة (Ctrl+V)"
+                                        AutomationProperties.Name="لصق صورة من الحافظة للأصل الورقي"
+                                        Click="PastePaperImageButton_Click">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconPasteImageGeometry}" Margin="0,0,5,0"/>
+                                        <TextBlock Text="لصق صورة (Ctrl+V)" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+
+                                <Button x:Name="LinkExistingAttachmentButton"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Padding="10,5"
+                                        FontSize="{StaticResource FontSizeCaption}"
+                                        Margin="0,2,0,2"
+                                        ToolTipService.ShowOnDisabled="True"
+                                        ToolTip="ربط مرفق موجود بالفعل في نفس الشكوى بهذه المراسلة"
+                                        AutomationProperties.Name="ربط مرفق قائم من الشكوى"
+                                        Click="LinkExistingAttachmentButton_Click">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconRelatedCasesGeometry}" Margin="0,0,5,0"/>
+                                        <TextBlock Text="ربط مرفق قائم" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </WrapPanel>
+
+                            <TextBlock x:Name="PaperOriginalHintTextBlock"
+                                       Text="تُحفظ الإضافات والروابط الجديدة فقط عند الضغط على «حفظ»؛ الإلغاء لا يترك أي ملفات يتيمة."
+                                       Style="{StaticResource MutedTextStyle}"
+                                       FontSize="{StaticResource FontSizeMicro}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,6"/>
+
+                            <Border x:Name="PaperOriginalEmptyBorder"
+                                    Background="{StaticResource SurfaceWhiteBrush}"
+                                    BorderBrush="{StaticResource BorderGridBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="10,8">
+                                <TextBlock x:Name="PaperOriginalEmptyTextBlock"
+                                           Text="لا توجد صفحات مرتبطة حالياً بهذه المراسلة."
+                                           Style="{StaticResource MutedTextStyle}"
+                                           HorizontalAlignment="Center"
+                                           TextWrapping="Wrap"/>
+                            </Border>
+
+                            <ItemsControl x:Name="PaperOriginalItemsControl"
+                                          Visibility="Collapsed"
+                                          Margin="0,2,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{StaticResource SurfaceWhiteBrush}"
+                                                BorderBrush="{StaticResource BorderGridBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="4"
+                                                Padding="8,5"
+                                                Margin="0,0,0,4">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+
+                                                <Path Grid.Column="0"
+                                                      Style="{StaticResource AppCompactIconPathStyle}"
+                                                      Data="{StaticResource IconAttachGeometry}"
+                                                      Fill="{StaticResource PrimaryBrush}"
+                                                      Margin="0,0,8,0"/>
+
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                    <TextBlock Text="{Binding FileName}"
+                                                               Foreground="{StaticResource TextPrimaryBrush}"
+                                                               FontWeight="SemiBold"
+                                                               FontSize="{StaticResource FontSizeBodyCompact}"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               ToolTip="{Binding FileName}"/>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
+                                                        <TextBlock Text="{Binding StatusLabel}"
+                                                                   Foreground="{StaticResource PrimaryBrush}"
+                                                                   FontSize="{StaticResource FontSizeMicro}"
+                                                                   FontWeight="SemiBold"/>
+                                                        <TextBlock Text="  •  "
+                                                                   Style="{StaticResource MutedTextStyle}"
+                                                                   FontSize="{StaticResource FontSizeMicro}"/>
+                                                        <TextBlock Text="{Binding SizeLabel}"
+                                                                   Style="{StaticResource MutedTextStyle}"
+                                                                   FontSize="{StaticResource FontSizeMicro}"
+                                                                   FlowDirection="LeftToRight"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+
+                                                <Button Grid.Column="2"
+                                                        Style="{StaticResource SecondaryButtonStyle}"
+                                                        Padding="8,3"
+                                                        FontSize="{StaticResource FontSizeMicro}"
+                                                        Margin="0,0,4,0"
+                                                        ToolTip="فتح ومعاينة الصفحة"
+                                                        Tag="{Binding}"
+                                                        Click="PreviewPaperOriginalItem_Click">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Path Style="{StaticResource AppCompactIconPathStyle}" Width="11" Height="11" Data="{StaticResource IconOpenFileGeometry}" Margin="0,0,4,0"/>
+                                                        <TextBlock Text="فتح" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Button>
+
+                                                <Button Grid.Column="3"
+                                                        Style="{StaticResource SecondaryButtonStyle}"
+                                                        Padding="8,3"
+                                                        FontSize="{StaticResource FontSizeMicro}"
+                                                        ToolTip="فك ارتباط هذه الصفحة عن المراسلة (دون حذف المرفق من الشكوى)"
+                                                        Tag="{Binding}"
+                                                        Click="RemovePaperOriginalItem_Click">
+                                                    <TextBlock Text="{Binding RemoveButtonLabel}" VerticalAlignment="Center"/>
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
@@ -294,7 +463,7 @@
                         Click="SaveButton_Click">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconSaveGeometry}" Margin="0,0,5,0"/>
-                        <TextBlock Text="حفظ" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="SaveButtonTextBlock" Text="حفظ" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
                 <Button x:Name="CancelButton"

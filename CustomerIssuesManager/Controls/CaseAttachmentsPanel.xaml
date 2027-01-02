@@ -158,7 +158,8 @@
                           Drop="AttachmentsDropTarget_Drop"
                           PreviewKeyDown="AttachmentsDataGrid_PreviewKeyDown"
                           SelectionChanged="AttachmentsDataGrid_SelectionChanged"
-                          MouseDoubleClick="AttachmentsDataGrid_MouseDoubleClick">
+                          MouseDoubleClick="AttachmentsDataGrid_MouseDoubleClick"
+                          ContextMenuOpening="AttachmentsDataGrid_ContextMenuOpening">
                 <DataGrid.ContextMenu>
                     <ContextMenu FlowDirection="RightToLeft">
                         <MenuItem Header="فتح الملف" Click="OpenAttachmentFileButton_Click">
@@ -176,9 +177,25 @@
                                 <Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconInfoGeometry}"/>
                             </MenuItem.Icon>
                         </MenuItem>
+                        <MenuItem x:Name="EditDescriptionMenuItem" Header="تعديل الوصف" Click="EditDescriptionMenuItem_Click">
+                            <MenuItem.Icon>
+                                <Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconEditGeometry}"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
                         <MenuItem Header="نقل لشكوى أخرى" Click="MoveAttachmentButton_Click">
                             <MenuItem.Icon>
                                 <Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconMoveGeometry}"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <Separator/>
+                        <MenuItem x:Name="LinkToCorrespondenceMenuItem" Header="ربط بمراسلة">
+                            <MenuItem.Icon>
+                                <Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconRelatedCasesGeometry}"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem x:Name="UnlinkFromCorrespondenceMenuItem" Header="فك ارتباط عن المراسلة" Click="UnlinkFromCorrespondenceMenuItem_Click">
+                            <MenuItem.Icon>
+                                <Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconClearFilterGeometry}"/>
                             </MenuItem.Icon>
                         </MenuItem>
                         <Separator/>
@@ -193,6 +210,7 @@
                     <DataGridTextColumn Header="اسم الملف" Binding="{Binding FileName}" Width="*" MinWidth="170" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
                     <DataGridTextColumn Header="النوع" Binding="{Binding FileType}" Width="90" MinWidth="80"/>
                     <DataGridTextColumn Header="الحجم" Binding="{Binding FormattedFileSize}" Width="100" MinWidth="92" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTextColumn Header="المراسلة المرتبطة" Binding="{Binding LinkedCorrespondenceDisplay}" Width="135" MinWidth="115" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                     <DataGridTextColumn Header="الوصف" Binding="{Binding Description}" Width="0.8*" MinWidth="130" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
                     <DataGridTextColumn Header="تاريخ الرفع" Binding="{Binding UploadDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="115" MinWidth="104" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                     <DataGridTextColumn Header="رفع بواسطة" Binding="{Binding UploadedBy.Name}" Width="120" MinWidth="110" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>

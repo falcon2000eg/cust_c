@@ -259,6 +259,55 @@
                     <DataGridTextColumn Header="الموضوع" Binding="{Binding Subject, TargetNullValue='—'}" Width="1.25*" MinWidth="165" ElementStyle="{StaticResource EllipsisDataGridCellTextStyle}"/>
                     <DataGridTextColumn Header="الرقم المرجعي" Binding="{Binding ManualReferenceNumber, TargetNullValue='—'}" Width="115" MinWidth="110" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                     <DataGridTextColumn Header="تاريخ الإرسال" Binding="{Binding SentDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="108" MinWidth="104" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
+                    <DataGridTemplateColumn Header="الأصل الورقي" SortMemberPath="AttachmentsCount" Width="78" MinWidth="72">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Button Style="{StaticResource QuickIconButtonStyle}"
+                                            Padding="5,1"
+                                            Tag="{Binding}"
+                                            ToolTip="فتح الأصل الورقي المرتبط بهذه المراسلة"
+                                            Click="RowOpenPaperOriginalButton_Click">
+                                        <Button.Visibility>
+                                            <Binding Path="HasAttachments">
+                                                <Binding.Converter>
+                                                    <BooleanToVisibilityConverter/>
+                                                </Binding.Converter>
+                                            </Binding>
+                                        </Button.Visibility>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Style="{StaticResource AppCompactIconPathStyle}"
+                                                  Width="11" Height="11"
+                                                  Data="{StaticResource IconAttachGeometry}"
+                                                  Fill="{StaticResource PrimaryBrush}"
+                                                  Margin="0,0,3,0"/>
+                                            <TextBlock Text="{Binding AttachmentsCount}"
+                                                       Foreground="{StaticResource PrimaryBrush}"
+                                                       FontWeight="Bold"
+                                                       FontSize="{StaticResource FontSizeMicro}"
+                                                       VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <TextBlock Text="—"
+                                               Foreground="{StaticResource TextMutedBrush}"
+                                               ToolTip="لا يوجد أصل ورقي مرتبط بهذه المراسلة"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasAttachments}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                     <DataGridTextColumn Header="الرد المتوقع" Binding="{Binding ExpectedReplyDate, Converter={StaticResource SafeDateDisplayConverter}, ConverterParameter=Date}" Width="108" MinWidth="104" ElementStyle="{StaticResource LtrDataGridCellTextStyle}"/>
                     <DataGridTextColumn Header="حالة الموعد" Binding="{Binding ExpectedReplyStatusLabel}" Width="120" MinWidth="115"/>
                     <DataGridTextColumn Header="حالة الشكوى" Binding="{Binding CaseStatus}" Width="96" MinWidth="92"/>
@@ -314,6 +363,19 @@
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconEditGeometry}" Margin="0,0,5,0"/>
                             <TextBlock Text="تسجيل الرد" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="OpenPaperOriginalButton"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            IsEnabled="False"
+                            ToolTipService.ShowOnDisabled="True"
+                            Margin="0,2,8,2"
+                            AutomationProperties.Name="فتح الأصل الورقي للمراسلة"
+                            ToolTip="اختر مراسلة تحتوي على أصل ورقي مرتبط لفتحه"
+                            Click="OpenPaperOriginalButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconAttachGeometry}" Margin="0,0,5,0"/>
+                            <TextBlock Text="فتح الأصل الورقي" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                 </WrapPanel>
