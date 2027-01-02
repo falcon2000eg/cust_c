@@ -1,9 +1,9 @@
 # Pre-v2.0.0 Stabilization — Live Review Progress & Coverage Tracker (REVIEW_PROGRESS.md)
 
 - **Branch:** `stabilize/pre-v2.0-review` (from clean `main` at `f8d9a23`, post-Sprint 39 merge `42856ae`; Pass A completed at `d92e355`)
-- **Current Pass:** Phase 3 — Pass B / **Wave `B2` COMPLETE** (`16` Core Medium/Low findings + `AUD-005` service-guard tests + `FileManagerServiceTests` isolation verified at `522/522` passing Release tests × 2 consecutive runs, `0` warnings, `0` errors) → **Wave `B3` Next**
-- **Locked Guardrails:** Zero new EF Core migrations (22 immutable migrations verified untouched), zero new NuGet packages, `CustomerIssuesManager.Core` 100% WPF-free, 1 small focused commit per bug, test-first, `%LocalAppData%\CustomerIssuesManager` untouched.
-- **Resume Checkpoint:** **Wave `B2` COMPLETE (`d98aa89`..`779f495`; `522/522` Release tests passing twice consecutively; `0` warnings).** **STOP GATE:** Stopped cleanly at the Wave `B2` gate. Ready for Wave `B3` (`WPF` + `scripts/` Medium/Low fixes) when initiated.
+- **Current Pass:** Phase 3 — **Batch B COMPLETE** (`B1` `506/506` + `B2` `522/522` + **`B3` `539/539` Release tests × 2 consecutive runs, `0` warnings, `0` errors**) → **STOP GATE before Batch C**
+- **Locked Guardrails:** Zero new EF Core migrations (22 immutable migrations verified untouched), zero new NuGet packages, `CustomerIssuesManager.Core` 100% WPF-free, 1 small focused commit per bug, test-first, `%LocalAppData%\CustomerIssuesManager` untouched (`42/42` SHA-256 identical).
+- **Resume Checkpoint:** **Wave `B3` / Phase 3 (Batch B) COMPLETE (`762ef59`..`e24cadf`; `539/539` Release tests passing twice consecutively; `0` warnings).** Deferred as approved: `AUD-025` → Batch `E`, `AUD-005` FK schema → `v3.0`, `packaging/installer.iss` (`AppNameArabic` / version bump) → Sprint 40. **STOP GATE:** Stopped cleanly at the Batch B gate. Do NOT start Batch C or merge into `main`.
 
 ---
 
@@ -51,7 +51,25 @@
   - [x] `AUD-026` (`Medium`) — `AuthService.ClearLoginLockout` Admin RBAC, audit logging, & deadlock-free ThreadPool offload (`375929c`)
   - [x] `AUD-005` (`Medium`, schema deferred to `v3.0`) — service-guard regression tests proving zero cascade deletion & 22 immutable migrations (`26e6ad5`)
   - [x] `FileManagerServiceTests` isolation — `[Collection(RealAppDiValidationCollection.Name)]` + class-level `UseTestPathOverrides` (`1d26980`)
-- [ ] **Phase 3 — Pass B / Wave B3: `WPF` + `scripts/` Medium/Low Fixes** *(Next — awaiting start after `B2` stop gate)*
+- [x] **Phase 3 — Pass B / Wave B3: `WPF` + `scripts/` Medium/Low Fixes + `AUD-019`/`AUD-015`/`AUD-021` WPF Tails + `DiagnosticWindow` + `AUD-006` + `AUD-040`** *(Completed 2027-01-02 — Release Build `0` warnings / `0` errors; `539/539` passing Release tests × 2 consecutive runs; `22` migrations untouched; `%LocalAppData%\CustomerIssuesManager` untouched `42/42` SHA-256; `packaging/installer.iss` verified read-only `UTF-8 BOM + CRLF`, permanent `AppId`, zero `[UninstallDelete]`/`{localappdata}`)*
+  - [x] `AUD-019` (WPF tail) — filter soft-deleted in-memory correspondences in `PrintService` (`762ef59`)
+  - [x] `AUD-015` + `AUD-021` (WPF tails) — `AllCasesWindow` effective-date year filter & `PrintService`/`DashboardWindow` unknown-age row/banner (`3865247`)
+  - [x] `AUD-034` (`Low`) — verified `InProgressProgressBar.Value = 0;` already present from `60c86f8` + regression test (`eb7480a`)
+  - [x] `AUD-039` (`Low`) — `MoveAttachmentDialog.FindParent<T>` `Visual`/`Visual3D` + `LogicalTreeHelper` & `async void` `try/catch` (`1805d03`)
+  - [x] `AUD-030` (`Medium`) — save Tab 6 before `_bypassCloseGuard = true` in `CaseDetailWindow`, `SaveFromButtonOrShortcutAsync` in `MainWindow`, filtered `Ctrl+Up/Down` (`b0e491d`)
+  - [x] `AUD-032` (`Medium`) — `_isLoading` guard in `CaseDetailWindow.RefreshCategoriesAsync` + `FindParent<DataGridRow>` on Audit double-click (`41f12a5`)
+  - [x] `AUD-031` (`Medium`) — `async void` guards, `originalStoredValue` on all 5 panels, & dirty `CaseActionsTimelinePanel` wiring (`40b6155`)
+  - [x] `AUD-028` (`Medium`) — `LoadRelatedCasesOnlyAsync` & clear `RelatedCasesPanel` on normal `MainWindow` selection (`181b3f5`)
+  - [x] `AUD-029` (`Medium`) — `try/catch` on all 5 `async void` lambdas & `RefreshData`, `_timer.Tick -= Timer_Tick`, safe `_caseDataLoadLock` disposal (`60ebb89`)
+  - [x] `AUD-027` (`Medium`) — `App.xaml.cs` `SwitchUserAsync` active-op + dirty `CaseDetailWindow` guard, `ShutdownMode` recovery in `finally`, forced-logout force-close, `_isRestoreFlowActive` (`6c1f709`)
+  - [x] `AUD-033` (`Medium`) — `SettingsWindow` keeps default `CustomAttachmentsFolder` blank (Portable Mode) + snapshot/rollback on validation failure (`3a54818`)
+  - [x] `AUD-035` (`Medium`) — `AllCasesWindow` `HasChildChanges` reload & `SessionChanged` cleanup, `FlexibleReportBuilderWindow` preview/error guards, `ExcelImportWindow` CTS cleanup (`0c83650`)
+  - [x] `AUD-036` (`Low`) — busy close guards across `RecycleBinWindow`/`ManageCategoriesWindow`/`ManageEmployeesWindow`/`ManageLookupsWindow`, preserved employee search, `SubscriberProfileWindow` phone validation (`2933718`)
+  - [x] `AUD-037` (`Medium`) — cross-window category/lookup/employee refresh propagation across all open windows (`e5cd65e`)
+  - [x] `AUD-038` (`Medium`) — centralized `ExportIoErrorFormatter` across all 13 export sites + `GenerateWordLetterDialog` closing/log/clipboard guards (`68ceec1`)
+  - [x] `DiagnosticWindow` — underscore `app_yyyy-MM-dd.log` fallback + lightweight `GetCaseStatisticsAsync()` count (`f1d0f28`)
+  - [x] `AUD-006` (`Medium`) — formal Arabic `ADR-01` alignment across Core/WPF/reports (`yyyy/MM/dd`, `«إعادة تحميل»`) + 7 test updates (`e6ed5e5`, `e24cadf`)
+  - [x] `AUD-040` (`Low`) — `build-user-guide.ps1` resolved `$resolvedPdf`/cleanup & `postprocess_docx_rtl.py` atomic `os.replace`, rels dedupe, `rPrDefault < pPrDefault` (`ba1784e`)
 
 ---
 
@@ -73,6 +91,10 @@
 | **Post-Wave `B2` Release Tests (Run 1)** | `dotnet test CustomerIssuesManager.sln -c Release --no-build` | **522 / 522 Passed** (`0` failed, `0` skipped, `1m 37s`) |
 | **Post-Wave `B2` Release Tests (Run 2)** | `dotnet test CustomerIssuesManager.sln -c Release --no-build` | **522 / 522 Passed** (`0` failed, `0` skipped, `1m 23s`) |
 | **Post-Wave `B2` Migrations & Isolation** | `CustomerIssuesManager.Core/Migrations/` & `%LocalAppData%\CustomerIssuesManager` | **22/22 Untouched** (`0` diffs) · **42/42 Files Identical** (SHA-256 unchanged) |
+| **Post-Wave `B3` Release Build** | `dotnet build CustomerIssuesManager.sln -c Release --no-incremental` | **0 Warnings, 0 Errors** (`43.82s`, `2027-01-02`) |
+| **Post-Wave `B3` Release Tests (Run 1)** | `dotnet test CustomerIssuesManager.sln -c Release --no-build` | **539 / 539 Passed** (`0` failed, `0` skipped, `1m 28s`) |
+| **Post-Wave `B3` Release Tests (Run 2)** | `dotnet test CustomerIssuesManager.sln -c Release --no-build` | **539 / 539 Passed** (`0` failed, `0` skipped, `1m 29s`) |
+| **Post-Wave `B3` Migrations & Isolation** | `CustomerIssuesManager.Core/Migrations/` & `%LocalAppData%\CustomerIssuesManager` | **22/22 Untouched** (`0` diffs) · **42/42 Files Identical** (SHA-256 unchanged) |
 
 ---
 

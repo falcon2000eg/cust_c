@@ -1,6 +1,6 @@
 # Pre-v2.0 Stabilization — Deep Code & Bug Audit Report (`docs/PRE_V2_AUDIT_REPORT.md`)
 
-> **Status:** **PASS A COMPLETE (`365 / 365` files = 100% at `d92e355`; `40` findings: `AUD-001`–`AUD-040`) · PHASE 3 / WAVE `B1` COMPLETE (`7/7` Critical + High at `506/506`) · WAVE `B2` COMPLETE (`16` Core Medium/Low + `AUD-005` guards + `FileManagerServiceTests` isolation verified at `522/522` passing Release tests × 2 consecutive runs, `0` warnings, `0` errors; Wave `B3` next).**  
+> **Status:** **PASS A COMPLETE (`365 / 365` files = 100% at `d92e355`; `40` findings: `AUD-001`–`AUD-040`) · PHASE 3 (BATCH B) COMPLETE (`B1` `506/506` + `B2` `522/522` + `B3` `539/539` passing Release tests × 2 consecutive runs, `0` warnings, `0` errors; `AUD-025` deferred to Batch `E`, `AUD-005` FK schema deferred to `v3.0`).**  
 > **Branch:** `stabilize/pre-v2.0-review` · **Baseline Commit:** `f8d9a239574be683bf8fda3b8a545b1d235e6021` · **Pass A Commit:** `d92e355` · **Locked Guardrails:** `22` immutable migrations (`0` `PendingModelChangesWarning`), `0` new NuGet packages.
 
 ---
@@ -14,7 +14,7 @@
 5. **`AUD-011` | `High` | `Fixed in B1` (`8eb4594`) | `CaseMeterFaultService.cs:48-68, 460-476`** — `MapToDto` calls `ComputeFaultDays` unguarded on read, crashing complaint fault loading with unhandled `ArgumentException` under workstation clock skew.
 6. **`AUD-012` | `High` | `Fixed in B1` (`4f38346`, `7e8b374`) | `BackupService.cs:3065-3100, 2865-2995, 3707-3880`** — WAL-flagged `.db` backups spawn stray `.db-wal`/`.db-shm` sidecars in `Backups/` and falsely fail validation as "corrupted" on read-only network shares/USB media.
 7. **`AUD-013` | `High` | `Fixed in B1` (`bae4305`) | `SettingsService.cs:111-399, 439-598`** — Omits `EnsureAdmin()` on settings export, skips `ValidateSettings()`/clamping/`SettingsChanged` on JSON import, and mutates singleton `_settings`/`_validationErrors` without thread locking.
-8. **`AUD-030` | `Medium` | `Confirmed by code reading` | `CaseDetailWindow.xaml.cs:2945-2954`, `MainWindow.xaml.cs:773-776, 841-868, 3448`** — `CaseDetailWindow.SaveButton_Click` sets `_bypassCloseGuard = true` and silently discards unsaved Tab 6 technical edits; `MainWindow` `Save`/`Ctrl+S` skips Tab 6 while reporting success; `Ctrl+Up/Down` ignores active filters.
+8. **`AUD-030` | `Medium` | `Fixed in B3` (`b0e491d`) | `CaseDetailWindow.xaml.cs:2945-2954`, `MainWindow.xaml.cs:773-776, 841-868, 3448`** — `CaseDetailWindow.SaveButton_Click` sets `_bypassCloseGuard = true` and silently discards unsaved Tab 6 technical edits; `MainWindow` `Save`/`Ctrl+S` skips Tab 6 while reporting success; `Ctrl+Up/Down` ignores active filters.
 9. **`AUD-014` | `Medium` | `Fixed in B2` (`ecdd14e`) | `SupportBundleService.cs:29-30, 153, 303-315, 465-481`** — `Pbkdf2HashRegex` misses actual `v1$PBKDF2-SHA256$600000$...` password hashes in logs, `VerifyBundleContainsZeroForbiddenEntries` omits `portable.mode`, and summary omits all 9 `v1.3`/`v2.0` tables.
 10. **`AUD-018` | `Medium` | `Fixed in B2` (`b34cbfc`) | `WordTemplateService.cs:416-484`** — Non-atomic letter generation leaves orphaned files and allocates duplicate official yearly correspondence numbers (`YearlySequenceNumber`) on retry after step 3/4 failure.
 
@@ -220,6 +220,7 @@
 
 #### `AUD-006` — `ADR-01` Formal Arabic, Colloquialisms, English Exceptions & Forbidden «قضية» / «مشكلة» / Record-«حالة» Strings Across `Core`
 - **ID:** `AUD-006`
+- **Resolution Status:** **`Fixed in B3`** (`e6ed5e5`, `e24cadf` · `2027-01-02`; legacy search/import synonyms retained; `packaging/installer.iss` left for Sprint 40)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `High`
 - **Dimension:** 9 (Arabic Language & RTL / `ADR-01`)
@@ -267,7 +268,7 @@
 
 #### `AUD-015` — Quick-Filter Chip «الشهر الحالي» Count Discrepancy (`CreatedDate` vs Effective `ReceivedDate ?? CreatedDate`)
 - **ID:** `AUD-015`
-- **Resolution Status:** **`Fixed in B2`** (`80fc403`, `779f495` · `2027-01-02`; `AllCasesWindow` year filter remains in `B3`)
+- **Resolution Status:** **`Fixed in B2 (Core)` (`80fc403`, `779f495`) & `Fixed in B3 (WPF)` (`3865247` · `2027-01-02`)**
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `High`
 - **Dimension:** 1 (Logic & Edge Cases)
@@ -327,7 +328,7 @@
 
 #### `AUD-019` — Soft-Deleted Correspondences Leak into PDF, Word, and Dossier ZIP Reports When Passed In-Memory
 - **ID:** `AUD-019`
-- **Resolution Status:** **`Fixed in B2 (Core)`** (`420ed7a` · `2027-01-02`; WPF `PrintService.cs` scheduled for `B3`)
+- **Resolution Status:** **`Fixed in B2 (Core)` (`420ed7a`) & `Fixed in B3 (WPF)` (`762ef59` · `2027-01-02`)**
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Medium`
 - **Dimension:** 2 (Data Integrity)
@@ -357,7 +358,7 @@
 
 #### `AUD-021` — Aging Summary Tables in Excel and PDF Omit `ActiveCasesUnknownAge`, Causing Bucket-to-Total Mismatch
 - **ID:** `AUD-021`
-- **Resolution Status:** **`Fixed in B2 (Core)`** (`f1fed40` · `2027-01-02`; WPF `PrintService`/`DashboardWindow` scheduled for `B3`)
+- **Resolution Status:** **`Fixed in B2 (Core)` (`f1fed40`) & `Fixed in B3 (WPF)` (`3865247` · `2027-01-02`)**
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Medium`
 - **Dimension:** 1 (Logic & Edge Cases)
@@ -462,6 +463,7 @@
 
 #### `AUD-027` — `App.xaml.cs` Session-Transition & Restore-Guard Gaps (`SwitchUserAsync`, Forced Logout, Re-Entrancy, and `ShutdownMode` Recovery)
 - **ID:** `AUD-027`
+- **Resolution Status:** **`Fixed in B3`** (`6c1f709` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Low`
 - **Dimension:** 1 (Logic & Edge Cases), 5 (Failure Modes), & 7 (UI/UX Safety)
@@ -480,6 +482,7 @@
 
 #### `AUD-028` — `MainWindow` Never Populates or Clears `RelatedCasesPanel` on Normal Complaint Selection (Stale Cross-Case Display)
 - **ID:** `AUD-028`
+- **Resolution Status:** **`Fixed in B3`** (`181b3f5` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `High`
 - **Dimension:** 1 (Logic & Edge Cases) & 7 (UI/UX Correctness)
@@ -496,6 +499,7 @@
 
 #### `AUD-029` — Unprotected `async void` Event Handlers & Minor Timer Unsubscription Gap in `MainWindow`
 - **ID:** `AUD-029`
+- **Resolution Status:** **`Fixed in B3`** (`60ebb89` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Low`
 - **Dimension:** 6 (Error Handling) & 4 (Engineering & Architecture)
@@ -512,6 +516,7 @@
 
 #### `AUD-030` — `MainWindow` `SaveButton` / `Ctrl+S` & `CaseDetailWindow.SaveButton_Click` Bypass Unsaved Technical-Details Changes (+ `MainWindow` `Ctrl+Up`/`Ctrl+Down` Ignores Active Filters)
 - **ID:** `AUD-030`
+- **Resolution Status:** **`Fixed in B3`** (`b0e491d` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` *(bordering `High` in `CaseDetailWindow` where unsaved Tab 6 edits are silently discarded on close)* · Likelihood: `Medium`
 - **Dimension:** 1 (Logic & Edge Cases) & 7 (UI/UX Safety)
@@ -529,6 +534,7 @@
 
 #### `AUD-031` — Unprotected `async void` Handlers & Silent Unsaved-Form Loss in `CaseActionsTimelinePanel` (+ Sibling `CaseMeterFaultsPanel`)
 - **ID:** `AUD-031`
+- **Resolution Status:** **`Fixed in B3`** (`40b6155` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Low`
 - **Dimension:** 6 (Error Handling) & 7 (UI/UX Safety)
@@ -544,6 +550,7 @@
 
 #### `AUD-032` — `CaseDetailWindow.RefreshCategoriesAsync` Mutates `CategoryComboBox` Without `_isLoading = true` (False Dirty Flag & Validation Flash)
 - **ID:** `AUD-032`
+- **Resolution Status:** **`Fixed in B3`** (`41f12a5` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Medium`
 - **Dimension:** 1 (Logic & Edge Cases) & 7 (UI/UX Safety)
@@ -556,6 +563,7 @@
 
 #### `AUD-033` — `SettingsWindow` Hardcodes Absolute Default `CustomAttachmentsFolder` (Breaking Portable Mode) and Persists Settings Before Calling `ValidateSettings()`
 - **ID:** `AUD-033`
+- **Resolution Status:** **`Fixed in B3`** (`3a54818` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `High` *(occurs every time an Admin opens `SettingsWindow` and clicks «حفظ الإعدادات»)*
 - **Dimension:** 10 (Environment & Deployment) & 2 (Data Integrity)
@@ -572,6 +580,7 @@
 
 #### `AUD-035` — `AllCasesWindow` Misses `detailWindow.HasChildChanges` Reload & Live `SessionChanged` Admin-Demotion Cleanup
 - **ID:** `AUD-035`
+- **Resolution Status:** **`Fixed in B3`** (`0c83650` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Medium`
 - **Dimension:** 1 (Logic & Edge Cases) & 7 (UI/UX Safety)
@@ -588,6 +597,7 @@
 
 #### `AUD-037` — Cross-Window Refresh Propagation Gaps After Category, Lookup & Employee Mutations
 - **ID:** `AUD-037`
+- **Resolution Status:** **`Fixed in B3`** (`e5cd65e` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Medium`
 - **Dimension:** 1 (Logic & Edge Cases) & 7 (UI/UX Correctness)
@@ -605,6 +615,7 @@
 
 #### `AUD-038` — `GenerateWordLetterDialog` (& 12 Sibling WPF Export Handlers) Misclassify `FileNotFoundException`/`DirectoryNotFoundException` as "Open in Another Program" (+ Missing `Closing` Guard Mid-Generation)
 - **ID:** `AUD-038`
+- **Resolution Status:** **`Fixed in B3`** (`68ceec1` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Low–Medium`
 - **Dimension:** 6 (Error Handling) & 4 (Concurrency / Modal Safety)
@@ -639,6 +650,7 @@
 
 #### `AUD-034` — `DashboardWindow.UpdateProgressBars` Fails to Reset `InProgressProgressBar.Value` When `TotalCases == 0`
 - **ID:** `AUD-034`
+- **Resolution Status:** **`Verified / Guarded in B3`** (`eb7480a` · `2027-01-02`; `InProgressProgressBar.Value = 0;` already existed from `60c86f8`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Low` · Likelihood: `Low`
 - **Dimension:** 1 (Logic & Edge Cases) & 7 (UI/UX Correctness)
@@ -653,6 +665,7 @@
 
 #### `AUD-036` — Missing `_isBusy` Close Guards on `Escape`/Demotion Close (`RecycleBinWindow` & Admin Management Windows) (+ `SubscriberProfileWindow` Missing Phone Validation)
 - **ID:** `AUD-036`
+- **Resolution Status:** **`Fixed in B3`** (`2933718` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Low` · Likelihood: `Low`
 - **Dimension:** 4 (Concurrency / Re-Entrancy) & 1 (Validation Parity)
@@ -671,6 +684,7 @@
 
 #### `AUD-039` — `MoveAttachmentDialog.FindParent<T>` Calls `VisualTreeHelper.GetParent` Without `Visual`/`Visual3D` Check Inside Unguarded `async void`
 - **ID:** `AUD-039`
+- **Resolution Status:** **`Fixed in B3`** (`1805d03` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Low` · Likelihood: `Low`
 - **Dimension:** 6 (Error Handling)
@@ -685,6 +699,7 @@
 
 #### `AUD-040` — User Guide Build Scripts: Unresolved Relative `OutputPdf` for Word COM, Non-Atomic `shutil.move`, & Minor Re-Run/Cleanup Gaps
 - **ID:** `AUD-040`
+- **Resolution Status:** **`Fixed in B3`** (`ba1784e` · `2027-01-02`; AST + Python idempotency verified in `%TEMP%`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Low` · Likelihood: `Low` *(tooling-only; does not affect runtime desktop app or user data; Word COM `try`/`finally` cleanup verified solid)*
 - **Dimension:** 10 (Environment & Deployment) & 11 (Maintainability / Build Tooling)
@@ -709,7 +724,7 @@
 | **4** | Missing `originalStoredValue` on `ValidateNotFutureDate` / deactivated lookup edits (`AUD-016`, `AUD-031`) | All `ValidateNotFutureDate(` call sites across `Core` & `WPF` | **Expanded `AUD-016` & `AUD-031`:** Uncovered **4** Sprint 36–37 panel siblings (`CaseMeterFaultsPanel:489,500`, `CaseReadingErrorPanel:319,327`, `CaseSubscriberTransferPanel:381`, `CaseTamperingPanel:314`) + **2** Core validator siblings (`CaseMeterFaultCalculator:149,164`, `CaseTechnicalDetailsService:105,111,964`). Verified `CaseService:753,762`, `CaseEditorViewModel:409,423`, & `CorrespondenceDialog:342,357` pass `originalStoredValue` correctly. |
 | **5** | Silent discard of unsaved child-panel edits (`AUD-030`, `AUD-031`) & Save-before-Validate (`AUD-033`) | All `HasUnsavedChanges`, `TrySavePendingChangesAsync`, `SaveAllSettings`, `ValidateSettings` sites | **0 additional siblings.** Confirmed `CaseDetailWindow.SaveButton_Click` & `MainWindow` `Save`/`Ctrl+S` bypass Tab 6 (`AUD-030`), `CaseActionsTimelinePanel` isn't wired to parent guards (`AUD-031`), and only `SettingsWindow.xaml.cs:2007` calls `SaveAllSettings` before `ValidateSettings` (`AUD-033`). |
 | **6** | Missing `busy_timeout`/retry on `BackupDatabase` or WAL-mode `SqliteOpenMode.ReadOnly` opens (`AUD-001`, `AUD-012`) | All `BackupDatabase(`, `SqliteOpenMode.ReadOnly`, `busy_timeout` sites in `Core` | **Confirmed line-level exactness (`AUD-001`, `AUD-012`):** `DatabaseMaintenanceService` sets `busy_timeout` on all 6 write connections; **both** `BackupDatabase()` sites (`BackupService:3069`, `LegacyDataMigrationService:427`) lack `busy_timeout`/retry. All 9 `SqliteOpenMode.ReadOnly` sites (`BackupService` ×6, `DatabaseMaintenanceService` ×1, `DatabaseMigrationService` ×1, `LegacyDataMigrationService` ×1) are exposed when opening WAL-flagged `.db` files on read-only media. |
-| **7** | Cross-window refresh gaps (`AUD-037`) & `DiagnosticWindow` log filename mismatch | `App.xaml.cs` + `DiagnosticWindow.xaml.cs` | **0 additional siblings.** Confirmed only `RefreshCategoriesAcrossOpenWindowsAsync` (`App.xaml.cs:1505`) and `RefreshLookupsAcrossOpenWindowsAsync` (`line 1530`) exist (no employee sync, missing `AllCasesWindow`/`FlexibleReportBuilderWindow`), and `DiagnosticWindow.xaml.cs:281` fallback uses `app-yyyy-MM-dd.log` vs `LoggingService` `app_yyyy-MM-dd.log`. |
+| **7** | Cross-window refresh gaps (`AUD-037`) & `DiagnosticWindow` log filename mismatch | `App.xaml.cs` + `DiagnosticWindow.xaml.cs` | **0 additional siblings.** Fixed in `B3` (`e5cd65e` for `AUD-037`, `f1d0f28` for `DiagnosticWindow` `app_yyyy-MM-dd.log` + lightweight `GetCaseStatisticsAsync()` count). |
 | **8** | Stray `ADR-01` forbidden terms («قضية»/«مشكلة»/colloquialisms) across user-facing strings (`AUD-006`) | All `.cs` & `.xaml` in `Core` & `WPF` (comments excluded) | **Expanded `AUD-006`:** Uncovered **`BackupService.cs:1084`** (`"قضية #{caseId}"`) plus confirmed exact lines for all previously logged `Core`/`WPF` hits. Non-bug Sprint 40 note: `packaging/installer.iss:29` `AppNameArabic` still reads `"نظام إدارة مشاكل العملاء"`. |
 | **9** | `Progress<T>` + `CancellationTokenSource.Dispose()` (`AUD-002`) & `ClearLoginLockout` callers (`AUD-026`) | All `49` test files + all `Core`/`WPF` files | **0 additional `AUD-002` crashes or `AUD-026` callers.** `Sprint26:631` & `Sprint30B:415` use safe synchronous progress helpers; `Sprint28A:330` & `Sprint30C:521` have minor unlocked `List<T>.Add` inside `Progress<T>` callbacks; **0** `ClearLoginLockout` callers exist across the entire solution (`Core`, `WPF`, `Tests`). |
 | **10** | Prior Pass `A2-b`–`A3-b2` sweeps (SQLite `decimal`-as-`TEXT`, `OnDelete(Cascade)` guards, `!IsDeleted`, `TimeProvider`) | All `Core/Services/` (`87`) & `WPF` (`138`) | Confirmed **0** SQL-side `OrderBy`/`Sum`/`Min`/`Max` on `decimal` columns; confirmed soft-delete/linked-case guards protect `AUD-005` FKs; logged `AUD-019` (`!IsDeleted` in PDF/Word/Dossier/Print), `AUD-011` (`MapToDto` clock skew), and `AUD-021`/`AUD-025` (`ActiveCasesUnknownAge` / `v2.0` output parity). |
