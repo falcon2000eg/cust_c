@@ -14,7 +14,7 @@
 param(
     [Parameter()]
     [ValidatePattern('^\d+\.\d+\.\d+$')]
-    [string]$Version = "1.3.0",
+    [string]$Version = "2.0.0",
 
     [Parameter()]
     [switch]$SkipTests,
@@ -153,6 +153,11 @@ foreach ($legalDoc in @(
         throw "Required legal file not found in repository root: $($legalDoc.Source)"
     }
     Copy-Item -LiteralPath $legalDoc.Source -Destination (Join-Path $publishDir $legalDoc.Name) -Force
+}
+
+# Also bundle the official versioned User Guide PDF into publish output (for Portable ZIP & Installer) when present
+if (Test-Path -LiteralPath $userGuidePdfSourcePath -PathType Leaf) {
+    Copy-Item -LiteralPath $userGuidePdfSourcePath -Destination (Join-Path $publishDir $userGuidePdfName) -Force
 }
 
 # 3. Publish Output Sanity Checks
@@ -306,6 +311,11 @@ try {
     foreach ($requiredEntry in @("portable.mode", "LICENSE", "NOTICE")) {
         if (-not ($entryNames | Where-Object { $_ -ieq $requiredEntry })) {
             $zipFailures.Add("Portable ZIP missing required root entry: $requiredEntry")
+        }
+    }
+    if (Test-Path -LiteralPath $userGuidePdfSourcePath -PathType Leaf) {
+        if (-not ($entryNames | Where-Object { $_ -ieq $userGuidePdfName })) {
+            $zipFailures.Add("Portable ZIP missing required User Guide PDF entry: $userGuidePdfName")
         }
     }
 

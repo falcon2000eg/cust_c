@@ -55,7 +55,7 @@ public partial class BackupService : IBackupService
             return $"{assemblyVersion.Major}.{assemblyVersion.Minor}.{build}";
         }
 
-        return "1.0.1";
+        return "2.0.0";
     }
 
     private const int DefaultMaxBackupsToKeep = 10;

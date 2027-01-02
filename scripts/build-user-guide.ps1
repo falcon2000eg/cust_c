@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Builds the Arabic RTL Word (.docx) and print-ready PDF (.pdf) User Guide
-    for CustomerIssuesManager from docs/user-guide.md (default: v1.3.0).
+    for CustomerIssuesManager from docs/user-guide.md (default: v2.0.0).
 
 .DESCRIPTION
     Reproducible pipeline compatible with both Windows PowerShell 5.1 and PowerShell 7+:
@@ -15,7 +15,7 @@
 
 [CmdletBinding()]
 param(
-    [string]$Version = "1.3.0",
+    [string]$Version = "2.0.0",
     [string]$SourceMarkdown = "",
     [string]$OutputDocx = "",
     [string]$OutputPdf = "",

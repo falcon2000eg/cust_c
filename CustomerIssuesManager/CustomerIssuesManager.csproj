@@ -3,14 +3,14 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
-    <Version>1.3.0</Version>
-    <AssemblyVersion>1.3.0.0</AssemblyVersion>
-    <FileVersion>1.3.0.0</FileVersion>
-    <InformationalVersion>1.3.0</InformationalVersion>
+    <Version>2.0.0</Version>
+    <AssemblyVersion>2.0.0.0</AssemblyVersion>
+    <FileVersion>2.0.0.0</FileVersion>
+    <InformationalVersion>2.0.0</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Customer Issues Manager</Product>
-    <Title>نظام إدارة مشاكل العملاء</Title>
-    <Description>تطبيق سطح مكتب لإدارة ومتابعة مشاكل العملاء والمراسلات والمرفقات وسجل التدقيق.</Description>
+    <Title>نظام إدارة شكاوى العملاء</Title>
+    <Description>تطبيق سطح مكتب لإدارة ومتابعة شكاوى العملاء والمراسلات والمرفقات وسجل التدقيق.</Description>
     <Copyright>Copyright © 2025-2026 Mostafa Ismail</Copyright>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

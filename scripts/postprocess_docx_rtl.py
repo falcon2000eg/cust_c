@@ -828,8 +828,8 @@ def normalize_ooxml_order(xml_bytes: bytes) -> bytes:
     return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
 
 
-def postprocess_docx(docx_path: str, body_pt: float = 10.5, version: str = "1.3.0") -> None:
-    normalized_version = version.strip().lstrip("vV") or "1.3.0"
+def postprocess_docx(docx_path: str, body_pt: float = 10.5, version: str = "2.0.0") -> None:
+    normalized_version = version.strip().lstrip("vV") or "2.0.0"
     body_half_pts = int(round(body_pt * 2))
     fd, tmp_path = tempfile.mkstemp(suffix=".docx", dir=os.path.dirname(os.path.abspath(docx_path)))
     os.close(fd)
@@ -879,7 +879,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Apply Arabic RTL typography and styling to a DOCX file.")
     parser.add_argument("docx_path", help="Path to the DOCX file to process in-place.")
     parser.add_argument("--body-pt", type=float, default=10.5, help="Body font size in pt (default: 10.5).")
-    parser.add_argument("--version", default="1.3.0", help="Document version label without leading 'v' (default: 1.3.0).")
+    parser.add_argument("--version", default="2.0.0", help="Document version label without leading 'v' (default: 2.0.0).")
     args = parser.parse_args()
     postprocess_docx(args.docx_path, body_pt=args.body_pt, version=args.version)
 
