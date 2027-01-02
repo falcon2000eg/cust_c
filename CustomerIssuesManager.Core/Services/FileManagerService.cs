@@ -620,6 +620,13 @@ namespace CustomerIssuesManager.Core.Services
                     return result;
                 }
 
+                if (SettingsService.IsSameOrAncestorPath(fullPrev, fullNew) ||
+                    SettingsService.IsSameOrAncestorPath(fullNew, fullPrev))
+                {
+                    throw new InvalidOperationException(
+                        "لا يمكن نقل مجلد المرفقات إلى مجلد فرعي داخله أو إلى مجلد أب يحتوي عليه.");
+                }
+
                 if (!Directory.Exists(fullPrev))
                 {
                     return result;
@@ -639,6 +646,7 @@ namespace CustomerIssuesManager.Core.Services
                         var relativeInsideCase = Path.GetRelativePath(caseDir, srcFile);
                         var destFile = Path.Combine(fullNew, caseDirName, relativeInsideCase);
                         var destDir = Path.GetDirectoryName(destFile);
+                        string? tempDestFile = null;
 
                         try
                         {
@@ -653,7 +661,14 @@ namespace CustomerIssuesManager.Core.Services
                                 continue;
                             }
 
-                            File.Copy(srcFile, destFile, overwrite: false);
+                            // Atomic same-directory .tmp -> File.Move so interrupted copies never leave truncated destination files
+                            tempDestFile = Path.Combine(
+                                destDir ?? fullNew,
+                                $".{Path.GetFileName(destFile)}.{Guid.NewGuid():N}.tmp");
+                            File.Copy(srcFile, tempDestFile, overwrite: true);
+                            File.Move(tempDestFile, destFile, overwrite: false);
+                            tempDestFile = null;
+
                             try
                             {
                                 File.Delete(srcFile);
@@ -671,6 +686,20 @@ namespace CustomerIssuesManager.Core.Services
                         catch (Exception ex)
                         {
                             result.FailedFiles.Add($"{caseDirName}/{relativeInsideCase}: {ex.Message}");
+                        }
+                        finally
+                        {
+                            if (!string.IsNullOrWhiteSpace(tempDestFile) && File.Exists(tempDestFile))
+                            {
+                                try
+                                {
+                                    File.Delete(tempDestFile);
+                                }
+                                catch
+                                {
+                                    // Best-effort cleanup of temp file
+                                }
+                            }
                         }
                     }
 

@@ -928,4 +928,47 @@ public class PreV2WaveB2CoreTests : IDisposable
             Assert.Equal("النظام", sysActor!.Name);
         }
     }
+
+    [Fact]
+    public async Task AUD024_AtomicCsvExportAndNestedAttachmentsMigrationGuard()
+    {
+        var baseDir = Path.Combine(_tempRoot, "aud024_att");
+        var nestedDest = Path.Combine(baseDir, "Case_Archive");
+        Directory.CreateDirectory(Path.Combine(baseDir, "Case_1"));
+        File.WriteAllText(Path.Combine(baseDir, "Case_1", "doc.txt"), "content");
+
+        var fileManager = new FileManagerService(baseDir);
+
+        // Nested destination inside source must be rejected
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fileManager.MigrateManagedAttachmentsDirectoryAsync(baseDir, nestedDest));
+
+        // Non-nested destination moves cleanly with zero stray .tmp files
+        var cleanDest = Path.Combine(_tempRoot, "aud024_att_new");
+        var moveResult = await fileManager.MigrateManagedAttachmentsDirectoryAsync(baseDir, cleanDest);
+        Assert.Equal(1, moveResult.MovedFilesCount);
+        Assert.Empty(moveResult.FailedFiles);
+        Assert.True(File.Exists(Path.Combine(cleanDest, "Case_1", "doc.txt")));
+        Assert.Empty(Directory.GetFiles(cleanDest, "*.tmp", SearchOption.AllDirectories));
+
+        // Atomic CSV export writes cleanly and leaves zero .tmp files
+        var csvDir = Path.Combine(_tempRoot, "aud024_csv");
+        var csvPath = Path.Combine(csvDir, "audit.csv");
+        await AuditLogDiffHelper.ExportAuditLogsToCsvAsync(
+            new[]
+            {
+                new AuditLog
+                {
+                    Id = 1,
+                    ActionType = "تصدير",
+                    ActionDescription = "اختبار ذري",
+                    PerformedBy = null!,
+                    PerformedByName = "مدير",
+                    Timestamp = new DateTime(2027, 1, 2, 10, 0, 0)
+                }
+            },
+            csvPath);
+        Assert.True(File.Exists(csvPath));
+        Assert.Empty(Directory.GetFiles(csvDir, "*.tmp"));
+    }
 }

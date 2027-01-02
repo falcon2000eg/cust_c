@@ -3438,30 +3438,61 @@ namespace CustomerIssuesManager.Core.Services
                     continue;
                 }
 
+                string? copiedPhysicalPath = null;
                 try
                 {
-                    var copiedPhysicalPath = await Task.Run(
+                    copiedPhysicalPath = await Task.Run(
                         () => fileManager.CopyFileToCaseFolder(resolvedSource, attachment.CaseId, attachment.Description ?? string.Empty),
                         cancellationToken);
 
                     if (string.IsNullOrWhiteSpace(copiedPhysicalPath) || !File.Exists(copiedPhysicalPath))
                     {
-                        result.MissingOrFailedFiles.Add($"قضية #{attachment.CaseId} — {label}: فشل نسخ الملف لمجلد القضية.");
+                        result.MissingOrFailedFiles.Add($"شكوى #{attachment.CaseId} — {label}: فشل نسخ الملف لمجلد الشكوى.");
                         continue;
                     }
+
+                    var originalFilePath = attachment.FilePath;
+                    var originalFileName = attachment.FileName;
+                    var originalFileSize = attachment.FileSize;
 
                     attachment.FilePath = fileManager.ToStoredManagedPath(copiedPhysicalPath);
                     attachment.FileName = Path.GetFileName(copiedPhysicalPath);
                     attachment.FileSize = new FileInfo(copiedPhysicalPath).Length;
-                    result.MigratedCount++;
+
+                    try
+                    {
+                        await context.SaveChangesAsync(cancellationToken);
+                        result.MigratedCount++;
+                    }
+                    catch
+                    {
+                        // Roll back entity fields and delete orphaned copied file on DB error or cancellation
+                        attachment.FilePath = originalFilePath ?? string.Empty;
+                        attachment.FileName = originalFileName ?? string.Empty;
+                        attachment.FileSize = originalFileSize;
+                        try
+                        {
+                            fileManager.DeleteManagedFile(copiedPhysicalPath);
+                        }
+                        catch
+                        {
+                            // Best-effort cleanup of orphaned copy
+                        }
+
+                        throw;
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
                 }
                 catch (Exception ex)
                 {
-                    result.MissingOrFailedFiles.Add($"قضية #{attachment.CaseId} — {label}: {ex.Message}");
+                    result.MissingOrFailedFiles.Add($"شكوى #{attachment.CaseId} — {label}: {ex.Message}");
                 }
             }
 
-            if (context.ChangeTracker.HasChanges())
+            if (result.MigratedCount > 0 || context.ChangeTracker.HasChanges())
             {
                 var resolvedActor = await ResolveAuditActorAsync(
                     context,
