@@ -1,6 +1,6 @@
 # Pre-v2.0 Stabilization — Deep Code & Bug Audit Report (`docs/PRE_V2_AUDIT_REPORT.md`)
 
-> **Status:** **PASS A COMPLETE (`365 / 365` files = 100% at `d92e355`; `40` findings: `AUD-001`–`AUD-040`) · PHASE 3 / WAVE `B1` COMPLETE (`7/7` Critical + High fixes verified at `506/506` passing Release tests × 2 consecutive runs, `0` warnings, `0` errors; Wave `B2` next).**  
+> **Status:** **PASS A COMPLETE (`365 / 365` files = 100% at `d92e355`; `40` findings: `AUD-001`–`AUD-040`) · PHASE 3 / WAVE `B1` COMPLETE (`7/7` Critical + High at `506/506`) · WAVE `B2` COMPLETE (`16` Core Medium/Low + `AUD-005` guards + `FileManagerServiceTests` isolation verified at `522/522` passing Release tests × 2 consecutive runs, `0` warnings, `0` errors; Wave `B3` next).**  
 > **Branch:** `stabilize/pre-v2.0-review` · **Baseline Commit:** `f8d9a239574be683bf8fda3b8a545b1d235e6021` · **Pass A Commit:** `d92e355` · **Locked Guardrails:** `22` immutable migrations (`0` `PendingModelChangesWarning`), `0` new NuGet packages.
 
 ---
@@ -15,8 +15,8 @@
 6. **`AUD-012` | `High` | `Fixed in B1` (`4f38346`, `7e8b374`) | `BackupService.cs:3065-3100, 2865-2995, 3707-3880`** — WAL-flagged `.db` backups spawn stray `.db-wal`/`.db-shm` sidecars in `Backups/` and falsely fail validation as "corrupted" on read-only network shares/USB media.
 7. **`AUD-013` | `High` | `Fixed in B1` (`bae4305`) | `SettingsService.cs:111-399, 439-598`** — Omits `EnsureAdmin()` on settings export, skips `ValidateSettings()`/clamping/`SettingsChanged` on JSON import, and mutates singleton `_settings`/`_validationErrors` without thread locking.
 8. **`AUD-030` | `Medium` | `Confirmed by code reading` | `CaseDetailWindow.xaml.cs:2945-2954`, `MainWindow.xaml.cs:773-776, 841-868, 3448`** — `CaseDetailWindow.SaveButton_Click` sets `_bypassCloseGuard = true` and silently discards unsaved Tab 6 technical edits; `MainWindow` `Save`/`Ctrl+S` skips Tab 6 while reporting success; `Ctrl+Up/Down` ignores active filters.
-9. **`AUD-014` | `Medium` | `Confirmed by code reading` | `SupportBundleService.cs:29-30, 153, 303-315, 465-481`** — `Pbkdf2HashRegex` misses actual `v1$PBKDF2-SHA256$600000$...` password hashes in logs, `VerifyBundleContainsZeroForbiddenEntries` omits `portable.mode`, and summary omits all 9 `v1.3`/`v2.0` tables.
-10. **`AUD-018` | `Medium` | `Confirmed by code reading` | `WordTemplateService.cs:416-484`** — Non-atomic letter generation leaves orphaned files and allocates duplicate official yearly correspondence numbers (`YearlySequenceNumber`) on retry after step 3/4 failure.
+9. **`AUD-014` | `Medium` | `Fixed in B2` (`ecdd14e`) | `SupportBundleService.cs:29-30, 153, 303-315, 465-481`** — `Pbkdf2HashRegex` misses actual `v1$PBKDF2-SHA256$600000$...` password hashes in logs, `VerifyBundleContainsZeroForbiddenEntries` omits `portable.mode`, and summary omits all 9 `v1.3`/`v2.0` tables.
+10. **`AUD-018` | `Medium` | `Fixed in B2` (`b34cbfc`) | `WordTemplateService.cs:416-484`** — Non-atomic letter generation leaves orphaned files and allocates duplicate official yearly correspondence numbers (`YearlySequenceNumber`) on retry after step 3/4 failure.
 
 ### Final Audit Progress & 3-Tier Evidence Tally (Pass A Complete — 365 / 365 Files)
 
@@ -175,6 +175,7 @@
 
 #### `AUD-003` — `DatabasePathResolver.NormalizeDirectory` Corrupts Windows Drive-Root Paths (`E:\` → `E:`)
 - **ID:** `AUD-003`
+- **Resolution Status:** **`Fixed in B2`** (`d98aa89` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Low–Medium`
 - **Dimension:** 10 (Environment & Deployment)
@@ -189,6 +190,7 @@
 
 #### `AUD-004` — `DatabasePathResolver.ResolveDatabasePath` Uses `Path.IsPathRooted` Instead of `Path.IsPathFullyQualified` and Strips Connection Options
 - **ID:** `AUD-004`
+- **Resolution Status:** **`Fixed in B2`** (`d98aa89` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Low–Medium`
 - **Dimension:** 10 (Environment & Deployment)
@@ -203,6 +205,7 @@
 
 #### `AUD-005` — Four Legacy EF Core Foreign Keys Default to `ON DELETE CASCADE` Instead of `RESTRICT`
 - **ID:** `AUD-005`
+- **Resolution Status:** **`Service-Guarded in B2` (`26e6ad5` · `2027-01-02`; Schema FK hardening deferred to `v3.0`)**
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Low` *(A2-b verified that `EmployeeService.DeleteEmployeeAsync` only soft-deactivates `IsActive = false` and `CaseService.DeleteCategoryAsync` checks `IgnoreQueryFilters()` count == 0 before hard delete)*
 - **Dimension:** 2 (Data Integrity / Schema Referential Integrity)
@@ -234,6 +237,7 @@
 
 #### `AUD-007` — Unsanitized Legacy `Cases.LastMeterReading` (`TEXT` → `decimal?`) Crashes EF Core Materialization on Non-Numeric Legacy Text
 - **ID:** `AUD-007`
+- **Resolution Status:** **`Fixed in B2`** (`8d61784` · `2027-01-02` · `0` pending model changes)
 - **Label:** **`Potential (Latent)`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Low`
 - **Dimension:** 3 (Upgrades & Migrations)
@@ -248,6 +252,7 @@
 
 #### `AUD-014` — Support Bundle Sanitizer Fails to Redact App PBKDF2 Password Hashes & Omits `portable.mode` / `v2.0` Table Counts
 - **ID:** `AUD-014`
+- **Resolution Status:** **`Fixed in B2`** (`ecdd14e` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `High`
 - **Dimension:** 7 (Security) & 10 (Environment & Deployment)
@@ -262,6 +267,7 @@
 
 #### `AUD-015` — Quick-Filter Chip «الشهر الحالي» Count Discrepancy (`CreatedDate` vs Effective `ReceivedDate ?? CreatedDate`)
 - **ID:** `AUD-015`
+- **Resolution Status:** **`Fixed in B2`** (`80fc403`, `779f495` · `2027-01-02`; `AllCasesWindow` year filter remains in `B3`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `High`
 - **Dimension:** 1 (Logic & Edge Cases)
@@ -276,6 +282,7 @@
 
 #### `AUD-016` — Impossible to Unassign `PerformedByEmployeeId` in `CaseActionService.UpdateActionAsync` + Future-Date Edit Lockout on Legacy Actions
 - **ID:** `AUD-016`
+- **Resolution Status:** **`Fixed in B2`** (`47bb834` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `High`
 - **Dimension:** 1 (Logic & Edge Cases)
@@ -290,6 +297,7 @@
 
 #### `AUD-017` — `FlexibleReportFieldCatalog` Omits `Case.DebtAmount` & `FlexibleExcelReportService` Mishandles Sentinel `0001-01-01` `ReceivedDate` and Unbackfilled Search Rows
 - **ID:** `AUD-017`
+- **Resolution Status:** **`Fixed in B2`** (`00ba7f6` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Medium`
 - **Dimension:** 1 (Logic & Edge Cases)
@@ -304,6 +312,7 @@
 
 #### `AUD-018` — Non-Atomic Letter Generation Pipeline in `WordTemplateService.GenerateLetterFromTemplateAsync` Leaves Orphaned Files and Creates Duplicate Correspondence Numbers on Retry
 - **ID:** `AUD-018`
+- **Resolution Status:** **`Fixed in B2`** (`b34cbfc` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Medium`
 - **Dimension:** 5 (Failure Modes) & 2 (Data Integrity)
@@ -318,6 +327,7 @@
 
 #### `AUD-019` — Soft-Deleted Correspondences Leak into PDF, Word, and Dossier ZIP Reports When Passed In-Memory
 - **ID:** `AUD-019`
+- **Resolution Status:** **`Fixed in B2 (Core)`** (`420ed7a` · `2027-01-02`; WPF `PrintService.cs` scheduled for `B3`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Medium`
 - **Dimension:** 2 (Data Integrity)
@@ -332,6 +342,7 @@
 
 #### `AUD-020` — Excel KPI Summary `COUNTIF` Miscounts Category or Employee Labels Containing Wildcards (`*`, `?`, `~`) or Relational Operators (`<`, `>`)
 - **ID:** `AUD-020`
+- **Resolution Status:** **`Fixed in B2`** (`f1fed40` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Medium`
 - **Dimension:** 1 (Logic & Edge Cases)
@@ -346,6 +357,7 @@
 
 #### `AUD-021` — Aging Summary Tables in Excel and PDF Omit `ActiveCasesUnknownAge`, Causing Bucket-to-Total Mismatch
 - **ID:** `AUD-021`
+- **Resolution Status:** **`Fixed in B2 (Core)`** (`f1fed40` · `2027-01-02`; WPF `PrintService`/`DashboardWindow` scheduled for `B3`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Medium`
 - **Dimension:** 1 (Logic & Edge Cases)
@@ -360,6 +372,7 @@
 
 #### `AUD-022` — Unversioned `Case.CustomerId` Mutations Allow Stale Open Complaint Editors to Resurrect Deleted `Customer` Records (+ Unsynchronized Unique Check)
 - **ID:** `AUD-022`
+- **Resolution Status:** **`Fixed in B2`** (`225178d` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Medium`
 - **Dimension:** 2 (Data Integrity) & 4 (Engineering & Architecture)
@@ -374,6 +387,7 @@
 
 #### `AUD-023` — Core Validation, Search Parity, and Audit-Actor Attribution Gaps (`CaseService`, `CorrespondenceService`, `EmployeeService`, `CaseAuditSerializer`)
 - **ID:** `AUD-023`
+- **Resolution Status:** **`Fixed in B2`** (`c566b08` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Medium`
 - **Dimension:** 1 (Logic & Edge Cases), 7 (Security / Audit), & 9 (Search Parity)
@@ -395,6 +409,7 @@
 
 #### `AUD-024` — Non-Atomic File Overwrite & Partial-Batch File Orphaning in Attachment Migration and Audit CSV Export
 - **ID:** `AUD-024`
+- **Resolution Status:** **`Fixed in B2`** (`352d9f3` · `2027-01-02`)
 - **Label:** **`Potential (Latent)`**
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Low`
 - **Dimension:** 5 (Failure Modes) & 2 (Data Integrity)
@@ -429,6 +444,7 @@
 
 #### `AUD-026` — `AuthService.ClearLoginLockout` Lacks Admin RBAC Guard, Audit Logging, and Uses Deadlock-Prone Sync-Over-Async
 - **ID:** `AUD-026`
+- **Resolution Status:** **`Fixed in B2`** (`375929c` · `2027-01-02`)
 - **Label:** **`Confirmed by code reading`** *(missing `EnsureAdmin()` & missing `AuditLog` confirmed; WPF UI-thread deadlock sub-aspect is latent with `0` callers across the entire solution — `Core`, `WPF`, and `Tests`)*
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Low` *(currently uncalled by WPF UI; exposed on public `IAuthService` contract)*
 - **Dimension:** 3 (Security & RBAC), 2 (Data Integrity / Audit Trail), & 4 (Engineering & Architecture / Concurrency)
@@ -608,6 +624,7 @@
 
 #### `AUD-008` — Hardcoded `DateTime.Today`/`DateTime.UtcNow` and `DateTimeKind.Local` Re-Tagging Mismatch in `[NotMapped]` Model Properties
 - **ID:** `AUD-008`
+- **Resolution Status:** **`Fixed in B2`** (`8d61784` · `2027-01-02`)
 - **Label:** **`Potential (Latent)`**
 - **Severity & Likelihood:** Severity: `Low` · Likelihood: `Low` *(A2-b confirmed `AuthService` consistently assigns `UtcDateTime` from `TimeProvider.GetUtcNow()`)*
 - **Dimension:** 1 (Logic & Edge Cases / Time Handling)

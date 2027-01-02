@@ -1,9 +1,9 @@
 # Pre-v2.0.0 Stabilization — Live Review Progress & Coverage Tracker (REVIEW_PROGRESS.md)
 
 - **Branch:** `stabilize/pre-v2.0-review` (from clean `main` at `f8d9a23`, post-Sprint 39 merge `42856ae`; Pass A completed at `d92e355`)
-- **Current Pass:** Phase 3 — Pass B / **Wave `B1` COMPLETE** (`7/7` Critical & High fixes verified at `506/506` passing Release tests × 2 consecutive runs, `0` warnings, `0` errors) → **Wave `B2` Next**
+- **Current Pass:** Phase 3 — Pass B / **Wave `B2` COMPLETE** (`16` Core Medium/Low findings + `AUD-005` service-guard tests + `FileManagerServiceTests` isolation verified at `522/522` passing Release tests × 2 consecutive runs, `0` warnings, `0` errors) → **Wave `B3` Next**
 - **Locked Guardrails:** Zero new EF Core migrations (22 immutable migrations verified untouched), zero new NuGet packages, `CustomerIssuesManager.Core` 100% WPF-free, 1 small focused commit per bug, test-first, `%LocalAppData%\CustomerIssuesManager` untouched.
-- **Resume Checkpoint:** **Wave `B1` COMPLETE (`dc767f5`..`7e8b374`; `506/506` Release tests passing twice consecutively; `0` warnings).** **STOP GATE:** Stopped cleanly at the Wave `B1` gate. Ready for Wave `B2` (`Core` Medium/Low fixes + `AUD-005` service-guard regression tests) when initiated.
+- **Resume Checkpoint:** **Wave `B2` COMPLETE (`d98aa89`..`779f495`; `522/522` Release tests passing twice consecutively; `0` warnings).** **STOP GATE:** Stopped cleanly at the Wave `B2` gate. Ready for Wave `B3` (`WPF` + `scripts/` Medium/Low fixes) when initiated.
 
 ---
 
@@ -34,8 +34,24 @@
   - [x] `AUD-011` (`High`) — Clock-skew guard in `CaseMeterFaultService.MapToDto` (`8eb4594`)
   - [x] `AUD-012` (`High`) — WAL-flagged `.db` backup checkpointing & read-only validation safety (`4f38346`, `7e8b374`)
   - [x] `AUD-013` (`High`) — `SettingsService` Admin RBAC, import validation/clamping & thread safety (`bae4305`)
-- [ ] **Phase 3 — Pass B / Wave B2: `Core` Medium/Low Fixes + `AUD-005` Service-Guard Tests** *(Next — awaiting start after `B1` stop gate)*
-- [ ] **Phase 3 — Pass B / Wave B3: `WPF` + `scripts/` Medium/Low Fixes** *(Not started — blocked until `B2` gate closes)*
+- [x] **Phase 3 — Pass B / Wave B2: `Core` Medium/Low Fixes + `AUD-005` Service-Guard Tests + `FileManagerServiceTests` Isolation** *(Completed 2027-01-02 — Release Build `0` warnings / `0` errors; `522/522` passing Release tests × 2 consecutive runs; `22` migrations untouched; `%LocalAppData%\CustomerIssuesManager` untouched)*
+  - [x] `AUD-013` quick check — verified `SettingsService.LoadSettingsFromJsonAsync` already calls `_currentUserSession?.EnsureAdmin()` before `try`
+  - [x] `AUD-003` + `AUD-004` (`Medium`) — `DatabasePathResolver` drive roots, UNC preservation, `IsPathFullyQualified`, `:memory:` & malformed-path guards (`d98aa89`)
+  - [x] `AUD-007` + `AUD-008` (`Medium`/`Low`) — defensive `LastMeterReading` `ValueConverter` (`0` pending model changes) & time-safe model helpers (`8d61784`)
+  - [x] `AUD-014` (`Medium`) — `SupportBundleService` `v1$PBKDF2-SHA256$` redaction, `portable.mode` block, & all 9 `v1.3`/`v2.0` tables (`ecdd14e`)
+  - [x] `AUD-015` (`Medium`) — `CurrentMonthCount` & `GetMonthGroupKey` effective `ReceivedDate ?? CreatedDate` parity (`80fc403`, `779f495`)
+  - [x] `AUD-016` (`Medium`) — unassigning `CaseAction.PerformedByEmployeeId` & `originalStoredValue` date tolerance across Core action/technical updates (`47bb834`)
+  - [x] `AUD-017` (`Medium`) — `DebtAmount` in `FlexibleReportFieldCatalog`, sentinel `0001-01-01` date guard, & unbackfilled/transfer search parity (`00ba7f6`)
+  - [x] `AUD-018` (`Medium`) — `WordTemplateService` orphaned file cleanup & partial-warning result on attachment failure (`b34cbfc`)
+  - [x] `AUD-019` (`Medium`) — filter soft-deleted in-memory `Correspondences` in `PdfReportService`, `WordExportService`, & `CaseDossierExportService` (`420ed7a`)
+  - [x] `AUD-020` + `AUD-021` (`Medium`) — exact `SUMPRODUCT` KPI formulas for `*`/`?`/`~`/`<`/`>`/`=` & `"غير محدد التاريخ"` aging row (`f1fed40`)
+  - [x] `AUD-022` (`Medium`) — `Case.RowVersion += 1` on customer link/unlink & locked customer upserts (`225178d`)
+  - [x] `AUD-023` (`Medium`) — Core validation invariants, search parity (`MeterNumber`, `CategoryName`, `Status`, `ProjectCaseListItemsAsync`), & `"النظام"` audit attribution (`c566b08`)
+  - [x] `AUD-024` (`Medium`) — atomic same-dir `.tmp` writes in `AuditLogDiffHelper` & `FileManagerService`, nested-folder guard, & `MigrateLinkedAttachmentsAsync` cleanup (`352d9f3`)
+  - [x] `AUD-026` (`Medium`) — `AuthService.ClearLoginLockout` Admin RBAC, audit logging, & deadlock-free ThreadPool offload (`375929c`)
+  - [x] `AUD-005` (`Medium`, schema deferred to `v3.0`) — service-guard regression tests proving zero cascade deletion & 22 immutable migrations (`26e6ad5`)
+  - [x] `FileManagerServiceTests` isolation — `[Collection(RealAppDiValidationCollection.Name)]` + class-level `UseTestPathOverrides` (`1d26980`)
+- [ ] **Phase 3 — Pass B / Wave B3: `WPF` + `scripts/` Medium/Low Fixes** *(Next — awaiting start after `B2` stop gate)*
 
 ---
 
@@ -53,6 +69,10 @@
 | **Post-Wave `B1` Release Tests (Run 1)** | `dotnet test CustomerIssuesManager.sln -c Release --no-build` | **506 / 506 Passed** (`0` failed, `0` skipped, `1m 23s`) |
 | **Post-Wave `B1` Release Tests (Run 2)** | `dotnet test CustomerIssuesManager.sln -c Release --no-build` | **506 / 506 Passed** (`0` failed, `0` skipped, `1m 19s`) |
 | **Post-Wave `B1` Migrations & Isolation** | `CustomerIssuesManager.Core/Migrations/` & `%LocalAppData%\CustomerIssuesManager` | **22/22 Untouched** (`0` diffs) · **42/42 Files Identical** (SHA-256 unchanged) |
+| **Post-Wave `B2` Release Build** | `dotnet build CustomerIssuesManager.sln -c Release --no-incremental` | **0 Warnings, 0 Errors** (`41.60s`, `2027-01-02`) |
+| **Post-Wave `B2` Release Tests (Run 1)** | `dotnet test CustomerIssuesManager.sln -c Release --no-build` | **522 / 522 Passed** (`0` failed, `0` skipped, `1m 37s`) |
+| **Post-Wave `B2` Release Tests (Run 2)** | `dotnet test CustomerIssuesManager.sln -c Release --no-build` | **522 / 522 Passed** (`0` failed, `0` skipped, `1m 23s`) |
+| **Post-Wave `B2` Migrations & Isolation** | `CustomerIssuesManager.Core/Migrations/` & `%LocalAppData%\CustomerIssuesManager` | **22/22 Untouched** (`0` diffs) · **42/42 Files Identical** (SHA-256 unchanged) |
 
 ---
 
