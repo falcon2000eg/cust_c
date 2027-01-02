@@ -3,7 +3,7 @@
 - **Branch:** `stabilize/pre-v2.0-review` (from clean `main` at `f8d9a23`, post-Sprint 39 merge `42856ae`)
 - **Current Pass:** Pass A — Strict Read-Only Inventory & Deep Code Audit (`0` code/XAML/schema/package edits)
 - **Allowed Modified Files in Pass A:** `REVIEW_PROGRESS.md`, `docs/PRE_V2_INVENTORY.md`, `docs/PRE_V2_AUDIT_REPORT.md`
-- **Resume Checkpoint:** **Sub-Pass A3-b2 Completed (`312 / 365` files deep-audited — 100% of `CustomerIssuesManager.Core` (`174/174`) + 100% of `CustomerIssuesManager` WPF (`138/138`); `AUD-001`–`AUD-039` logged in `docs/PRE_V2_AUDIT_REPORT.md`).** Next step on resume: **Sub-Pass A4** (audit `CustomerIssuesManager.Core.Tests` (49), `packaging/` (2), `scripts/` (2) + Mandatory Second Pass & Final Report Consolidation).
+- **Resume Checkpoint:** **Phase 1 & Phase 2 (Pass A) COMPLETE (`365 / 365` files deep-audited — 100% of `Core` (`174/174`), `WPF` (`138/138`), `Tests` (`49/49`), `packaging/` (`2/2`), & `scripts/` (`2/2`); `AUD-001`–`AUD-040` logged in `docs/PRE_V2_AUDIT_REPORT.md`).** **STOP GATE:** Awaiting user review & approval before updating `docs/PRE_V2_STABILIZATION_PLAN.md` and starting Phase 3 (Pass B).
 
 ---
 
@@ -24,8 +24,8 @@
 - [x] **Sub-Pass A3-b — Phase 2 Deep File-by-File Audit of `CustomerIssuesManager` Secondary Windows & Dialogs (74 / 74 audited)**
   - [x] **Sub-Pass A3-b1 — 12 Heavy Operational Windows (`24` files, `19,104` lines)** *(Completed 2027-01-02 — `262 / 365` files; `88 / 138` WPF; `AUD-032`–`AUD-036` logged and `AUD-006`/`AUD-009`/`AUD-015`/`AUD-021`/`AUD-029`/`AUD-030`/`AUD-031` expanded in `docs/PRE_V2_AUDIT_REPORT.md`)*
   - [x] **Sub-Pass A3-b2 — 25 Remaining Admin/Utility/Progress/Auth Windows & Dialogs (`50` files, `10,695` lines)** *(Completed 2027-01-02 — `312 / 365` files; `138 / 138` WPF — 100% of Core + WPF audited; `AUD-037`–`AUD-039` logged and `AUD-002`/`AUD-006`/`AUD-036` expanded in `docs/PRE_V2_AUDIT_REPORT.md`)*
-- [ ] **Sub-Pass A4 — Audit `CustomerIssuesManager.Core.Tests` (49), `packaging/` (2), `scripts/` (2) + Mandatory Second Pass & Final Report Consolidation**
-- [ ] **Stop Gate — User Review & Approval Before Phase 3 (Batch B Bug Fixes)**
+- [x] **Sub-Pass A4 — Audit `CustomerIssuesManager.Core.Tests` (49), `packaging/` (2), `scripts/` (2) + Mandatory Second Pass & Final Report Consolidation** *(Completed 2027-01-02 — `365 / 365` files = 100%; `AUD-040` logged and `AUD-002`/`AUD-006`/`AUD-016`/`AUD-031`/`AUD-038` expanded; full 4-section consolidation of `docs/PRE_V2_AUDIT_REPORT.md`)*
+- [ ] **Stop Gate — User Review & Approval Before Updating `docs/PRE_V2_STABILIZATION_PLAN.md` & Starting Phase 3 (Batch B Bug Fixes)**
 
 ---
 
@@ -42,7 +42,7 @@
 
 ---
 
-## 3. File-by-File Audit Coverage Register (312 / 365 Deep-Audited; 365 / 365 Inventoried)
+## 3. File-by-File Audit Coverage Register (365 / 365 Deep-Audited — 100%)
 
 ### `CustomerIssuesManager.Core` (174 / 174 Deep-Audited)
 
@@ -366,71 +366,71 @@
 | 137 | `[x]` | `CustomerIssuesManager/ViewModels/ViewModelBase.cs` | 31 | Minimal, dependency-free `INotifyPropertyChanged` base class; zero defects. |
 | 138 | `[x]` | `CustomerIssuesManager/WindowBoundsHelper.cs` | 429 | Solid PerMonitorV2 multi-monitor work-area clamp using `ConditionalWeakTable` and full handler unsubscription on `Closed`; zero defects. |
 
-### `CustomerIssuesManager.Core.Tests` (49 files)
+### `CustomerIssuesManager.Core.Tests` (49 / 49 Deep-Audited)
 
 | # | Status | File Path | Lines | Specific Audit Observation |
 | :-: | :---: | :--- | :---: | :--- |
-| 1 | `[ ]` | `CustomerIssuesManager.Core.Tests/ArchitectureAndConcurrencyTests.cs` | 746 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 2 | `[ ]` | `CustomerIssuesManager.Core.Tests/AttachmentActionsTests.cs` | 726 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 3 | `[ ]` | `CustomerIssuesManager.Core.Tests/AuthAndRbacTests.cs` | 922 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 4 | `[ ]` | `CustomerIssuesManager.Core.Tests/BackupRestoreTests.cs` | 529 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 5 | `[ ]` | `CustomerIssuesManager.Core.Tests/CaseExportTests.cs` | 837 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 6 | `[ ]` | `CustomerIssuesManager.Core.Tests/CaseNumberAndMonthlyViewTests.cs` | 605 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 7 | `[ ]` | `CustomerIssuesManager.Core.Tests/CasePriorityTests.cs` | 350 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 8 | `[ ]` | `CustomerIssuesManager.Core.Tests/CaseServiceAuditLogTests.cs` | 332 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 9 | `[ ]` | `CustomerIssuesManager.Core.Tests/CorrespondenceEditTests.cs` | 581 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 10 | `[ ]` | `CustomerIssuesManager.Core.Tests/CustomerIssuesManager.Core.Tests.csproj` | 25 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 11 | `[ ]` | `CustomerIssuesManager.Core.Tests/DatabaseMaintenanceAndBackupHygieneTests.cs` | 582 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 12 | `[ ]` | `CustomerIssuesManager.Core.Tests/DatabaseMigrationTests.cs` | 944 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 13 | `[ ]` | `CustomerIssuesManager.Core.Tests/DateDisplayFormatterAndSettingsTests.cs` | 195 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 14 | `[ ]` | `CustomerIssuesManager.Core.Tests/EmployeeServiceTests.cs` | 310 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 15 | `[ ]` | `CustomerIssuesManager.Core.Tests/ExtraFieldsTests.cs` | 928 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 16 | `[ ]` | `CustomerIssuesManager.Core.Tests/FileManagerServiceTests.cs` | 449 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 17 | `[ ]` | `CustomerIssuesManager.Core.Tests/PdfReportServiceTests.cs` | 693 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 18 | `[ ]` | `CustomerIssuesManager.Core.Tests/Performance/Sprint30CBenchmarkTests.cs` | 405 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 19 | `[ ]` | `CustomerIssuesManager.Core.Tests/Performance/TestBaseline20kGenerator.cs` | 784 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 20 | `[ ]` | `CustomerIssuesManager.Core.Tests/PreReleaseV1PolishTests.cs` | 600 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 21 | `[ ]` | `CustomerIssuesManager.Core.Tests/PrintServiceTests.cs` | 710 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 22 | `[ ]` | `CustomerIssuesManager.Core.Tests/ProductivityPackTests.cs` | 443 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 23 | `[ ]` | `CustomerIssuesManager.Core.Tests/ResponsibleEmployeeTests.cs` | 620 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 24 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint22CategoriesAuditLoggingTests.cs` | 689 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 25 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint23DataProtectionTests.cs` | 936 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 26 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint24AuthConcurrencyAndSafetyTests.cs` | 516 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 27 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint25RecycleBinAndSequenceTests.cs` | 814 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 28 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint26CustomersSearchAgingExportTests.cs` | 724 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 29 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint27BAppDataAndPortableModeTests.cs` | 639 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 30 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint27CReleasePackagingTests.cs` | 161 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 31 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint28ABackupSafetyAndLockoutTests.cs` | 955 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 32 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint28BUiTerminologyAndFormattingTests.cs` | 493 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 33 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint28CReleaseV101PackagingTests.cs` | 175 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 34 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint29ACoreRefactorTests.cs` | 851 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 35 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint29BMainWindowRefactorTests.cs` | 799 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 36 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint30AWordAndExcelOutputsTests.cs` | 1036 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 37 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint30BDailyUxAndMaintenanceTests.cs` | 1067 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 38 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint30CPerformanceOptimizationTests.cs` | 761 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 39 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint31TimelineSlaAndMyWorkTests.cs` | 1227 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 40 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint32BulkActionsAndExcelImportTests.cs` | 1242 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 41 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint33MonthlyManagementReportsTests.cs` | 1170 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 42 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint33ReleaseV130PackagingTests.cs` | 744 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 43 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint35V2LookupsAndSubscriberMeterTests.cs` | 1159 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 44 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint36V2MeterFaultsAndReadingErrorTests.cs` | 1008 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 45 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint37V2TamperingAndTransferTests.cs` | 1021 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 46 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint38V2FlexibleExcelReportsTests.cs` | 1248 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 47 | `[ ]` | `CustomerIssuesManager.Core.Tests/Sprint39V2UpgradeSafetyAndRestoreTests.cs` | 999 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 48 | `[ ]` | `CustomerIssuesManager.Core.Tests/SubscriberNumberTests.cs` | 463 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 49 | `[ ]` | `CustomerIssuesManager.Core.Tests/TestPathIsolationInitializer.cs` | 44 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 1 | `[x]` | `CustomerIssuesManager.Core.Tests/ArchitectureAndConcurrencyTests.cs` | 746 | 6 tests: concurrent `DbContextFactory` R/W, unique yearly correspondence sequences, performance indexes, immutable `CreatedDate`/`CreatedById`, DI scope check, `DatabasePathResolver` parity; isolated temp DB + `IDisposable`, 4 `ClearAllPools`. |
+| 2 | `[x]` | `CustomerIssuesManager.Core.Tests/AttachmentActionsTests.cs` | 726 | 11 tests: managed file move, collision rename, DB-fail physical rollback & dual flat audit logs; isolated temp DB + `IDisposable`, 2 `ClearAllPools`, 0 `Progress<T>`/`CTS`. |
+| 3 | `[x]` | `CustomerIssuesManager.Core.Tests/AuthAndRbacTests.cs` | 922 | 12 tests: PBKDF2 hashing/policy, Migration `#10`, initial Admin bootstrap, login lifecycle, last-Admin concurrent races & zero-secret audit JSON; isolated temp DB, 4 `ClearAllPools`, 0 `ClearLoginLockout` callers (`AUD-026`). |
+| 4 | `[x]` | `CustomerIssuesManager.Core.Tests/BackupRestoreTests.cs` | 529 | 9 tests: WAL snapshot backup, corrupt/missing-table/self-restore rejection, safety-backup failure abort, retention cleanup & legacy upgrade restore; misses read-only share WAL-header test (`AUD-012`) & overlapping folder (`AUD-009`). |
+| 5 | `[x]` | `CustomerIssuesManager.Core.Tests/CaseExportTests.cs` | 837 | 12 tests: 13-column UTF-8 BOM CSV, RTL Excel headers & min-date handling; isolated temp DB, 0 `Progress<T>`/`CTS`; misses KPI `COUNTIF` wildcard test (`AUD-020`) & `ActiveCasesUnknownAge` (`AUD-021`). |
+| 6 | `[x]` | `CustomerIssuesManager.Core.Tests/CaseNumberAndMonthlyViewTests.cs` | 605 | 5 tests: Migration `#11` `YYYY-MM-NNNN` backfill, concurrent month-reset/>9999 numbering, immutability & 4 STA `FlowDocument` LTR-span checks; isolated temp DB; misses `CurrentMonthCount` backdated `ReceivedDate` chip (`AUD-015`). |
+| 7 | `[x]` | `CustomerIssuesManager.Core.Tests/CasePriorityTests.cs` | 350 | 4 tests: default `"متوسطة"` priority, combined `CaseFilterHelper` priority filtering, audit-only-on-change; clean isolated temp DB, 1 `ClearAllPools`. |
+| 8 | `[x]` | `CustomerIssuesManager.Core.Tests/CaseServiceAuditLogTests.cs` | 332 | 2 tests: delete preserves historical/deletion `AuditLogs` and large tracked graph writes compact flat JSON without explosion; clean isolated temp DB, 1 `ClearAllPools`. |
+| 9 | `[x]` | `CustomerIssuesManager.Core.Tests/CorrespondenceEditTests.cs` | 581 | 4 tests: edit preserves yearly sequence, no-op skips redundant audit log, tracked-entity update & atomic invalid-input rejection; misses `WordTemplateService` partial-failure retry (`AUD-018`). |
+| 10 | `[x]` | `CustomerIssuesManager.Core.Tests/CustomerIssuesManager.Core.Tests.csproj` | 25 | Clean `net10.0-windows` xUnit `2.9.2` + `Microsoft.NET.Test.Sdk 17.11.1` project referencing `Core` and `WPF`; zero extra/vulnerable deps. |
+| 11 | `[x]` | `CustomerIssuesManager.Core.Tests/DatabaseMaintenanceAndBackupHygieneTests.cs` | 582 | 7 tests: atomic SQLite backups with zero leftovers, failed-backup `.tmp` cleanup & artifact/companion hygiene listing; 4 `ClearAllPools`, 0 `AUD-012` read-only media tests. |
+| 12 | `[x]` | `CustomerIssuesManager.Core.Tests/DatabaseMigrationTests.cs` | 944 | 7 tests: fresh/legacy `EnsureCreated`/older schema migrations, Migration `#16` Arabic-digit subscriber backfill, pre-migration backup failure abort & EF Core 10 gate; 13 `ClearAllPools`, clean FK violation check. |
+| 13 | `[x]` | `CustomerIssuesManager.Core.Tests/DateDisplayFormatterAndSettingsTests.cs` | 195 | 6 tests: canonical `yyyy/MM/dd` and `yyyy/MM/dd HH:mm` formatting & null/`MinValue`/year-1 guards; isolated temp dir, 0 `ClearAllPools`; misses `LoadSettingsFromJsonAsync` invalid-value test (`AUD-013`). |
+| 14 | `[x]` | `CustomerIssuesManager.Core.Tests/EmployeeServiceTests.cs` | 310 | 6 tests: `UpdateEmployeeAsync` preserves `IsActive=false` & original `CreatedDate` even on mutated tracked entities; misses blank `Name` / `AdminGuardLock` create check (`AUD-023`). |
+| 15 | `[x]` | `CustomerIssuesManager.Core.Tests/ExtraFieldsTests.cs` | 928 | 4 tests: Migration `#9` `Title`/`ManualReferenceNumber` CRUD, search, audit, CSV/Excel/Print/PDF & 5 STA checks; 7 `ClearAllPools`, clean isolated temp DB. |
+| 16 | `[x]` | `CustomerIssuesManager.Core.Tests/FileManagerServiceTests.cs` | 449 | 15 tests: copy-to-case folder, zero-byte file & rapid duplicate rename; **uses `UseTestPathOverrides` + mutates `Environment.CurrentDirectory` (restored in test)** — parallel hazard with non-serialized tests if run concurrently. |
+| 17 | `[x]` | `CustomerIssuesManager.Core.Tests/PdfReportServiceTests.cs` | 693 | 15 tests: bundled Cairo TTF font handles, single-case/multi-page PDF generation & legacy subscriber/min-date safety; misses in-memory `IsDeleted=true` correspondences (`AUD-019`) & `ActiveCasesUnknownAge` (`AUD-021`). |
+| 18 | `[x]` | `CustomerIssuesManager.Core.Tests/Performance/Sprint30CBenchmarkTests.cs` | 405 | 1 benchmark test (`T28_Benchmark_TestBaseline20k_ColdAndWarm`) measuring cold/warm 20k-row baselines; 2 `ClearAllPools`, isolated temp DB. |
+| 19 | `[x]` | `CustomerIssuesManager.Core.Tests/Performance/TestBaseline20kGenerator.cs` | 784 | Deterministic 20k-row synthetic SQLite fixture builder (`0` `[Fact]` tests, 3 `ClearAllPools`); clean helper with zero `%LocalAppData%` leakage. |
+| 20 | `[x]` | `CustomerIssuesManager.Core.Tests/PreReleaseV1PolishTests.cs` | 600 | 8 tests: `SolvedDate`/`SolvedById` transitions, Arabic/Persian decimal parsing & settings JSON round-trip (lines `253, 295`); misses negative/out-of-range `LoadSettingsFromJsonAsync` rejection (`AUD-013`). |
+| 21 | `[x]` | `CustomerIssuesManager.Core.Tests/PrintServiceTests.cs` | 710 | 14 STA `FlowDocument` RTL tests verifying fonts, star tables, subscriber formatting, correspondence replies & LTR spans; misses `ADR-01` «قضية»/«مشكلة» assertion (`AUD-006`) & `v2.0` fields (`AUD-025`). |
+| 22 | `[x]` | `CustomerIssuesManager.Core.Tests/ProductivityPackTests.cs` | 443 | 3 tests: pending-reply correspondences ordering/legacy guards, backdated correspondence yearly sequence & batch attachment collisions; clean isolated temp DB. |
+| 23 | `[x]` | `CustomerIssuesManager.Core.Tests/ResponsibleEmployeeTests.cs` | 620 | 5 tests: assign/change/clear `ResponsibleEmployee`, eager loading, audit-only-on-change & `CaseFilterHelper` filtering; misses inactive-employee rejection on create/change (`AUD-023`). |
+| 24 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint22CategoriesAuditLoggingTests.cs` | 689 | 11 tests: Migration `#12` `IsActive`, category CRUD/RBAC/duplicate guards, linked-case delete block & last-active guard; clean isolated temp DB. |
+| 25 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint23DataProtectionTests.cs` | 936 | 15 tests: full ZIP backup/restore, ZipSlip path-traversal rejection & corrupt/tampered checksum rejection; 5 `ClearAllPools`; **misses `CustomAttachmentsFolder` overlapping `DataRootPath` (`AUD-009`)**. |
+| 26 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint24AuthConcurrencyAndSafetyTests.cs` | 516 | 6 tests: temp password `MustChangePassword`, progressive lockout/reset & legacy PBKDF2 100k→600k transparent rehash; clean isolated temp DB, 0 `ClearLoginLockout` callers. |
+| 27 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint25RecycleBinAndSequenceTests.cs` | 814 | 7 tests: Migration `#15` deduplication & `SequenceCounters`, soft-delete hiding, Admin Recycle Bin restore/permanent delete; clean isolated temp DB. |
+| 28 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint26CustomersSearchAgingExportTests.cs` | 724 | 6 tests: subscriber profile aggregation, Customer CRUD RBAC, aging buckets & export cancel via **safe `SyncProgress<ExportProgressInfo>`** (line `631` — NOT vulnerable to `AUD-002`); misses `DeleteCustomerAsync` `RowVersion` (`AUD-022`). |
+| 29 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint27BAppDataAndPortableModeTests.cs` | 639 | 9 tests: Standard vs Portable Mode `DatabasePathResolver` paths & uncheckpointed-WAL legacy migration; **misses drive-root `NormalizeDirectory(@"C:\")` (`AUD-003`) & `IsPathFullyQualified` (`AUD-004`)**. |
+| 30 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint27CReleasePackagingTests.cs` | 161 | 5 tests: release version metadata, required packaging files existence & multi-resolution `app.ico` frames; zero runtime DB usage. |
+| 31 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint28ABackupSafetyAndLockoutTests.cs` | 955 | 11 tests: atomic DB backup failure (site of reproduced `AUD-001` `SQLITE_BUSY`), full ZIP & exit backup; **minor latent flake:** unlocked `progressMessages.Add(msg)` inside `new Progress<string>` (`line 330`); 7 `ClearAllPools`. |
+| 32 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint28BUiTerminologyAndFormattingTests.cs` | 493 | 12 tests: `DateDisplayFormatter` boundary round-trips, Arabic-Indic date parsing & unchanged SQLite sorting; clean pure/isolated tests. |
+| 33 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint28CReleaseV101PackagingTests.cs` | 175 | 4 tests: `v1.0.1` historical parity, Apache-2.0 `LICENSE`+`NOTICE` bundling & portable/installer exclusion rules; zero DB/LocalAppData usage. |
+| 34 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint29ACoreRefactorTests.cs` | 851 | 10 tests + defines `RealAppDiValidationCollection` (`DisableParallelization=true`): Core WPF-free/no-`Thread.Sleep` source audits, 5-service split parity & real `App.ConfigureServices` check (`%LocalAppData%` snapshot); 3 `Thread.Sleep` string assertions only. |
+| 35 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint29BMainWindowRefactorTests.cs` | 799 | 7 tests (`RealAppDiValidationCollection`): STA `AppTheme.xaml` load, `CaseAttachmentsPanel`/`CaseCorrespondencesPanel`/`CaseAuditLogPanel` instantiation, `CaseListFilterViewModel` & real DI check; misses `RelatedCasesPanel` selection clear (`AUD-028`). |
+| 36 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint30AWordAndExcelOutputsTests.cs` | 1036 | 8 tests (`RealAppDiValidationCollection`): Word complaint card/management summary RTL schema (`OpenXmlValidator == 0`), Excel & real DI check; misses in-memory `IsDeleted=true` correspondences (`AUD-019`). |
+| 37 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint30BDailyUxAndMaintenanceTests.cs` | 1067 | 11 tests (`RealAppDiValidationCollection`): 25MB attachment check, `AttachmentImageHelper`, mid-batch cancel via **safe `SynchronousProgress<T>`** (`line 415`), STA `RelatedCasesPanel`/`CaseAttachmentsPanel` & real DI check. |
+| 38 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint30CPerformanceOptimizationTests.cs` | 761 | 6 tests (`RealAppDiValidationCollection`): Migration `#17→#18` search backfill & parity; **CONTAINS reproduced `AUD-002` crash (`line 644–648`: `Progress<T>` + `cts.Cancel()`/`Dispose()`)** + unlocked `progressEvents.Add` (`line 521`). |
+| 39 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint31TimelineSlaAndMyWorkTests.cs` | 1227 | 8 tests (`RealAppDiValidationCollection`): Migration `#18→#19`, `CaseActionService` CRUD, deterministic `CaseSlaHelper`, `MyWorkQueueService`, STA `CaseActionsTimelinePanel` & real DI; **misses clearing `PerformedByEmployeeId` (`AUD-016`)**. |
+| 40 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint32BulkActionsAndExcelImportTests.cs` | 1242 | 8 tests (`RealAppDiValidationCollection`): Admin RBAC, bulk ops/soft-delete, Excel import preview/backup/atomic commit, pre-cancelled CTS tokens (safe, no `AUD-002`), STA `ExcelImportWindow`/`AllCasesWindow` & real DI. |
+| 41 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint33MonthlyManagementReportsTests.cs` | 1170 | 7 tests (`RealAppDiValidationCollection`): monthly KPI parity, empty-month safety, Word/Excel `OpenXmlValidator == 0`, STA `MonthlyReportDialog` & real DI; clean isolation & `%LocalAppData%` snapshot. |
+| 42 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint33ReleaseV130PackagingTests.cs` | 744 | 6 tests (`RealAppDiValidationCollection`): `v1.3.0` metadata/legal parity, `installer.iss` UTF-8 BOM + `CRLF` check, 19-migration immutability & 3 `%LocalAppData%` snapshot guards; 8 `ClearAllPools`. |
+| 43 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint35V2LookupsAndSubscriberMeterTests.cs` | 1159 | 13 tests (`RealAppDiValidationCollection`): Migration `#19→#20`, commercial activity rules, deactivated lookup guards, `LookupManagementService`, meter search, STA `ManageLookupsWindow`/`CaseDetailWindow`/`MainWindow` & real DI. |
+| 44 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint36V2MeterFaultsAndReadingErrorTests.cs` | 1008 | 9 tests (`RealAppDiValidationCollection`): Migration `#20→#21`, fault/reading-error calculators & CRUD, STA `CaseTechnicalDetailsPanel`/`CaseDetailWindow`/`MainWindow` & real DI; **misses clock-skew ongoing fault read (`AUD-011`) & `originalStoredValue` (`AUD-016`/`AUD-031`)**. |
+| 45 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint37V2TamperingAndTransferTests.cs` | 1021 | 7 tests (`RealAppDiValidationCollection`): Migration `#21→#22`, tampering/transfer chains, STA `CaseTamperingPanel`/`CaseSubscriberTransferPanel`/`CaseTechnicalDetailsPanel`/`CaseDetailWindow`/`SubscriberProfileWindow`/`MainWindow` & real DI. |
+| 46 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint38V2FlexibleExcelReportsTests.cs` | 1248 | 8 tests (`RealAppDiValidationCollection`): catalog RBAC/ADR-01, filter engine, `OpenXmlValidator` on both ClosedXML/SAX engines, 500+ batched queries, STA `FlexibleReportBuilderWindow` & real DI; **misses `DebtAmount` (`AUD-017`)**. |
+| 47 | `[x]` | `CustomerIssuesManager.Core.Tests/Sprint39V2UpgradeSafetyAndRestoreTests.cs` | 999 | 9 tests (`RealAppDiValidationCollection`): R1–R7 upgrade/downgrade/WAL-checkpoint/rollback safety, v2.0 Word/Dossier XML check, 22 migrations, docs check & real DI; 13 `ClearAllPools`; **misses `AUD-009` path overlap & `AUD-012` read-only media**. |
+| 48 | `[x]` | `CustomerIssuesManager.Core.Tests/SubscriberNumberTests.cs` | 463 | 10 tests: canonical 7x2 (`14`-digit) formatting, progressive masking, caret mapping, legacy preservation & Arabic-Indic duplicate matching; zero DB/LocalAppData risk. |
+| 49 | `[x]` | `CustomerIssuesManager.Core.Tests/TestPathIsolationInitializer.cs` | 44 | Global `[ModuleInitializer]` setting isolated temp `DatabasePathResolver` fallback paths per process with best-effort `ProcessExit` directory cleanup; root defense keeping `%LocalAppData%\CustomerIssuesManager` untouched. |
 
 ### `packaging` (2 files)
 
 | # | Status | File Path | Lines | Specific Audit Observation |
 | :-: | :---: | :--- | :---: | :--- |
-| 1 | `[ ]` | `packaging/build-release.ps1` | 396 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 2 | `[ ]` | `packaging/installer.iss` | 82 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 1 | `[x]` | `packaging/build-release.ps1` | 396 | `StrictMode`/`Stop`, safe `artifacts/` wipe, full sanity checks, `portable.mode` + `LICENSE`/`NOTICE` ZIP verification, lowercase `SHA256SUMS.txt`; minor: leaves partial ZIP on post-ZIP fail, silently skips missing User Guide PDF; `$Version="1.3.0"` (Sprint 40 task). |
+| 2 | `[x]` | `packaging/installer.iss` | 82 | Verified byte-level **UTF-8 BOM (`EF BB BF`) + `CRLF` (`82`, `0` bare LF/CR)**; permanent `AppId`, zero `[UninstallDelete]`/`{localappdata}` deletion, excludes `portable.mode`, bundles `LICENSE`+`NOTICE`; `1.3.0` & `AppNameArabic` «مشاكل» noted as Sprint 40 tasks. |
 
 ### `scripts` (2 files)
 
 | # | Status | File Path | Lines | Specific Audit Observation |
 | :-: | :---: | :--- | :---: | :--- |
-| 1 | `[ ]` | `scripts/build-user-guide.ps1` | 265 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 2 | `[ ]` | `scripts/postprocess_docx_rtl.py` | 860 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 1 | `[x]` | `scripts/build-user-guide.ps1` | 265 | `StrictMode`/`Stop`, Pandoc/Python exit-code checks, robust `try`/`finally` Word COM cleanup (`Quit`, `FinalReleaseComObject`, PID-diff kill); relative `OutputPdf` unresolved for Word COM, missing `OutputPdf` dir create & error artifact cleanup (`AUD-040`); `$Version="1.3.0"` (Sprint 40). |
+| 2 | `[x]` | `scripts/postprocess_docx_rtl.py` | 860 | Stdlib+`lxml` only, ECMA-376 `OOXML_CHILD_ORDERS` normalization, `**` sanity check, temp cleanup in `finally`; uses `shutil.move` (non-atomic Windows overwrite fallback) vs `os.replace`, duplicate `rels` on re-run & `rPrDefault` order edge (`AUD-040`). |
 
