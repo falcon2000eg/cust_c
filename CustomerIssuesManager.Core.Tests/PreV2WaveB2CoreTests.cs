@@ -309,4 +309,108 @@ public class PreV2WaveB2CoreTests : IDisposable
         Assert.Equal("2026-11", CaseNumberHelper.GetMonthGroupKey(new DateTime(2026, 11, 15), fixedNow));
         Assert.Equal("2027-01", CaseNumberHelper.GetMonthGroupKey(DateTime.MinValue, fixedNow));
     }
+
+    [Fact]
+    public async Task AUD016_CaseActionUnassignPerformerAndClockSkewOriginalDateTolerance()
+    {
+        var options = CreateIsolatedSqliteOptions("aud016.db", out _);
+        int caseId;
+        int empId;
+        int faultTypeId;
+        int tamperingTypeId;
+
+        await using (var ctx = new AppDbContext(options))
+        {
+            await ctx.Database.MigrateAsync();
+            var emp = new Employee { Name = "موظف", PerformanceNumber = "EMP-016", Role = EmployeeRoles.Admin, IsActive = true };
+            var cat = new IssueCategory { CategoryName = "تصنيف", IsActive = true };
+            var ft = new MeterFaultType { Name = "عطل تجريبي", IsActive = true };
+            var tt = new TamperingType { Name = "عبث تجريبي", IsActive = true };
+            ctx.Employees.Add(emp);
+            ctx.IssueCategories.Add(cat);
+            ctx.MeterFaultTypes.Add(ft);
+            ctx.TamperingTypes.Add(tt);
+            await ctx.SaveChangesAsync();
+
+            var c = new Case
+            {
+                CustomerName = "عميل اختبار",
+                CategoryId = cat.Id,
+                Category = null!,
+                Status = CaseStatuses.New,
+                CreatedById = emp.Id,
+                CreatedBy = null!
+            };
+            ctx.Cases.Add(c);
+            await ctx.SaveChangesAsync();
+
+            caseId = c.Id;
+            empId = emp.Id;
+            faultTypeId = ft.Id;
+            tamperingTypeId = tt.Id;
+        }
+
+        var factory = new SimpleDbContextFactory(options);
+        var session = new CurrentUserSession();
+        session.SetCurrentUser(new Employee { Id = empId, Name = "موظف", PerformanceNumber = "EMP-016", Role = EmployeeRoles.Admin, IsActive = true });
+
+        // Create action on 2027-01-10
+        var day10 = new FixedTimeProvider(new DateTime(2027, 1, 10, 12, 0, 0));
+        var actionSvcDay10 = new CaseActionService(factory, session, timeProvider: day10);
+        var createdAction = await actionSvcDay10.AddActionAsync(
+            caseId,
+            new DateTime(2027, 1, 10),
+            CaseActionTypes.Default,
+            "ملاحظة أولى",
+            performedByEmployeeId: empId);
+        Assert.Equal(empId, createdAction.PerformedByEmployeeId);
+
+        // Simulate workstation clock skew backward to 2027-01-09:
+        // Unassigning performer (null) AND updating notes while keeping stored ActionDate must succeed!
+        var day09 = new FixedTimeProvider(new DateTime(2027, 1, 9, 12, 0, 0));
+        var actionSvcDay09 = new CaseActionService(factory, session, timeProvider: day09);
+        var updatedAction = await actionSvcDay09.UpdateActionAsync(
+            createdAction.Id,
+            new DateTime(2027, 1, 10),
+            CaseActionTypes.Default,
+            "ملاحظة معدلة",
+            performedByEmployeeId: null);
+        Assert.Null(updatedAction.PerformedByEmployeeId);
+        Assert.Equal("ملاحظة معدلة", updatedAction.Notes);
+
+        // Verify Sprint 36-37 technical services also tolerate unchanged stored dates under clock skew
+        var faultSvcDay10 = new CaseMeterFaultService(factory, session, timeProvider: day10);
+        var fault = await faultSvcDay10.AddFaultAsync(caseId, new SaveCaseMeterFaultRequest
+        {
+            FaultTypeId = faultTypeId,
+            FaultStartDate = new DateTime(2027, 1, 10),
+            Notes = "أولي"
+        });
+        var faultSvcDay09 = new CaseMeterFaultService(factory, session, timeProvider: day09);
+        var updatedFault = await faultSvcDay09.UpdateFaultAsync(fault.Id, new SaveCaseMeterFaultRequest
+        {
+            FaultTypeId = faultTypeId,
+            FaultStartDate = new DateTime(2027, 1, 10),
+            Notes = "معدل مع انحراف الساعة"
+        });
+        Assert.Equal("معدل مع انحراف الساعة", updatedFault.Notes);
+
+        var techSvcDay10 = new CaseTechnicalDetailsService(factory, session, timeProvider: day10);
+        await techSvcDay10.SaveTamperingAsync(new SaveCaseMeterTamperingRequest
+        {
+            CaseId = caseId,
+            TamperingTypeId = tamperingTypeId,
+            DetectedDate = new DateTime(2027, 1, 10),
+            Details = "تفاصيل أولية"
+        });
+        var techSvcDay09 = new CaseTechnicalDetailsService(factory, session, timeProvider: day09);
+        var updatedTampering = await techSvcDay09.SaveTamperingAsync(new SaveCaseMeterTamperingRequest
+        {
+            CaseId = caseId,
+            TamperingTypeId = tamperingTypeId,
+            DetectedDate = new DateTime(2027, 1, 10),
+            Details = "تفاصيل معدلة"
+        });
+        Assert.Equal("تفاصيل معدلة", updatedTampering.Details);
+    }
 }

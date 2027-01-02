@@ -134,7 +134,9 @@ public static class CaseMeterFaultCalculator
         DateTime? billingPeriodTo,
         DateTime today,
         IEnumerable<MeterFaultInterval> existingActiveFaults,
-        int? excludeFaultId = null)
+        int? excludeFaultId = null,
+        DateTime? originalFaultStartDate = null,
+        DateTime? originalMeterReturnDate = null)
     {
         ArgumentNullException.ThrowIfNull(existingActiveFaults);
 
@@ -146,7 +148,11 @@ public static class CaseMeterFaultCalculator
             return MeterFaultValidationResult.Invalid("يرجى تحديد تاريخ بداية عطل صالح.");
         }
 
-        var startFutureCheck = CaseDateValidator.ValidateNotFutureDate(start, "تاريخ بداية العطل", today: localToday);
+        var startFutureCheck = CaseDateValidator.ValidateNotFutureDate(
+            start,
+            "تاريخ بداية العطل",
+            originalStoredValue: originalFaultStartDate,
+            today: localToday);
         if (!startFutureCheck.IsValid)
         {
             return MeterFaultValidationResult.Invalid(startFutureCheck.ErrorMessage!);
@@ -161,7 +167,11 @@ public static class CaseMeterFaultCalculator
                 return MeterFaultValidationResult.Invalid("تاريخ عودة العداد غير صالح.");
             }
 
-            var returnFutureCheck = CaseDateValidator.ValidateNotFutureDate(ret, "تاريخ عودة العداد", today: localToday);
+            var returnFutureCheck = CaseDateValidator.ValidateNotFutureDate(
+                ret,
+                "تاريخ عودة العداد",
+                originalStoredValue: originalMeterReturnDate,
+                today: localToday);
             if (!returnFutureCheck.IsValid)
             {
                 return MeterFaultValidationResult.Invalid(returnFutureCheck.ErrorMessage!);

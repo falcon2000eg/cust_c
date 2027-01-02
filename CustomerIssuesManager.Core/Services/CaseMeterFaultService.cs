@@ -296,7 +296,9 @@ public sealed class CaseMeterFaultService : ICaseMeterFaultService
                     billingTo,
                     today,
                     existingIntervals,
-                    excludeFaultId: existing.Id);
+                    excludeFaultId: existing.Id,
+                    originalFaultStartDate: existing.FaultStartDate,
+                    originalMeterReturnDate: existing.MeterReturnDate);
                 if (!validation.IsValid)
                 {
                     throw new ArgumentException(validation.ErrorMessage, nameof(request));

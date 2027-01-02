@@ -189,7 +189,6 @@ public sealed class CaseActionService : ICaseActionService
         }
 
         actorId = CaseAuditSerializer.ResolveAuthenticatedOptionalActorId(_currentUserSession, actorId);
-        var (normalizedType, normalizedNotes, normalizedDate) = ValidateActionInput(actionDate, actionType, notes);
 
         string lockKey;
         await using (var probeContext = await _contextFactory.CreateDbContextAsync(cancellationToken))
@@ -214,8 +213,14 @@ public sealed class CaseActionService : ICaseActionService
                     .FirstOrDefaultAsync(a => a.Id == actionId, cancellationToken)
                     ?? throw new KeyNotFoundException($"الإجراء رقم {actionId} غير موجود.");
 
+                var (normalizedType, normalizedNotes, normalizedDate) = ValidateActionInput(
+                    actionDate,
+                    actionType,
+                    notes,
+                    originalStoredDate: existing.ActionDate);
+
                 Employee? performer = existing.PerformedBy;
-                int? targetPerformerId = performedByEmployeeId ?? existing.PerformedByEmployeeId;
+                int? targetPerformerId = performedByEmployeeId;
                 if (targetPerformerId.HasValue)
                 {
                     if (targetPerformerId.Value <= 0)
@@ -388,7 +393,8 @@ public sealed class CaseActionService : ICaseActionService
     private (string ActionType, string Notes, DateTime ActionDate) ValidateActionInput(
         DateTime actionDate,
         string actionType,
-        string notes)
+        string notes,
+        DateTime? originalStoredDate = null)
     {
         var trimmedType = actionType?.Trim() ?? string.Empty;
         if (!CaseActionTypes.IsValid(trimmedType))
@@ -416,7 +422,7 @@ public sealed class CaseActionService : ICaseActionService
         var futureCheck = CaseDateValidator.ValidateNotFutureDate(
             resolvedDate,
             "تاريخ الإجراء",
-            originalStoredValue: null,
+            originalStoredValue: originalStoredDate,
             today: _timeProvider.GetLocalNow().Date);
         if (!futureCheck.IsValid)
         {
