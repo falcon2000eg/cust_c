@@ -20,6 +20,14 @@
 | `scripts/` | **2** | **1,125** | 0 | `build-user-guide.ps1` (265 lines), `postprocess_docx_rtl.py` (860 lines) |
 | **Total** | **365** | **152,712** | **4** | **100% enumerated in Section 3 and tracked file-by-file in `REVIEW_PROGRESS.md`** |
 
+> **Post-Batch `C` Refactoring Summary (`2027-01-02`, Commits `2ef8246`..`5af8909`, zero behavior change):**
+> - **Assets cleaned:** Removed unused `CustomerIssuesManager/ss.ico` (`67,646` B); `CustomerIssuesManager` now holds `1` binary `.ico` (`Assets/app.ico`).
+> - **Shared WPF helper:** Added `CustomerIssuesManager/WpfVisualTreeHelper.cs` (unified `18` duplicated `FindParent<T>` copies + `3` direct `Clipboard.SetText` sites via `ClipboardHelper.TrySetText`).
+> - **Partial-class decomposition (`10` oversized files → `36` focused partial files, `+26` new `.cs` files):**
+>   - `Core` (`+13` `.cs` partials): `BackupService` (`4,508` → `5` files), `CaseService` (`4,379` → `5` files), `MonthlyManagementReportService` (`1,973` → `3` files), `FileManagerService` (`1,802` → `3` files), `CaseExportService` (`1,615` → `2` files).
+>   - `WPF` (`+13` `.cs` partials): `MainWindow` (`5,857` → `6` files), `CaseDetailWindow` (`3,563` → `4` files), `SettingsWindow` (`2,245` → `3` files), `DashboardWindow` (`1,884` → `2` files), `App.xaml.cs` (`1,694` → `3` files).
+> - **Verification:** Clean Release build (`0` warnings, `0` errors), `539/539` passing Release tests × 2 consecutive runs (zero test/XAML/migration edits).
+
 ### 1.2 Clean Release Build Verification
 
 - **Command:** `dotnet build CustomerIssuesManager.sln -c Release --no-incremental`

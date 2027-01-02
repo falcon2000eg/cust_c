@@ -1,9 +1,9 @@
 # Pre-v2.0.0 Stabilization — Live Review Progress & Coverage Tracker (REVIEW_PROGRESS.md)
 
 - **Branch:** `stabilize/pre-v2.0-review` (from clean `main` at `f8d9a23`, post-Sprint 39 merge `42856ae`; Pass A completed at `d92e355`)
-- **Current Pass:** Phase 3 — **Batch B COMPLETE** (`B1` `506/506` + `B2` `522/522` + **`B3` `539/539` Release tests × 2 consecutive runs, `0` warnings, `0` errors**) → **STOP GATE before Batch C**
-- **Locked Guardrails:** Zero new EF Core migrations (22 immutable migrations verified untouched), zero new NuGet packages, `CustomerIssuesManager.Core` 100% WPF-free, 1 small focused commit per bug, test-first, `%LocalAppData%\CustomerIssuesManager` untouched (`42/42` SHA-256 identical).
-- **Resume Checkpoint:** **Wave `B3` / Phase 3 (Batch B) COMPLETE (`762ef59`..`e24cadf`; `539/539` Release tests passing twice consecutively; `0` warnings).** Deferred as approved: `AUD-025` → Batch `E`, `AUD-005` FK schema → `v3.0`, `packaging/installer.iss` (`AppNameArabic` / version bump) → Sprint 40. **STOP GATE:** Stopped cleanly at the Batch B gate. Do NOT start Batch C or merge into `main`.
+- **Current Pass:** Phase 4 — **Batch C COMPLETE** (`2ef8246`..`5af8909` · **`539/539` Release tests × 2 consecutive runs, `0` warnings, `0` errors, `0` test/XAML/migration edits**) → **STOP GATE before Batch D**
+- **Locked Guardrails:** Zero new EF Core migrations (22 immutable migrations verified untouched), zero new NuGet packages, `CustomerIssuesManager.Core` 100% WPF-free, 1 small focused commit per cleanup/split unit, `%LocalAppData%\CustomerIssuesManager` untouched (`43/43` SHA-256 identical).
+- **Resume Checkpoint:** **Phase 4 (Batch C — Cleanup & Pure Refactoring) COMPLETE (`2ef8246`..`5af8909`; `539/539` Release tests passing twice consecutively; `0` warnings).** Deferred as approved: `AttachmentModeDialog.defaultIsCopy` retained for compatibility; `SplashScreen.xaml` / `ManageCategoriesWindow.xaml` XAML touches deferred to Batch `D` / Sprint 40; `AUD-025` → Batch `E`; `AUD-005` FK schema → `v3.0`. **STOP GATE:** Stopped cleanly at the Batch C gate. Do NOT start Batch D or merge into `main`.
 
 ---
 
@@ -70,6 +70,19 @@
   - [x] `DiagnosticWindow` — underscore `app_yyyy-MM-dd.log` fallback + lightweight `GetCaseStatisticsAsync()` count (`f1d0f28`)
   - [x] `AUD-006` (`Medium`) — formal Arabic `ADR-01` alignment across Core/WPF/reports (`yyyy/MM/dd`, `«إعادة تحميل»`) + 7 test updates (`e6ed5e5`, `e24cadf`)
   - [x] `AUD-040` (`Low`) — `build-user-guide.ps1` resolved `$resolvedPdf`/cleanup & `postprocess_docx_rtl.py` atomic `os.replace`, rels dedupe, `rPrDefault < pPrDefault` (`ba1784e`)
+- [x] **Phase 4 — Pass C: Cleanup & Pure Refactoring (Zero Behavior Change)** *(Completed 2027-01-02 — Release Build `--no-incremental` `0` warnings / `0` errors; `539/539` passing Release tests × 2 consecutive runs; `0` test/XAML/csproj/packaging/migration diffs; `%LocalAppData%\CustomerIssuesManager` untouched `43/43` SHA-256)*
+  - [x] Commit 1 (`2ef8246`) — Remove unused root asset `CustomerIssuesManager/ss.ico` (`67,646` B, 0 references)
+  - [x] Commit 2 (`0d13f15`) — Add `WpfVisualTreeHelper.FindParent<T>`, unify 18 duplicated `FindParent<T>` copies, and unify 3 `ClipboardHelper.TrySetText` sites with formal Arabic failure handling
+  - [x] Commit 3 (`9d53b1a`) — Split `BackupService.cs` (`4,508`L) into 5 focused partials (`BackupService.cs` `1,221`L, `.Creation.cs` `1,081`L, `.Restore.cs` `685`L, `.Validation.cs` `896`L, `.Cleanup.cs` `726`L; `T21` audited `GC.Collect` retained in primary file)
+  - [x] Commit 4 (`f139c91`) — Split `CaseService.cs` (`4,379`L) into 5 focused partials (`CaseService.cs` `1,223`L, `.Attachments.cs` `526`L, `.Categories.cs` `559`L, `.SearchAndQueries.cs` `1,196`L, `.Customers.cs` `957`L)
+  - [x] Commit 5 (`5e32ed3`) — Split `MonthlyManagementReportService.cs` (`1,973`L) into 3 focused partials (`.cs` `711`L, `.Word.cs` `492`L, `.Excel.cs` `808`L)
+  - [x] Commit 6 (`070ddb2`) — Split `FileManagerService.cs` (`1,802`L) into 3 focused partials (`.cs` `949`L, `.BatchAndMigration.cs` `669`L, `.StorageAndModels.cs` `225`L)
+  - [x] Commit 7 (`69a8c32`) — Split `CaseExportService.cs` (`1,615`L) into 2 focused partials (`.cs` `599`L, `.Excel.cs` `1,042`L)
+  - [x] Commit 8 (`8e015e2`) — Split `MainWindow.xaml.cs` (`5,857`L) into 6 focused partials (`.xaml.cs` `2,895`L, `.Filtering.cs` `761`L, `.Attachments.cs` `642`L, `.Correspondences.cs` `508`L, `.ExportPrint.cs` `693`L, `.DialogsAndNavigation.cs` `502`L)
+  - [x] Commit 9 (`00883e7`) — Split `CaseDetailWindow.xaml.cs` (`3,563`L) into 4 focused partials (`.xaml.cs` `2,151`L, `.Attachments.cs` `685`L, `.Correspondences.cs` `216`L, `.SubscriberAndExport.cs` `583`L)
+  - [x] Commit 10 (`3b30c6a`) — Split `SettingsWindow.xaml.cs` (`2,245`L) into 3 focused partials (`.xaml.cs` `690`L, `.BackupRestore.cs` `612`L, `.Maintenance.cs` `1,004`L)
+  - [x] Commit 11 (`29d04e7`) — Split `DashboardWindow.xaml.cs` (`1,884`L) into 2 focused partials (`.xaml.cs` `895`L, `.NavigationAndExport.cs` `1,012`L)
+  - [x] Commit 12 (`5af8909`) — Split `App.xaml.cs` (`1,694`L) into 3 focused partials (`.xaml.cs` `1,140`L, `.DependencyInjection.cs` `295`L, `.Lifecycle.cs` `319`L)
 
 ---
 
@@ -95,6 +108,10 @@
 | **Post-Wave `B3` Release Tests (Run 1)** | `dotnet test CustomerIssuesManager.sln -c Release --no-build` | **539 / 539 Passed** (`0` failed, `0` skipped, `1m 28s`) |
 | **Post-Wave `B3` Release Tests (Run 2)** | `dotnet test CustomerIssuesManager.sln -c Release --no-build` | **539 / 539 Passed** (`0` failed, `0` skipped, `1m 29s`) |
 | **Post-Wave `B3` Migrations & Isolation** | `CustomerIssuesManager.Core/Migrations/` & `%LocalAppData%\CustomerIssuesManager` | **22/22 Untouched** (`0` diffs) · **42/42 Files Identical** (SHA-256 unchanged) |
+| **Post-Batch `C` Release Build** | `dotnet build CustomerIssuesManager.sln -c Release --no-incremental` | **0 Warnings, 0 Errors** (`39.17s`, `2027-01-02`) |
+| **Post-Batch `C` Release Tests (Run 1)** | `dotnet test CustomerIssuesManager.sln -c Release --no-build` | **539 / 539 Passed** (`0` failed, `0` skipped, `1m 22s`) |
+| **Post-Batch `C` Release Tests (Run 2)** | `dotnet test CustomerIssuesManager.sln -c Release --no-build` | **539 / 539 Passed** (`0` failed, `0` skipped, `1m 27s`) |
+| **Post-Batch `C` Migrations & Isolation** | `CustomerIssuesManager.Core/Migrations/` & `%LocalAppData%\CustomerIssuesManager` | **22/22 Untouched** (`0` diffs) · **43/43 Files Identical** (`SHA-256: C7AA09AC9FB801A81416322BBEA3F3AB65B94B36B13FEEEE9DD73E80D271A004`) |
 
 ---
 
