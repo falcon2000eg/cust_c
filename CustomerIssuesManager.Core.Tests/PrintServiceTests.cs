@@ -497,6 +497,34 @@ public sealed class PrintServiceTests : IDisposable
         });
     }
 
+    [Fact]
+    public void BuildCaseReportDocument_ExcludesSoftDeletedInMemoryCorrespondences_Aud019()
+    {
+        RunOnStaThread(() =>
+        {
+            using var context = CreateInitializedContext();
+            var printService = new PrintService(new CaseService(context), new StubDocumentPrinter(_ => PrintResult.Success()));
+            var sampleCase = CreateSampleCase("01091515010100");
+            sampleCase.Correspondences.Add(new Correspondence
+            {
+                Id = 999,
+                CaseId = sampleCase.Id,
+                YearlySequenceNumber = "2026/999",
+                Sender = "جهة محذوفة",
+                MessageContent = "محتوى مراسلة محذوفة لا يجب طباعته",
+                SentDate = new DateTime(2026, 12, 22, 9, 0, 0),
+                IsDeleted = true,
+                DeletedAt = new DateTime(2026, 12, 23, 9, 0, 0)
+            });
+
+            var doc = printService.BuildCaseReportDocument(sampleCase);
+            var allText = ExtractPlainText(doc);
+
+            Assert.DoesNotContain("2026/999", allText);
+            Assert.DoesNotContain("محتوى مراسلة محذوفة لا يجب طباعته", allText);
+        });
+    }
+
     private AppDbContext CreateInitializedContext()
     {
         var dbPath = Path.Combine(_tempDir, $"print_{Guid.NewGuid():N}.db");

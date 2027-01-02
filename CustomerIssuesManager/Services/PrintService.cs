@@ -424,6 +424,7 @@ namespace CustomerIssuesManager.Services
             // Correspondences section
             doc.Blocks.Add(CreateSectionHeading("المراسلات"));
             var correspondences = (caseData.Correspondences ?? Enumerable.Empty<Correspondence>())
+                .Where(c => c != null && !c.IsDeleted)
                 .OrderBy(c => c.YearlySequenceNumber, StringComparer.Ordinal)
                 .ThenBy(c => c.SentDate)
                 .ToList();
