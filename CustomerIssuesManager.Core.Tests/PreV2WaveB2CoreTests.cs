@@ -247,4 +247,66 @@ public class PreV2WaveB2CoreTests : IDisposable
         Assert.True(counts.TryGetProperty("caseMeterTamperings", out _));
         Assert.True(counts.TryGetProperty("caseSubscriberTransfers", out _));
     }
+
+    private sealed class FixedTimeProvider : TimeProvider
+    {
+        private readonly DateTimeOffset _utcNow;
+        public FixedTimeProvider(DateTime localNow)
+        {
+            _utcNow = new DateTimeOffset(DateTime.SpecifyKind(localNow, DateTimeKind.Local)).ToUniversalTime();
+        }
+        public override DateTimeOffset GetUtcNow() => _utcNow;
+    }
+
+    [Fact]
+    public async Task AUD015_QuickFilterCurrentMonthCountAndMonthGroupKey_UseEffectiveReceivedDate()
+    {
+        var fixedNow = new DateTime(2027, 1, 15, 10, 0, 0);
+        var timeProvider = new FixedTimeProvider(fixedNow);
+        var options = CreateIsolatedSqliteOptions("aud015.db", out _);
+
+        await using (var ctx = new AppDbContext(options))
+        {
+            await ctx.Database.MigrateAsync();
+            var emp = new Employee { Name = "موظف", PerformanceNumber = "EMP-015", Role = EmployeeRoles.Admin, IsActive = true };
+            var cat = new IssueCategory { CategoryName = "تصنيف", IsActive = true };
+            ctx.Employees.Add(emp);
+            ctx.IssueCategories.Add(cat);
+            await ctx.SaveChangesAsync();
+
+            // Backdated ReceivedDate (Nov 2026) with CreatedDate in Jan 2027 -> must NOT count as current month
+            ctx.Cases.Add(new Case
+            {
+                CustomerName = "شكوى قديمة مستوردة",
+                CategoryId = cat.Id,
+                Category = null!,
+                Status = CaseStatuses.New,
+                CreatedById = emp.Id,
+                CreatedBy = null!,
+                ReceivedDate = new DateTime(2026, 11, 15),
+                CreatedDate = fixedNow
+            });
+            // Sentinel ReceivedDate (0001-01-01) with CreatedDate in Jan 2027 -> falls back to CreatedDate -> counts as current month
+            ctx.Cases.Add(new Case
+            {
+                CustomerName = "شكوى تاريخ استلام صفري",
+                CategoryId = cat.Id,
+                Category = null!,
+                Status = CaseStatuses.New,
+                CreatedById = emp.Id,
+                CreatedBy = null!,
+                ReceivedDate = DateTime.MinValue,
+                CreatedDate = fixedNow
+            });
+            await ctx.SaveChangesAsync();
+        }
+
+        var statsService = new CaseStatisticsService(new SimpleDbContextFactory(options), timeProvider);
+        var chipCounts = await statsService.GetQuickFilterChipCountsAsync();
+        Assert.Equal(2, chipCounts.TotalCount);
+        Assert.Equal(1, chipCounts.CurrentMonthCount);
+
+        Assert.Equal("2026-11", CaseNumberHelper.GetMonthGroupKey(new DateTime(2026, 11, 15), fixedNow));
+        Assert.Equal("2027-01", CaseNumberHelper.GetMonthGroupKey(DateTime.MinValue, fixedNow));
+    }
 }

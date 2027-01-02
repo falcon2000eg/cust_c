@@ -47,6 +47,7 @@ public class CaseStatisticsService : ICaseStatisticsService
         var context = lease.Context;
 
         var now = _timeProvider.GetLocalNow().DateTime;
+        var minValidDate = new DateTime(MinValidDateYearBoundary, 1, 1);
         var monthStart = new DateTime(now.Year, now.Month, 1);
         var nextMonthStart = monthStart.AddMonths(1);
 
@@ -59,9 +60,11 @@ public class CaseStatisticsService : ICaseStatisticsService
                 ActiveCount = g.Count(c => c.Status != CaseStatuses.Solved && c.Status != CaseStatuses.Closed),
                 UrgentCount = g.Count(c => c.Priority != null && c.Priority.Trim() == CasePriorities.Urgent),
                 CurrentMonthCount = g.Count(c =>
-                    c.CreatedDate.HasValue &&
-                    c.CreatedDate.Value >= monthStart &&
-                    c.CreatedDate.Value < nextMonthStart)
+                    c.ReceivedDate.HasValue && c.ReceivedDate.Value >= minValidDate
+                        ? (c.ReceivedDate.Value >= monthStart && c.ReceivedDate.Value < nextMonthStart)
+                        : (c.CreatedDate.HasValue &&
+                           c.CreatedDate.Value >= monthStart &&
+                           c.CreatedDate.Value < nextMonthStart))
             })
             .FirstOrDefaultAsync(cancellationToken);
 
