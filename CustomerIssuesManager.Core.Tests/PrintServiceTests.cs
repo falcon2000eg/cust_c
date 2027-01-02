@@ -213,8 +213,8 @@ public sealed class PrintServiceTests : IDisposable
             Assert.Equal(double.PositiveInfinity, doc.ColumnWidth);
 
             var allText = ExtractPlainText(doc);
-            Assert.Contains("تقرير قائمة المشاكل", allText);
-            Assert.Contains("عدد المشاكل: 3", allText);
+            Assert.Contains("تقرير قائمة الشكاوى", allText);
+            Assert.Contains("عدد الشكاوى: 3", allText);
             Assert.Contains("01/09/15/15/01/01/00", allText);
             Assert.Contains("LEGACY-42", allText);
             Assert.Contains("02/03/04/05/06/07/08", allText);
@@ -240,8 +240,8 @@ public sealed class PrintServiceTests : IDisposable
             var doc = printService.BuildCasesListDocument(Array.Empty<Case>());
             var allText = ExtractPlainText(doc);
 
-            Assert.Contains("عدد المشاكل: 0", allText);
-            Assert.Contains("لا توجد مشاكل معروضة في هذا التقرير.", allText);
+            Assert.Contains("عدد الشكاوى: 0", allText);
+            Assert.Contains("لا توجد شكاوى معروضة في هذا التقرير.", allText);
             Assert.Empty(doc.Blocks.OfType<Table>());
         });
     }

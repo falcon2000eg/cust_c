@@ -258,7 +258,7 @@ namespace CustomerIssuesManager.Services
         public Task<PrintResult> PrintCasesAsync(IEnumerable<Case> cases, string? reportTitle = null)
         {
             var snapshot = (cases ?? Enumerable.Empty<Case>()).ToList();
-            string title = string.IsNullOrWhiteSpace(reportTitle) ? "تقرير قائمة المشاكل" : reportTitle.Trim();
+            string title = string.IsNullOrWhiteSpace(reportTitle) ? "تقرير قائمة الشكاوى" : reportTitle.Trim();
 
             return InvokeOnUiThreadAsync(() => ExecutePrintSafe(
                 (_, _) => BuildCasesListDocument(snapshot, title),
@@ -411,6 +411,20 @@ namespace CustomerIssuesManager.Services
             basicGroup.Rows.Add(CreateFullWidthKeyValueRow(
                 "عنوان السكن", FormatText(caseData.Address), false));
 
+            if (CaseV2ExportFormatter.HasAnySubscriberOrMeterV2Fields(caseData))
+            {
+                var meterNum = CaseV2ExportFormatter.FormatMeterNumber(caseData.MeterNumber);
+                var hasMeterNum = !string.Equals(meterNum, "—", StringComparison.Ordinal);
+
+                basicGroup.Rows.Add(CreateKeyValuePairRow(
+                    "نوع المشترك", CaseV2ExportFormatter.FormatSubscriberType(caseData.SubscriberType), false,
+                    "النشاط التجاري", CaseV2ExportFormatter.FormatBusinessActivity(caseData), false));
+
+                basicGroup.Rows.Add(CreateKeyValuePairRow(
+                    "رقم العداد", meterNum, hasMeterNum,
+                    "كود العداد", CaseV2ExportFormatter.FormatMeterCode(caseData), false));
+            }
+
             basicTable.RowGroups.Add(basicGroup);
             doc.Blocks.Add(basicTable);
 
@@ -420,6 +434,9 @@ namespace CustomerIssuesManager.Services
 
             doc.Blocks.Add(CreateSectionHeading("الإجراءات المتخذة"));
             doc.Blocks.Add(CreateContentBox(FormatText(caseData.ActionsTaken, "لا توجد إجراءات مسجلة حتى الآن.")));
+
+            // Conditional v2.0 Technical Details & CaseActions Timeline (rendered only when populated)
+            AppendV2TechnicalAndActionsBlocks(doc, caseData, _timeProvider.GetLocalNow().DateTime.Date);
 
             // Correspondences section
             doc.Blocks.Add(CreateSectionHeading("المراسلات"));
@@ -542,7 +559,7 @@ namespace CustomerIssuesManager.Services
         public FlowDocument BuildCasesListDocument(IEnumerable<Case> cases, string? reportTitle = null)
         {
             var list = (cases ?? Enumerable.Empty<Case>()).ToList();
-            string title = string.IsNullOrWhiteSpace(reportTitle) ? "تقرير قائمة المشاكل" : reportTitle.Trim();
+            string title = string.IsNullOrWhiteSpace(reportTitle) ? "تقرير قائمة الشكاوى" : reportTitle.Trim();
 
             var doc = CreateBaseFlowDocument(DefaultPageHeight);
 
@@ -574,7 +591,7 @@ namespace CustomerIssuesManager.Services
             };
             metaParagraph.Inlines.Add(new Run("تاريخ التقرير: "));
             metaParagraph.Inlines.Add(CreateLtrInline(FormatDate(_timeProvider.GetLocalNow().DateTime, includeTime: true)));
-            metaParagraph.Inlines.Add(new Run("   |   عدد المشاكل: "));
+            metaParagraph.Inlines.Add(new Run("   |   عدد الشكاوى: "));
             metaParagraph.Inlines.Add(CreateLtrInline(list.Count.ToString(CultureInfo.InvariantCulture), isBold: true));
             headerSection.Blocks.Add(metaParagraph);
 
@@ -582,7 +599,7 @@ namespace CustomerIssuesManager.Services
 
             if (list.Count == 0)
             {
-                var emptyParagraph = new Paragraph(new Run("لا توجد مشاكل معروضة في هذا التقرير."))
+                var emptyParagraph = new Paragraph(new Run("لا توجد شكاوى معروضة في هذا التقرير."))
                 {
                     FontSize = 13,
                     Foreground = MutedTextBrush,
@@ -593,7 +610,7 @@ namespace CustomerIssuesManager.Services
                 return doc;
             }
 
-            doc.Blocks.Add(CreateSectionHeading("تفاصيل قائمة المشاكل"));
+            doc.Blocks.Add(CreateSectionHeading("تفاصيل قائمة الشكاوى"));
 
             // Proportional star widths tuned for Landscape A4 so all 11 columns, 12-char CaseNumber, headers, and dates never wrap mid-word
             var table = CreateStyledTable(new[] { 0.35, 1.30, 1.40, 1.50, 1.85, 1.05, 0.85, 0.75, 1.05, 1.00, 1.05 });
@@ -688,27 +705,27 @@ namespace CustomerIssuesManager.Services
                 Margin = new Thickness(0),
                 KeepTogether = true
             };
-            metaParagraph.Inlines.Add(new Run("نظام إدارة مشاكل العملاء   |   تاريخ ووقت إنشاء التقرير: "));
+            metaParagraph.Inlines.Add(new Run("نظام إدارة شكاوى العملاء   |   تاريخ ووقت إنشاء التقرير: "));
             metaParagraph.Inlines.Add(CreateLtrInline(FormatDate(reportTime, includeTime: true)));
             headerSection.Blocks.Add(metaParagraph);
             doc.Blocks.Add(headerSection);
 
             // Section 1: Totals by Status
-            doc.Blocks.Add(CreateSectionHeading("إجمالي المشاكل حسب الحالة"));
+            doc.Blocks.Add(CreateSectionHeading("إجمالي الشكاوى حسب الحالة"));
             var statusTable = CreateStyledTable(new[] { 3.2, 1.4, 1.4 });
             statusTable.RowGroups.Add(CreateHeaderRowGroup("البند", "العدد", "النسبة"));
             var statusRows = new TableRowGroup();
 
             var statusEntries = new (string Label, int Count)[]
             {
-                ("إجمالي المشاكل", statistics.TotalCases),
-                ("المشاكل الجديدة", statistics.NewCases),
+                ("إجمالي الشكاوى", statistics.TotalCases),
+                ("الشكاوى الجديدة", statistics.NewCases),
                 (CaseStatuses.InProgress, statistics.InProgressCases),
                 (CaseStatuses.Solved, statistics.SolvedCases),
                 (CaseStatuses.Closed, statistics.ClosedCases),
-                ("المشاكل النشطة (غير محلولة وغير مغلقة)", statistics.ActiveCases),
-                ("مشاكل هذا الشهر", statistics.CasesThisMonth),
-                ("مشاكل هذا العام", statistics.CasesThisYear)
+                ("الشكاوى النشطة (غير محلولة وغير مغلقة)", statistics.ActiveCases),
+                ("شكاوى هذا الشهر", statistics.CasesThisMonth),
+                ("شكاوى هذا العام", statistics.CasesThisYear)
             };
 
             for (int i = 0; i < statusEntries.Length; i++)
@@ -763,7 +780,7 @@ namespace CustomerIssuesManager.Services
             // Section 2.5: Active Case Aging Breakdown (UI-P1-7)
             doc.Blocks.Add(CreateSectionHeading("توزيع عمر الشكاوى النشطة"));
             var agingTable = CreateStyledTable(new[] { 3.2, 1.4, 1.4 });
-            agingTable.RowGroups.Add(CreateHeaderRowGroup("الشريحة العمرية", "عدد الحالات النشطة", "النسبة من النشطة"));
+            agingTable.RowGroups.Add(CreateHeaderRowGroup("الشريحة العمرية", "عدد الشكاوى النشطة", "النسبة من النشطة"));
             var agingRows = new TableRowGroup();
             var agingEntries = new List<(string Label, int Count)>
             {
@@ -808,7 +825,7 @@ namespace CustomerIssuesManager.Services
             else
             {
                 var catTable = CreateStyledTable(new[] { 3.2, 1.4, 1.4 });
-                catTable.RowGroups.Add(CreateHeaderRowGroup("التصنيف", "عدد المشاكل", "النسبة"));
+                catTable.RowGroups.Add(CreateHeaderRowGroup("التصنيف", "عدد الشكاوى", "النسبة"));
                 var catRows = new TableRowGroup();
 
                 for (int i = 0; i < categoryRowsData.Count; i++)
@@ -841,7 +858,7 @@ namespace CustomerIssuesManager.Services
             else
             {
                 var yearTable = CreateStyledTable(new[] { 3.2, 1.4, 1.4 });
-                yearTable.RowGroups.Add(CreateHeaderRowGroup("السنة", "عدد المشاكل", "النسبة"));
+                yearTable.RowGroups.Add(CreateHeaderRowGroup("السنة", "عدد الشكاوى", "النسبة"));
                 var yearRows = new TableRowGroup();
 
                 for (int i = 0; i < yearRowsData.Count; i++)
@@ -862,6 +879,96 @@ namespace CustomerIssuesManager.Services
             }
 
             return doc;
+        }
+
+        private static void AppendV2TechnicalAndActionsBlocks(FlowDocument doc, Case caseData, DateTime referenceToday)
+        {
+            var faults = CaseV2ExportFormatter.FormatMeterFaults(caseData, referenceToday);
+            if (faults.Count > 0)
+            {
+                doc.Blocks.Add(CreateSectionHeading($"أعطال العداد ({faults.Count.ToString(CultureInfo.InvariantCulture)})"));
+                var faultTable = CreateStyledTable(new[] { 1.6, 1.15, 1.15, 1.55, 1.15, 1.9 });
+                faultTable.RowGroups.Add(CreateHeaderRowGroup("نوع العطل", "بداية العطل", "عودة العداد", "فترة المحاسبة", "مدة العطل", "ملاحظات"));
+                var rows = new TableRowGroup();
+                for (int i = 0; i < faults.Count; i++)
+                {
+                    var f = faults[i];
+                    var row = new TableRow { Background = i % 2 == 1 ? AlternatingRowBrush : WpfBrushes.White };
+                    row.Cells.Add(CreateDataCell(f.FaultTypeName, fontSize: 9.5));
+                    row.Cells.Add(CreateDataCell(f.StartDate, isLtr: !string.Equals(f.StartDate, "—", StringComparison.Ordinal), fontSize: 9.5));
+                    row.Cells.Add(CreateDataCell(f.ReturnDateOrOngoing, isLtr: !f.IsOngoing && !string.Equals(f.ReturnDateOrOngoing, "—", StringComparison.Ordinal), fontSize: 9.5));
+                    row.Cells.Add(CreateDataCell(f.BillingPeriod, fontSize: 9.5));
+                    row.Cells.Add(CreateDataCell(f.DaysDisplay, fontSize: 9.5));
+                    row.Cells.Add(CreateDataCell(f.Notes, fontSize: 9.5));
+                    rows.Rows.Add(row);
+                }
+
+                faultTable.RowGroups.Add(rows);
+                doc.Blocks.Add(faultTable);
+            }
+
+            var readingErr = CaseV2ExportFormatter.FormatReadingError(caseData);
+            if (readingErr != null)
+            {
+                doc.Blocks.Add(CreateSectionHeading("بيانات خطأ القراءة"));
+                var errTable = CreateStyledTable(new[] { 1.6, 2.4, 1.6, 2.4 });
+                var errGroup = new TableRowGroup();
+                errGroup.Rows.Add(CreateKeyValuePairRow("القراءة الخاطئة", readingErr.WrongReading, true, "القراءة الصحيحة", readingErr.CorrectReading, true));
+                errGroup.Rows.Add(CreateKeyValuePairRow("الفرق الحسابي", readingErr.Difference, true, "اتجاه الفرق", readingErr.Direction, false));
+                errGroup.Rows.Add(CreateKeyValuePairRow("تاريخ بداية الخطأ", readingErr.StartDate, !string.Equals(readingErr.StartDate, "—", StringComparison.Ordinal), "تاريخ القراءة الصحيحة", readingErr.CorrectDate, !string.Equals(readingErr.CorrectDate, "—", StringComparison.Ordinal)));
+                errGroup.Rows.Add(CreateKeyValuePairRow("مدة الخطأ", readingErr.Duration, false, "المتسبب في الخطأ", readingErr.CausedBy, false));
+                errGroup.Rows.Add(CreateFullWidthKeyValueRow("معالجة فرق الاستهلاك", readingErr.HandlingNotes, false));
+                errTable.RowGroups.Add(errGroup);
+                doc.Blocks.Add(errTable);
+            }
+
+            var tampering = CaseV2ExportFormatter.FormatTampering(caseData);
+            if (tampering != null)
+            {
+                doc.Blocks.Add(CreateSectionHeading("بيانات العبث بالعداد"));
+                var tampTable = CreateStyledTable(new[] { 1.6, 2.4, 1.6, 2.4 });
+                var tampGroup = new TableRowGroup();
+                tampGroup.Rows.Add(CreateKeyValuePairRow("نوع العبث", tampering.TamperingTypeName, false, "تاريخ ضبط العبث", tampering.DetectedDate, !string.Equals(tampering.DetectedDate, "—", StringComparison.Ordinal)));
+                tampGroup.Rows.Add(CreateFullWidthKeyValueRow("تفاصيل واقعة العبث", tampering.Details, false));
+                tampTable.RowGroups.Add(tampGroup);
+                doc.Blocks.Add(tampTable);
+            }
+
+            var transfer = CaseV2ExportFormatter.FormatTransfer(caseData);
+            if (transfer != null)
+            {
+                doc.Blocks.Add(CreateSectionHeading("بيانات نقل رقم المشترك"));
+                var trTable = CreateStyledTable(new[] { 1.6, 2.4, 1.6, 2.4 });
+                var trGroup = new TableRowGroup();
+                trGroup.Rows.Add(CreateKeyValuePairRow("رقم المشترك المنقول", transfer.TransferredSubscriberNumber, !string.Equals(transfer.TransferredSubscriberNumber, "—", StringComparison.Ordinal), "تاريخ النقل", transfer.TransferDate, !string.Equals(transfer.TransferDate, "—", StringComparison.Ordinal)));
+                trGroup.Rows.Add(CreateKeyValuePairRow("العميل السابق", transfer.PreviousCustomerName, false, "تاريخ تعاقد السابق", transfer.PreviousContractDate, !string.Equals(transfer.PreviousContractDate, "—", StringComparison.Ordinal)));
+                trGroup.Rows.Add(CreateKeyValuePairRow("العميل الجديد", transfer.NewCustomerName, false, "تاريخ تعاقد الجديد", transfer.NewContractDate, !string.Equals(transfer.NewContractDate, "—", StringComparison.Ordinal)));
+                trGroup.Rows.Add(CreateKeyValuePairRow("بدء الاستهلاك الفعلي", transfer.ActualConsumptionStartDate, !string.Equals(transfer.ActualConsumptionStartDate, "—", StringComparison.Ordinal), "ملاحظات النقل", transfer.Notes, false));
+                trTable.RowGroups.Add(trGroup);
+                doc.Blocks.Add(trTable);
+            }
+
+            var actions = CaseV2ExportFormatter.FormatActiveCaseActions(caseData);
+            if (actions.Count > 0)
+            {
+                doc.Blocks.Add(CreateSectionHeading($"السجل الزمني للإجراءات ({actions.Count.ToString(CultureInfo.InvariantCulture)})"));
+                var actTable = CreateStyledTable(new[] { 1.25, 1.5, 1.55, 3.7 });
+                actTable.RowGroups.Add(CreateHeaderRowGroup("التاريخ", "نوع الإجراء", "الموظف", "الملاحظات والتفاصيل"));
+                var rows = new TableRowGroup();
+                for (int i = 0; i < actions.Count; i++)
+                {
+                    var act = actions[i];
+                    var row = new TableRow { Background = i % 2 == 1 ? AlternatingRowBrush : WpfBrushes.White };
+                    row.Cells.Add(CreateDataCell(act.ActionDate, isLtr: !string.Equals(act.ActionDate, "—", StringComparison.Ordinal), fontSize: 9.5));
+                    row.Cells.Add(CreateDataCell(act.ActionType, fontSize: 9.5));
+                    row.Cells.Add(CreateDataCell(act.PerformedByName, fontSize: 9.5));
+                    row.Cells.Add(CreateDataCell(act.Notes, fontSize: 9.5));
+                    rows.Rows.Add(row);
+                }
+
+                actTable.RowGroups.Add(rows);
+                doc.Blocks.Add(actTable);
+            }
         }
 
         private static string FormatPercentage(int count, int total)

@@ -490,6 +490,20 @@ namespace CustomerIssuesManager.Core.Services
 
                             AddFullWidthKeyValueRow(table,
                                 "عنوان السكن", FormatText(caseData.Address), false);
+
+                            if (CaseV2ExportFormatter.HasAnySubscriberOrMeterV2Fields(caseData))
+                            {
+                                var meterNum = CaseV2ExportFormatter.FormatMeterNumber(caseData.MeterNumber);
+                                var hasMeterNum = !string.Equals(meterNum, "—", StringComparison.Ordinal);
+
+                                AddKeyValueRow(table,
+                                    "نوع المشترك", CaseV2ExportFormatter.FormatSubscriberType(caseData.SubscriberType), false,
+                                    "النشاط التجاري", CaseV2ExportFormatter.FormatBusinessActivity(caseData), false);
+
+                                AddKeyValueRow(table,
+                                    "رقم العداد", meterNum, hasMeterNum,
+                                    "كود العداد", CaseV2ExportFormatter.FormatMeterCode(caseData), false);
+                            }
                         });
 
                         // Problem Description (never wrapped in ShowEntire so multi-page text paginates cleanly)
@@ -499,6 +513,9 @@ namespace CustomerIssuesManager.Core.Services
                         // Actions Taken (never wrapped in ShowEntire so multi-page text paginates cleanly)
                         col.Item().Element(e => ComposeSectionHeading(e, "الإجراءات المتخذة"));
                         col.Item().Element(e => ComposeContentBox(e, FormatText(caseData.ActionsTaken, "لا توجد إجراءات مسجلة حتى الآن.")));
+
+                        // Conditional v2.0 Technical Details & CaseActions Timeline (never wrapped in ShowEntire for clean multi-page flow)
+                        ComposeV2TechnicalAndActionsSections(col, caseData, generatedAt.Date);
 
                         // Correspondences
                         col.Item().Element(e => ComposeSectionHeading(e, $"المراسلات ({correspondences.Count.ToString(CultureInfo.InvariantCulture)})"));
@@ -593,13 +610,155 @@ namespace CustomerIssuesManager.Core.Services
             });
         }
 
+        private static void ComposeV2TechnicalAndActionsSections(
+            ColumnDescriptor col,
+            Case caseData,
+            DateTime referenceToday)
+        {
+            var faults = CaseV2ExportFormatter.FormatMeterFaults(caseData, referenceToday);
+            if (faults.Count > 0)
+            {
+                col.Item().Element(e => ComposeSectionHeading(e, $"أعطال العداد ({faults.Count.ToString(CultureInfo.InvariantCulture)})"));
+                col.Item().Table(table =>
+                {
+                    table.ColumnsDefinition(columns =>
+                    {
+                        columns.RelativeColumn(1.6f);
+                        columns.RelativeColumn(1.1f);
+                        columns.RelativeColumn(1.1f);
+                        columns.RelativeColumn(1.5f);
+                        columns.RelativeColumn(1.2f);
+                        columns.RelativeColumn(2.0f);
+                    });
+
+                    table.Header(header =>
+                    {
+                        AddTableHeaderCell(header, "نوع العطل");
+                        AddTableHeaderCell(header, "بداية العطل");
+                        AddTableHeaderCell(header, "عودة العداد");
+                        AddTableHeaderCell(header, "فترة المحاسبة");
+                        AddTableHeaderCell(header, "مدة العطل");
+                        AddTableHeaderCell(header, "ملاحظات");
+                    });
+
+                    for (int i = 0; i < faults.Count; i++)
+                    {
+                        var f = faults[i];
+                        var bg = i % 2 == 1 ? AlternatingRowHex : WhiteHex;
+                        AddTableBodyCell(table, f.FaultTypeName, bg, fontSize: 8.5f);
+                        AddTableBodyCell(table, f.StartDate, bg, isLtr: !string.Equals(f.StartDate, "—", StringComparison.Ordinal), fontSize: 8.5f);
+                        AddTableBodyCell(table, f.ReturnDateOrOngoing, bg, isLtr: !f.IsOngoing && !string.Equals(f.ReturnDateOrOngoing, "—", StringComparison.Ordinal), fontSize: 8.5f);
+                        AddTableBodyCell(table, f.BillingPeriod, bg, fontSize: 8.5f);
+                        AddTableBodyCell(table, f.DaysDisplay, bg, fontSize: 8.5f);
+                        AddTableBodyCell(table, f.Notes, bg, fontSize: 8.5f);
+                    }
+                });
+            }
+
+            var readingErr = CaseV2ExportFormatter.FormatReadingError(caseData);
+            if (readingErr != null)
+            {
+                col.Item().Element(e => ComposeSectionHeading(e, "بيانات خطأ القراءة"));
+                col.Item().Table(table =>
+                {
+                    table.ColumnsDefinition(columns =>
+                    {
+                        columns.RelativeColumn(1.5f);
+                        columns.RelativeColumn(2.5f);
+                        columns.RelativeColumn(1.5f);
+                        columns.RelativeColumn(2.5f);
+                    });
+
+                    AddKeyValueRow(table, "القراءة الخاطئة", readingErr.WrongReading, true, "القراءة الصحيحة", readingErr.CorrectReading, true);
+                    AddKeyValueRow(table, "الفرق الحسابي", readingErr.Difference, true, "اتجاه الفرق", readingErr.Direction, false);
+                    AddKeyValueRow(table, "تاريخ بداية الخطأ", readingErr.StartDate, !string.Equals(readingErr.StartDate, "—", StringComparison.Ordinal), "تاريخ القراءة الصحيحة", readingErr.CorrectDate, !string.Equals(readingErr.CorrectDate, "—", StringComparison.Ordinal));
+                    AddKeyValueRow(table, "مدة الخطأ", readingErr.Duration, false, "المتسبب في الخطأ", readingErr.CausedBy, false);
+                    AddFullWidthKeyValueRow(table, "معالجة فرق الاستهلاك", readingErr.HandlingNotes, false);
+                });
+            }
+
+            var tampering = CaseV2ExportFormatter.FormatTampering(caseData);
+            if (tampering != null)
+            {
+                col.Item().Element(e => ComposeSectionHeading(e, "بيانات العبث بالعداد"));
+                col.Item().Table(table =>
+                {
+                    table.ColumnsDefinition(columns =>
+                    {
+                        columns.RelativeColumn(1.5f);
+                        columns.RelativeColumn(2.5f);
+                        columns.RelativeColumn(1.5f);
+                        columns.RelativeColumn(2.5f);
+                    });
+
+                    AddKeyValueRow(table, "نوع العبث", tampering.TamperingTypeName, false, "تاريخ ضبط العبث", tampering.DetectedDate, !string.Equals(tampering.DetectedDate, "—", StringComparison.Ordinal));
+                    AddFullWidthKeyValueRow(table, "تفاصيل واقعة العبث", tampering.Details, false);
+                });
+            }
+
+            var transfer = CaseV2ExportFormatter.FormatTransfer(caseData);
+            if (transfer != null)
+            {
+                col.Item().Element(e => ComposeSectionHeading(e, "بيانات نقل رقم المشترك"));
+                col.Item().Table(table =>
+                {
+                    table.ColumnsDefinition(columns =>
+                    {
+                        columns.RelativeColumn(1.5f);
+                        columns.RelativeColumn(2.5f);
+                        columns.RelativeColumn(1.5f);
+                        columns.RelativeColumn(2.5f);
+                    });
+
+                    AddKeyValueRow(table, "رقم المشترك المنقول", transfer.TransferredSubscriberNumber, !string.Equals(transfer.TransferredSubscriberNumber, "—", StringComparison.Ordinal), "تاريخ النقل", transfer.TransferDate, !string.Equals(transfer.TransferDate, "—", StringComparison.Ordinal));
+                    AddKeyValueRow(table, "العميل السابق", transfer.PreviousCustomerName, false, "تاريخ تعاقد السابق", transfer.PreviousContractDate, !string.Equals(transfer.PreviousContractDate, "—", StringComparison.Ordinal));
+                    AddKeyValueRow(table, "العميل الجديد", transfer.NewCustomerName, false, "تاريخ تعاقد الجديد", transfer.NewContractDate, !string.Equals(transfer.NewContractDate, "—", StringComparison.Ordinal));
+                    AddKeyValueRow(table, "بدء الاستهلاك الفعلي", transfer.ActualConsumptionStartDate, !string.Equals(transfer.ActualConsumptionStartDate, "—", StringComparison.Ordinal), "ملاحظات النقل", transfer.Notes, false);
+                });
+            }
+
+            var actions = CaseV2ExportFormatter.FormatActiveCaseActions(caseData);
+            if (actions.Count > 0)
+            {
+                col.Item().Element(e => ComposeSectionHeading(e, $"السجل الزمني للإجراءات ({actions.Count.ToString(CultureInfo.InvariantCulture)})"));
+                col.Item().Table(table =>
+                {
+                    table.ColumnsDefinition(columns =>
+                    {
+                        columns.RelativeColumn(1.2f);
+                        columns.RelativeColumn(1.5f);
+                        columns.RelativeColumn(1.5f);
+                        columns.RelativeColumn(3.8f);
+                    });
+
+                    table.Header(header =>
+                    {
+                        AddTableHeaderCell(header, "التاريخ");
+                        AddTableHeaderCell(header, "نوع الإجراء");
+                        AddTableHeaderCell(header, "الموظف");
+                        AddTableHeaderCell(header, "الملاحظات والتفاصيل");
+                    });
+
+                    for (int i = 0; i < actions.Count; i++)
+                    {
+                        var act = actions[i];
+                        var bg = i % 2 == 1 ? AlternatingRowHex : WhiteHex;
+                        AddTableBodyCell(table, act.ActionDate, bg, isLtr: !string.Equals(act.ActionDate, "—", StringComparison.Ordinal), fontSize: 8.5f);
+                        AddTableBodyCell(table, act.ActionType, bg, fontSize: 8.5f);
+                        AddTableBodyCell(table, act.PerformedByName, bg, fontSize: 8.5f);
+                        AddTableBodyCell(table, act.Notes, bg, fontSize: 8.5f);
+                    }
+                });
+            }
+        }
+
         private IDocument BuildFilteredCasesSummaryDocument(
             IReadOnlyList<Case> cases,
             string? reportTitle,
             string? filterSummary)
         {
             var generatedAt = _timeProvider.GetLocalNow().DateTime;
-            var title = string.IsNullOrWhiteSpace(reportTitle) ? "تقرير ملخص المشاكل المفلترة" : reportTitle.Trim();
+            var title = string.IsNullOrWhiteSpace(reportTitle) ? "تقرير ملخص الشكاوى المفلترة" : reportTitle.Trim();
 
             int totalCount = cases.Count;
             int newCount = cases.Count(c => string.Equals(c.Status, CaseStatuses.New, StringComparison.Ordinal));
@@ -632,7 +791,7 @@ namespace CustomerIssuesManager.Core.Services
                         col.Item().Row(row =>
                         {
                             row.Spacing(8);
-                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "إجمالي المشاكل", totalCount.ToString(CultureInfo.InvariantCulture), HeaderBgHex));
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "إجمالي الشكاوى", totalCount.ToString(CultureInfo.InvariantCulture), HeaderBgHex));
                             row.RelativeItem().Element(e => ComposeSummaryCard(e, CaseStatuses.New, newCount.ToString(CultureInfo.InvariantCulture), "#2980B9"));
                             row.RelativeItem().Element(e => ComposeSummaryCard(e, CaseStatuses.InProgress, inProgressCount.ToString(CultureInfo.InvariantCulture), "#D68910"));
                             row.RelativeItem().Element(e => ComposeSummaryCard(e, CaseStatuses.Solved, solvedCount.ToString(CultureInfo.InvariantCulture), "#229954"));
@@ -644,12 +803,12 @@ namespace CustomerIssuesManager.Core.Services
                             row.RelativeItem(1.4f).Element(e => ComposeSummaryCard(e, "إجمالي المديونيات", $"{totalDebt.ToString("N2", CultureInfo.InvariantCulture)} ج.م", "#A93226"));
                         });
 
-                        col.Item().Element(e => ComposeSectionHeading(e, "تفاصيل المشاكل المعروضة"));
+                        col.Item().Element(e => ComposeSectionHeading(e, "تفاصيل الشكاوى المعروضة"));
 
                         if (cases.Count == 0)
                         {
                             col.Item().PaddingVertical(20).AlignCenter()
-                                .Text("لا توجد مشاكل مطابقة للتصفية الحالية.")
+                                .Text("لا توجد شكاوى مطابقة للتصفية الحالية.")
                                 .FontSize(11)
                                 .FontColor(MutedTextHex);
                         }
@@ -791,7 +950,7 @@ namespace CustomerIssuesManager.Core.Services
                         {
                             row.Spacing(8);
                             row.RelativeItem().Element(e => ComposeSummaryCard(e, "إجمالي المراسلات", ordered.Count.ToString(CultureInfo.InvariantCulture), HeaderBgHex));
-                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "عدد الحالات المرتبطة", distinctCasesCount.ToString(CultureInfo.InvariantCulture), AccentHex));
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "عدد الشكاوى المرتبطة", distinctCasesCount.ToString(CultureInfo.InvariantCulture), AccentHex));
                             row.RelativeItem(1.6f).Element(e => ComposeSummaryCard(e, "نطاق التواريخ", dateRangeText, "#229954", valueIsLtr: validDates.Count > 0));
                         });
 
@@ -902,7 +1061,7 @@ namespace CustomerIssuesManager.Core.Services
                         ComposeBannerHeader(
                             header,
                             title: title,
-                            subtitle: "ملخص شامل لإحصائيات مشاكل العملاء والمؤشرات",
+                            subtitle: "ملخص شامل لإحصائيات شكاوى العملاء والمؤشرات",
                             generatedAt: generatedAt);
                     });
 
@@ -914,7 +1073,7 @@ namespace CustomerIssuesManager.Core.Services
                         col.Item().Row(row =>
                         {
                             row.Spacing(6);
-                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "إجمالي المشاكل", statistics.TotalCases.ToString(CultureInfo.InvariantCulture), HeaderBgHex, valueIsLtr: true));
+                            row.RelativeItem().Element(e => ComposeSummaryCard(e, "إجمالي الشكاوى", statistics.TotalCases.ToString(CultureInfo.InvariantCulture), HeaderBgHex, valueIsLtr: true));
                             row.RelativeItem().Element(e => ComposeSummaryCard(e, CaseStatuses.New, statistics.NewCases.ToString(CultureInfo.InvariantCulture), "#2980B9", valueIsLtr: true));
                             row.RelativeItem().Element(e => ComposeSummaryCard(e, CaseStatuses.InProgress, statistics.InProgressCases.ToString(CultureInfo.InvariantCulture), "#D68910", valueIsLtr: true));
                             row.RelativeItem().Element(e => ComposeSummaryCard(e, CaseStatuses.Solved, statistics.SolvedCases.ToString(CultureInfo.InvariantCulture), "#229954", valueIsLtr: true));
@@ -923,7 +1082,7 @@ namespace CustomerIssuesManager.Core.Services
                         });
 
                         // Totals by Status Table
-                        col.Item().Element(e => ComposeSectionHeading(e, "إجمالي المشاكل حسب الحالة والفترة"));
+                        col.Item().Element(e => ComposeSectionHeading(e, "إجمالي الشكاوى حسب الحالة والفترة"));
                         col.Item().Table(table =>
                         {
                             table.ColumnsDefinition(columns =>
@@ -942,14 +1101,14 @@ namespace CustomerIssuesManager.Core.Services
 
                             var statusItems = new (string Label, int Count)[]
                             {
-                                ("إجمالي المشاكل", statistics.TotalCases),
-                                ("المشاكل الجديدة", statistics.NewCases),
+                                ("إجمالي الشكاوى", statistics.TotalCases),
+                                ("الشكاوى الجديدة", statistics.NewCases),
                                 (CaseStatuses.InProgress, statistics.InProgressCases),
                                 (CaseStatuses.Solved, statistics.SolvedCases),
                                 (CaseStatuses.Closed, statistics.ClosedCases),
-                                ("المشاكل النشطة (غير محلولة وغير مغلقة)", statistics.ActiveCases),
-                                ("مشاكل هذا الشهر", statistics.CasesThisMonth),
-                                ("مشاكل هذا العام", statistics.CasesThisYear)
+                                ("الشكاوى النشطة (غير محلولة وغير مغلقة)", statistics.ActiveCases),
+                                ("شكاوى هذا الشهر", statistics.CasesThisMonth),
+                                ("شكاوى هذا العام", statistics.CasesThisYear)
                             };
 
                             for (int i = 0; i < statusItems.Length; i++)
@@ -992,7 +1151,7 @@ namespace CustomerIssuesManager.Core.Services
                         });
 
                         // Active Case Aging Breakdown (UI-P1-7)
-                        col.Item().Element(e => ComposeSectionHeading(e, "توزيع عمر الحالات النشطة (Aging)"));
+                        col.Item().Element(e => ComposeSectionHeading(e, "توزيع عمر الشكاوى النشطة"));
                         col.Item().Table(table =>
                         {
                             table.ColumnsDefinition(columns =>
@@ -1005,7 +1164,7 @@ namespace CustomerIssuesManager.Core.Services
                             table.Header(header =>
                             {
                                 AddTableHeaderCell(header, "الشريحة العمرية");
-                                AddTableHeaderCell(header, "عدد الحالات النشطة");
+                                AddTableHeaderCell(header, "عدد الشكاوى النشطة");
                                 AddTableHeaderCell(header, "النسبة من النشطة");
                             });
 
