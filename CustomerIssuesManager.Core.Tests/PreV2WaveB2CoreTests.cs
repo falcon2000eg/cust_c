@@ -1043,4 +1043,111 @@ public class PreV2WaveB2CoreTests : IDisposable
             Assert.Equal(adminId, audit!.PerformedById);
         }
     }
+
+    [Fact]
+    public async Task AUD005_ServiceGuards_PreserveRelatedRecordsAndBlockDeletingReferencedCategoriesWithoutSchemaChange()
+    {
+        var options = CreateIsolatedSqliteOptions("aud005.db", out _);
+        int adminId;
+        int empTargetId;
+        int catInUseId;
+        int catUnusedId;
+        int caseId;
+
+        await using (var ctx = new AppDbContext(options))
+        {
+            await ctx.Database.MigrateAsync();
+            var applied = (await ctx.Database.GetAppliedMigrationsAsync()).ToList();
+            Assert.Equal(22, applied.Count);
+            Assert.False(ctx.Database.HasPendingModelChanges());
+
+            var admin = new Employee { Name = "مدير حراسة", PerformanceNumber = "ADM-005", Role = EmployeeRoles.Admin, IsActive = true };
+            var empTarget = new Employee { Name = "موظف مرتبط", PerformanceNumber = "EMP-005", Role = EmployeeRoles.Employee, IsActive = true };
+            var catInUse = new IssueCategory { CategoryName = "تصنيف مستخدم 005", IsActive = true };
+            var catUnused = new IssueCategory { CategoryName = "تصنيف غير مستخدم 005", IsActive = true };
+            ctx.Employees.AddRange(admin, empTarget);
+            ctx.IssueCategories.AddRange(catInUse, catUnused);
+            await ctx.SaveChangesAsync();
+
+            adminId = admin.Id;
+            empTargetId = empTarget.Id;
+            catInUseId = catInUse.Id;
+            catUnusedId = catUnused.Id;
+
+            // Admin creates the Case (empTarget creates 0 Cases), while empTarget owns Correspondence, Attachment, and AuditLog
+            var c = new Case
+            {
+                CustomerName = "عميل حراسة",
+                CategoryId = catInUse.Id,
+                Category = null!,
+                Status = CaseStatuses.New,
+                CreatedById = admin.Id,
+                CreatedBy = null!
+            };
+            ctx.Cases.Add(c);
+            await ctx.SaveChangesAsync();
+            caseId = c.Id;
+
+            ctx.Correspondences.Add(new Correspondence
+            {
+                CaseId = caseId,
+                MessageContent = "مراسلة محمية",
+                SentDate = new DateTime(2027, 1, 2),
+                CreatedById = empTargetId
+            });
+            ctx.Attachments.Add(new Attachment
+            {
+                CaseId = caseId,
+                FileName = "guard.pdf",
+                FilePath = "Case_1/guard.pdf",
+                UploadedById = empTargetId
+            });
+            ctx.AuditLogs.Add(new AuditLog
+            {
+                CaseId = caseId,
+                ActionType = "اختبار حراسة",
+                ActionDescription = "قيد محمي",
+                PerformedById = empTargetId,
+                PerformedBy = null!,
+                PerformedByName = empTarget.Name,
+                Timestamp = new DateTime(2027, 1, 2)
+            });
+            await ctx.SaveChangesAsync();
+        }
+
+        var factory = new SimpleDbContextFactory(options);
+        var session = new CurrentUserSession();
+        session.SetCurrentUser(new Employee { Id = adminId, Name = "مدير حراسة", PerformanceNumber = "ADM-005", Role = EmployeeRoles.Admin, IsActive = true });
+
+        var empService = new EmployeeService(factory, session);
+        var caseService = new CaseService(factory, currentUserSession: session);
+
+        // 1. EmployeeService.DeleteEmployeeAsync soft-deactivates only -> ZERO cascade deletion of Correspondences/Attachments/AuditLogs
+        await empService.DeleteEmployeeAsync(empTargetId);
+        await using (var verifyCtx = new AppDbContext(options))
+        {
+            var empAfter = await verifyCtx.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == empTargetId);
+            Assert.NotNull(empAfter);
+            Assert.False(empAfter!.IsActive);
+            Assert.Equal(1, await verifyCtx.Correspondences.IgnoreQueryFilters().CountAsync(co => co.CreatedById == empTargetId));
+            Assert.Equal(1, await verifyCtx.Attachments.IgnoreQueryFilters().CountAsync(a => a.UploadedById == empTargetId));
+            Assert.Equal(1, await verifyCtx.AuditLogs.CountAsync(l => l.PerformedById == empTargetId));
+        }
+
+        // 2. CaseService.DeleteCategoryAsync blocks deletion when active Case references it
+        await Assert.ThrowsAsync<InvalidOperationException>(() => caseService.DeleteCategoryAsync(catInUseId, adminId));
+
+        // 3. CaseService.DeleteCategoryAsync STILL blocks deletion when referencing Case is soft-deleted (Recycle Bin)
+        await caseService.DeleteCaseAsync(caseId, adminId);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => caseService.DeleteCategoryAsync(catInUseId, adminId));
+
+        // 4. CaseService.DeleteCategoryAsync allows deletion only when 0 active/deleted Cases reference it
+        await caseService.DeleteCategoryAsync(catUnusedId, adminId);
+        await using (var verifyCtx2 = new AppDbContext(options))
+        {
+            Assert.Null(await verifyCtx2.IssueCategories.AsNoTracking().FirstOrDefaultAsync(c => c.Id == catUnusedId));
+            Assert.NotNull(await verifyCtx2.IssueCategories.AsNoTracking().FirstOrDefaultAsync(c => c.Id == catInUseId));
+            Assert.Equal(1, await verifyCtx2.Cases.IgnoreQueryFilters().CountAsync(c => c.Id == caseId));
+        }
+    }
 }
