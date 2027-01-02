@@ -413,4 +413,82 @@ public class PreV2WaveB2CoreTests : IDisposable
         });
         Assert.Equal("تفاصيل معدلة", updatedTampering.Details);
     }
+
+    [Fact]
+    public async Task AUD017_FlexibleReport_SupportsDebtAmountSentinelReceivedDateAndTransferSearch()
+    {
+        Assert.Contains(
+            FlexibleReportFieldCatalog.GetAllFields(),
+            f => f.Key == FlexibleReportFieldCatalog.Keys.DebtAmount && f.ArabicHeader == "مبلغ المديونية");
+
+        var options = CreateIsolatedSqliteOptions("aud017.db", out _);
+        int empId;
+        await using (var ctx = new AppDbContext(options))
+        {
+            await ctx.Database.MigrateAsync();
+            var emp = new Employee { Name = "موظف", PerformanceNumber = "EMP-017", Role = EmployeeRoles.Admin, IsActive = true };
+            var cat = new IssueCategory { CategoryName = "تصنيف", IsActive = true };
+            ctx.Employees.Add(emp);
+            ctx.IssueCategories.Add(cat);
+            await ctx.SaveChangesAsync();
+            empId = emp.Id;
+
+            var c1 = new Case
+            {
+                CustomerName = "عميل مديونية",
+                CategoryId = cat.Id,
+                Category = null!,
+                Status = CaseStatuses.New,
+                CreatedById = emp.Id,
+                CreatedBy = null!,
+                ReceivedDate = DateTime.MinValue, // sentinel 0001-01-01 -> should fall back to CreatedDate
+                CreatedDate = new DateTime(2027, 1, 10),
+                DebtAmount = 1450.75m
+            };
+            ctx.Cases.Add(c1);
+            await ctx.SaveChangesAsync();
+
+            ctx.CaseSubscriberTransfers.Add(new CaseSubscriberTransfer
+            {
+                CaseId = c1.Id,
+                SubscriberNumber = "01/02/03/04/05/06/07",
+                PreviousCustomerName = "سالم المنقول منه",
+                NewCustomerName = "كريم المنقول إليه",
+                TransferDate = new DateTime(2027, 1, 5),
+                CreatedDate = new DateTime(2027, 1, 10)
+            });
+            await ctx.SaveChangesAsync();
+
+            // Clear NormalizedSearchText directly to simulate unbackfilled legacy row
+            await ctx.Database.ExecuteSqlRawAsync("UPDATE Cases SET NormalizedSearchText = NULL WHERE Id = {0}", c1.Id);
+        }
+
+        var session = new CurrentUserSession();
+        session.SetCurrentUser(new Employee { Id = empId, Name = "موظف", PerformanceNumber = "EMP-017", Role = EmployeeRoles.Admin, IsActive = true });
+        var svc = new FlexibleExcelReportService(new SimpleDbContextFactory(options), session);
+
+        // 1. FromDate = 2027-01-01 must include c1 despite ReceivedDate = 0001-01-01, and format DebtAmount
+        var preview = await svc.PreviewReportAsync(new FlexibleExcelReportRequest
+        {
+            Filters = new FlexibleReportFilterCriteria { FromDate = new DateTime(2027, 1, 1) },
+            SelectedFieldKeys = new[] { FlexibleReportFieldCatalog.Keys.CustomerName, FlexibleReportFieldCatalog.Keys.DebtAmount }
+        });
+        Assert.Equal(1, preview.TotalMatchingCases);
+        Assert.Equal("1450.75", preview.Rows[0][1]);
+
+        // 2. SearchText must match unbackfilled row by CustomerName AND by Transfer PreviousCustomerName
+        var byUnbackfilled = await svc.PreviewReportAsync(new FlexibleExcelReportRequest
+        {
+            Filters = new FlexibleReportFilterCriteria { SearchText = "عميل مديونية" },
+            SelectedFieldKeys = new[] { FlexibleReportFieldCatalog.Keys.CustomerName }
+        });
+        Assert.Equal(1, byUnbackfilled.TotalMatchingCases);
+
+        var byTransferPrev = await svc.PreviewReportAsync(new FlexibleExcelReportRequest
+        {
+            Filters = new FlexibleReportFilterCriteria { SearchText = "سالم المنقول منه" },
+            SelectedFieldKeys = new[] { FlexibleReportFieldCatalog.Keys.CustomerName }
+        });
+        Assert.Equal(1, byTransferPrev.TotalMatchingCases);
+    }
 }
