@@ -45,4 +45,17 @@ public class WaveB3WpfRegressionTests
         Assert.Contains("SolvedProgressBar.Value = 0;", elseBlock);
         Assert.Contains("ClosedProgressBar.Value = 0;", elseBlock);
     }
+
+    [Fact]
+    public void MoveAttachmentDialog_GuardsFindParentAndDoubleClick_Aud039()
+    {
+        var source = ReadRepoFile("CustomerIssuesManager/MoveAttachmentDialog.xaml.cs");
+        Assert.Contains("current is Visual || current is System.Windows.Media.Media3D.Visual3D", source);
+        Assert.Contains("LogicalTreeHelper.GetParent(current)", source);
+        var dblClickIdx = source.IndexOf("private async void TargetCasesDataGrid_MouseDoubleClick", StringComparison.Ordinal);
+        Assert.True(dblClickIdx >= 0);
+        var dblClickBody = source.Substring(dblClickIdx, Math.Min(600, source.Length - dblClickIdx));
+        Assert.Contains("try", dblClickBody);
+        Assert.Contains("catch (Exception", dblClickBody);
+    }
 }
