@@ -971,4 +971,76 @@ public class PreV2WaveB2CoreTests : IDisposable
         Assert.True(File.Exists(csvPath));
         Assert.Empty(Directory.GetFiles(csvDir, "*.tmp"));
     }
+
+    private sealed class BlockingSingleThreadSyncContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            // Simulate a blocked UI thread that cannot pump messages until the sync call returns
+            throw new InvalidOperationException("Sync-over-async attempted to post back to blocked SynchronizationContext!");
+        }
+    }
+
+    [Fact]
+    public async Task AUD026_ClearLoginLockout_EnforcesAdminRbacLogsAuditAndNeverDeadlocksOnSyncContext()
+    {
+        var options = CreateIsolatedSqliteOptions("aud026.db", out _);
+        int adminId;
+        int lockedEmpId;
+
+        await using (var ctx = new AppDbContext(options))
+        {
+            await ctx.Database.MigrateAsync();
+            var admin = new Employee { Name = "مدير", PerformanceNumber = "ADM-026", Role = EmployeeRoles.Admin, IsActive = true };
+            var lockedEmp = new Employee
+            {
+                Name = "موظف مقفول",
+                PerformanceNumber = "EMP-026",
+                Role = EmployeeRoles.Employee,
+                IsActive = true,
+                FailedLoginAttempts = 5,
+                LockoutEndUtc = DateTime.UtcNow.AddMinutes(5)
+            };
+            ctx.Employees.AddRange(admin, lockedEmp);
+            await ctx.SaveChangesAsync();
+            adminId = admin.Id;
+            lockedEmpId = lockedEmp.Id;
+        }
+
+        var factory = new SimpleDbContextFactory(options);
+        var session = new CurrentUserSession();
+        var authService = new AuthService(factory, new Pbkdf2PasswordHasher(), session);
+
+        // 1. Unauthenticated caller is blocked
+        Assert.Throws<UnauthorizedAccessException>(() => authService.ClearLoginLockout(lockedEmpId));
+
+        // 2. Regular Employee caller is blocked
+        session.SetCurrentUser(new Employee { Id = lockedEmpId, Name = "موظف مقفول", PerformanceNumber = "EMP-026", Role = EmployeeRoles.Employee, IsActive = true });
+        Assert.Throws<UnauthorizedAccessException>(() => authService.ClearLoginLockout(lockedEmpId));
+
+        // 3. Admin caller succeeds even under a non-pumping SynchronizationContext and writes AuditLog
+        session.SetCurrentUser(new Employee { Id = adminId, Name = "مدير", PerformanceNumber = "ADM-026", Role = EmployeeRoles.Admin, IsActive = true });
+        var previousCtx = SynchronizationContext.Current;
+        try
+        {
+            SynchronizationContext.SetSynchronizationContext(new BlockingSingleThreadSyncContext());
+            authService.ClearLoginLockout(lockedEmpId);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previousCtx);
+        }
+
+        await using (var verifyCtx = new AppDbContext(options))
+        {
+            var reloaded = await verifyCtx.Employees.AsNoTracking().FirstAsync(e => e.Id == lockedEmpId);
+            Assert.Equal(0, reloaded.FailedLoginAttempts);
+            Assert.Null(reloaded.LockoutEndUtc);
+
+            var audit = await verifyCtx.AuditLogs.AsNoTracking()
+                .FirstOrDefaultAsync(a => a.ActionType == "إلغاء قفل تسجيل الدخول");
+            Assert.NotNull(audit);
+            Assert.Equal(adminId, audit!.PerformedById);
+        }
+    }
 }
