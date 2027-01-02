@@ -7,7 +7,7 @@
         WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="13"
+        FontSize="{StaticResource FontSizeBody}"
         Background="{StaticResource SurfaceMainBrush}">
 
     <Window.Resources>
@@ -65,8 +65,12 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,14,0">
-                    <TextBlock Text="لوحة التحكم" Style="{StaticResource PageHeaderTextStyle}" FontSize="18"/>
+                    <TextBlock Text="لوحة التحكم" Style="{StaticResource PageHeaderTextStyle}"/>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,0,0">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}"
+                              Data="{StaticResource IconUserGeometry}"
+                              Fill="{StaticResource HeaderSubtleTextBrush}"
+                              Margin="0,0,5,0"/>
                         <TextBlock x:Name="CurrentUserNameLabel"
                                    Text="نظام إدارة شكاوى العملاء"
                                    Style="{StaticResource HeaderSubtitleTextStyle}"
@@ -89,7 +93,6 @@
 
                 <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button x:Name="OpenCasesButton"
-                            Content="📋 إدارة الشكاوى"
                             Click="OpenCasesManagement_Click"
                             Style="{StaticResource SuccessButtonStyle}"
                             FontWeight="Bold"
@@ -97,7 +100,12 @@
                             AutomationProperties.Name="إدارة الشكاوى"
                             AutomationProperties.HelpText="الانتقال إلى شاشة إدارة الشكاوى اليومية"
                             ToolTip="الانتقال الفوري لشاشة إدارة الشكاوى اليومية"
-                            Margin="0,2,6,2"/>
+                            Margin="0,2,6,2">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconListGeometry}" Margin="0,0,6,0"/>
+                            <TextBlock Text="إدارة الشكاوى" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
 
                     <Button x:Name="OpenMyWorkButton"
                             Click="OpenMyWork_Click"
@@ -115,60 +123,193 @@
                     </Button>
 
                     <Button x:Name="OpenPendingCorrespondencesButton"
-                            Content="⏳ المراسلات المنتظرة"
                             Click="OpenPendingCorrespondences_Click"
                             Style="{StaticResource WarningButtonStyle}"
-                            TabIndex="1"
+                            TabIndex="2"
                             AutomationProperties.Name="المراسلات المنتظرة"
                             AutomationProperties.HelpText="فتح قائمة المراسلات التي بانتظار الرد"
                             ToolTip="متابعة المراسلات التي لم يُسجَّل لها رد بعد والرد عليها أو فتح شكواها"
-                            Margin="0,2,6,2"/>
+                            Margin="0,2,6,2">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconPendingGeometry}" Margin="0,0,6,0"/>
+                            <TextBlock x:Name="OpenPendingCorrespondencesTextBlock" Text="المراسلات المنتظرة" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
 
                     <Button x:Name="OpenCustomersButton"
-                            Content="👤 سجل المشتركين"
                             Click="OpenCustomers_Click"
                             Style="{StaticResource PrimaryButtonStyle}"
-                            TabIndex="2"
+                            TabIndex="3"
                             AutomationProperties.Name="سجل المشتركين"
                             AutomationProperties.HelpText="فتح سجل المشتركين والبحث في تاريخ شكاواهم"
                             ToolTip="إدارة سجل المشتركين والبحث في تاريخ شكاوى كل مشترك"
-                            Margin="0,2,6,2"/>
+                            Margin="0,2,6,2">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconUserGeometry}" Margin="0,0,6,0"/>
+                            <TextBlock Text="سجل المشتركين" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
 
                     <Button x:Name="RefreshButton"
-                            Content="🔄 تحديث"
                             Click="RefreshStatistics_Click"
                             Style="{StaticResource CompactDarkHeaderButtonStyle}"
-                            TabIndex="3"
+                            TabIndex="4"
                             AutomationProperties.Name="تحديث الإحصائيات"
                             AutomationProperties.HelpText="تحديث الإحصائيات وقائمة الشكاوى النشطة"
                             ToolTip="تحديث الإحصائيات وقائمة الشكاوى النشطة"
-                            Margin="0,2,6,2"/>
+                            Margin="0,2,6,2">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconRefreshGeometry}" Margin="0,0,5,0"/>
+                            <TextBlock Text="تحديث" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Standalone Reports & Print Menu (D2.3) -->
+                    <Menu VerticalAlignment="Center"
+                          Background="Transparent"
+                          Margin="0,2,6,2"
+                          FontFamily="{StaticResource AppFontFamily}"
+                          FontSize="{StaticResource FontSizeBody}">
+                        <MenuItem x:Name="DashboardReportsPrintMenuItem"
+                                  Style="{StaticResource HeaderDropdownMenuItemStyle}"
+                                  AutomationProperties.Name="الطباعة والتقارير"
+                                  ToolTip="قائمة الطباعة والتقارير وتصدير الإحصائيات والشكاوى بصيغ Word وExcel وPDF">
+                            <MenuItem.Header>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Style="{StaticResource AppCompactIconPathStyle}"
+                                          Data="{StaticResource IconPrintGeometry}"
+                                          Fill="{StaticResource HeaderTextBrush}"
+                                          Margin="0,0,6,0"/>
+                                    <TextBlock Text="الطباعة والتقارير" Foreground="{StaticResource HeaderTextBrush}" VerticalAlignment="Center"/>
+                                    <Path Style="{StaticResource AppCompactIconPathStyle}"
+                                          Width="11" Height="11"
+                                          Data="{StaticResource IconChevronDownGeometry}"
+                                          Fill="{StaticResource HeaderTextBrush}"
+                                          Margin="5,1,0,0"/>
+                                </StackPanel>
+                            </MenuItem.Header>
+
+                            <!-- Group 1: Direct Print -->
+                            <MenuItem x:Name="PrintStatisticsMenuItem"
+                                      Header="طباعة الإحصائيات العامة"
+                                      Foreground="{StaticResource TextPrimaryBrush}"
+                                      Click="PrintStatistics_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconPrintGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
+
+                            <Separator/>
+
+                            <!-- Group 2: Word & Management Reports -->
+                            <MenuItem x:Name="OpenMonthlyReportMenuItem"
+                                      Header="التقرير الإداري الشهري..."
+                                      Foreground="{StaticResource TextPrimaryBrush}"
+                                      Click="OpenMonthlyReport_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconMonthlyReportGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem x:Name="ExportManagementSummaryWordMenuItem"
+                                      Header="تصدير ملخص إداري (Word)"
+                                      Foreground="{StaticResource TextPrimaryBrush}"
+                                      Click="ExportManagementSummaryWord_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconWordGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
+
+                            <Separator/>
+
+                            <!-- Group 3: Excel & Flexible Reports -->
+                            <MenuItem x:Name="OpenFlexibleReportBuilderMenuItem"
+                                      Header="منشئ تقارير Excel المرن..."
+                                      Foreground="{StaticResource TextPrimaryBrush}"
+                                      Click="OpenFlexibleReportBuilder_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconFlexibleReportGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem x:Name="ExportKpiExcelMenuItem"
+                                      Header="تصدير مصنف Excel (مؤشرات وتفاصيل)"
+                                      Foreground="{StaticResource TextPrimaryBrush}"
+                                      Click="ExportKpiExcel_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconExcelGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem x:Name="ExportAgingExcelMenuItem"
+                                      Header="تصدير تقرير عمر الشكاوى النشطة (Excel)"
+                                      Foreground="{StaticResource TextPrimaryBrush}"
+                                      Click="ExportAgingExcelButton_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconChartGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
+
+                            <Separator/>
+
+                            <!-- Group 4: PDF Reports -->
+                            <MenuItem x:Name="ExportStatisticsPdfMenuItem"
+                                      Header="تصدير الإحصائيات العامة (PDF)"
+                                      Foreground="{StaticResource TextPrimaryBrush}"
+                                      Click="ExportStatisticsPdf_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconPdfGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem x:Name="ExportSelectedCasePdfMenuItem"
+                                      Header="تصدير الشكوى المحددة (PDF)"
+                                      Foreground="{StaticResource TextPrimaryBrush}"
+                                      IsEnabled="False"
+                                      ToolTipService.ShowOnDisabled="True"
+                                      ToolTip="اختر شكوى من جدول الشكاوى النشطة أولاً لتصدير تقريرها PDF"
+                                      Click="ExportSelectedCasePdf_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconPdfGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem x:Name="ExportActiveCasesPdfMenuItem"
+                                      Header="تقرير الشكاوى النشطة (PDF)"
+                                      Foreground="{StaticResource TextPrimaryBrush}"
+                                      Click="ExportActiveCasesPdf_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconPdfGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem x:Name="ExportCorrespondencesPdfMenuItem"
+                                      Header="تقرير المراسلات (PDF)"
+                                      Foreground="{StaticResource TextPrimaryBrush}"
+                                      Click="ExportCorrespondencesPdf_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconMailGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
+                        </MenuItem>
+                    </Menu>
 
                     <Menu VerticalAlignment="Center"
                           Background="Transparent"
                           Margin="0,2,0,2"
                           FontFamily="{StaticResource AppFontFamily}"
-                          FontSize="13">
+                          FontSize="{StaticResource FontSizeBody}">
                         <MenuItem x:Name="DashboardMoreMenuItem"
-                                  Header="⚙ المزيد"
-                                  Foreground="{StaticResource HeaderTextBrush}"
-                                  Background="{StaticResource DarkControlBrush}"
-                                  Padding="10,6"
+                                  Style="{StaticResource HeaderDropdownMenuItemStyle}"
                                   AutomationProperties.Name="المزيد من الإجراءات"
                                   ToolTip="البحث المتقدم، الإدارة والنظام، الإعدادات، وإدارة الحساب">
+                            <MenuItem.Header>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Style="{StaticResource AppCompactIconPathStyle}"
+                                          Data="{StaticResource IconMoreGeometry}"
+                                          Fill="{StaticResource HeaderTextBrush}"
+                                          Margin="0,0,6,0"/>
+                                    <TextBlock Text="المزيد" Foreground="{StaticResource HeaderTextBrush}" VerticalAlignment="Center"/>
+                                    <Path Style="{StaticResource AppCompactIconPathStyle}"
+                                          Width="11" Height="11"
+                                          Data="{StaticResource IconChevronDownGeometry}"
+                                          Fill="{StaticResource HeaderTextBrush}"
+                                          Margin="5,1,0,0"/>
+                                </StackPanel>
+                            </MenuItem.Header>
                             <MenuItem x:Name="OpenAdvancedSearchMenuItem"
-                                      Header="🔍 البحث المتقدم"
+                                      Header="البحث المتقدم"
                                       Foreground="{StaticResource TextPrimaryBrush}"
-                                      Click="OpenAdvancedSearch_Click"/>
+                                      Click="OpenAdvancedSearch_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconSearchGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
                             <Separator x:Name="AdminMenuSeparator"/>
                             <MenuItem x:Name="OpenEmployeesMenuItem"
-                                      Header="👥 إدارة الموظفين"
+                                      Header="إدارة الموظفين"
                                       Foreground="{StaticResource TextPrimaryBrush}"
-                                      Click="OpenEmployeeManagement_Click"/>
+                                      Click="OpenEmployeeManagement_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconUsersGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
                             <MenuItem x:Name="OpenCategoriesMenuItem"
-                                      Header="🏷 إدارة التصنيفات"
+                                      Header="إدارة التصنيفات"
                                       Foreground="{StaticResource TextPrimaryBrush}"
-                                      Click="OpenCategoriesManagement_Click"/>
+                                      Click="OpenCategoriesManagement_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconTagGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
                             <MenuItem x:Name="OpenLookupsMenuItem"
                                       Header="إدارة القوائم المرجعية"
                                       Foreground="{StaticResource TextPrimaryBrush}"
@@ -176,13 +317,17 @@
                                 <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconLookupsGeometry}"/></MenuItem.Icon>
                             </MenuItem>
                             <MenuItem x:Name="OpenAuditLogMenuItem"
-                                      Header="📜 سجل التدقيق العام"
+                                      Header="سجل التدقيق العام"
                                       Foreground="{StaticResource TextPrimaryBrush}"
-                                      Click="OpenAuditLog_Click"/>
+                                      Click="OpenAuditLog_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconAuditHistoryGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
                             <MenuItem x:Name="OpenRecycleBinMenuItem"
-                                      Header="🗑 سلة المحذوفات"
+                                      Header="سلة المحذوفات"
                                       Foreground="{StaticResource TextPrimaryBrush}"
-                                      Click="OpenRecycleBin_Click"/>
+                                      Click="OpenRecycleBin_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconDeleteGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
                             <MenuItem x:Name="OpenExcelImportMenuItem"
                                       Header="استيراد شكاوى من Excel..."
                                       Foreground="{StaticResource TextPrimaryBrush}"
@@ -191,27 +336,37 @@
                                 <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconExcelImportGeometry}"/></MenuItem.Icon>
                             </MenuItem>
                             <MenuItem x:Name="OpenSettingsMenuItem"
-                                      Header="⚙ الإعدادات"
+                                      Header="الإعدادات"
                                       Foreground="{StaticResource TextPrimaryBrush}"
-                                      Click="OpenSettings_Click"/>
+                                      Click="OpenSettings_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconSettingsGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
                             <Separator/>
                             <MenuItem x:Name="ChangePasswordMenuItem"
-                                      Header="🔑 تغيير كلمة المرور"
+                                      Header="تغيير كلمة المرور"
                                       Foreground="{StaticResource TextPrimaryBrush}"
-                                      Click="ChangePassword_Click"/>
+                                      Click="ChangePassword_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconKeyGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
                             <MenuItem x:Name="SwitchUserMenuItem"
-                                      Header="🔄 تبديل المستخدم"
+                                      Header="تبديل المستخدم"
                                       Foreground="{StaticResource TextPrimaryBrush}"
-                                      Click="SwitchUser_Click"/>
+                                      Click="SwitchUser_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconSwitchUserGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
                             <Separator/>
                             <MenuItem x:Name="HelpMenuItem"
-                                      Header="❓ مساعدة"
+                                      Header="مساعدة"
                                       Foreground="{StaticResource TextPrimaryBrush}"
-                                      Click="Help_Click"/>
+                                      Click="Help_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconHelpGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
                             <MenuItem x:Name="AboutMenuItem"
-                                      Header="ℹ حول البرنامج"
+                                      Header="حول البرنامج"
                                       Foreground="{StaticResource TextPrimaryBrush}"
-                                      Click="About_Click"/>
+                                      Click="About_Click">
+                                <MenuItem.Icon><Path Style="{StaticResource AppMenuIconPathStyle}" Data="{StaticResource IconInfoGeometry}"/></MenuItem.Icon>
+                            </MenuItem>
                         </MenuItem>
                     </Menu>
                 </WrapPanel>
@@ -236,100 +391,51 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
-                            <TextBlock Text="⚠ تنبيه بخصوص النسخ الاحتياطي"
-                                       FontWeight="Bold"
-                                       Foreground="#92400E"
-                                       Margin="0,0,0,3"/>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,3">
+                                <Path Style="{StaticResource AppCompactIconPathStyle}"
+                                      Data="{StaticResource IconAlertGeometry}"
+                                      Fill="#92400E"
+                                      Margin="0,0,6,0"/>
+                                <TextBlock Text="تنبيه بخصوص النسخ الاحتياطي"
+                                           FontWeight="Bold"
+                                           Foreground="#92400E"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
                             <TextBlock x:Name="BackupHealthWarningTextBlock"
                                        Foreground="#78350F"
                                        TextWrapping="Wrap"/>
                         </StackPanel>
                         <Button x:Name="BackupWarningOpenSettingsButton"
                                 Grid.Column="1"
-                                Content="⚙ إعدادات النسخ الاحتياطي"
                                 Style="{StaticResource WarningButtonStyle}"
                                 VerticalAlignment="Center"
                                 AutomationProperties.Name="فتح إعدادات النسخ الاحتياطي"
-                                Click="OpenSettings_Click"/>
+                                Click="OpenSettings_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconSettingsGeometry}" Margin="0,0,6,0"/>
+                                <TextBlock Text="إعدادات النسخ الاحتياطي" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                     </Grid>
                 </Border>
 
                 <!-- Statistics Cards Header -->
-                <Grid Margin="0,0,0,10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-
-                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
-                        <TextBlock Text="📊 الإحصائيات العامة"
+                <StackPanel Margin="0,0,0,10">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppIconPathStyle}"
+                              Width="18" Height="18"
+                              Data="{StaticResource IconChartGeometry}"
+                              Fill="{StaticResource PrimaryBrush}"
+                              Margin="0,0,8,0"/>
+                        <TextBlock Text="الإحصائيات العامة"
                                    Style="{StaticResource PageHeaderDarkTextStyle}"/>
-                        <TextBlock Text="اضغط على أي بطاقة للانتقال مباشرة إلى الشكاوى المطابقة في شاشة الإدارة"
-                                   Style="{StaticResource MutedTextStyle}"
-                                   FontSize="12"/>
                     </StackPanel>
-
-                    <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <Button x:Name="OpenMonthlyReportButton"
-                                Click="OpenMonthlyReport_Click"
-                                Style="{StaticResource AccentButtonStyle}"
-                                AutomationProperties.Name="التقرير الإداري الشهري"
-                                ToolTip="إعداد وتصدير التقرير الإداري الشهري للشكاوى بصيغتي Word وExcel مطابقاً لمؤشرات لوحة التحكم"
-                                Margin="0,2,8,2">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconMonthlyReportGeometry}" Margin="0,0,6,0"/>
-                                <TextBlock Text="التقرير الشهري" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="OpenFlexibleReportBuilderButton"
-                                Click="OpenFlexibleReportBuilder_Click"
-                                Style="{StaticResource SuccessButtonStyle}"
-                                AutomationProperties.Name="منشئ تقارير Excel المرنة"
-                                ToolTip="فتح منشئ تقارير Excel المرنة لاختيار الأعمدة والترتيب والفلاتر والأوراق المرتبطة"
-                                Margin="0,2,8,2">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconFlexibleReportGeometry}" Margin="0,0,6,0"/>
-                                <TextBlock Text="منشئ تقارير Excel المرن..." VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="ExportManagementSummaryWordButton"
-                                Click="ExportManagementSummaryWord_Click"
-                                Style="{StaticResource PrimaryButtonStyle}"
-                                AutomationProperties.Name="تصدير الملخص الإداري بصيغة Word"
-                                ToolTip="تصدير ملخص إداري قابل للتعديل بصيغة Word (.docx) يشمل مؤشرات الأداء وقائمة الشكاوى"
-                                Margin="0,2,8,2">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconWordGeometry}" Margin="0,0,6,0"/>
-                                <TextBlock Text="ملخص إداري Word" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="ExportKpiExcelButton"
-                                Click="ExportKpiExcel_Click"
-                                Style="{StaticResource SuccessButtonStyle}"
-                                AutomationProperties.Name="تصدير مصنف Excel بالمؤشرات والتفاصيل"
-                                ToolTip="تصدير مصنف Excel (.xlsx) يحتوي على ورقة ملخص المؤشرات وورقة تفاصيل الشكاوى"
-                                Margin="0,2,8,2">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconExcelGeometry}" Margin="0,0,6,0"/>
-                                <TextBlock Text="تصدير Excel (مؤشرات)" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="PrintStatisticsButton"
-                                Content="🖨 طباعة الإحصائيات"
-                                Click="PrintStatistics_Click"
-                                Style="{StaticResource PrimaryButtonStyle}"
-                                AutomationProperties.Name="طباعة الإحصائيات العامة"
-                                ToolTip="معاينة وطباعة تقرير الإحصائيات العامة"
-                                Margin="0,2,8,2"/>
-                        <Button x:Name="ExportStatisticsPdfButton"
-                                Content="📄 تصدير إحصائيات PDF"
-                                Click="ExportStatisticsPdf_Click"
-                                Style="{StaticResource SuccessButtonStyle}"
-                                AutomationProperties.Name="تصدير الإحصائيات العامة بصيغة PDF"
-                                ToolTip="حفظ تقرير الإحصائيات العامة بصيغة PDF"
-                                Margin="0,2,0,2"/>
-                    </WrapPanel>
-                </Grid>
+                    <TextBlock Text="اضغط على أي بطاقة للانتقال مباشرة إلى الشكاوى المطابقة في شاشة الإدارة — جميع أوامر الطباعة والتقارير متاحة في قائمة «الطباعة والتقارير» بالأعلى"
+                               Style="{StaticResource MutedTextStyle}"
+                               FontSize="{StaticResource FontSizeCaption}"
+                               TextWrapping="Wrap"
+                               Margin="0,2,0,0"/>
+                </StackPanel>
 
                 <!-- Row 1: Clickable Drill-Down Status Cards -->
                 <Grid>
@@ -343,35 +449,35 @@
                     <Button Grid.Column="0" Style="{StaticResource DrillDownCardButtonStyle}" Click="DrillDownTotalCases_Click" AutomationProperties.Name="إجمالي الشكاوى" ToolTip="اضغط لعرض جميع الشكاوى">
                         <StackPanel>
                             <TextBlock Text="إجمالي الشكاوى" Style="{StaticResource SectionHeaderTextStyle}" TextWrapping="Wrap"/>
-                            <TextBlock x:Name="TotalCasesLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" Margin="0,4,0,0"/>
-                            <TextBlock Text="اضغط للعرض ◂" Style="{StaticResource MutedTextStyle}" FontSize="11" Margin="0,6,0,0"/>
+                            <TextBlock x:Name="TotalCasesLabel" Text="0" FontSize="{StaticResource FontSizeDisplayKpi}" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" Margin="0,4,0,0"/>
+                            <TextBlock Text="اضغط للعرض ◂" Style="{StaticResource MutedTextStyle}" FontSize="{StaticResource FontSizeMicro}" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Button>
 
                     <Button Grid.Column="1" Style="{StaticResource DrillDownCardButtonStyle}" Click="DrillDownNewCases_Click" AutomationProperties.Name="الشكاوى الجديدة" ToolTip="اضغط لعرض الشكاوى الجديدة فقط">
                         <StackPanel>
                             <TextBlock Text="الشكاوى الجديدة" Style="{StaticResource SectionHeaderTextStyle}" TextWrapping="Wrap"/>
-                            <TextBlock x:Name="NewCasesLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" Margin="0,4,0,0"/>
+                            <TextBlock x:Name="NewCasesLabel" Text="0" FontSize="{StaticResource FontSizeDisplayKpi}" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" Margin="0,4,0,0"/>
                             <ProgressBar x:Name="NewCasesProgressBar" Height="5" Foreground="{StaticResource PrimaryBrush}" Margin="0,6,0,0"/>
-                            <TextBlock Text="تصفية: جديدة ◂" Style="{StaticResource MutedTextStyle}" FontSize="11" Margin="0,4,0,0"/>
+                            <TextBlock Text="تصفية: جديدة ◂" Style="{StaticResource MutedTextStyle}" FontSize="{StaticResource FontSizeMicro}" Margin="0,4,0,0"/>
                         </StackPanel>
                     </Button>
 
                     <Button Grid.Column="2" Style="{StaticResource DrillDownCardButtonStyle}" Click="DrillDownInProgressCases_Click" AutomationProperties.Name="شكاوى قيد التنفيذ" ToolTip="اضغط لعرض الشكاوى قيد التنفيذ فقط">
                         <StackPanel>
                             <TextBlock Text="قيد التنفيذ" Style="{StaticResource SectionHeaderTextStyle}" TextWrapping="Wrap"/>
-                            <TextBlock x:Name="InProgressLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0"/>
+                            <TextBlock x:Name="InProgressLabel" Text="0" FontSize="{StaticResource FontSizeDisplayKpi}" FontWeight="Bold" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0"/>
                             <ProgressBar x:Name="InProgressProgressBar" Height="5" Foreground="{StaticResource WarningBrush}" Margin="0,6,0,0"/>
-                            <TextBlock Text="تصفية: قيد التنفيذ ◂" Style="{StaticResource MutedTextStyle}" FontSize="11" Margin="0,4,0,0"/>
+                            <TextBlock Text="تصفية: قيد التنفيذ ◂" Style="{StaticResource MutedTextStyle}" FontSize="{StaticResource FontSizeMicro}" Margin="0,4,0,0"/>
                         </StackPanel>
                     </Button>
 
                     <Button Grid.Column="3" Style="{StaticResource DrillDownCardButtonStyle}" Click="DrillDownSolvedCases_Click" AutomationProperties.Name="شكاوى تم حلها" ToolTip="اضغط لعرض الشكاوى التي تم حلها">
                         <StackPanel>
                             <TextBlock Text="تم حلها" Style="{StaticResource SectionHeaderTextStyle}" TextWrapping="Wrap"/>
-                            <TextBlock x:Name="SolvedLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" Margin="0,4,0,0"/>
+                            <TextBlock x:Name="SolvedLabel" Text="0" FontSize="{StaticResource FontSizeDisplayKpi}" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" Margin="0,4,0,0"/>
                             <ProgressBar x:Name="SolvedProgressBar" Height="5" Foreground="{StaticResource SuccessBrush}" Margin="0,6,0,0"/>
-                            <TextBlock Text="تصفية: تم حلها ◂" Style="{StaticResource MutedTextStyle}" FontSize="11" Margin="0,4,0,0"/>
+                            <TextBlock Text="تصفية: تم حلها ◂" Style="{StaticResource MutedTextStyle}" FontSize="{StaticResource FontSizeMicro}" Margin="0,4,0,0"/>
                         </StackPanel>
                     </Button>
                 </Grid>
@@ -388,60 +494,53 @@
                     <Button Grid.Column="0" Style="{StaticResource DrillDownCardButtonStyle}" Click="DrillDownClosedCases_Click" AutomationProperties.Name="الشكاوى المغلقة" ToolTip="اضغط لعرض الشكاوى المغلقة">
                         <StackPanel>
                             <TextBlock Text="مغلقة" Style="{StaticResource SectionHeaderTextStyle}" TextWrapping="Wrap"/>
-                            <TextBlock x:Name="ClosedLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource SecondaryBrush}" Margin="0,4,0,0"/>
+                            <TextBlock x:Name="ClosedLabel" Text="0" FontSize="{StaticResource FontSizeDisplayKpi}" FontWeight="Bold" Foreground="{StaticResource SecondaryBrush}" Margin="0,4,0,0"/>
                             <ProgressBar x:Name="ClosedProgressBar" Height="5" Foreground="{StaticResource SecondaryBrush}" Margin="0,6,0,0"/>
-                            <TextBlock Text="تصفية: مغلقة ◂" Style="{StaticResource MutedTextStyle}" FontSize="11" Margin="0,4,0,0"/>
+                            <TextBlock Text="تصفية: مغلقة ◂" Style="{StaticResource MutedTextStyle}" FontSize="{StaticResource FontSizeMicro}" Margin="0,4,0,0"/>
                         </StackPanel>
                     </Button>
 
                     <Button Grid.Column="1" Style="{StaticResource DrillDownCardButtonStyle}" Click="DrillDownActiveCases_Click" AutomationProperties.Name="الشكاوى النشطة" ToolTip="اضغط لعرض جميع الشكاوى النشطة (غير محلولة وغير مغلقة)">
                         <StackPanel>
                             <TextBlock Text="الشكاوى النشطة" Style="{StaticResource SectionHeaderTextStyle}" TextWrapping="Wrap"/>
-                            <TextBlock x:Name="ActiveCasesLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0"/>
-                            <TextBlock Text="تصفية: النشطة ◂" Style="{StaticResource MutedTextStyle}" FontSize="11" Margin="0,6,0,0"/>
+                            <TextBlock x:Name="ActiveCasesLabel" Text="0" FontSize="{StaticResource FontSizeDisplayKpi}" FontWeight="Bold" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0"/>
+                            <TextBlock Text="تصفية: النشطة ◂" Style="{StaticResource MutedTextStyle}" FontSize="{StaticResource FontSizeMicro}" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Button>
 
                     <Button Grid.Column="2" Style="{StaticResource DrillDownCardButtonStyle}" Click="DrillDownThisMonthCases_Click" AutomationProperties.Name="شكاوى هذا الشهر" ToolTip="اضغط لعرض شكاوى الشهر الحالي (حسب تاريخ الاستلام أو الإنشاء)">
                         <StackPanel>
                             <TextBlock Text="هذا الشهر" Style="{StaticResource SectionHeaderTextStyle}" TextWrapping="Wrap"/>
-                            <TextBlock x:Name="CasesThisMonthLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" Margin="0,4,0,0"/>
-                            <TextBlock Text="تصفية: الشهر الحالي ◂" Style="{StaticResource MutedTextStyle}" FontSize="11" Margin="0,6,0,0"/>
+                            <TextBlock x:Name="CasesThisMonthLabel" Text="0" FontSize="{StaticResource FontSizeDisplayKpi}" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" Margin="0,4,0,0"/>
+                            <TextBlock Text="تصفية: الشهر الحالي ◂" Style="{StaticResource MutedTextStyle}" FontSize="{StaticResource FontSizeMicro}" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Button>
 
                     <Button Grid.Column="3" Style="{StaticResource DrillDownCardButtonStyle}" Click="DrillDownThisYearCases_Click" AutomationProperties.Name="شكاوى هذا العام" ToolTip="اضغط لعرض شكاوى العام الحالي (حسب تاريخ الاستلام أو الإنشاء)">
                         <StackPanel>
                             <TextBlock Text="هذا العام" Style="{StaticResource SectionHeaderTextStyle}" TextWrapping="Wrap"/>
-                            <TextBlock x:Name="CasesThisYearLabel" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" Margin="0,4,0,0"/>
-                            <TextBlock Text="تصفية: العام الحالي ◂" Style="{StaticResource MutedTextStyle}" FontSize="11" Margin="0,6,0,0"/>
+                            <TextBlock x:Name="CasesThisYearLabel" Text="0" FontSize="{StaticResource FontSizeDisplayKpi}" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" Margin="0,4,0,0"/>
+                            <TextBlock Text="تصفية: العام الحالي ◂" Style="{StaticResource MutedTextStyle}" FontSize="{StaticResource FontSizeMicro}" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Button>
                 </Grid>
 
                 <!-- Active Complaint Aging Distribution Section -->
-                <Grid Margin="0,20,0,8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-
-                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                        <TextBlock Text="⏳ عمر الشكاوى النشطة" Style="{StaticResource PageHeaderDarkTextStyle}"/>
-                        <TextBlock Text="توزيع الشكاوى النشطة حسب تاريخ الاستلام أو الإنشاء — اضغط على أي شريحة للتصفية الفورية"
-                                   Style="{StaticResource MutedTextStyle}"
-                                   FontSize="12"/>
+                <StackPanel Margin="0,20,0,8">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppIconPathStyle}"
+                              Width="18" Height="18"
+                              Data="{StaticResource IconSlaClockGeometry}"
+                              Fill="{StaticResource WarningBrush}"
+                              Margin="0,0,8,0"/>
+                        <TextBlock Text="عمر الشكاوى النشطة" Style="{StaticResource PageHeaderDarkTextStyle}"/>
                     </StackPanel>
-
-                    <Button Grid.Column="1"
-                            x:Name="ExportAgingExcelButton"
-                            Content="📊 تصدير تقرير عمر الشكاوى Excel"
-                            Style="{StaticResource SuccessButtonStyle}"
-                            VerticalAlignment="Center"
-                            AutomationProperties.Name="تصدير تقرير عمر الشكاوى النشطة إلى Excel"
-                            ToolTip="تصدير ملخص وتفاصيل عمر الشكاوى النشطة إلى ملف Excel دون تجميد الواجهة"
-                            Click="ExportAgingExcelButton_Click"/>
-                </Grid>
+                    <TextBlock Text="توزيع الشكاوى النشطة حسب تاريخ الاستلام أو الإنشاء — اضغط على أي شريحة للتصفية الفورية"
+                               Style="{StaticResource MutedTextStyle}"
+                               FontSize="{StaticResource FontSizeCaption}"
+                               TextWrapping="Wrap"
+                               Margin="0,2,0,0"/>
+                </StackPanel>
 
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -454,36 +553,36 @@
                     <Button Grid.Column="0" Style="{StaticResource DrillDownCardButtonStyle}" Click="DrillDownAgingUnder1Year_Click" AutomationProperties.Name="الشكاوى النشطة الأقل من سنة" ToolTip="عرض الشكاوى النشطة التي عمرها أقل من سنة">
                         <StackPanel>
                             <TextBlock Text="أقل من سنة" Style="{StaticResource SectionHeaderTextStyle}" Foreground="{StaticResource SuccessBrush}"/>
-                            <TextBlock x:Name="AgingUnderOneYearLabel" Text="0" FontSize="22" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" Margin="0,4,0,0"/>
+                            <TextBlock x:Name="AgingUnderOneYearLabel" Text="0" FontSize="{StaticResource FontSizeKpiCompact}" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" Margin="0,4,0,0"/>
                             <ProgressBar x:Name="AgingUnderOneYearProgressBar" Height="5" Foreground="{StaticResource SuccessBrush}" Margin="0,6,0,0"/>
-                            <TextBlock Text="اضغط للتصفية ◂" Style="{StaticResource MutedTextStyle}" FontSize="11" Margin="0,4,0,0"/>
+                            <TextBlock Text="اضغط للتصفية ◂" Style="{StaticResource MutedTextStyle}" FontSize="{StaticResource FontSizeMicro}" Margin="0,4,0,0"/>
                         </StackPanel>
                     </Button>
 
                     <Button Grid.Column="1" Style="{StaticResource DrillDownCardButtonStyle}" Click="DrillDownAging1To3Years_Click" AutomationProperties.Name="الشكاوى النشطة من سنة إلى 3 سنوات" ToolTip="عرض الشكاوى النشطة التي عمرها بين سنة و3 سنوات">
                         <StackPanel>
                             <TextBlock Text="1–3 سنوات" Style="{StaticResource SectionHeaderTextStyle}" Foreground="{StaticResource PrimaryBrush}"/>
-                            <TextBlock x:Name="AgingOneToThreeYearsLabel" Text="0" FontSize="22" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" Margin="0,4,0,0"/>
+                            <TextBlock x:Name="AgingOneToThreeYearsLabel" Text="0" FontSize="{StaticResource FontSizeKpiCompact}" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" Margin="0,4,0,0"/>
                             <ProgressBar x:Name="AgingOneToThreeYearsProgressBar" Height="5" Foreground="{StaticResource PrimaryBrush}" Margin="0,6,0,0"/>
-                            <TextBlock Text="اضغط للتصفية ◂" Style="{StaticResource MutedTextStyle}" FontSize="11" Margin="0,4,0,0"/>
+                            <TextBlock Text="اضغط للتصفية ◂" Style="{StaticResource MutedTextStyle}" FontSize="{StaticResource FontSizeMicro}" Margin="0,4,0,0"/>
                         </StackPanel>
                     </Button>
 
                     <Button Grid.Column="2" Style="{StaticResource DrillDownCardButtonStyle}" Click="DrillDownAging3To5Years_Click" AutomationProperties.Name="الشكاوى النشطة من 3 إلى 5 سنوات" ToolTip="عرض الشكاوى النشطة التي عمرها بين 3 و5 سنوات">
                         <StackPanel>
                             <TextBlock Text="3–5 سنوات" Style="{StaticResource SectionHeaderTextStyle}" Foreground="{StaticResource WarningBrush}"/>
-                            <TextBlock x:Name="AgingThreeToFiveYearsLabel" Text="0" FontSize="22" FontWeight="Bold" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0"/>
+                            <TextBlock x:Name="AgingThreeToFiveYearsLabel" Text="0" FontSize="{StaticResource FontSizeKpiCompact}" FontWeight="Bold" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0"/>
                             <ProgressBar x:Name="AgingThreeToFiveYearsProgressBar" Height="5" Foreground="{StaticResource WarningBrush}" Margin="0,6,0,0"/>
-                            <TextBlock Text="اضغط للتصفية ◂" Style="{StaticResource MutedTextStyle}" FontSize="11" Margin="0,4,0,0"/>
+                            <TextBlock Text="اضغط للتصفية ◂" Style="{StaticResource MutedTextStyle}" FontSize="{StaticResource FontSizeMicro}" Margin="0,4,0,0"/>
                         </StackPanel>
                     </Button>
 
                     <Button Grid.Column="3" Style="{StaticResource DrillDownCardButtonStyle}" Click="DrillDownAgingOver5Years_Click" AutomationProperties.Name="الشكاوى النشطة الأكثر من 5 سنوات" ToolTip="عرض الشكاوى النشطة التي تجاوز عمرها 5 سنوات">
                         <StackPanel>
                             <TextBlock Text="أكثر من 5 سنوات" Style="{StaticResource SectionHeaderTextStyle}" Foreground="{StaticResource DangerBrush}"/>
-                            <TextBlock x:Name="AgingOverFiveYearsLabel" Text="0" FontSize="22" FontWeight="Bold" Foreground="{StaticResource DangerBrush}" Margin="0,4,0,0"/>
+                            <TextBlock x:Name="AgingOverFiveYearsLabel" Text="0" FontSize="{StaticResource FontSizeKpiCompact}" FontWeight="Bold" Foreground="{StaticResource DangerBrush}" Margin="0,4,0,0"/>
                             <ProgressBar x:Name="AgingOverFiveYearsProgressBar" Height="5" Foreground="{StaticResource DangerBrush}" Margin="0,6,0,0"/>
-                            <TextBlock Text="اضغط للتصفية ◂" Style="{StaticResource MutedTextStyle}" FontSize="11" Margin="0,4,0,0"/>
+                            <TextBlock Text="اضغط للتصفية ◂" Style="{StaticResource MutedTextStyle}" FontSize="{StaticResource FontSizeMicro}" Margin="0,4,0,0"/>
                         </StackPanel>
                     </Button>
                 </Grid>
@@ -504,7 +603,14 @@
                 </Border>
 
                 <!-- Detailed Information -->
-                <TextBlock Text="📈 معلومات تفصيلية ومتابعة الردود" Style="{StaticResource PageHeaderDarkTextStyle}" Margin="0,20,0,10"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,20,0,10">
+                    <Path Style="{StaticResource AppIconPathStyle}"
+                          Width="18" Height="18"
+                          Data="{StaticResource IconChartGeometry}"
+                          Fill="{StaticResource AccentBrush}"
+                          Margin="0,0,8,0"/>
+                    <TextBlock Text="معلومات تفصيلية ومتابعة الردود" Style="{StaticResource PageHeaderDarkTextStyle}"/>
+                </StackPanel>
 
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -522,16 +628,16 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock Text="إجمالي المرفقات" Style="{StaticResource MutedTextStyle}" FontSize="12.5" TextWrapping="Wrap"/>
-                                    <TextBlock x:Name="TotalAttachmentsLabel" Text="0" FontSize="20" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" Margin="0,4,0,0"/>
+                                    <TextBlock Text="إجمالي المرفقات" Style="{StaticResource MutedTextStyle}" FontSize="{StaticResource FontSizeBodyCompact}" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="TotalAttachmentsLabel" Text="0" FontSize="{StaticResource FontSizeKpiCompact}" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" Margin="0,4,0,0"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1">
-                                    <TextBlock Text="إجمالي المراسلات" Style="{StaticResource MutedTextStyle}" FontSize="12.5" TextWrapping="Wrap"/>
-                                    <TextBlock x:Name="TotalCorrespondencesLabel" Text="0" FontSize="20" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" Margin="0,4,0,0"/>
+                                    <TextBlock Text="إجمالي المراسلات" Style="{StaticResource MutedTextStyle}" FontSize="{StaticResource FontSizeBodyCompact}" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="TotalCorrespondencesLabel" Text="0" FontSize="{StaticResource FontSizeKpiCompact}" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" Margin="0,4,0,0"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock Text="المشتركون المسجلون" Style="{StaticResource MutedTextStyle}" FontSize="12.5" TextWrapping="Wrap"/>
-                                    <TextBlock x:Name="TotalCustomersLabel" Text="0" FontSize="20" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" Margin="0,4,0,0"/>
+                                    <TextBlock Text="المشتركون المسجلون" Style="{StaticResource MutedTextStyle}" FontSize="{StaticResource FontSizeBodyCompact}" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="TotalCustomersLabel" Text="0" FontSize="{StaticResource FontSizeKpiCompact}" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" Margin="0,4,0,0"/>
                                 </StackPanel>
                             </Grid>
 
@@ -551,13 +657,17 @@
                                 </StackPanel>
                                 <Button Grid.Column="1"
                                         x:Name="OpenOverdueRepliesButton"
-                                        Content="⏳ عرض المتأخرة"
                                         Style="{StaticResource WarningButtonStyle}"
                                         Padding="10,4"
-                                        FontSize="12"
+                                        FontSize="{StaticResource FontSizeCaption}"
                                         AutomationProperties.Name="عرض المراسلات المتأخرة عن الموعد المتوقع"
                                         ToolTip="فتح قائمة المراسلات التي تجاوزت موعد الرد المتوقع"
-                                        Click="OpenOverdueRepliesButton_Click"/>
+                                        Click="OpenOverdueRepliesButton_Click">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconPendingGeometry}" Margin="0,0,5,0"/>
+                                        <TextBlock x:Name="OpenOverdueRepliesTextBlock" Text="عرض المتأخرة" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </Grid>
 
                             <Separator Margin="0,10"/>
@@ -595,75 +705,64 @@
                         <StackPanel>
                             <TextBlock Text="المؤشرات" Style="{StaticResource SectionHeaderTextStyle}" Margin="0,0,0,12"/>
                             <StackPanel>
-                                <TextBlock Text="متوسط وقت الحل (من تاريخ الاستلام أو الإنشاء):" Style="{StaticResource MutedTextStyle}" FontSize="12.5" TextWrapping="Wrap"/>
-                                <TextBlock x:Name="AverageResolutionTimeLabel" Text="غير متوفر" FontSize="15" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" TextWrapping="Wrap"/>
+                                <TextBlock Text="متوسط وقت الحل (من تاريخ الاستلام أو الإنشاء):" Style="{StaticResource MutedTextStyle}" FontSize="{StaticResource FontSizeBodyCompact}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="AverageResolutionTimeLabel" Text="غير متوفر" FontSize="{StaticResource FontSizeSectionHeader}" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" TextWrapping="Wrap"/>
                             </StackPanel>
                             <StackPanel Margin="0,8,0,0">
-                                <TextBlock Text="التصنيف الأكثر شيوعاً:" Style="{StaticResource MutedTextStyle}" FontSize="12.5" TextWrapping="Wrap"/>
-                                <TextBlock x:Name="MostCommonCategoryLabel" Text="غير متوفر" FontSize="15" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" TextWrapping="Wrap"/>
+                                <TextBlock Text="التصنيف الأكثر شيوعاً:" Style="{StaticResource MutedTextStyle}" FontSize="{StaticResource FontSizeBodyCompact}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="MostCommonCategoryLabel" Text="غير متوفر" FontSize="{StaticResource FontSizeSectionHeader}" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" TextWrapping="Wrap"/>
                             </StackPanel>
                             <StackPanel Margin="0,8,0,0">
-                                <TextBlock Text="الموظف الأكثر نشاطاً:" Style="{StaticResource MutedTextStyle}" FontSize="12.5" TextWrapping="Wrap"/>
-                                <TextBlock x:Name="MostActiveEmployeeLabel" Text="غير متوفر" FontSize="15" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" TextWrapping="Wrap"/>
+                                <TextBlock Text="الموظف الأكثر نشاطاً:" Style="{StaticResource MutedTextStyle}" FontSize="{StaticResource FontSizeBodyCompact}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="MostActiveEmployeeLabel" Text="غير متوفر" FontSize="{StaticResource FontSizeSectionHeader}" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" TextWrapping="Wrap"/>
                             </StackPanel>
                             <StackPanel Margin="0,8,0,0">
-                                <TextBlock Text="آخر شكوى:" Style="{StaticResource MutedTextStyle}" FontSize="12.5" TextWrapping="Wrap"/>
-                                <TextBlock x:Name="LastCaseDateLabel" Text="غير متوفر" FontSize="15" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                                <TextBlock Text="آخر شكوى:" Style="{StaticResource MutedTextStyle}" FontSize="{StaticResource FontSizeBodyCompact}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="LastCaseDateLabel" Text="غير متوفر" FontSize="{StaticResource FontSizeSectionHeader}" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                             </StackPanel>
                         </StackPanel>
                     </Border>
                 </Grid>
 
                 <!-- Active Complaints Table -->
-                <TextBlock Text="📋 الشكاوى النشطة" Style="{StaticResource PageHeaderDarkTextStyle}" Margin="0,20,0,10"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,20,0,10">
+                    <Path Style="{StaticResource AppIconPathStyle}"
+                          Width="18" Height="18"
+                          Data="{StaticResource IconListGeometry}"
+                          Fill="{StaticResource PrimaryBrush}"
+                          Margin="0,0,8,0"/>
+                    <TextBlock Text="الشكاوى النشطة" Style="{StaticResource PageHeaderDarkTextStyle}"/>
+                </StackPanel>
 
                 <Border Style="{StaticResource AppCardStyle}" Margin="5">
                     <StackPanel>
                         <Grid Margin="0,0,0,12">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
 
-                            <TextBlock Grid.Row="0"
+                            <TextBlock Grid.Column="0"
                                        Text="الشكاوى التي لم يتم حلها أو إغلاقها (انقر مرتين على أي صف لفتح التفاصيل)"
                                        Style="{StaticResource MutedTextStyle}"
-                                       FontSize="13"
+                                       FontSize="{StaticResource FontSizeBody}"
                                        TextWrapping="Wrap"
-                                       Margin="0,0,0,8"/>
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,12,0"/>
 
-                            <WrapPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right">
-                                <Button x:Name="OpenActiveCaseSubscriberProfileButton"
-                                        Content="👤 ملف المشترك المحدد"
-                                        Click="OpenActiveCaseSubscriberProfile_Click"
-                                        Style="{StaticResource SecondaryButtonStyle}"
-                                        IsEnabled="False"
-                                        ToolTipService.ShowOnDisabled="True"
-                                        AutomationProperties.Name="فتح ملف المشترك المحدد"
-                                        ToolTip="اختر شكوى تحتوي على رقم مشترك لعرض ملف المشترك وسجل شكاواه"
-                                        Margin="0,2,8,2"/>
-                                <Button x:Name="ExportSelectedCasePdfButton"
-                                        Content="📄 تصدير الشكوى المحددة PDF"
-                                        Click="ExportSelectedCasePdf_Click"
-                                        Style="{StaticResource PrimaryButtonStyle}"
-                                        AutomationProperties.Name="تصدير الشكوى المحددة PDF"
-                                        ToolTip="تصدير تقرير الشكوى المحددة في الجدول بصيغة PDF"
-                                        Margin="0,2,8,2"/>
-                                <Button x:Name="ExportActiveCasesPdfButton"
-                                        Content="📑 تقرير الشكاوى النشطة PDF"
-                                        Click="ExportActiveCasesPdf_Click"
-                                        Style="{StaticResource SuccessButtonStyle}"
-                                        AutomationProperties.Name="تصدير تقرير الشكاوى النشطة PDF"
-                                        ToolTip="تصدير جميع الشكاوى النشطة المعروضة بصيغة PDF"
-                                        Margin="0,2,8,2"/>
-                                <Button x:Name="ExportCorrespondencesPdfButton"
-                                        Content="✉ تقرير المراسلات PDF"
-                                        Click="ExportCorrespondencesPdf_Click"
-                                        Style="{StaticResource SecondaryButtonStyle}"
-                                        AutomationProperties.Name="تصدير تقرير المراسلات PDF"
-                                        ToolTip="تصدير تقرير جميع المراسلات المسجلة بصيغة PDF"
-                                        Margin="0,2,0,2"/>
-                            </WrapPanel>
+                            <Button Grid.Column="1"
+                                    x:Name="OpenActiveCaseSubscriberProfileButton"
+                                    Click="OpenActiveCaseSubscriberProfile_Click"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    IsEnabled="False"
+                                    ToolTipService.ShowOnDisabled="True"
+                                    AutomationProperties.Name="فتح ملف المشترك المحدد"
+                                    ToolTip="اختر شكوى تحتوي على رقم مشترك لعرض ملف المشترك وسجل شكاواه">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Style="{StaticResource AppIconPathStyle}" Data="{StaticResource IconUserGeometry}" Margin="0,0,6,0"/>
+                                    <TextBlock Text="ملف المشترك المحدد" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
                         </Grid>
 
                         <Grid Height="300">
@@ -705,7 +804,10 @@
                                     Style="{StaticResource EmptyStateOverlayStyle}"
                                     Margin="1,28,1,1">
                                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <TextBlock Text="✅" FontSize="30" HorizontalAlignment="Center" Margin="0,0,0,8"/>
+                                    <Path Style="{StaticResource AppEmptyStateIconPathStyle}"
+                                          Data="{StaticResource IconToggleActivateGeometry}"
+                                          Fill="{StaticResource SuccessBrush}"
+                                          Margin="0,0,0,8"/>
                                     <TextBlock Text="لا توجد شكاوى نشطة حالياً"
                                                Style="{StaticResource EmptyStateTitleStyle}"/>
                                     <TextBlock Text="كل الشكاوى المسجلة تم حلها أو إغلاقها، أو لم يتم تسجيل شكاوى بعد."

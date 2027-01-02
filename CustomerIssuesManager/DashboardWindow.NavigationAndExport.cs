@@ -521,7 +521,7 @@ namespace CustomerIssuesManager
             try
             {
                 CaseStatistics? stats;
-                using (BusyScope.Enter(PrintStatisticsButton))
+                using (BusyScope.Enter(PrintStatisticsMenuItem))
                 {
                     stats = await EnsureStatisticsLoadedAsync();
                 }
@@ -557,7 +557,7 @@ namespace CustomerIssuesManager
             {
                 CaseStatistics? stats;
                 List<Case> allCases;
-                using (BusyScope.Enter(ExportManagementSummaryWordButton))
+                using (BusyScope.Enter(ExportManagementSummaryWordMenuItem))
                 {
                     stats = await EnsureStatisticsLoadedAsync();
                     allCases = (await _caseService.GetAllCasesAsync()).ToList();
@@ -650,7 +650,7 @@ namespace CustomerIssuesManager
             try
             {
                 List<Case> allCases;
-                using (BusyScope.Enter(ExportKpiExcelButton))
+                using (BusyScope.Enter(ExportKpiExcelMenuItem))
                 {
                     allCases = (await _caseService.GetAllCasesAsync()).ToList();
                 }
@@ -729,7 +729,7 @@ namespace CustomerIssuesManager
             try
             {
                 CaseStatistics? stats;
-                using (BusyScope.Enter(ExportStatisticsPdfButton))
+                using (BusyScope.Enter(ExportStatisticsPdfMenuItem))
                 {
                     stats = await EnsureStatisticsLoadedAsync();
                 }
@@ -759,7 +759,7 @@ namespace CustomerIssuesManager
 
                 var filePath = EnsurePdfExtension(saveFileDialog.FileName);
 
-                using (BusyScope.Enter(ExportStatisticsPdfButton))
+                using (BusyScope.Enter(ExportStatisticsPdfMenuItem))
                 {
                     await _pdfReportService.GenerateStatisticsReportAsync(
                         stats,
@@ -803,7 +803,7 @@ namespace CustomerIssuesManager
             try
             {
                 Case fullCase;
-                using (BusyScope.Enter(ExportSelectedCasePdfButton))
+                using (BusyScope.Enter(ExportSelectedCasePdfMenuItem))
                 {
                     fullCase = await _caseService.GetCaseByIdAsync(selectedCase.Id) ?? selectedCase;
                 }
@@ -824,7 +824,7 @@ namespace CustomerIssuesManager
 
                 var filePath = EnsurePdfExtension(saveFileDialog.FileName);
 
-                using (BusyScope.Enter(ExportSelectedCasePdfButton))
+                using (BusyScope.Enter(ExportSelectedCasePdfMenuItem))
                 {
                     await _pdfReportService.GenerateSingleCaseReportAsync(fullCase, filePath);
                     await _caseService.LogSystemAuditAsync(
@@ -882,7 +882,7 @@ namespace CustomerIssuesManager
             var filePath = EnsurePdfExtension(saveFileDialog.FileName);
             try
             {
-                using (BusyScope.Enter(ExportActiveCasesPdfButton))
+                using (BusyScope.Enter(ExportActiveCasesPdfMenuItem))
                 {
                     await _pdfReportService.GenerateFilteredCasesSummaryReportAsync(
                         displayedCases,
@@ -921,7 +921,7 @@ namespace CustomerIssuesManager
             try
             {
                 List<Correspondence> correspondences;
-                using (BusyScope.Enter(ExportCorrespondencesPdfButton))
+                using (BusyScope.Enter(ExportCorrespondencesPdfMenuItem))
                 {
                     correspondences = (await _correspondenceService.GetAllCorrespondencesAsync()).ToList();
                 }
@@ -948,7 +948,7 @@ namespace CustomerIssuesManager
 
                 var filePath = EnsurePdfExtension(saveFileDialog.FileName);
 
-                using (BusyScope.Enter(ExportCorrespondencesPdfButton))
+                using (BusyScope.Enter(ExportCorrespondencesPdfMenuItem))
                 {
                     await _pdfReportService.GenerateCorrespondenceReportAsync(
                         correspondences,

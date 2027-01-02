@@ -43,10 +43,42 @@ namespace CustomerIssuesManager
             IWordExportService wordExportService,
             IPrintService printService,
             IServiceProvider serviceProvider)
+            : this(
+                caseService,
+                caseStatisticsService,
+                caseExportService,
+                correspondenceService,
+                pdfReportService,
+                wordExportService,
+                printService,
+                serviceProvider,
+                appResources: null)
+        {
+        }
+
+        internal DashboardWindow(
+            ICaseService caseService,
+            ICaseStatisticsService caseStatisticsService,
+            ICaseExportService caseExportService,
+            ICorrespondenceService correspondenceService,
+            IPdfReportService pdfReportService,
+            IWordExportService wordExportService,
+            IPrintService printService,
+            IServiceProvider serviceProvider,
+            ResourceDictionary? appResources)
         {
             try
             {
-                InitializeComponent();
+                if (appResources != null)
+                {
+                    Resources.MergedDictionaries.Add(appResources);
+                }
+
+                using (StaTestResourceContext.Push(appResources))
+                {
+                    InitializeComponent();
+                }
+
                 _caseService = caseService;
                 _caseStatisticsService = caseStatisticsService;
                 _caseExportService = caseExportService;
@@ -124,7 +156,7 @@ namespace CustomerIssuesManager
             if (CurrentUserNameLabel != null)
             {
                 CurrentUserNameLabel.Text = user != null
-                    ? $"👤 {user.Name}"
+                    ? user.Name
                     : "نظام إدارة شكاوى العملاء";
             }
 
@@ -336,11 +368,11 @@ namespace CustomerIssuesManager
                                 $"مراسلات بانتظار الرد: {statistics.PendingReplyCorrespondencesCount} | تجاوزت الموعد المتوقع: {statistics.OverdueExpectedReplyCorrespondencesCount}";
                         }
 
-                        if (OpenOverdueRepliesButton != null)
+                        if (OpenOverdueRepliesTextBlock != null)
                         {
-                            OpenOverdueRepliesButton.Content = statistics.OverdueExpectedReplyCorrespondencesCount > 0
-                                ? $"⏳ المتأخرة ({statistics.OverdueExpectedReplyCorrespondencesCount})"
-                                : "⏳ عرض المتأخرة";
+                            OpenOverdueRepliesTextBlock.Text = statistics.OverdueExpectedReplyCorrespondencesCount > 0
+                                ? $"المتأخرة ({statistics.OverdueExpectedReplyCorrespondencesCount})"
+                                : "عرض المتأخرة";
                         }
 
                         if (SlaSummaryLabel != null)
@@ -539,11 +571,11 @@ namespace CustomerIssuesManager
 
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    if (OpenPendingCorrespondencesButton != null)
+                    if (OpenPendingCorrespondencesTextBlock != null)
                     {
-                        OpenPendingCorrespondencesButton.Content = count > 0
-                            ? $"⏳ مراسلات بانتظار الرد ({count})"
-                            : "⏳ مراسلات بانتظار الرد";
+                        OpenPendingCorrespondencesTextBlock.Text = count > 0
+                            ? $"مراسلات بانتظار الرد ({count})"
+                            : "مراسلات بانتظار الرد";
                     }
                 });
             }
@@ -758,17 +790,26 @@ namespace CustomerIssuesManager
 
         private void ActiveCasesDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (OpenActiveCaseSubscriberProfileButton == null)
+            var selected = ActiveCasesDataGrid?.SelectedItem as Case;
+
+            if (OpenActiveCaseSubscriberProfileButton != null)
             {
-                return;
+                bool hasSubscriber = selected != null &&
+                                     !string.IsNullOrWhiteSpace(selected.SubscriberNumber);
+                OpenActiveCaseSubscriberProfileButton.IsEnabled = hasSubscriber;
+                OpenActiveCaseSubscriberProfileButton.ToolTip = hasSubscriber
+                    ? "عرض ملف المشترك وتاريخ جميع شكاواه"
+                    : "اختر شكوى تحتوي على رقم مشترك لعرض ملف المشترك وسجل شكاواه";
             }
 
-            bool hasSubscriber = ActiveCasesDataGrid?.SelectedItem is Case selected &&
-                                 !string.IsNullOrWhiteSpace(selected.SubscriberNumber);
-            OpenActiveCaseSubscriberProfileButton.IsEnabled = hasSubscriber;
-            OpenActiveCaseSubscriberProfileButton.ToolTip = hasSubscriber
-                ? "عرض ملف المشترك وتاريخ جميع شكاواه"
-                : "اختر شكوى تحتوي على رقم مشترك لعرض ملف المشترك وسجل شكاواه";
+            if (ExportSelectedCasePdfMenuItem != null)
+            {
+                bool hasCase = selected != null;
+                ExportSelectedCasePdfMenuItem.IsEnabled = hasCase;
+                ExportSelectedCasePdfMenuItem.ToolTip = hasCase
+                    ? "تصدير تقرير الشكوى المحددة في الجدول بصيغة PDF"
+                    : "اختر شكوى من جدول الشكاوى النشطة أولاً لتصدير تقريرها PDF";
+            }
         }
 
         private async void OpenActiveCaseSubscriberProfile_Click(object sender, RoutedEventArgs e)
@@ -815,7 +856,7 @@ namespace CustomerIssuesManager
             {
                 CaseStatistics? stats;
                 List<Case> activeCases;
-                using (BusyScope.Enter(ExportAgingExcelButton))
+                using (BusyScope.Enter(ExportAgingExcelMenuItem))
                 {
                     stats = await EnsureStatisticsLoadedAsync();
                     activeCases = (await _caseService.GetActiveCasesAsync()).ToList();
@@ -852,7 +893,7 @@ namespace CustomerIssuesManager
                 }
 
                 var progressDialog = new ExportProgressDialog(
-                    "📊 تصدير تقرير عمر الشكاوى النشطة",
+                    "تصدير تقرير عمر الشكاوى النشطة",
                     (progress, token) => _caseExportService.ExportAgingReportToExcelAsync(stats, activeCases, filePath, progress, token))
                 {
                     Owner = this
