@@ -48,6 +48,7 @@ public partial class App : WpfApplication
     private int _exitBackupHandled;
     private bool _isSwitchingUser;
     private bool _isRestoringDatabase;
+    private bool _isRestoreFlowActive;
     private bool _isHandlingForcedLogout;
     private bool _databaseInitialized;
     private bool _hasAuthenticatedSession;
@@ -394,6 +395,9 @@ public partial class App : WpfApplication
                         break;
                     case SettingsWindow settingsWindow:
                         settingsWindow.PrepareForForceCloseWithoutShutdown();
+                        break;
+                    case CaseDetailWindow detailWindow:
+                        detailWindow.PrepareForForceCloseForRestore();
                         break;
                 }
 
@@ -794,9 +798,21 @@ public partial class App : WpfApplication
         }
 
         _isSwitchingUser = true;
+        bool switchedShutdownMode = false;
         try
         {
-            // Step 1: Resolve unsaved changes on any open MainWindow before closing anything
+            // Step 0: Do not switch user while an import/export operation holds active DB connections
+            if (HasActiveImportOrExportWindow())
+            {
+                System.Windows.MessageBox.Show(
+                    "يرجى انتظار انتهاء عملية الاستيراد أو التصدير الجارية قبل تبديل المستخدم.",
+                    "عملية جارية",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return false;
+            }
+
+            // Step 1: Resolve unsaved changes on any open MainWindow / CaseDetailWindow before closing anything
             var openMainWindows = Windows.OfType<MainWindow>().ToList();
             foreach (var mainWindow in openMainWindows)
             {
@@ -807,8 +823,30 @@ public partial class App : WpfApplication
                 }
             }
 
+            var dirtyDetailWindows = Windows.OfType<CaseDetailWindow>()
+                .Where(w => w.HasUnsavedChangesForRestore())
+                .ToList();
+            if (dirtyDetailWindows.Count > 0)
+            {
+                var owner = dirtyDetailWindows.FirstOrDefault(w => w.IsActive && w.IsLoaded && w.IsVisible)
+                    ?? dirtyDetailWindows.FirstOrDefault(w => w.IsLoaded && w.IsVisible);
+                var confirmed = ArabicConfirmDialog.Confirm(
+                    owner,
+                    title: "تعديلات غير محفوظة قبل تبديل المستخدم",
+                    message: "توجد تعديلات غير محفوظة في نافذة تفاصيل شكوى مفتوحة.\nستؤدي متابعة تبديل المستخدم إلى تجاهل هذه التعديلات.\n\nهل تريد المتابعة؟",
+                    confirmButtonText: "متابعة وتجاهل التعديلات",
+                    cancelButtonText: "إلغاء",
+                    tone: ArabicConfirmTone.Warning,
+                    isDestructive: true);
+                if (!confirmed)
+                {
+                    return false;
+                }
+            }
+
             // Step 2: Switch to explicit shutdown before closing all open windows so WPF does not terminate the app
             this.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            switchedShutdownMode = true;
 
             var openWindows = Windows.OfType<Window>().ToList();
             foreach (var window in openWindows)
@@ -821,18 +859,36 @@ public partial class App : WpfApplication
                     case DashboardWindow dashboardWindow:
                         dashboardWindow.PrepareForForceCloseWithoutShutdown();
                         break;
+                    case SettingsWindow settingsWindow:
+                        settingsWindow.PrepareForForceCloseWithoutShutdown();
+                        break;
+                    case CaseDetailWindow detailWindow:
+                        detailWindow.PrepareForForceCloseForRestore();
+                        break;
                 }
 
                 window.Close();
             }
 
             ClearCurrentUser();
-            await ShowAuthFlowAsync();
-            return true;
+            var authFlowShown = await ShowAuthFlowAsync();
+            if (!authFlowShown || Windows.Count == 0)
+            {
+                Shutdown();
+            }
+            return authFlowShown;
         }
         finally
         {
             _isSwitchingUser = false;
+            if (switchedShutdownMode)
+            {
+                this.ShutdownMode = ShutdownMode.OnLastWindowClose;
+                if (Windows.Count == 0)
+                {
+                    Shutdown();
+                }
+            }
         }
     }
 
@@ -1070,10 +1126,18 @@ public partial class App : WpfApplication
 
     public async Task<BackupRestoreResult> RestoreDatabaseAndRefreshAsync(string backupFilePath)
     {
-        var backupService = _serviceProvider.GetRequiredService<IBackupService>();
-        var migrationService = _serviceProvider.GetRequiredService<IDatabaseMigrationService>();
-        var preparedMainWindows = new List<MainWindow>();
-        var preparedForRestore = false;
+        if (_isRestoringDatabase || _isRestoreFlowActive)
+        {
+            throw new InvalidOperationException("توجد عملية استعادة قاعدة بيانات جارية بالفعل. يرجى الانتظار حتى انتهائها.");
+        }
+
+        _isRestoreFlowActive = true;
+        try
+        {
+            var backupService = _serviceProvider.GetRequiredService<IBackupService>();
+            var migrationService = _serviceProvider.GetRequiredService<IDatabaseMigrationService>();
+            var preparedMainWindows = new List<MainWindow>();
+            var preparedForRestore = false;
 
         // R3 Pre-flight Guard 1: Block restore while any import/export holds active SQLite writers/readers
         var hasActiveImportOrExport = await Dispatcher.InvokeAsync(HasActiveImportOrExportWindow);
@@ -1223,6 +1287,11 @@ public partial class App : WpfApplication
         {
             _isRestoringDatabase = false;
         }
+        }
+        finally
+        {
+            _isRestoreFlowActive = false;
+        }
     }
 
     private static byte[]? ComputePasswordHashDigest(string? passwordHash)
@@ -1362,6 +1431,9 @@ public partial class App : WpfApplication
                         break;
                     case SettingsWindow settingsWindow:
                         settingsWindow.PrepareForForceCloseWithoutShutdown();
+                        break;
+                    case CaseDetailWindow detailWindow:
+                        detailWindow.PrepareForForceCloseForRestore();
                         break;
                 }
 

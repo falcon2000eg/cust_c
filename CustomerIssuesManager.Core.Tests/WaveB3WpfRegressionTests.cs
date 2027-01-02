@@ -139,4 +139,17 @@ public class WaveB3WpfRegressionTests
         Assert.Contains("CaseDetailWindow.ActionsChanged error", detailSource);
         Assert.Contains("CaseDetailWindow.TechnicalDetailsChanged error", detailSource);
     }
+
+    [Fact]
+    public void App_GuardsSwitchUserForcedLogoutShutdownModeAndRestoreReentrancy_Aud027()
+    {
+        var source = ReadRepoFile("CustomerIssuesManager/App.xaml.cs");
+        Assert.Contains("_isRestoreFlowActive", source);
+        Assert.Contains("case CaseDetailWindow detailWindow:", source);
+        Assert.Contains("detailWindow.PrepareForForceCloseForRestore();", source);
+        Assert.Contains("HasActiveImportOrExportWindow()", source);
+        Assert.Contains("dirtyDetailWindows", source);
+        Assert.Contains("if (switchedShutdownMode)", source);
+        Assert.Contains("this.ShutdownMode = ShutdownMode.OnLastWindowClose;", source);
+    }
 }
