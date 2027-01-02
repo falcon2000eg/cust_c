@@ -164,11 +164,37 @@ namespace CustomerIssuesManager
             };
 
             InitializeAdminBulkUi();
+            _currentUserSession.SessionChanged += CurrentUserSession_SessionChanged;
 
             SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
             Loaded += AllCasesWindow_Loaded;
-            Closed += (_, _) => _searchDebounceTimer.Stop();
+            Closed += (_, _) =>
+            {
+                _isWindowClosed = true;
+                _currentUserSession.SessionChanged -= CurrentUserSession_SessionChanged;
+                _searchDebounceTimer.Stop();
+            };
             PreviewKeyDown += AllCasesWindow_PreviewKeyDown;
+        }
+
+        private bool _isWindowClosed;
+
+        private void CurrentUserSession_SessionChanged(object? sender, EventArgs e)
+        {
+            if (_isWindowClosed)
+            {
+                return;
+            }
+
+            _ = Dispatcher.InvokeAsync(() =>
+            {
+                if (_isWindowClosed)
+                {
+                    return;
+                }
+
+                InitializeAdminBulkUi();
+            });
         }
 
         private void InitializeAdminBulkUi()
@@ -860,7 +886,7 @@ namespace CustomerIssuesManager
                     Owner = this
                 };
 
-                if (detailWindow.ShowDialog() == true)
+                if (detailWindow.ShowDialog() == true || detailWindow.HasChildChanges)
                 {
                     HasChanges = true;
                     await ReloadAfterDatabaseRestoreAsync();

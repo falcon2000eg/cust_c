@@ -171,4 +171,22 @@ public class WaveB3WpfRegressionTests
         Assert.Contains("prevCustomAttachments", source);
         Assert.Contains("أخطاء في الإعدادات (لم يتم حفظ التعديلات)", source);
     }
+
+    [Fact]
+    public void AllCasesFlexibleReportAndExcelImport_HandleChildChangesSessionDemotionAndCts_Aud035()
+    {
+        var allCases = ReadRepoFile("CustomerIssuesManager/AllCasesWindow.xaml.cs");
+        Assert.Contains("detailWindow.ShowDialog() == true || detailWindow.HasChildChanges", allCases);
+        Assert.Contains("_currentUserSession.SessionChanged += CurrentUserSession_SessionChanged;", allCases);
+        Assert.Contains("_currentUserSession.SessionChanged -= CurrentUserSession_SessionChanged;", allCases);
+
+        var flex = ReadRepoFile("CustomerIssuesManager/FlexibleReportBuilderWindow.xaml.cs");
+        Assert.Contains("bool isCurrentPreview = ReferenceEquals(_previewCts, cts);", flex);
+        Assert.Contains("FlexibleReportBuilderWindow.SessionChanged error", flex);
+
+        var import = ReadRepoFile("CustomerIssuesManager/ExcelImportWindow.xaml.cs");
+        var disposeIdx = import.IndexOf("// Release CTS before refreshing preview", StringComparison.Ordinal);
+        var refreshIdx = import.IndexOf("await RunPreviewAsync(_currentPreview.SourceFilePath);", StringComparison.Ordinal);
+        Assert.True(disposeIdx >= 0 && refreshIdx > disposeIdx);
+    }
 }

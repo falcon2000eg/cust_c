@@ -440,6 +440,12 @@ public partial class ExcelImportWindow : System.Windows.Window
 
             _notificationService.ShowSuccess("اكتمل الاستيراد من Excel بنجاح", completionDetails);
 
+            // Release CTS before refreshing preview so the Cancel button hides immediately
+            _activeCts?.Dispose();
+            _activeCts = null;
+            CancelImportButton.IsEnabled = false;
+            CancelImportButton.Visibility = Visibility.Collapsed;
+
             // Refresh preview against updated DB so accidental double-import is immediately flagged as duplicate
             await RunPreviewAsync(_currentPreview.SourceFilePath);
         }
