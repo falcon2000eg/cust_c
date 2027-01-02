@@ -1,9 +1,9 @@
 # Pre-v2.0.0 Stabilization — Live Review Progress & Coverage Tracker (REVIEW_PROGRESS.md)
 
 - **Branch:** `stabilize/pre-v2.0-review` (from clean `main` at `f8d9a23`, post-Sprint 39 merge `42856ae`; Pass A completed at `d92e355`)
-- **Current Pass:** Phase 4 — **Batch C COMPLETE** (`2ef8246`..`5af8909` · **`539/539` Release tests × 2 consecutive runs, `0` warnings, `0` errors, `0` test/XAML/migration edits**) → **STOP GATE before Batch D**
-- **Locked Guardrails:** Zero new EF Core migrations (22 immutable migrations verified untouched), zero new NuGet packages, `CustomerIssuesManager.Core` 100% WPF-free, 1 small focused commit per cleanup/split unit, `%LocalAppData%\CustomerIssuesManager` untouched (`43/43` SHA-256 identical).
-- **Resume Checkpoint:** **Phase 4 (Batch C — Cleanup & Pure Refactoring) COMPLETE (`2ef8246`..`5af8909`; `539/539` Release tests passing twice consecutively; `0` warnings).** Deferred as approved: `AttachmentModeDialog.defaultIsCopy` retained for compatibility; `SplashScreen.xaml` / `ManageCategoriesWindow.xaml` XAML touches deferred to Batch `D` / Sprint 40; `AUD-025` → Batch `E`; `AUD-005` FK schema → `v3.0`. **STOP GATE:** Stopped cleanly at the Batch C gate. Do NOT start Batch D or merge into `main`.
+- **Current Pass:** Phase 5 — **Batch D COMPLETE (automated; manual Windows DPI/RTL checklist queued)** (`78f672b`..`c779e84` · **`543/543` Release tests × 2 consecutive runs, `0` warnings, `0` errors, `0` Core/migration/NuGet/installer edits**) → **STOP GATE before Batch E**
+- **Locked Guardrails:** Zero new EF Core migrations (22 immutable migrations verified untouched vs `main` and `b3441ae`), zero new NuGet packages, `CustomerIssuesManager.Core` 100% WPF-free, 1 small focused commit per UI batch unit, `%LocalAppData%\CustomerIssuesManager` untouched (`41/41` SHA-256 identical).
+- **Resume Checkpoint:** **Phase 5 (Batch D — UI Simplification & Print/Reports Menu Separation) COMPLETE (`78f672b`..`c779e84`; `543/543` Release tests passing twice consecutively; `0` warnings).** Deferred as approved: `AppVersionHelper.cs:31` & `1.3.0 → 2.0.0` bump → Sprint 40; `AUD-025` report fields → Batch `E`; `AUD-005` FK schema → `v3.0`. Manual Windows UI/DPI/RTL checks (`1366×768` / `1920×1080`, `100%/125%/150%` DPI) queued for human operator. **STOP GATE:** Stopped cleanly at the Batch D gate. Do NOT start Batch E or merge into `main`.
 
 ---
 
@@ -83,6 +83,15 @@
   - [x] Commit 10 (`3b30c6a`) — Split `SettingsWindow.xaml.cs` (`2,245`L) into 3 focused partials (`.xaml.cs` `690`L, `.BackupRestore.cs` `612`L, `.Maintenance.cs` `1,004`L)
   - [x] Commit 11 (`29d04e7`) — Split `DashboardWindow.xaml.cs` (`1,884`L) into 2 focused partials (`.xaml.cs` `895`L, `.NavigationAndExport.cs` `1,012`L)
   - [x] Commit 12 (`5af8909`) — Split `App.xaml.cs` (`1,694`L) into 3 focused partials (`.xaml.cs` `1,140`L, `.DependencyInjection.cs` `295`L, `.Lifecycle.cs` `319`L)
+- [x] **Phase 5 — Pass D: UI Simplification, Print/Reports Menu Separation & Visual Consistency (`D2.1`–`D2.8`)** *(Completed 2027-01-02 — Release Build `--no-incremental` `0` warnings / `0` errors (`49.79s`); `543/543` passing Release tests × 2 consecutive runs (`1m 54s` / `1m 51s`); `0` Core/migration/NuGet/`installer.iss` diffs; `%LocalAppData%\CustomerIssuesManager` untouched `41/41` SHA-256; manual Windows DPI/RTL checklist queued)*
+  - [x] `D2.1` (`78f672b`) — `AppTheme.xaml`: 8 new `24×24 StreamGeometry` icons (`IconChevronDownGeometry`, `IconLockGeometry`, `IconUnlockGeometry`, `IconShieldGeometry`, `IconRestoreGeometry`, `IconChartGeometry`, `IconCleanGeometry`, `IconErrorCircleGeometry`), `FontSizeKpiCompact` (`21`), `HeaderDropdownMenuItemStyle` & `ToolbarDropdownMenuItemStyle` (RTL + WCAG AA), removed hardcoded `FontSize`
+  - [x] `D2.2` (`c6af108`) — `MainWindow`: added `MainReportsPrintMenuItem` (12 commands, 3 groups, `ToolTipService.ShowOnDisabled="True"`), trimmed duplicates from `المزيد`, simplified complaint toolbar to Option A (3 buttons: `SaveButton`, `CopySummaryButton`, `RefreshButton`)
+  - [x] `D2.3` (`c654015`) — `DashboardWindow`: added `DashboardReportsPrintMenuItem` (10 commands, 4 groups), selection-bound `ExportSelectedCasePdfMenuItem`, cleaned 29 raw emojis & 46 numeric `FontSize`, added `internal` STA `ResourceDictionary?` ctor
+  - [x] `D2.4` (`ec2aaa8`) — `AllCasesWindow` + `CaseDetailWindow`: added `AllCasesReportsPrintMenuItem` (4 commands) & `CaseDetailExportMenuItem` (4 commands, disabled before save with `ToolTipService.ShowOnDisabled="True"`), cleaned all raw emojis & numeric `FontSize`
+  - [x] `D2.5` (`5ef44bf`) — `SettingsWindow`: cleaned 22 raw emojis (incl. 4 tab headers & CS message prefixes) & numeric `FontSize`, collapsed 3 manual SQLite maintenance buttons inside `AdvancedSqliteCommandsExpander` (`IsExpanded="False"`), added `internal` STA `ResourceDictionary?` ctor
+  - [x] `D2.6` (`ae943ea`) — Visual consistency & remaining 19 dialogs/windows (`40` files): `ManageCategoriesWindow.xaml:261` (`ColorCodeToBrushConverter`), removed red from `LoginWindow.xaml` (`CloseHeaderButton`), standardized `RecycleBinWindow` (`EmptyRecycleBinButton` → `DangerButtonStyle`), `SubscriberProfileWindow` tokens, `FlexibleReportBuilderWindow` redundant `Fill`, `SplashScreen.xaml:33` (`Text=""`), cleaned remaining raw emojis/numeric `FontSize` incl. `ArabicConfirmDialog`, `LoadingService`, `NotificationService`, `DiagnosticWindow.xaml.cs` (39 lines with formal Arabic tags `[نجاح]`/`[تنبيه]`/`[خطأ]`/`[معلومة]`), added `internal` STA ctors (`ManageCategoriesWindow`, `RecycleBinWindow`, `LoginWindow`)
+  - [x] `D2.7` (`c779e84`) — Updated ONLY the 2 approved legacy assertions (`Sprint28BUiTerminologyAndFormattingTests.cs:454` & `Sprint33MonthlyManagementReportsTests.cs:917-919`), added `Phase5BatchDUiTests.cs` (`0` raw emojis, `0` hardcoded numeric `FontSize`, red semantic guard, single `public` ctor guard, and 8 real STA `InitializeComponent()` window tests with `Application.Current == null`), plus `WpfApplication.Current?.Shutdown()` null-guard in `LoginWindow.xaml.cs`
+  - [x] `D2.8` — Updated `docs/PRE_V2_STABILIZATION_PLAN.md` and `REVIEW_PROGRESS.md` with verified Batch D commits and metrics (manual Windows checks listed below)
 
 ---
 
@@ -112,6 +121,10 @@
 | **Post-Batch `C` Release Tests (Run 1)** | `dotnet test CustomerIssuesManager.sln -c Release --no-build` | **539 / 539 Passed** (`0` failed, `0` skipped, `1m 22s`) |
 | **Post-Batch `C` Release Tests (Run 2)** | `dotnet test CustomerIssuesManager.sln -c Release --no-build` | **539 / 539 Passed** (`0` failed, `0` skipped, `1m 27s`) |
 | **Post-Batch `C` Migrations & Isolation** | `CustomerIssuesManager.Core/Migrations/` & `%LocalAppData%\CustomerIssuesManager` | **22/22 Untouched** (`0` diffs) · **43/43 Files Identical** (`SHA-256: C7AA09AC9FB801A81416322BBEA3F3AB65B94B36B13FEEEE9DD73E80D271A004`) |
+| **Post-Batch `D` Release Build** | `dotnet build CustomerIssuesManager.sln -c Release --no-incremental` | **0 Warnings, 0 Errors** (`49.79s`, `2027-01-02`) |
+| **Post-Batch `D` Release Tests (Run 1)** | `dotnet test CustomerIssuesManager.sln -c Release --no-build` | **543 / 543 Passed** (`0` failed, `0` skipped, `1m 54s`) |
+| **Post-Batch `D` Release Tests (Run 2)** | `dotnet test CustomerIssuesManager.sln -c Release --no-build` | **543 / 543 Passed** (`0` failed, `0` skipped, `1m 51s`) |
+| **Post-Batch `D` Migrations & Isolation** | `CustomerIssuesManager.Core/Migrations/` & `%LocalAppData%\CustomerIssuesManager` | **22/22 Untouched** (`0` diffs vs `main` & `b3441ae`) · **41/41 Files Identical** (`SHA-256: 921113F8F0FBD529BA21B7B0E687D0A49B67734E662FCC03D6CC5FC947F9879C`) |
 
 ---
 
