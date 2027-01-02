@@ -473,6 +473,14 @@ namespace CustomerIssuesManager.Core.Services
                     .ThenInclude(a => a.UploadedBy)
                 .Include(c => c.AuditLogs)
                     .ThenInclude(l => l.PerformedBy)
+                .Include(c => c.CaseActions)
+                    .ThenInclude(a => a.PerformedBy)
+                .Include(c => c.MeterFaults)
+                    .ThenInclude(f => f.FaultType)
+                .Include(c => c.MeterReadingError)
+                .Include(c => c.MeterTampering)
+                    .ThenInclude(t => t!.TamperingType)
+                .Include(c => c.SubscriberTransfer)
                 .FirstOrDefaultAsync(c => c.Id == caseId))!;
         }
 

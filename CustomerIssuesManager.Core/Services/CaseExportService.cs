@@ -232,6 +232,8 @@ public partial class CaseExportService : ICaseExportService
         return await lease.Context.Cases
             .AsNoTracking()
             .Include(c => c.Category)
+            .Include(c => c.BusinessActivity)
+            .Include(c => c.MeterCode)
             .Include(c => c.CreatedBy)
             .Include(c => c.ModifiedBy)
             .Include(c => c.SolvedBy)

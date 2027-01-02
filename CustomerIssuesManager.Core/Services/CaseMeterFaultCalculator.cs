@@ -68,6 +68,21 @@ public static class CaseMeterFaultCalculator
     }
 
     /// <summary>
+    /// يحسب عدد أيام العطل بأمان مع حماية انحراف ساعة الجهاز (AUD-011):
+    /// يعيد 0 بدلاً من رمي استثناء إذا كان تاريخ النهاية الفعلي أقدم من تاريخ البداية.
+    /// </summary>
+    public static int ComputeFaultDaysSafe(DateTime faultStartDate, DateTime? meterReturnDate, DateTime today)
+    {
+        var effectiveEndDate = meterReturnDate?.Date ?? today.Date;
+        if (effectiveEndDate < faultStartDate.Date)
+        {
+            return 0;
+        }
+
+        return ComputeFaultDays(faultStartDate, meterReturnDate, today);
+    }
+
+    /// <summary>
     /// يحسب إجمالي أيام العطل لشكوى عبر جمع الفترات المغلقة والمستمرة ديناميكياً.
     /// </summary>
     public static int ComputeTotalFaultDays(IEnumerable<MeterFaultInterval> faults, DateTime today)
