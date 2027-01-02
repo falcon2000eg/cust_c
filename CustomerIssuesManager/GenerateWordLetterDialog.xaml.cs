@@ -44,6 +44,16 @@ public partial class GenerateWordLetterDialog : Window
 
         SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
         Loaded += GenerateWordLetterDialog_Loaded;
+        Closing += GenerateWordLetterDialog_Closing;
+    }
+
+    private void GenerateWordLetterDialog_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_isGenerating)
+        {
+            e.Cancel = true;
+            StatusTextBlock.Text = "يرجى الانتظار حتى يكتمل توليد الخطاب...";
+        }
     }
 
     public void SetComplaintContext(Case complaint)
@@ -110,9 +120,10 @@ public partial class GenerateWordLetterDialog : Window
                 AuthorComboBox.SelectedIndex = 0;
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Keep dialog usable even if employee lookup fails
+            System.Diagnostics.Debug.WriteLine($"GenerateWordLetterDialog.LoadActiveEmployeesAsync error: {ex.Message}");
+            StatusTextBlock.Text = "تعذر تحميل قائمة الموظفين، يمكنك المتابعة دون تحديد كاتب";
         }
     }
 
@@ -185,18 +196,36 @@ public partial class GenerateWordLetterDialog : Window
 
     private void PlaceholdersDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
+        if (FindParent<System.Windows.Controls.DataGridRow>(e.OriginalSource as DependencyObject) == null)
+        {
+            return;
+        }
+
         if (PlaceholdersDataGrid.SelectedItem is WordTemplatePlaceholderInfo info)
         {
-            try
+            if (CustomerIssuesManager.Services.ClipboardHelper.TrySetText(info.Token, out _))
             {
-                WpfClipboard.SetText(info.Token);
                 StatusTextBlock.Text = $"تم نسخ المتغير {info.Token} إلى الحافظة";
             }
-            catch
-            {
-                // Best-effort clipboard copy
-            }
         }
+    }
+
+    private static T? FindParent<T>(DependencyObject? child) where T : DependencyObject
+    {
+        var current = child;
+        while (current != null)
+        {
+            if (current is T target)
+            {
+                return target;
+            }
+
+            current = current is System.Windows.Media.Visual || current is System.Windows.Media.Media3D.Visual3D
+                ? System.Windows.Media.VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
+        }
+
+        return null;
     }
 
     private async void GenerateButton_Click(object sender, RoutedEventArgs e)
@@ -266,14 +295,11 @@ public partial class GenerateWordLetterDialog : Window
             DialogResult = true;
             Close();
         }
-        catch (IOException)
+        catch (IOException ioEx)
         {
-            StatusTextBlock.Text = "تعذر حفظ الملف لأنه مفتوح في برنامج آخر";
-            WpfMessageBox.Show(
-                "تعذر حفظ ملف Word لأن الملف مفتوح حالياً في برنامج آخر (مثل Microsoft Word). يرجى إغلاقه أو اختيار اسم مختلف ثم المحاولة مرة أخرى.",
-                "تعذر حفظ الملف",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            var err = CustomerIssuesManager.Services.ExportIoErrorFormatter.Describe(ioEx, "ملف Word", "Microsoft Word");
+            StatusTextBlock.Text = err.Title;
+            WpfMessageBox.Show(err.Message, err.Title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
         catch (Exception ex)
         {

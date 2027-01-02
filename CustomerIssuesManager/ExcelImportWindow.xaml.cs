@@ -151,12 +151,10 @@ public partial class ExcelImportWindow : System.Windows.Window
                 "تم حفظ القالب الرسمي بنجاح",
                 $"تم حفظ قالب استيراد الشكاوى (مع ورقة التعليمات والقيم المرجعية) في:\n{savedPath}");
         }
-        catch (IOException)
+        catch (IOException ioEx)
         {
-            _notificationService.ShowError(
-                "تعذر حفظ القالب",
-                "الملف مفتوح حالياً في برنامج آخر (مثل Excel). يرجى إغلاقه أو اختيار اسم آخر والمحاولة مرة أخرى.",
-                "أغلق الملف ثم أعد المحاولة");
+            var err = ExportIoErrorFormatter.Describe(ioEx, "القالب", "Excel");
+            _notificationService.ShowError(err.Title, err.Message, err.Hint);
         }
         catch (Exception ex)
         {

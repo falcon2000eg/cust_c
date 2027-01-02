@@ -1670,12 +1670,10 @@ namespace CustomerIssuesManager
                     "تم تصدير تقرير الإحصائيات PDF بنجاح",
                     $"تم حفظ التقرير في:\n{filePath}");
             }
-            catch (IOException)
+            catch (IOException ioEx)
             {
-                _notificationService?.ShowError(
-                    "تعذر حفظ ملف PDF",
-                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، برجاء إغلاقه والمحاولة مرة أخرى.",
-                    "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
+                var err = ExportIoErrorFormatter.Describe(ioEx, "ملف PDF", "Edge أو Adobe Reader");
+                _notificationService?.ShowError(err.Title, err.Message, err.Hint);
             }
             catch (Exception ex)
             {
@@ -1735,12 +1733,10 @@ namespace CustomerIssuesManager
                     "تم تصدير تقرير PDF بنجاح",
                     $"تم حفظ تقرير الشكوى رقم {CaseNumberHelper.GetDisplayNumber(fullCase)} في:\n{filePath}");
             }
-            catch (IOException)
+            catch (IOException ioEx)
             {
-                _notificationService?.ShowError(
-                    "تعذر حفظ ملف PDF",
-                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، يرجى إغلاقه والمحاولة مرة أخرى.",
-                    "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
+                var err = ExportIoErrorFormatter.Describe(ioEx, "ملف PDF", "Edge أو Adobe Reader");
+                _notificationService?.ShowError(err.Title, err.Message, err.Hint);
             }
             catch (Exception ex)
             {
@@ -1798,12 +1794,10 @@ namespace CustomerIssuesManager
                     "تم تصدير تقرير PDF بنجاح",
                     $"تم تصدير {displayedCases.Count} شكوى إلى:\n{filePath}");
             }
-            catch (IOException)
+            catch (IOException ioEx)
             {
-                _notificationService?.ShowError(
-                    "تعذر حفظ ملف PDF",
-                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، يرجى إغلاقه والمحاولة مرة أخرى.",
-                    "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
+                var err = ExportIoErrorFormatter.Describe(ioEx, "ملف PDF", "Edge أو Adobe Reader");
+                _notificationService?.ShowError(err.Title, err.Message, err.Hint);
             }
             catch (Exception ex)
             {
@@ -1865,12 +1859,10 @@ namespace CustomerIssuesManager
                     "تم تصدير تقرير المراسلات بنجاح",
                     $"تم تصدير {correspondences.Count} مراسلة إلى:\n{filePath}");
             }
-            catch (IOException)
+            catch (IOException ioEx)
             {
-                _notificationService?.ShowError(
-                    "تعذر حفظ ملف PDF",
-                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، برجاء إغلاقه والمحاولة مرة أخرى.",
-                    "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
+                var err = ExportIoErrorFormatter.Describe(ioEx, "ملف PDF", "Edge أو Adobe Reader");
+                _notificationService?.ShowError(err.Title, err.Message, err.Hint);
             }
             catch (Exception ex)
             {

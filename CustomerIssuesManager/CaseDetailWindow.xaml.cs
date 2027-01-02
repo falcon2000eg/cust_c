@@ -2495,12 +2495,10 @@ public partial class CaseDetailWindow : Window
                 "تم تصدير بطاقة الشكوى بصيغة Word بنجاح",
                 $"تم حفظ الملف في:\n{filePath}");
         }
-        catch (IOException)
+        catch (IOException ioEx)
         {
-            _notificationService.ShowError(
-                "تعذر حفظ ملف Word",
-                "الملف مفتوح حالياً في برنامج آخر (مثل Microsoft Word). يرجى إغلاقه والمحاولة مرة أخرى.",
-                "أغلق الملف أو اختر اسماً مختلفاً");
+            var err = ExportIoErrorFormatter.Describe(ioEx, "ملف Word", "Microsoft Word");
+            _notificationService.ShowError(err.Title, err.Message, err.Hint);
         }
         catch (Exception ex)
         {

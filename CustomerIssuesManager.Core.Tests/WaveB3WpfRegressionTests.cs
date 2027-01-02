@@ -228,4 +228,29 @@ public class WaveB3WpfRegressionTests
         Assert.Contains("public async Task RefreshEmployeesAsync()", ReadRepoFile("CustomerIssuesManager/CaseDetailWindow.xaml.cs"));
         Assert.Contains("public Task RefreshEmployeesAsync()", ReadRepoFile("CustomerIssuesManager/AuditLogWindow.xaml.cs"));
     }
+
+    [Fact]
+    public void ExportIoErrorFormatter_DistinguishesMissingFileAndDirectoryFromLock_Aud038()
+    {
+        var missingFile = CustomerIssuesManager.Services.ExportIoErrorFormatter.Describe(
+            new FileNotFoundException("missing.docx"), "ملف Word", "Microsoft Word");
+        Assert.Contains("غير موجود", missingFile.Title);
+        Assert.DoesNotContain("مفتوح حالياً", missingFile.Message);
+
+        var missingDir = CustomerIssuesManager.Services.ExportIoErrorFormatter.Describe(
+            new DirectoryNotFoundException("missing dir"), "ملف PDF", "Edge");
+        Assert.Contains("المجلد", missingDir.Title);
+        Assert.DoesNotContain("مفتوح حالياً", missingDir.Message);
+
+        var locked = CustomerIssuesManager.Services.ExportIoErrorFormatter.Describe(
+            new IOException("sharing violation"), "ملف PDF", "Edge");
+        Assert.Contains("تعذر حفظ", locked.Title);
+        Assert.Contains("مفتوح حالياً", locked.Message);
+
+        var gen = ReadRepoFile("CustomerIssuesManager/GenerateWordLetterDialog.xaml.cs");
+        Assert.Contains("GenerateWordLetterDialog_Closing", gen);
+        Assert.Contains("FindParent<System.Windows.Controls.DataGridRow>", gen);
+        Assert.Contains("ClipboardHelper.TrySetText", gen);
+        Assert.Contains("ExportIoErrorFormatter.Describe", gen);
+    }
 }

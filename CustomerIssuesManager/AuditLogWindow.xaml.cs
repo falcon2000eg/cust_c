@@ -399,13 +399,10 @@ public partial class AuditLogWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
         }
-        catch (IOException)
+        catch (IOException ioEx)
         {
-            WpfMessageBox.Show(
-                "تعذر حفظ ملف التصدير لأن الملف مفتوح حالياً في برنامج آخر (مثل Excel). يرجى إغلاقه والمحاولة مرة أخرى.",
-                "تعذر حفظ الملف",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            var err = CustomerIssuesManager.Services.ExportIoErrorFormatter.Describe(ioEx, "ملف التصدير", "Excel");
+            WpfMessageBox.Show(err.Message, err.Title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
         catch (Exception ex)
         {

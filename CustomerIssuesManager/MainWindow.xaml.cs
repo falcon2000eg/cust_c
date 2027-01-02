@@ -5000,13 +5000,11 @@ namespace CustomerIssuesManager
                     finally { SetStatus(StatusReady); }
                 }, "جاري إنشاء بطاقة الشكوى بصيغة Word...");
             }
-            catch (IOException)
+            catch (IOException ioEx)
             {
                 SetStatus(StatusReady);
-                _notificationService.ShowError(
-                    "تعذر حفظ ملف Word",
-                    "الملف مفتوح حالياً في برنامج آخر (مثل Microsoft Word)، يرجى إغلاقه والمحاولة مرة أخرى.",
-                    "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
+                var err = ExportIoErrorFormatter.Describe(ioEx, "ملف Word", "Microsoft Word");
+                _notificationService.ShowError(err.Title, err.Message, err.Hint);
             }
             catch (Exception ex)
             {
@@ -5279,13 +5277,11 @@ namespace CustomerIssuesManager
                     finally { SetStatus(StatusReady); }
                 }, "جاري إنشاء تقرير الشكوى بصيغة PDF...");
             }
-            catch (IOException)
+            catch (IOException ioEx)
             {
                 SetStatus(StatusReady);
-                _notificationService.ShowError(
-                    "تعذر حفظ ملف PDF",
-                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، برجاء إغلاقه والمحاولة مرة أخرى.",
-                    "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
+                var err = ExportIoErrorFormatter.Describe(ioEx, "ملف PDF", "Edge أو Adobe Reader");
+                _notificationService.ShowError(err.Title, err.Message, err.Hint);
             }
             catch (Exception ex)
             {
@@ -5337,13 +5333,11 @@ namespace CustomerIssuesManager
                     finally { SetStatus(StatusReady); }
                 }, "جاري إنشاء تقرير ملخص الشكاوى بصيغة PDF...");
             }
-            catch (IOException)
+            catch (IOException ioEx)
             {
                 SetStatus(StatusReady);
-                _notificationService.ShowError(
-                    "تعذر حفظ ملف PDF",
-                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، برجاء إغلاقه والمحاولة مرة أخرى.",
-                    "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
+                var err = ExportIoErrorFormatter.Describe(ioEx, "ملف PDF", "Edge أو Adobe Reader");
+                _notificationService.ShowError(err.Title, err.Message, err.Hint);
             }
             catch (Exception ex)
             {
@@ -5406,13 +5400,11 @@ namespace CustomerIssuesManager
                     finally { SetStatus(StatusReady); }
                 }, "جاري إنشاء تقرير المراسلات بصيغة PDF...");
             }
-            catch (IOException)
+            catch (IOException ioEx)
             {
                 SetStatus(StatusReady);
-                _notificationService.ShowError(
-                    "تعذر حفظ ملف PDF",
-                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، برجاء إغلاقه والمحاولة مرة أخرى.",
-                    "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
+                var err = ExportIoErrorFormatter.Describe(ioEx, "ملف PDF", "Edge أو Adobe Reader");
+                _notificationService.ShowError(err.Title, err.Message, err.Hint);
             }
             catch (Exception ex)
             {
@@ -5466,13 +5458,11 @@ namespace CustomerIssuesManager
                     finally { SetStatus(StatusReady); }
                 }, "جاري إنشاء تقرير المراسلات بصيغة PDF...");
             }
-            catch (IOException)
+            catch (IOException ioEx)
             {
                 SetStatus(StatusReady);
-                _notificationService.ShowError(
-                    "تعذر حفظ ملف PDF",
-                    "الملف مفتوح حالياً في برنامج آخر (مثل Edge أو Adobe Reader)، برجاء إغلاقه والمحاولة مرة أخرى.",
-                    "أغلق الملف أو اختر اسماً مختلفاً ثم حاول مرة أخرى");
+                var err = ExportIoErrorFormatter.Describe(ioEx, "ملف PDF", "Edge أو Adobe Reader");
+                _notificationService.ShowError(err.Title, err.Message, err.Hint);
             }
             catch (Exception ex)
             {
