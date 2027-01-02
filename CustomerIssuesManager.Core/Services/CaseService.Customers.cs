@@ -52,6 +52,12 @@ namespace CustomerIssuesManager.Core.Services
         public Task<List<PendingCorrespondenceItem>> GetPendingReplyCorrespondencesAsync() =>
             GetCorrespondenceService().GetPendingReplyCorrespondencesAsync();
 
+        public Task<Correspondence?> GetCorrespondenceByIdAsync(int correspondenceId) =>
+            GetCorrespondenceService().GetCorrespondenceByIdAsync(correspondenceId);
+
+        public Task<List<Attachment>> GetCorrespondenceAttachmentsAsync(int correspondenceId) =>
+            GetCorrespondenceService().GetCorrespondenceAttachmentsAsync(correspondenceId);
+
 
         // Delegated to ICaseExportService & ICaseStatisticsService (zero duplicated logic)
         public Task<string> GenerateCaseReportAsync(int caseId) =>

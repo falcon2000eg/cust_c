@@ -142,6 +142,10 @@ public static class AuditLogDiffHelper
 
         // Attachment fields
         ["AttachmentId"] = "رقم المرفق",
+        ["CorrespondenceId"] = "معرّف المراسلة المرتبطة",
+        ["CorrespondenceYearlyNumber"] = "الرقم السنوي للمراسلة المرتبطة",
+        ["PreviousCorrespondenceId"] = "معرّف المراسلة السابقة",
+        ["PreviousCorrespondenceYearlyNumber"] = "الرقم السنوي للمراسلة السابقة",
         ["FileName"] = "اسم الملف",
         ["FilePath"] = "مسار الملف",
         ["FileType"] = "نوع الملف",

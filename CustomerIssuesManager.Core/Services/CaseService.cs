@@ -458,7 +458,7 @@ namespace CustomerIssuesManager.Core.Services
         {
             await using var lease = await AcquireContextAsync();
             return (await lease.Context.Cases
-                .AsNoTracking()
+                .AsNoTrackingWithIdentityResolution()
                 .AsSplitQuery()
                 .Include(c => c.Category)
                 .Include(c => c.BusinessActivity)
@@ -469,8 +469,13 @@ namespace CustomerIssuesManager.Core.Services
                 .Include(c => c.ResponsibleEmployee)
                 .Include(c => c.Correspondences)
                     .ThenInclude(co => co.CreatedBy)
+                .Include(c => c.Correspondences)
+                    .ThenInclude(co => co.Attachments)
+                        .ThenInclude(a => a.UploadedBy)
                 .Include(c => c.Attachments)
                     .ThenInclude(a => a.UploadedBy)
+                .Include(c => c.Attachments)
+                    .ThenInclude(a => a.Correspondence)
                 .Include(c => c.AuditLogs)
                     .ThenInclude(l => l.PerformedBy)
                 .Include(c => c.CaseActions)
