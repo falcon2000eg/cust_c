@@ -411,7 +411,7 @@ public class Sprint24AuthConcurrencyAndSafetyTests : IDisposable
         Assert.Equal(created.Id, conflictEx.CaseId);
         Assert.Equal(1, conflictEx.ExpectedRowVersion);
         Assert.Equal(3, conflictEx.ActualRowVersion);
-        Assert.Contains("تحديث البيانات", conflictEx.Message);
+        Assert.Contains("إعادة تحميل", conflictEx.Message);
 
         // Verify database still holds Caller A's saved changes untouched
         var finalState = await caseService.GetCaseByIdAsync(created.Id);
