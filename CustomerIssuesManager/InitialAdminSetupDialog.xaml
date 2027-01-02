@@ -10,7 +10,7 @@
         WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="13"
+        FontSize="{StaticResource FontSizeBody}"
         Background="{StaticResource SurfaceMainBrush}">
 
     <Grid>
@@ -23,7 +23,10 @@
         <!-- Header -->
         <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="18,14">
             <StackPanel>
-                <TextBlock Text="🛡 الإعداد الأولي لمدير النظام" Style="{StaticResource PageHeaderTextStyle}"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Width="18" Height="18" Data="{StaticResource IconShieldGeometry}" Fill="{StaticResource HeaderTextBrush}" Margin="0,0,8,0"/>
+                    <TextBlock Text="الإعداد الأولي لمدير النظام" Style="{StaticResource PageHeaderTextStyle}"/>
+                </StackPanel>
                 <TextBlock Text="خطوة لمرة واحدة لتحديد مدير النظام وتعيين كلمة مرور آمنة قبل البدء"
                            Style="{StaticResource HeaderSubtitleTextStyle}"
                            TextWrapping="Wrap"
@@ -55,7 +58,7 @@
                           DisplayMemberPath="DisplayLabel"
                           SelectedValuePath="Id"
                           Padding="8,6"
-                          FontSize="13.5"/>
+                          FontSize="{StaticResource FontSizeCardTitle}"/>
             </StackPanel>
 
             <!-- Create New Admin Panel (shown when no active employees exist) -->
@@ -92,13 +95,13 @@
                     <Label Content="كلمة المرور: *" Style="{StaticResource FieldLabelStyle}"/>
                     <PasswordBox x:Name="PasswordBox"
                                  Padding="8,6"
-                                 FontSize="14"
+                                 FontSize="{StaticResource FontSizeCardTitle}"
                                  Margin="0,0,0,10"/>
 
                     <Label Content="تأكيد كلمة المرور: *" Style="{StaticResource FieldLabelStyle}"/>
                     <PasswordBox x:Name="ConfirmPasswordBox"
                                  Padding="8,6"
-                                 FontSize="14"
+                                 FontSize="{StaticResource FontSizeCardTitle}"
                                  Margin="0,0,0,6"/>
 
                     <TextBlock Text="يجب أن تحتوي كلمة المرور على 6 أحرف أو أرقام على الأقل (بدون احتساب المسافات)."
@@ -125,13 +128,17 @@
                 Padding="16,12">
             <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center">
                 <Button x:Name="ConfirmButton"
-                        Content="✅ حفظ والمتابعة"
                         Style="{StaticResource SuccessButtonStyle}"
                         MinWidth="150"
                         IsDefault="True"
                         ToolTip="حفظ بيانات مدير النظام وكلمة المرور والمتابعة (Enter)"
                         Margin="0,2,10,2"
-                        Click="ConfirmButton_Click"/>
+                        Click="ConfirmButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconToggleActivateGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="حفظ والمتابعة" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
 
                 <Button x:Name="CancelButton"
                         Content="خروج من البرنامج"

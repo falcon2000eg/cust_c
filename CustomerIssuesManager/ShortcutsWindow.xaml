@@ -9,7 +9,7 @@
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="13"
+        FontSize="{StaticResource FontSizeBody}"
         Background="{StaticResource SurfaceMainBrush}">
 
     <Window.Resources>
@@ -33,13 +33,13 @@
         <Style x:Key="KeyTextStyle" TargetType="TextBlock">
             <Setter Property="FlowDirection" Value="LeftToRight"/>
             <Setter Property="FontFamily" Value="{StaticResource AppMonoFontFamily}"/>
-            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontSize" Value="{StaticResource FontSizeBodyCompact}"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
         </Style>
 
         <Style x:Key="DescTextStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontSize" Value="{StaticResource FontSizeBody}"/>
             <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
@@ -56,7 +56,10 @@
         <!-- Header -->
         <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="18,14">
             <StackPanel>
-                <TextBlock Text="⌨ اختصارات لوحة المفاتيح" Style="{StaticResource PageHeaderTextStyle}"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Width="18" Height="18" Data="{StaticResource IconKeyboardGeometry}" Fill="{StaticResource HeaderTextBrush}" Margin="0,0,8,0"/>
+                    <TextBlock Text="اختصارات لوحة المفاتيح" Style="{StaticResource PageHeaderTextStyle}"/>
+                </StackPanel>
                 <TextBlock Text="الاختصارات الفعّالة والمربوطة داخل البرنامج لتسريع العمل اليومي"
                            Style="{StaticResource HeaderSubtitleTextStyle}"
                            TextWrapping="Wrap"

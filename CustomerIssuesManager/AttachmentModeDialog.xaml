@@ -10,7 +10,7 @@
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="13"
+        FontSize="{StaticResource FontSizeBody}"
         Background="{StaticResource SurfaceMainBrush}">
 
     <Grid>
@@ -23,9 +23,12 @@
         <!-- Header -->
         <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="18,14">
             <StackPanel>
-                <TextBlock x:Name="HeaderTitleTextBlock"
-                           Text="📎 تأكيد إضافة المرفق"
-                           Style="{StaticResource PageHeaderTextStyle}"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Width="18" Height="18" Data="{StaticResource IconAttachGeometry}" Fill="{StaticResource HeaderTextBrush}" Margin="0,0,8,0"/>
+                    <TextBlock x:Name="HeaderTitleTextBlock"
+                               Text="تأكيد إضافة المرفق"
+                               Style="{StaticResource PageHeaderTextStyle}"/>
+                </StackPanel>
                 <TextBlock x:Name="HeaderSubtitleTextBlock"
                            Text="سيتم نسخ الملف بأمان داخل مجلد مرفقات البرنامج بمسار نسبي محمول"
                            Style="{StaticResource HeaderSubtitleTextStyle}"
@@ -44,7 +47,7 @@
                     <StackPanel>
                         <TextBlock x:Name="FileNameTextBlock"
                                    FontWeight="SemiBold"
-                                   FontSize="13"
+                                   FontSize="{StaticResource FontSizeBody}"
                                    Foreground="{StaticResource TextPrimaryBrush}"
                                    TextWrapping="Wrap"/>
                         <TextBlock x:Name="FileSizeTextBlock"
@@ -57,7 +60,7 @@
                                  Background="{StaticResource SurfaceMainBrush}"
                                  BorderBrush="{StaticResource BorderGridBrush}"
                                  BorderThickness="1"
-                                 FontSize="12"
+                                 FontSize="{StaticResource FontSizeCaption}"
                                  ScrollViewer.VerticalScrollBarVisibility="Auto"
                                  ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
                     </StackPanel>
@@ -68,12 +71,15 @@
                         Padding="12"
                         Margin="0,0,0,14">
                     <StackPanel>
-                        <TextBlock x:Name="CopyModeTitleTextBlock"
-                                   Text="✅ سيتم نسخ الملف إلى مجلد مرفقات الشكوى تلقائياً"
-                                   FontWeight="Bold"
-                                   FontSize="13"
-                                   Foreground="{StaticResource SuccessBrush}"
-                                   TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconToggleActivateGeometry}" Fill="{StaticResource SuccessBrush}" Margin="0,0,6,0"/>
+                            <TextBlock x:Name="CopyModeTitleTextBlock"
+                                       Text="سيتم نسخ الملف إلى مجلد مرفقات الشكوى تلقائياً"
+                                       FontWeight="Bold"
+                                       FontSize="{StaticResource FontSizeBody}"
+                                       Foreground="{StaticResource SuccessBrush}"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
                         <TextBlock Text="يحفظ البرنامج نسخة مستقلة من الملف داخل مجلد المرفقات بمسار نسبي، ليبقى متاحاً دائماً حتى لو نُقل الملف الأصلي أو حُذف أو نُقل البرنامج إلى جهاز آخر."
                                    Style="{StaticResource MutedTextStyle}"
                                    TextWrapping="Wrap"

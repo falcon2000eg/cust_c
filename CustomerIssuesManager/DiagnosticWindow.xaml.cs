@@ -44,12 +44,12 @@ namespace CustomerIssuesManager
 
             LoadStoragePathsSummary();
 
-            LogMessage("🔍 تم فتح نافذة التشخيص");
-            LogMessage($"🏷 إصدار البرنامج: {AppVersionHelper.GetDisplayVersion()}");
-            LogMessage($"⏰ الوقت: {DateDisplayFormatter.FormatDateTimeWithSeconds(DateTime.Now)}");
-            LogMessage($"🗂 وضع التخزين: {DatabasePathResolver.StorageModeDisplayName}");
-            LogMessage($"📁 مجلد البيانات الرئيسي: {DatabasePathResolver.DataRootPath}");
-            LogMessage("📋 اضغط على أحد أزرار الاختبار بالأسفل لفحص قاعدة البيانات أو الخدمات.");
+            LogMessage("[معلومة] تم فتح نافذة التشخيص");
+            LogMessage($"[معلومة] إصدار البرنامج: {AppVersionHelper.GetDisplayVersion()}");
+            LogMessage($"[معلومة] الوقت: {DateDisplayFormatter.FormatDateTimeWithSeconds(DateTime.Now)}");
+            LogMessage($"[معلومة] وضع التخزين: {DatabasePathResolver.StorageModeDisplayName}");
+            LogMessage($"[معلومة] مجلد البيانات الرئيسي: {DatabasePathResolver.DataRootPath}");
+            LogMessage("[معلومة] اضغط على أحد أزرار الاختبار بالأسفل لفحص قاعدة البيانات أو الخدمات.");
             LogMessage(string.Empty);
         }
 
@@ -151,7 +151,7 @@ namespace CustomerIssuesManager
 
         private async void TestDatabaseButton_Click(object sender, RoutedEventArgs e)
         {
-            LogMessage("🔍 بدء اختبار قاعدة البيانات...");
+            LogMessage("[معلومة] بدء اختبار قاعدة البيانات...");
 
             using var _ = BusyScope.Enter(TestDatabaseButton, TestServicesButton);
             try
@@ -159,65 +159,65 @@ namespace CustomerIssuesManager
                 var contextFactory = _serviceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
                 await using var context = await contextFactory.CreateDbContextAsync();
 
-                LogMessage("📊 جاري التحقق من الاتصال بقاعدة البيانات...");
+                LogMessage("[معلومة] جاري التحقق من الاتصال بقاعدة البيانات...");
                 var canConnect = await context.Database.CanConnectAsync();
                 if (!canConnect)
                 {
-                    LogMessage("❌ تعذر الاتصال بقاعدة البيانات.");
+                    LogMessage("[خطأ] تعذر الاتصال بقاعدة البيانات.");
                     return;
                 }
-                LogMessage("✅ تم الاتصال بقاعدة البيانات بنجاح");
+                LogMessage("[نجاح] تم الاتصال بقاعدة البيانات بنجاح");
 
-                LogMessage("📋 جاري قراءة إحصائيات الجداول...");
+                LogMessage("[معلومة] جاري قراءة إحصائيات الجداول...");
                 var caseCount = await context.Cases.AsNoTracking().CountAsync();
-                LogMessage($"✅ عدد الشكاوى المسجلة: {caseCount}");
+                LogMessage($"[نجاح] عدد الشكاوى المسجلة: {caseCount}");
 
                 var categoryCount = await context.IssueCategories.AsNoTracking().CountAsync();
-                LogMessage($"✅ عدد التصنيفات: {categoryCount}");
+                LogMessage($"[نجاح] عدد التصنيفات: {categoryCount}");
 
                 var employeeCount = await context.Employees.AsNoTracking().CountAsync();
-                LogMessage($"✅ عدد الموظفين: {employeeCount}");
+                LogMessage($"[نجاح] عدد الموظفين: {employeeCount}");
 
-                LogMessage("🎉 اكتمل اختبار قاعدة البيانات بنجاح");
+                LogMessage("[نجاح] اكتمل اختبار قاعدة البيانات بنجاح");
             }
             catch (Exception ex)
             {
-                LogMessage($"❌ خطأ في اختبار قاعدة البيانات: {ex.Message}");
+                LogMessage($"[خطأ] خطأ في اختبار قاعدة البيانات: {ex.Message}");
             }
         }
 
         private async void TestServicesButton_Click(object sender, RoutedEventArgs e)
         {
-            LogMessage("🔍 بدء اختبار الخدمات...");
+            LogMessage("[معلومة] بدء اختبار الخدمات...");
 
             using var busy = BusyScope.Enter(TestDatabaseButton, TestServicesButton);
             try
             {
                 using var scope = _serviceProvider.CreateScope();
 
-                LogMessage("📋 اختبار خدمة الشكاوى...");
+                LogMessage("[معلومة] اختبار خدمة الشكاوى...");
                 var caseService = scope.ServiceProvider.GetRequiredService<ICaseService>();
                 var stats = await caseService.GetCaseStatisticsAsync();
-                LogMessage($"✅ تم التحقق من {stats.TotalCases} شكوى بنجاح");
+                LogMessage($"[نجاح] تم التحقق من {stats.TotalCases} شكوى بنجاح");
 
-                LogMessage("🔐 اختبار خدمة المصادقة...");
+                LogMessage("[معلومة] اختبار خدمة المصادقة...");
                 _ = scope.ServiceProvider.GetRequiredService<IAuthService>();
-                LogMessage("✅ خدمة المصادقة جاهزة");
+                LogMessage("[نجاح] خدمة المصادقة جاهزة");
 
-                LogMessage("👥 اختبار خدمة الموظفين...");
+                LogMessage("[معلومة] اختبار خدمة الموظفين...");
                 var employeeService = scope.ServiceProvider.GetRequiredService<IEmployeeService>();
                 var employees = await employeeService.GetAllEmployeesAsync();
-                LogMessage($"✅ تم تحميل {employees.Count()} موظف بنجاح");
+                LogMessage($"[نجاح] تم تحميل {employees.Count()} موظف بنجاح");
 
-                LogMessage("💾 اختبار خدمة النسخ الاحتياطي...");
+                LogMessage("[معلومة] اختبار خدمة النسخ الاحتياطي...");
                 _ = scope.ServiceProvider.GetRequiredService<IBackupService>();
-                LogMessage("✅ خدمة النسخ الاحتياطي جاهزة");
+                LogMessage("[نجاح] خدمة النسخ الاحتياطي جاهزة");
 
-                LogMessage("🎉 اكتمل اختبار جميع الخدمات بنجاح");
+                LogMessage("[نجاح] اكتمل اختبار جميع الخدمات بنجاح");
             }
             catch (Exception ex)
             {
-                LogMessage($"❌ خطأ في اختبار الخدمات: {ex.Message}");
+                LogMessage($"[خطأ] خطأ في اختبار الخدمات: {ex.Message}");
             }
         }
 
@@ -225,7 +225,7 @@ namespace CustomerIssuesManager
         {
             _logBuilder.Clear();
             LogTextBox.Clear();
-            LogMessage("🧹 تم مسح السجل");
+            LogMessage("[معلومة] تم مسح السجل");
         }
 
         private void CopyButton_Click(object sender, RoutedEventArgs e)
@@ -234,16 +234,16 @@ namespace CustomerIssuesManager
             {
                 if (Services.ClipboardHelper.TrySetText(_logBuilder.ToString(), out var clipboardError))
                 {
-                    LogMessage("📋 تم نسخ السجل إلى الحافظة");
+                    LogMessage("[نجاح] تم نسخ السجل إلى الحافظة");
                 }
                 else
                 {
-                    LogMessage($"⚠️ {clipboardError ?? "تعذر نسخ السجل إلى الحافظة."}");
+                    LogMessage($"[تنبيه] {clipboardError ?? "تعذر نسخ السجل إلى الحافظة."}");
                 }
             }
             catch (Exception ex)
             {
-                LogMessage($"❌ تعذر نسخ السجل: {ex.Message}");
+                LogMessage($"[خطأ] تعذر نسخ السجل: {ex.Message}");
             }
         }
 
@@ -268,11 +268,11 @@ namespace CustomerIssuesManager
                     FileName = dataRoot,
                     UseShellExecute = true
                 });
-                LogMessage($"📂 تم فتح مجلد البيانات الرئيسي: {dataRoot}");
+                LogMessage($"[معلومة] تم فتح مجلد البيانات الرئيسي: {dataRoot}");
             }
             catch (Exception ex)
             {
-                LogMessage($"❌ تعذر فتح مجلد البيانات: {ex.Message}");
+                LogMessage($"[خطأ] تعذر فتح مجلد البيانات: {ex.Message}");
                 WpfMessageBox.Show(
                     $"تعذر فتح مجلد البيانات في مستكشف الملفات:\n{ex.Message}",
                     "خطأ في فتح المجلد",
@@ -294,7 +294,7 @@ namespace CustomerIssuesManager
                 var logPath = ResolveTodayLogFilePath();
                 if (!File.Exists(logPath))
                 {
-                    LogMessage($"ℹ لا يوجد ملف سجل لليوم بعد في المسار: {logPath}");
+                    LogMessage($"[معلومة] لا يوجد ملف سجل لليوم بعد في المسار: {logPath}");
                     return;
                 }
 
@@ -305,7 +305,7 @@ namespace CustomerIssuesManager
                     content = reader.ReadToEnd();
                 }
 
-                LogMessage($"📄 --- بداية سجل اليوم ({Path.GetFileName(logPath)}) ---");
+                LogMessage($"[معلومة] --- بداية سجل اليوم ({Path.GetFileName(logPath)}) ---");
                 if (string.IsNullOrWhiteSpace(content))
                 {
                     LogMessage("(ملف السجل فارغ حالياً)");
@@ -332,11 +332,11 @@ namespace CustomerIssuesManager
                     });
                 }
 
-                LogMessage("📄 --- نهاية سجل اليوم ---");
+                LogMessage("[معلومة] --- نهاية سجل اليوم ---");
             }
             catch (Exception ex)
             {
-                LogMessage($"❌ تعذر قراءة ملف سجل اليوم: {ex.Message}");
+                LogMessage($"[خطأ] تعذر قراءة ملف سجل اليوم: {ex.Message}");
             }
         }
 
@@ -351,11 +351,11 @@ namespace CustomerIssuesManager
                     FileName = logsDir,
                     UseShellExecute = true
                 });
-                LogMessage($"📂 تم فتح مجلد السجلات: {logsDir}");
+                LogMessage($"[معلومة] تم فتح مجلد السجلات: {logsDir}");
             }
             catch (Exception ex)
             {
-                LogMessage($"❌ تعذر فتح مجلد السجلات: {ex.Message}");
+                LogMessage($"[خطأ] تعذر فتح مجلد السجلات: {ex.Message}");
                 WpfMessageBox.Show(
                     $"تعذر فتح مجلد السجلات:\n{ex.Message}",
                     "خطأ",

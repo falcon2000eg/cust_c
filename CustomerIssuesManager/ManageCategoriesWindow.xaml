@@ -8,7 +8,7 @@
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="13"
+        FontSize="{StaticResource FontSizeBody}"
         Background="{StaticResource SurfaceMainBrush}">
 
     <Grid>
@@ -45,43 +45,63 @@
 
                 <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="AddCategoryButton"
-                            Content="➕ إضافة تصنيف"
                             Style="{StaticResource SuccessButtonStyle}"
                             Margin="0,2,6,2"
                             AutomationProperties.Name="إضافة تصنيف شكاوى جديد"
                             ToolTip="إضافة تصنيف شكاوى جديد"
-                            Click="AddCategoryButton_Click"/>
+                            Click="AddCategoryButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconAddGeometry}" Margin="0,0,5,0"/>
+                            <TextBlock Text="إضافة تصنيف" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="EditCategoryButton"
-                            Content="✏ تعديل"
                             Style="{StaticResource PrimaryButtonStyle}"
                             IsEnabled="False"
                             ToolTipService.ShowOnDisabled="True"
                             Margin="0,2,6,2"
                             ToolTip="اختر تصنيفاً من الجدول لتعديله"
-                            Click="EditCategoryButton_Click"/>
+                            Click="EditCategoryButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconEditGeometry}" Margin="0,0,5,0"/>
+                            <TextBlock Text="تعديل" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="ToggleActiveButton"
-                            Content="🔄 تفعيل / تعطيل"
                             Style="{StaticResource WarningButtonStyle}"
                             IsEnabled="False"
                             ToolTipService.ShowOnDisabled="True"
                             Margin="0,2,6,2"
                             ToolTip="اختر تصنيفاً من الجدول لأرشفته أو إعادة تفعيله"
-                            Click="ToggleActiveButton_Click"/>
+                            Click="ToggleActiveButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconTogglePauseGeometry}" Margin="0,0,5,0"/>
+                            <TextBlock x:Name="ToggleActiveButtonTextBlock" Text="تفعيل / تعطيل" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="DeleteCategoryButton"
-                            Content="🗑 حذف"
                             Style="{StaticResource DangerButtonStyle}"
                             IsEnabled="False"
                             ToolTipService.ShowOnDisabled="True"
                             Margin="0,2,6,2"
                             AutomationProperties.Name="حذف التصنيف المحدد"
                             ToolTip="اختر تصنيفاً غير مرتبط بشكاوى لحذفه"
-                            Click="DeleteCategoryButton_Click"/>
+                            Click="DeleteCategoryButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconDeleteGeometry}" Margin="0,0,5,0"/>
+                            <TextBlock Text="حذف" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="RefreshButton"
-                            Content="🔄 تحديث"
                             Style="{StaticResource SecondaryButtonStyle}"
                             Margin="0,2,0,2"
                             ToolTip="تحديث قائمة التصنيفات"
-                            Click="RefreshButton_Click"/>
+                            Click="RefreshButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconRefreshGeometry}" Margin="0,0,5,0"/>
+                            <TextBlock Text="تحديث" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                 </WrapPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
@@ -218,11 +238,15 @@
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
                         <Button x:Name="SaveCategoryButton"
-                                Content="💾 حفظ"
                                 Style="{StaticResource SaveButton}"
                                 Padding="18,6"
                                 Margin="0,0,8,0"
-                                Click="SaveCategoryButton_Click"/>
+                                Click="SaveCategoryButton_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconSaveGeometry}" Margin="0,0,5,0"/>
+                                <TextBlock x:Name="SaveCategoryButtonTextBlock" Text="حفظ" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="CancelFormButton"
                                 Content="إلغاء"
                                 Style="{StaticResource SecondaryButtonStyle}"
@@ -252,11 +276,8 @@
                                             VerticalAlignment="Center"
                                             BorderBrush="{StaticResource BorderSubtleBrush}"
                                             BorderThickness="1"
-                                            ToolTip="{Binding ColorCode}">
-                                        <Border.Background>
-                                            <SolidColorBrush Color="{Binding ColorCode, FallbackValue=#1D4ED8}"/>
-                                        </Border.Background>
-                                    </Border>
+                                            Background="{Binding ColorCode, Converter={StaticResource ColorCodeToBrushConverter}}"
+                                            ToolTip="{Binding ColorCode}"/>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>

@@ -7,7 +7,7 @@
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="13"
+        FontSize="{StaticResource FontSizeBody}"
         Background="{StaticResource SurfaceMainBrush}">
 
     <Grid>
@@ -20,7 +20,10 @@
         <!-- Header -->
         <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="16,12">
             <StackPanel>
-                <TextBlock Text="🔍 البحث المتقدم في الشكاوى" Style="{StaticResource PageHeaderTextStyle}"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Width="18" Height="18" Data="{StaticResource IconSearchGeometry}" Fill="{StaticResource HeaderTextBrush}" Margin="0,0,8,0"/>
+                    <TextBlock Text="البحث المتقدم في الشكاوى" Style="{StaticResource PageHeaderTextStyle}"/>
+                </StackPanel>
                 <TextBlock Text="حدد معايير البحث ثم اضغط على «بحث» لاستعراض النتائج أو تطبيقها في القائمة الرئيسية"
                            Style="{StaticResource HeaderSubtitleTextStyle}"
                            TextWrapping="Wrap"
@@ -55,48 +58,48 @@
                                 </Grid.RowDefinitions>
 
                                 <StackPanel Grid.Column="0" Grid.Row="0" Margin="0,0,6,6">
-                                    <Label Content="رقم الشكوى:" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                    <Label Content="رقم الشكوى:" Style="{StaticResource CompactFieldLabelStyle}"/>
                                     <TextBox x:Name="CaseNumberTextBox" FontWeight="Normal" FlowDirection="LeftToRight" TextAlignment="Right" Padding="6,4" ToolTip="مثال: 2026-12-0001 أو 12-0001 أو 142"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="1" Grid.Row="0" Margin="4,0,4,6">
-                                    <Label Content="اسم العميل:" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                    <Label Content="اسم العميل:" Style="{StaticResource CompactFieldLabelStyle}"/>
                                     <TextBox x:Name="CustomerNameTextBox" FontWeight="Normal" Padding="6,4"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="2" Grid.Row="0" Margin="4,0,4,6">
-                                    <Label Content="رقم المشترك:" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                    <Label Content="رقم المشترك:" Style="{StaticResource CompactFieldLabelStyle}"/>
                                     <TextBox x:Name="SubscriberNumberTextBox" FontWeight="Normal" FlowDirection="LeftToRight" TextAlignment="Right" Padding="6,4" ToolTip="يمكن البحث بشرطات أو بدون"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="3" Grid.Row="0" Margin="6,0,0,6">
-                                    <Label Content="عنوان السكن:" Target="{Binding ElementName=AddressTextBox}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                    <Label Content="عنوان السكن:" Target="{Binding ElementName=AddressTextBox}" Style="{StaticResource CompactFieldLabelStyle}"/>
                                     <TextBox x:Name="AddressTextBox" FontWeight="Normal" Padding="6,4" AutomationProperties.Name="عنوان السكن"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="0" Grid.Row="1" Margin="0,0,6,0">
-                                    <Label Target="{Binding ElementName=StatusComboBox}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
+                                    <Label Target="{Binding ElementName=StatusComboBox}" Style="{StaticResource CompactFieldLabelStyle}">
                                         <TextBlock Text="حالة الشكوى:" TextWrapping="Wrap"/>
                                     </Label>
                                     <ComboBox x:Name="StatusComboBox" FontWeight="Normal" AutomationProperties.Name="حالة الشكوى" SelectionChanged="StatusComboBox_SelectionChanged"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="1" Grid.Row="1" Margin="4,0,4,0">
-                                    <Label Target="{Binding ElementName=CategoryComboBox}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
+                                    <Label Target="{Binding ElementName=CategoryComboBox}" Style="{StaticResource CompactFieldLabelStyle}">
                                         <TextBlock Text="تصنيف الشكوى:" TextWrapping="Wrap"/>
                                     </Label>
                                     <ComboBox x:Name="CategoryComboBox" FontWeight="Normal" AutomationProperties.Name="تصنيف الشكوى"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="2" Grid.Row="1" Margin="4,0,4,0">
-                                    <Label Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
+                                    <Label Style="{StaticResource CompactFieldLabelStyle}">
                                         <TextBlock Text="رقم الهاتف:" TextWrapping="Wrap"/>
                                     </Label>
                                     <TextBox x:Name="PhoneTextBox" FontWeight="Normal" FlowDirection="LeftToRight" TextAlignment="Right" Padding="6,4" ToolTip="بحث برقم هاتف العميل (أرقام عربية أو إنجليزية)"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="3" Grid.Row="1" Margin="6,0,0,0">
-                                    <Label Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
+                                    <Label Style="{StaticResource CompactFieldLabelStyle}">
                                         <TextBlock Text="اسم الموظف:" TextWrapping="Wrap"/>
                                     </Label>
                                     <ComboBox x:Name="EmployeeComboBox" FontWeight="Normal"/>
@@ -117,28 +120,28 @@
                                 </Grid.ColumnDefinitions>
 
                                 <StackPanel Grid.Column="0" Margin="0,0,4,0">
-                                    <Label Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
+                                    <Label Style="{StaticResource CompactFieldLabelStyle}">
                                         <TextBlock Text="السنة:" TextWrapping="Wrap"/>
                                     </Label>
                                     <ComboBox x:Name="YearComboBox" FontWeight="Normal"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="1" Margin="4,0,4,0">
-                                    <Label Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
+                                    <Label Style="{StaticResource CompactFieldLabelStyle}">
                                         <TextBlock Text="الشهر:" TextWrapping="Wrap"/>
                                     </Label>
                                     <ComboBox x:Name="MonthComboBox" FontWeight="Normal"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="2" Margin="4,0,4,0">
-                                    <Label Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
+                                    <Label Style="{StaticResource CompactFieldLabelStyle}">
                                         <TextBlock Text="عمر النشطة:" TextWrapping="Wrap"/>
                                     </Label>
                                     <ComboBox x:Name="AgingBucketComboBox" FontWeight="Normal" ToolTip="فلترة الشكاوى النشطة حسب شريحة العمر"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="3" Margin="4,0,4,0">
-                                    <Label Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
+                                    <Label Style="{StaticResource CompactFieldLabelStyle}">
                                         <TextBlock Text="نوع التاريخ:" TextWrapping="Wrap"/>
                                     </Label>
                                     <ComboBox x:Name="DateFieldComboBox" FontWeight="Normal">
@@ -150,14 +153,14 @@
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="4" Margin="4,0,4,0">
-                                    <Label Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
+                                    <Label Style="{StaticResource CompactFieldLabelStyle}">
                                         <TextBlock Text="البحث في المراسلات:" TextWrapping="Wrap"/>
                                     </Label>
                                     <TextBox x:Name="CorrespondenceTextBox" FontWeight="Normal" Padding="6,4"/>
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="5" Margin="4,0,0,0">
-                                    <Label Style="{StaticResource MutedFieldLabelStyle}" FontSize="12">
+                                    <Label Style="{StaticResource CompactFieldLabelStyle}">
                                         <TextBlock Text="البحث في المرفقات:" TextWrapping="Wrap"/>
                                     </Label>
                                     <TextBox x:Name="AttachmentTextBox" FontWeight="Normal" Padding="6,4"/>
@@ -169,7 +172,7 @@
                         <GroupBox Header="تفاصيل الشكوى" FontWeight="SemiBold" Padding="8">
                             <StackPanel>
                                 <StackPanel Margin="0,0,0,8">
-                                    <Label Content="موضوع الشكوى:" Target="{Binding ElementName=TitleTextBox}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                    <Label Content="موضوع الشكوى:" Target="{Binding ElementName=TitleTextBox}" Style="{StaticResource CompactFieldLabelStyle}"/>
                                     <TextBox x:Name="TitleTextBox" FontWeight="Normal" MaxLength="200" Padding="6,4" AutomationProperties.Name="موضوع الشكوى"/>
                                 </StackPanel>
 
@@ -180,7 +183,7 @@
                                     </Grid.ColumnDefinitions>
 
                                     <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                                        <Label Content="وصف الشكوى:" Target="{Binding ElementName=ProblemDescriptionTextBox}" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                        <Label Content="وصف الشكوى:" Target="{Binding ElementName=ProblemDescriptionTextBox}" Style="{StaticResource CompactFieldLabelStyle}"/>
                                         <TextBox x:Name="ProblemDescriptionTextBox"
                                                  FontWeight="Normal"
                                                  Padding="6,4"
@@ -192,7 +195,7 @@
                                     </StackPanel>
 
                                     <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                                        <Label Content="الإجراءات المتخذة:" Style="{StaticResource MutedFieldLabelStyle}" FontSize="12"/>
+                                        <Label Content="الإجراءات المتخذة:" Style="{StaticResource CompactFieldLabelStyle}"/>
                                         <TextBox x:Name="ActionsTakenTextBox"
                                                  FontWeight="Normal"
                                                  Padding="6,4"
@@ -278,7 +281,7 @@
                                 Visibility="Visible"
                                 Margin="1,28,1,1">
                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <TextBlock x:Name="ResultsEmptyStateIconTextBlock" Text="🔎" FontSize="24" HorizontalAlignment="Center" Margin="0,0,0,4"/>
+                                <Path x:Name="ResultsEmptyStateIconPath" Style="{StaticResource AppEmptyStateIconPathStyle}" Data="{StaticResource IconSearchGeometry}" Margin="0,0,0,6"/>
                                 <TextBlock x:Name="ResultsEmptyStateTitleTextBlock"
                                            Text="لم يتم تنفيذ بحث بعد"
                                            Style="{StaticResource EmptyStateTitleStyle}"/>
@@ -300,30 +303,42 @@
                 Padding="14,10">
             <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center">
                 <Button x:Name="SearchButton"
-                        Content="🔍 بحث"
                         MinWidth="110"
                         Margin="0,2,8,2"
                         Style="{StaticResource PrimaryButtonStyle}"
                         IsDefault="True"
                         ToolTip="تنفيذ البحث وفق المعايير المحددة"
-                        Click="SearchButton_Click"/>
+                        Click="SearchButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconSearchGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="بحث" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
 
                 <Button x:Name="ApplyResultsButton"
-                        Content="✅ تطبيق النتائج"
                         MinWidth="135"
                         Margin="0,2,8,2"
                         Style="{StaticResource SuccessButtonStyle}"
                         IsEnabled="False"
                         ToolTip="عرض نتائج البحث الحالية في القائمة الرئيسية وإغلاق هذه النافذة"
-                        Click="ApplyResultsButton_Click"/>
+                        Click="ApplyResultsButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconToggleActivateGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="تطبيق النتائج" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
 
                 <Button x:Name="ClearButton"
-                        Content="🧹 مسح"
                         MinWidth="100"
                         Margin="0,2,8,2"
                         Style="{StaticResource SecondaryButtonStyle}"
                         ToolTip="مسح جميع معايير البحث والنتائج"
-                        Click="ClearButton_Click"/>
+                        Click="ClearButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconClearFilterGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="مسح" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
 
                 <Button x:Name="CancelButton"
                         Content="إغلاق"

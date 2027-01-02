@@ -83,13 +83,17 @@ public partial class ArabicConfirmDialog : Window
         bool isPrimaryDestructive,
         bool isSecondaryDestructive)
     {
-        HeaderIconTextBlock.Text = tone switch
+        var iconKey = tone switch
         {
-            ArabicConfirmTone.Danger => "⚠",
-            ArabicConfirmTone.Warning => "⚠",
-            ArabicConfirmTone.Info => "ℹ",
-            _ => "❓"
+            ArabicConfirmTone.Danger => "IconAlertGeometry",
+            ArabicConfirmTone.Warning => "IconAlertGeometry",
+            ArabicConfirmTone.Info => "IconInfoGeometry",
+            _ => "IconHelpGeometry"
         };
+        if (HeaderIconPath != null && TryFindResource(iconKey) is System.Windows.Media.Geometry iconGeometry)
+        {
+            HeaderIconPath.Data = iconGeometry;
+        }
 
         var primaryStyleKey = isPrimaryDestructive
             ? "DangerButtonStyle"

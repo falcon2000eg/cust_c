@@ -62,8 +62,25 @@ public partial class RecycleBinWindow : Window
     public RecycleBinWindow(
         IRecycleBinService recycleBinService,
         ICurrentUserSession currentUserSession)
+        : this(recycleBinService, currentUserSession, appResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal RecycleBinWindow(
+        IRecycleBinService recycleBinService,
+        ICurrentUserSession currentUserSession,
+        ResourceDictionary? appResources)
+    {
+        if (appResources != null)
+        {
+            Resources.MergedDictionaries.Add(appResources);
+        }
+
+        using (StaTestResourceContext.Push(appResources))
+        {
+            InitializeComponent();
+        }
+
         _recycleBinService = recycleBinService ?? throw new ArgumentNullException(nameof(recycleBinService));
         _currentUserSession = currentUserSession ?? throw new ArgumentNullException(nameof(currentUserSession));
         _notificationService = new NotificationService(this);

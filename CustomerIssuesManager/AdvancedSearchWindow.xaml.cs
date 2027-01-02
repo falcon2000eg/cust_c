@@ -147,7 +147,10 @@ namespace CustomerIssuesManager
             if (!_hasSearched)
             {
                 ResultsStatusTextBlock.Text = "جاهز للبحث";
-                ResultsEmptyStateIconTextBlock.Text = "🔎";
+                if (TryFindResource("IconSearchGeometry") is System.Windows.Media.Geometry searchGeom)
+                {
+                    ResultsEmptyStateIconPath.Data = searchGeom;
+                }
                 ResultsEmptyStateTitleTextBlock.Text = "لم يتم تنفيذ بحث بعد";
                 ResultsEmptyStateHintTextBlock.Text = "أدخل معايير البحث بالأعلى واضغط على «بحث» لعرض النتائج هنا.";
                 ResultsEmptyStatePanel.Visibility = Visibility.Visible;
@@ -158,7 +161,10 @@ namespace CustomerIssuesManager
             if (SearchResults.Count == 0)
             {
                 ResultsStatusTextBlock.Text = "لا توجد نتائج مطابقة";
-                ResultsEmptyStateIconTextBlock.Text = "📭";
+                if (TryFindResource("IconEmptyListGeometry") is System.Windows.Media.Geometry emptyGeom)
+                {
+                    ResultsEmptyStateIconPath.Data = emptyGeom;
+                }
                 ResultsEmptyStateTitleTextBlock.Text = "لم يتم العثور على نتائج مطابقة لمعايير البحث الحالية";
                 ResultsEmptyStateHintTextBlock.Text = "جرّب تخفيف المعايير أو اضغط على «مسح» ثم حاول مرة أخرى.";
                 ResultsEmptyStatePanel.Visibility = Visibility.Visible;

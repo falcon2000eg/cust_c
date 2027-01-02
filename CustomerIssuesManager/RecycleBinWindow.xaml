@@ -7,7 +7,7 @@
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="13"
+        FontSize="{StaticResource FontSizeBody}"
         Background="{StaticResource SurfaceMainBrush}">
 
     <Grid>
@@ -53,17 +53,21 @@
                             Click="PermanentDeleteButton_Click"/>
                     <Button x:Name="EmptyRecycleBinButton"
                             Content="تفريغ سلة المحذوفات"
-                            Style="{StaticResource WarningButtonStyle}"
+                            Style="{StaticResource DangerButtonStyle}"
                             Margin="0,0,8,0"
                             IsEnabled="False"
                             ToolTipService.ShowOnDisabled="True"
                             ToolTip="سلة المحذوفات فارغة حالياً"
                             Click="EmptyRecycleBinButton_Click"/>
                     <Button x:Name="RefreshButton"
-                            Content="🔄 تحديث"
                             Style="{StaticResource CompactDarkHeaderButtonStyle}"
                             ToolTip="تحديث محتويات سلة المحذوفات"
-                            Click="RefreshButton_Click"/>
+                            Click="RefreshButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconRefreshGeometry}" Margin="0,0,5,0"/>
+                            <TextBlock Text="تحديث" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </Grid>
         </Border>

@@ -191,13 +191,27 @@ public partial class PendingCorrespondencesWindow : Window
 
         if (_allPendingItems.Count == 0)
         {
-            EmptyStateIconTextBlock.Text = "✅";
+            if (TryFindResource("IconToggleActivateGeometry") is System.Windows.Media.Geometry okGeom)
+            {
+                EmptyStateIconPath.Data = okGeom;
+            }
+            if (TryFindResource("SuccessBrush") is System.Windows.Media.Brush okBrush)
+            {
+                EmptyStateIconPath.Fill = okBrush;
+            }
             EmptyStateTitleTextBlock.Text = "لا توجد مراسلات بانتظار الرد حالياً";
             EmptyStateHintTextBlock.Text = "جميع المراسلات المسجلة تم الرد عليها.";
         }
         else
         {
-            EmptyStateIconTextBlock.Text = "🔍";
+            if (TryFindResource("IconSearchGeometry") is System.Windows.Media.Geometry searchGeom)
+            {
+                EmptyStateIconPath.Data = searchGeom;
+            }
+            if (TryFindResource("TextMutedBrush") is System.Windows.Media.Brush mutedBrush)
+            {
+                EmptyStateIconPath.Fill = mutedBrush;
+            }
             EmptyStateTitleTextBlock.Text = "لا توجد مراسلات مطابقة لبحثك";
             EmptyStateHintTextBlock.Text = "جرّب تعديل كلمات البحث أو مسح الفلتر.";
         }

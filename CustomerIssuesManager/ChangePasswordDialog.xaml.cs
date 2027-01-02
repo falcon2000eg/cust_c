@@ -65,35 +65,47 @@ public partial class ChangePasswordDialog : Window
         {
             case ChangePasswordMode.FirstTimeSetup:
                 Title = "تعيين كلمة المرور لأول مرة";
-                HeaderTitleTextBlock.Text = "🔑 تعيين كلمة المرور لأول مرة";
+                HeaderTitleTextBlock.Text = "تعيين كلمة المرور لأول مرة";
+                if (TryFindResource("IconKeyGeometry") is System.Windows.Media.Geometry firstTimeIcon)
+                {
+                    HeaderIconPath.Data = firstTimeIcon;
+                }
                 HeaderSubtitleTextBlock.Text = $"الحساب: {_employeeName}";
                 CurrentPasswordPanel.Visibility = Visibility.Collapsed;
                 InfoBannerBorder.Visibility = Visibility.Visible;
                 InfoBannerTextBlock.Text =
                     "هذا هو تسجيل الدخول الأول لهذا الحساب. يرجى اختيار كلمة مرور جديدة وتأكيدها للمتابعة.";
-                SaveButton.Content = "✅ حفظ كلمة المرور والدخول";
+                SaveButtonTextBlock.Text = "حفظ كلمة المرور والدخول";
                 break;
 
             case ChangePasswordMode.ForcedChange:
                 Title = "تغيير كلمة المرور المؤقتة";
-                HeaderTitleTextBlock.Text = "🔒 تغيير كلمة المرور الإجباري";
+                HeaderTitleTextBlock.Text = "تغيير كلمة المرور الإجباري";
+                if (TryFindResource("IconLockGeometry") is System.Windows.Media.Geometry lockIcon)
+                {
+                    HeaderIconPath.Data = lockIcon;
+                }
                 HeaderSubtitleTextBlock.Text = $"الحساب: {_employeeName}";
                 CurrentPasswordPanel.Visibility = Visibility.Visible;
                 CurrentPasswordLabel.Content = "كلمة المرور المؤقتة الحالية: *";
                 InfoBannerBorder.Visibility = Visibility.Visible;
                 InfoBannerTextBlock.Text =
                     "تم إعادة تعيين كلمة المرور لحسابك بواسطة مدير النظام. يرجى إدخال كلمة المرور المؤقتة ثم اختيار كلمة مرور جديدة للمتابعة.";
-                SaveButton.Content = "✅ تغيير كلمة المرور والدخول";
+                SaveButtonTextBlock.Text = "تغيير كلمة المرور والدخول";
                 break;
 
             default:
                 Title = "تغيير كلمة المرور";
-                HeaderTitleTextBlock.Text = "🔑 تغيير كلمة المرور";
+                HeaderTitleTextBlock.Text = "تغيير كلمة المرور";
+                if (TryFindResource("IconKeyGeometry") is System.Windows.Media.Geometry keyIcon)
+                {
+                    HeaderIconPath.Data = keyIcon;
+                }
                 HeaderSubtitleTextBlock.Text = $"الحساب: {_employeeName}";
                 CurrentPasswordPanel.Visibility = Visibility.Visible;
                 CurrentPasswordLabel.Content = "كلمة المرور الحالية: *";
                 InfoBannerBorder.Visibility = Visibility.Collapsed;
-                SaveButton.Content = "💾 حفظ كلمة المرور";
+                SaveButtonTextBlock.Text = "حفظ كلمة المرور";
                 break;
         }
     }

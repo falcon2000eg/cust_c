@@ -11,7 +11,7 @@
         WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="13"
+        FontSize="{StaticResource FontSizeBody}"
         Background="{StaticResource SurfaceMainBrush}">
 
     <Grid>
@@ -27,16 +27,17 @@
                 Background="{StaticResource HeaderBrush}"
                 Padding="16,12">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock x:Name="HeaderIconTextBlock"
-                           Text="⚠"
-                           FontSize="18"
-                           Foreground="{StaticResource HeaderTextBrush}"
-                           VerticalAlignment="Center"
-                           Margin="0,0,8,0"/>
+                <Path x:Name="HeaderIconPath"
+                      Style="{StaticResource AppIconPathStyle}"
+                      Width="18" Height="18"
+                      Data="{StaticResource IconAlertGeometry}"
+                      Fill="{StaticResource HeaderTextBrush}"
+                      VerticalAlignment="Center"
+                      Margin="0,0,8,0"/>
                 <TextBlock x:Name="HeaderTitleTextBlock"
                            Text="تأكيد العملية"
                            Style="{StaticResource PageHeaderTextStyle}"
-                           FontSize="15"
+                           FontSize="{StaticResource FontSizeSectionHeader}"
                            TextWrapping="Wrap"
                            VerticalAlignment="Center"/>
             </StackPanel>
@@ -49,7 +50,7 @@
             <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto">
                 <TextBlock x:Name="MessageTextBlock"
                            Style="{StaticResource BodyTextStyle}"
-                           FontSize="13.5"
+                           FontSize="{StaticResource FontSizeCardTitle}"
                            LineHeight="22"
                            TextWrapping="Wrap"/>
             </ScrollViewer>

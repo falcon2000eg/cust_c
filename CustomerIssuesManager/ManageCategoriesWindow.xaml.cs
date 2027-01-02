@@ -32,8 +32,25 @@ public partial class ManageCategoriesWindow : Window
     public ManageCategoriesWindow(
         ICaseService caseService,
         ICurrentUserSession currentUserSession)
+        : this(caseService, currentUserSession, appResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal ManageCategoriesWindow(
+        ICaseService caseService,
+        ICurrentUserSession currentUserSession,
+        ResourceDictionary? appResources)
+    {
+        if (appResources != null)
+        {
+            Resources.MergedDictionaries.Add(appResources);
+        }
+
+        using (StaTestResourceContext.Push(appResources))
+        {
+            InitializeComponent();
+        }
+
         _caseService = caseService ?? throw new ArgumentNullException(nameof(caseService));
         _currentUserSession = currentUserSession ?? throw new ArgumentNullException(nameof(currentUserSession));
         _notificationService = new NotificationService(this);
@@ -174,9 +191,12 @@ public partial class ManageCategoriesWindow : Window
         if (ToggleActiveButton != null)
         {
             ToggleActiveButton.IsEnabled = hasSelection;
-            ToggleActiveButton.Content = selected is { IsActive: false }
-                ? "✅ إعادة تفعيل"
-                : "⏸ تعطيل (أرشفة)";
+            if (ToggleActiveButtonTextBlock != null)
+            {
+                ToggleActiveButtonTextBlock.Text = selected is { IsActive: false }
+                    ? "إعادة تفعيل"
+                    : "تعطيل (أرشفة)";
+            }
             ToggleActiveButton.ToolTip = !hasSelection
                 ? "اختر تصنيفاً من الجدول لأرشفته أو إعادة تفعيله"
                 : selected!.IsActive
@@ -243,7 +263,7 @@ public partial class ManageCategoriesWindow : Window
             ColorCodeTextBox.Text = CaseService.DefaultCategoryColorCode;
             IsActiveCheckBox.IsChecked = true;
             IsActiveCheckBox.IsEnabled = false;
-            SaveCategoryButton.Content = "💾 إضافة";
+            SaveCategoryButtonTextBlock.Text = "إضافة";
         }
         else
         {
@@ -258,7 +278,7 @@ public partial class ManageCategoriesWindow : Window
                 : categoryToEdit.ColorCode;
             IsActiveCheckBox.IsChecked = categoryToEdit.IsActive;
             IsActiveCheckBox.IsEnabled = true;
-            SaveCategoryButton.Content = "💾 تحديث";
+            SaveCategoryButtonTextBlock.Text = "تحديث";
         }
 
         ValidationHelper.ClearValidationError(CategoryNameTextBox);

@@ -11,13 +11,13 @@
         ResizeMode="NoResize"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="13"
+        FontSize="{StaticResource FontSizeBody}"
         Background="{StaticResource SurfaceMainBrush}">
     <Window.Resources>
         <Style x:Key="HeaderCloseButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="White"/>
-            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="FontSize" Value="{StaticResource FontSizePageTitle}"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Width" Value="32"/>
             <Setter Property="Height" Value="32"/>
@@ -33,10 +33,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="CloseBorder" Property="Background" Value="{StaticResource DangerBrush}"/>
+                                <Setter TargetName="CloseBorder" Property="Background" Value="{StaticResource DarkControlHoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="CloseBorder" Property="Background" Value="{StaticResource DangerHoverBrush}"/>
+                                <Setter TargetName="CloseBorder" Property="Background" Value="{StaticResource SecondaryHoverBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -59,7 +59,14 @@
                     MouseLeftButtonDown="Header_MouseLeftButtonDown">
                 <Grid>
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="36,0">
-                        <TextBlock Text="🔐 تسجيل الدخول" Style="{StaticResource PageHeaderTextStyle}" HorizontalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppIconPathStyle}"
+                                  Width="18" Height="18"
+                                  Data="{StaticResource IconLockGeometry}"
+                                  Fill="{StaticResource HeaderTextBrush}"
+                                  Margin="0,0,8,0"/>
+                            <TextBlock Text="تسجيل الدخول" Style="{StaticResource PageHeaderTextStyle}" HorizontalAlignment="Center"/>
+                        </StackPanel>
                         <TextBlock Text="نظام إدارة شكاوى العملاء" Style="{StaticResource HeaderSubtitleTextStyle}" HorizontalAlignment="Center" TextWrapping="Wrap" Margin="0,2,0,0"/>
                     </StackPanel>
 
@@ -81,7 +88,7 @@
                           DisplayMemberPath="DisplayLabel"
                           SelectedValuePath="Id"
                           Padding="8,6"
-                          FontSize="14"
+                          FontSize="{StaticResource FontSizeCardTitle}"
                           TabIndex="0"
                           AutomationProperties.Name="اختيار حساب الموظف"
                           SelectionChanged="EmployeeComboBox_SelectionChanged"
@@ -99,7 +106,7 @@
                         Visibility="Collapsed">
                     <TextBlock Foreground="{StaticResource WarningBannerTextBrush}"
                                FontWeight="SemiBold"
-                               FontSize="12.5"
+                               FontSize="{StaticResource FontSizeBodyCompact}"
                                TextWrapping="Wrap"
                                Text="لم يتم تعيين كلمة مرور لهذا الحساب بعد. يرجى الطلب من مدير النظام تعيين كلمة مرور مؤقتة من شاشة «إدارة الموظفين»."/>
                 </Border>
@@ -108,7 +115,7 @@
                     <Label Content="كلمة المرور: *" Target="{Binding ElementName=PasswordBox}" Style="{StaticResource FieldLabelStyle}"/>
                     <PasswordBox x:Name="PasswordBox"
                                  Padding="8,6"
-                                 FontSize="14"
+                                 FontSize="{StaticResource FontSizeCardTitle}"
                                  TabIndex="1"
                                  AutomationProperties.Name="كلمة المرور"
                                  ToolTip="أدخل كلمة المرور الخاصة بك ثم اضغط Enter"/>

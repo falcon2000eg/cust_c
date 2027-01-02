@@ -7,7 +7,7 @@
         WindowStartupLocation="CenterOwner"
         FlowDirection="RightToLeft"
         FontFamily="{StaticResource AppFontFamily}"
-        FontSize="13"
+        FontSize="{StaticResource FontSizeBody}"
         Background="{StaticResource SurfaceMainBrush}">
 
     <Grid>
@@ -21,7 +21,10 @@
         <!-- Header -->
         <Border Grid.Row="0" Background="{StaticResource HeaderBrush}" Padding="16,12">
             <StackPanel>
-                <TextBlock Text="🔍 نافذة التشخيص" Style="{StaticResource PageHeaderTextStyle}"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource AppIconPathStyle}" Width="18" Height="18" Data="{StaticResource IconSearchGeometry}" Fill="{StaticResource HeaderTextBrush}" Margin="0,0,8,0"/>
+                    <TextBlock Text="نافذة التشخيص" Style="{StaticResource PageHeaderTextStyle}"/>
+                </StackPanel>
                 <TextBlock Text="فحص اتصال قاعدة البيانات والخدمات الداخلية ومسارات التخزين النشطة وعرض سجل الاختبارات"
                            Style="{StaticResource HeaderSubtitleTextStyle}"
                            TextWrapping="Wrap"
@@ -46,17 +49,21 @@
                     </Grid.ColumnDefinitions>
 
                     <TextBlock Grid.Column="0"
-                               Text="🗂 وضع التخزين ومسارات البيانات النشطة:"
+                               Text="وضع التخزين ومسارات البيانات النشطة:"
                                Style="{StaticResource SectionHeaderTextStyle}"
                                VerticalAlignment="Center"/>
 
                     <Button x:Name="OpenDataFolderButton"
                             Grid.Column="1"
-                            Content="📂 فتح مجلد البيانات"
                             Style="{StaticResource AccentButtonStyle}"
                             Padding="12,5"
                             ToolTip="فتح مجلد البيانات الرئيسي النشط في مستكشف الملفات"
-                            Click="OpenDataFolderButton_Click"/>
+                            Click="OpenDataFolderButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconFolderOpenGeometry}" Margin="0,0,5,0"/>
+                            <TextBlock Text="فتح مجلد البيانات" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                 </Grid>
 
                 <ScrollViewer Grid.Row="1"
@@ -176,24 +183,32 @@
                     </Grid.ColumnDefinitions>
 
                     <TextBlock Grid.Column="0"
-                               Text="📋 سجل التشخيص:"
+                               Text="سجل التشخيص:"
                                Style="{StaticResource SectionHeaderTextStyle}"
                                VerticalAlignment="Center"/>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                         <Button x:Name="ClearButton"
-                                Content="🧹 مسح السجل"
                                 Style="{StaticResource SecondaryButtonStyle}"
                                 Padding="12,5"
                                 Margin="0,0,8,0"
                                 ToolTip="مسح جميع الأسطر من سجل التشخيص"
-                                Click="ClearButton_Click"/>
+                                Click="ClearButton_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconCleanGeometry}" Margin="0,0,5,0"/>
+                                <TextBlock Text="مسح السجل" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="CopyButton"
-                                Content="📋 نسخ السجل"
                                 Style="{StaticResource SuccessButtonStyle}"
                                 Padding="12,5"
                                 ToolTip="نسخ محتوى سجل التشخيص إلى الحافظة"
-                                Click="CopyButton_Click"/>
+                                Click="CopyButton_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconCopySummaryGeometry}" Margin="0,0,5,0"/>
+                                <TextBlock Text="نسخ السجل" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
                 </Grid>
 
@@ -205,7 +220,7 @@
                     <TextBox x:Name="LogTextBox"
                              IsReadOnly="True"
                              FontFamily="{StaticResource AppMonoFontFamily}"
-                             FontSize="12"
+                             FontSize="{StaticResource FontSizeCaption}"
                              Foreground="{StaticResource TextPrimaryBrush}"
                              Background="Transparent"
                              BorderThickness="0"
@@ -225,29 +240,45 @@
                 Padding="16,10">
             <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center">
                 <Button x:Name="TestDatabaseButton"
-                        Content="🗄 اختبار قاعدة البيانات"
                         Style="{StaticResource PrimaryButtonStyle}"
                         Margin="0,2,8,2"
                         ToolTip="اختبار الاتصال بقاعدة البيانات وعدد السجلات"
-                        Click="TestDatabaseButton_Click"/>
+                        Click="TestDatabaseButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconBackupGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="اختبار قاعدة البيانات" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="TestServicesButton"
-                        Content="⚙ اختبار الخدمات"
                         Style="{StaticResource WarningButtonStyle}"
                         Margin="0,2,8,2"
                         ToolTip="التحقق من جاهزية خدمات الشكاوى والمصادقة والموظفين والنسخ الاحتياطي"
-                        Click="TestServicesButton_Click"/>
+                        Click="TestServicesButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconSettingsGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="اختبار الخدمات" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="ViewTodayLogButton"
-                        Content="📄 عرض سجل اليوم"
                         Style="{StaticResource SuccessButtonStyle}"
                         Margin="0,2,8,2"
                         ToolTip="قراءة وعرض ملف سجل الأخطاء اليومي من مجلد Logs"
-                        Click="ViewTodayLogButton_Click"/>
+                        Click="ViewTodayLogButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconTemplateGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="عرض سجل اليوم" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="OpenLogsFolderButton"
-                        Content="📂 فتح مجلد السجلات"
                         Style="{StaticResource AccentButtonStyle}"
                         Margin="0,2,8,2"
                         ToolTip="فتح مجلد ملفات السجلات (Logs) في مستكشف الملفات"
-                        Click="OpenLogsFolderButton_Click"/>
+                        Click="OpenLogsFolderButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource AppCompactIconPathStyle}" Data="{StaticResource IconFolderOpenGeometry}" Margin="0,0,5,0"/>
+                        <TextBlock Text="فتح مجلد السجلات" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="CloseButton"
                         Content="إغلاق"
                         Style="{StaticResource SecondaryButtonStyle}"

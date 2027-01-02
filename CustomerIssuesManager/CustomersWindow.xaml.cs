@@ -213,8 +213,8 @@ public partial class CustomersWindow : Window
     {
         _editingCustomerId = null;
         _editingOriginalSubscriberNumber = null;
-        FormHeaderTextBlock.Text = "➕ إضافة مشترك جديد";
-        SaveCustomerButton.Content = "💾 حفظ المشترك";
+        FormHeaderTextBlock.Text = "إضافة مشترك جديد";
+        SaveCustomerButtonTextBlock.Text = "حفظ المشترك";
         CustomerNameTextBox.Text = string.Empty;
         ValidationHelper.ClearValidationError(CustomerNameTextBox);
         SubscriberNumberInputHelper.SetTextWithoutMasking(SubscriberNumberTextBox, string.Empty);
@@ -231,8 +231,8 @@ public partial class CustomersWindow : Window
     {
         _editingCustomerId = item.Id;
         _editingOriginalSubscriberNumber = item.SubscriberNumber;
-        FormHeaderTextBlock.Text = "✏ تعديل بيانات المشترك";
-        SaveCustomerButton.Content = "💾 حفظ التعديلات";
+        FormHeaderTextBlock.Text = "تعديل بيانات المشترك";
+        SaveCustomerButtonTextBlock.Text = "حفظ التعديلات";
         CustomerNameTextBox.Text = item.CustomerName;
         ValidationHelper.ClearValidationError(CustomerNameTextBox);
         SubscriberNumberInputHelper.SetTextWithoutMasking(SubscriberNumberTextBox, item.SubscriberNumber);

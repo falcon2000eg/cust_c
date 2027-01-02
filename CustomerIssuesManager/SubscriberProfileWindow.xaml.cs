@@ -168,7 +168,7 @@ public partial class SubscriberProfileWindow : Window
     {
         if (profile == null)
         {
-            CustomerNameTitleTextBlock.Text = "👤 ملف مشترك غير مسجّل";
+            CustomerNameTitleTextBlock.Text = "ملف مشترك غير مسجّل";
             SubscriberNumberHeaderTextBlock.Text = SubscriberNumberFormatter.FormatForDisplay(_subscriberNumber);
             SubscriberFormatBadgeText.Text = "غير مسجّل";
             EditCustomerNameTextBox.Text = string.Empty;
@@ -188,7 +188,7 @@ public partial class SubscriberProfileWindow : Window
             return;
         }
 
-        CustomerNameTitleTextBlock.Text = $"👤 {profile.PrimaryCustomerName}";
+        CustomerNameTitleTextBlock.Text = profile.PrimaryCustomerName;
         SubscriberNumberHeaderTextBlock.Text = string.IsNullOrWhiteSpace(profile.DisplaySubscriberNumber)
             ? "—"
             : profile.DisplaySubscriberNumber;
@@ -206,9 +206,9 @@ public partial class SubscriberProfileWindow : Window
         EditAddressTextBox.Text = profile.Address ?? string.Empty;
         EditNotesTextBox.Text = profile.Notes ?? string.Empty;
 
-        EditCustomerInfoButton.Content = profile.CustomerRecord != null
-            ? "💾 حفظ تعديلات المشترك"
-            : "💾 تسجيل في سجل المشتركين";
+        EditCustomerInfoButtonTextBlock.Text = profile.CustomerRecord != null
+            ? "حفظ تعديلات المشترك"
+            : "تسجيل في سجل المشتركين";
 
         if (profile.KnownCustomerNames.Count > 1)
         {

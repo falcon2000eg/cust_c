@@ -29,8 +29,26 @@ public partial class LoginWindow : Window
         IServiceProvider serviceProvider,
         IAuthService authService,
         IPasswordHasher passwordHasher)
+        : this(serviceProvider, authService, passwordHasher, appResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal LoginWindow(
+        IServiceProvider serviceProvider,
+        IAuthService authService,
+        IPasswordHasher passwordHasher,
+        ResourceDictionary? appResources)
+    {
+        if (appResources != null)
+        {
+            Resources.MergedDictionaries.Add(appResources);
+        }
+
+        using (StaTestResourceContext.Push(appResources))
+        {
+            InitializeComponent();
+        }
+
         _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
         _authService = authService ?? throw new ArgumentNullException(nameof(authService));
         _passwordHasher = passwordHasher ?? throw new ArgumentNullException(nameof(passwordHasher));
