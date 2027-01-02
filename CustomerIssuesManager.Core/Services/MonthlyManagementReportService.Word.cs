@@ -323,24 +323,33 @@ public sealed partial class MonthlyManagementReportService
                     ("إجمالي المراسلات المتأخرة عن الموعد (النظام)", data.CorrespondencesSummary.OverallOverdueReplyCount)
                 };
 
-                var agingMetrics = new (string Label, int Count)[]
+                var agingMetrics = new List<(string Label, int Count)>
                 {
                     (CaseAgingHelper.UnderOneYear, snap.ActiveCasesUnderOneYear),
                     (CaseAgingHelper.OneToThreeYears, snap.ActiveCasesOneToThreeYears),
                     (CaseAgingHelper.ThreeToFiveYears, snap.ActiveCasesThreeToFiveYears),
-                    (CaseAgingHelper.OverFiveYears, snap.ActiveCasesOverFiveYears),
-                    ("إجمالي الشكاوى النشطة", snap.ActiveCases)
+                    (CaseAgingHelper.OverFiveYears, snap.ActiveCasesOverFiveYears)
                 };
 
-                for (int i = 0; i < corrMetrics.Length; i++)
+                if (snap.ActiveCasesUnknownAge > 0)
+                {
+                    agingMetrics.Add(("غير محدد التاريخ", snap.ActiveCasesUnknownAge));
+                }
+
+                agingMetrics.Add(("إجمالي الشكاوى النشطة", snap.ActiveCases));
+
+                int maxRows = Math.Max(corrMetrics.Length, agingMetrics.Count);
+                for (int i = 0; i < maxRows; i++)
                 {
                     var bg = i % 2 == 1 ? WordRtlDocumentBuilder.ColorZebraBg : WordRtlDocumentBuilder.ColorWhite;
+                    bool hasCorr = i < corrMetrics.Length;
+                    bool hasAge = i < agingMetrics.Count;
                     corrAgeTable.AppendChild(WordRtlDocumentBuilder.CreateTableRow(
                         isHeader: false,
-                        WordRtlDocumentBuilder.CreateTableCell(corrMetrics[i].Label, widthPct: 34, backgroundHex: bg),
-                        WordRtlDocumentBuilder.CreateTableCell(FormatInt(corrMetrics[i].Count), widthPct: 16, isLtr: true, centered: true, backgroundHex: bg),
-                        WordRtlDocumentBuilder.CreateTableCell(agingMetrics[i].Label, widthPct: 34, backgroundHex: bg),
-                        WordRtlDocumentBuilder.CreateTableCell(FormatInt(agingMetrics[i].Count), widthPct: 16, isLtr: true, centered: true, backgroundHex: bg)));
+                        WordRtlDocumentBuilder.CreateTableCell(hasCorr ? corrMetrics[i].Label : string.Empty, widthPct: 34, backgroundHex: bg),
+                        WordRtlDocumentBuilder.CreateTableCell(hasCorr ? FormatInt(corrMetrics[i].Count) : string.Empty, widthPct: 16, isLtr: hasCorr, centered: true, backgroundHex: bg),
+                        WordRtlDocumentBuilder.CreateTableCell(hasAge ? agingMetrics[i].Label : string.Empty, widthPct: 34, backgroundHex: bg),
+                        WordRtlDocumentBuilder.CreateTableCell(hasAge ? FormatInt(agingMetrics[i].Count) : string.Empty, widthPct: 16, isLtr: hasAge, centered: true, backgroundHex: bg)));
                 }
 
                 WordRtlDocumentBuilder.AppendToBody(body, corrAgeTable);

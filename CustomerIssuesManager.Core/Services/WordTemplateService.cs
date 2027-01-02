@@ -33,7 +33,8 @@ public sealed class WordTemplateService : IWordTemplateService
         "TodayDate",
         "Phone",
         "LastMeterReading",
-        "LastReadingDate"
+        "LastReadingDate",
+        "MeterNumber"
     };
 
     private static readonly IReadOnlyList<WordTemplatePlaceholderInfo> SupportedPlaceholders = new[]
@@ -57,7 +58,15 @@ public sealed class WordTemplateService : IWordTemplateService
         new WordTemplatePlaceholderInfo("{{LastMeterReading}}", "آخر قراءة للعداد", "قيمة آخر قراءة مسجلة للعداد"),
         new WordTemplatePlaceholderInfo("{{LastReadingDate}}", "تاريخ آخر قراءة", "تاريخ آخر قراءة مسجلة بصيغة yyyy/MM/dd"),
         new WordTemplatePlaceholderInfo("{{DebtAmount}}", "مبلغ المديونية", "مبلغ المديونية المسجل على الشكوى"),
-        new WordTemplatePlaceholderInfo("{{CurrentEmployee}}", "الموظف الحالي", "اسم الموظف القائم بإصدار الخطاب")
+        new WordTemplatePlaceholderInfo("{{CurrentEmployee}}", "الموظف الحالي", "اسم الموظف القائم بإصدار الخطاب"),
+        new WordTemplatePlaceholderInfo("{{SubscriberType}}", "نوع المشترك", "نوع المشترك (منزلي / تجاري / غير محدد)"),
+        new WordTemplatePlaceholderInfo("{{BusinessActivity}}", "النشاط التجاري", "النشاط التجاري المسجل للمشترك التجاري"),
+        new WordTemplatePlaceholderInfo("{{MeterNumber}}", "رقم العداد", "رقم العداد المسجل على الشكوى"),
+        new WordTemplatePlaceholderInfo("{{MeterCode}}", "كود العداد", "كود العداد من القائمة المرجعية"),
+        new WordTemplatePlaceholderInfo("{{MeterFaultsSummary}}", "ملخص أعطال العداد", "ملخص عدد فترات وإجمالي أيام أعطال العداد"),
+        new WordTemplatePlaceholderInfo("{{ReadingErrorSummary}}", "ملخص خطأ القراءة", "ملخص القراءة الخاطئة والصحيحة والفرق واتجاهه"),
+        new WordTemplatePlaceholderInfo("{{TamperingSummary}}", "ملخص العبث بالعداد", "ملخص نوع العبث وتاريخ ضبطه"),
+        new WordTemplatePlaceholderInfo("{{TransferSummary}}", "ملخص نقل المشترك", "ملخص واقعة نقل رقم المشترك بين العميلين")
     };
 
     private readonly ICaseService _caseService;
@@ -472,7 +481,15 @@ public sealed class WordTemplateService : IWordTemplateService
             ["DebtAmount"] = caseData.DebtAmount.HasValue
                 ? $"{caseData.DebtAmount.Value.ToString("N2", CultureInfo.InvariantCulture)} ج.م"
                 : "—",
-            ["CurrentEmployee"] = WordRtlDocumentBuilder.SafeText(_currentUserSession.CurrentUser?.Name, "—")
+            ["CurrentEmployee"] = WordRtlDocumentBuilder.SafeText(_currentUserSession.CurrentUser?.Name, "—"),
+            ["SubscriberType"] = CaseV2ExportFormatter.FormatSubscriberType(caseData.SubscriberType),
+            ["BusinessActivity"] = CaseV2ExportFormatter.FormatBusinessActivity(caseData),
+            ["MeterNumber"] = CaseV2ExportFormatter.FormatMeterNumber(caseData.MeterNumber),
+            ["MeterCode"] = CaseV2ExportFormatter.FormatMeterCode(caseData),
+            ["MeterFaultsSummary"] = CaseV2ExportFormatter.BuildMeterFaultsOneLineSummary(caseData, now.Date),
+            ["ReadingErrorSummary"] = CaseV2ExportFormatter.BuildReadingErrorOneLineSummary(caseData),
+            ["TamperingSummary"] = CaseV2ExportFormatter.BuildTamperingOneLineSummary(caseData),
+            ["TransferSummary"] = CaseV2ExportFormatter.BuildTransferOneLineSummary(caseData)
         };
     }
 

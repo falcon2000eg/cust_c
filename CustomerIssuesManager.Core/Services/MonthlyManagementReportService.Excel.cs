@@ -590,8 +590,21 @@ public sealed partial class MonthlyManagementReportService
         WriteSummarySectionTitle(sheet, ref r, "ثالثاً: الرصيد النشط وشرائح العمر والمراسلات (مطابقة لوحة التحكم)", 5);
         WriteSummaryTableHeaders(sheet, ref r, "المؤشر التشغيلي", "القيمة", "شريحة عمر الشكاوى النشطة", "عدد النشطة", "النسبة من النشطة");
 
+        var rightAging = new List<(string Label, int Count)>
+        {
+            (CaseAgingHelper.UnderOneYear, snap.ActiveCasesUnderOneYear),
+            (CaseAgingHelper.OneToThreeYears, snap.ActiveCasesOneToThreeYears),
+            (CaseAgingHelper.ThreeToFiveYears, snap.ActiveCasesThreeToFiveYears),
+            (CaseAgingHelper.OverFiveYears, snap.ActiveCasesOverFiveYears)
+        };
+
+        if (snap.ActiveCasesUnknownAge > 0)
+        {
+            rightAging.Add(("غير محدد التاريخ", snap.ActiveCasesUnknownAge));
+        }
+
         int agingFirstRow = r;
-        int agingTotalRow = agingFirstRow + 4;
+        int agingTotalRow = agingFirstRow + rightAging.Count;
         var leftKpis = new (string Label, double Value, bool IsDecimal)[]
         {
             ("الشكاوى النشطة الإجمالية", snap.ActiveCases, false),
@@ -601,27 +614,29 @@ public sealed partial class MonthlyManagementReportService
             ("متوسط زمن الحل العام (أيام)", snap.OverallAverageResolutionDays, true)
         };
 
-        var rightAging = new (string Label, int Count)[]
+        for (int i = 0; i < rightAging.Count; i++)
         {
-            (CaseAgingHelper.UnderOneYear, snap.ActiveCasesUnderOneYear),
-            (CaseAgingHelper.OneToThreeYears, snap.ActiveCasesOneToThreeYears),
-            (CaseAgingHelper.ThreeToFiveYears, snap.ActiveCasesThreeToFiveYears),
-            (CaseAgingHelper.OverFiveYears, snap.ActiveCasesOverFiveYears)
-        };
+            bool hasLeft = i < 4;
+            if (hasLeft)
+            {
+                CaseExportService.WriteSafeTextCell(sheet.Cell(r, 1), leftKpis[i].Label);
+                sheet.Cell(r, 2).Value = (int)leftKpis[i].Value;
+            }
+            else
+            {
+                CaseExportService.WriteSafeTextCell(sheet.Cell(r, 1), string.Empty);
+                CaseExportService.WriteSafeTextCell(sheet.Cell(r, 2), string.Empty);
+            }
 
-        for (int i = 0; i < 4; i++)
-        {
-            CaseExportService.WriteSafeTextCell(sheet.Cell(r, 1), leftKpis[i].Label);
-            sheet.Cell(r, 2).Value = (int)leftKpis[i].Value;
             CaseExportService.WriteSafeTextCell(sheet.Cell(r, 3), rightAging[i].Label);
             sheet.Cell(r, 4).Value = rightAging[i].Count;
             sheet.Cell(r, 5).FormulaA1 = $"IF(D{agingTotalRow}>0,D{r}/D{agingTotalRow},0)";
             sheet.Cell(r, 5).Style.NumberFormat.Format = "0.0%";
-            StyleSummaryMetricRow(sheet, r, isZebra: i % 2 == 1, numericCols: new[] { 2, 4 });
+            StyleSummaryMetricRow(sheet, r, isZebra: i % 2 == 1, numericCols: hasLeft ? new[] { 2, 4 } : new[] { 4 });
             r++;
         }
 
-        // Row 5 of Section 3: Avg resolution days + Aging SUM total
+        // Totals Row of Section 3: Avg resolution days + Aging SUM total
         CaseExportService.WriteSafeTextCell(sheet.Cell(r, 1), leftKpis[4].Label);
         sheet.Cell(r, 2).Value = leftKpis[4].Value;
         sheet.Cell(r, 2).Style.NumberFormat.Format = "0.0";
