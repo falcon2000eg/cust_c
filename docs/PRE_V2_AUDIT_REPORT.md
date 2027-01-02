@@ -1,6 +1,6 @@
 # Pre-v2.0 Stabilization — Deep Code & Bug Audit Report (`docs/PRE_V2_AUDIT_REPORT.md`)
 
-> **Status:** **IN PROGRESS — SUB-PASSES A1, A2-a, A2-b, A3-a & A3-b1 COMPLETED** (`262 / 365` files deep-audited: 100% of `CustomerIssuesManager.Core` + `88 / 138` `CustomerIssuesManager` WPF files including all 12 heavy operational windows; **36 findings logged: `AUD-001`–`AUD-036`**). Remaining sub-passes: **A3-b2 (`CustomerIssuesManager` remaining 25 Admin/Utility/Progress/Auth Windows & Dialogs, 50 files)** and **A4 (`Tests`, `packaging/`, `scripts/`, 53 files + Mandatory Second Pass & Final Consolidation)**.  
+> **Status:** **IN PROGRESS — SUB-PASSES A1, A2-a, A2-b, A3-a, A3-b1 & A3-b2 COMPLETED** (`312 / 365` files deep-audited: 100% of `CustomerIssuesManager.Core` + 100% of `CustomerIssuesManager` WPF; **39 findings logged: `AUD-001`–`AUD-039`**). Remaining sub-pass: **A4 (`Tests`, `packaging/`, `scripts/`, 53 files + Mandatory Second Pass & Final Consolidation)**.  
 > **Branch:** `stabilize/pre-v2.0-review` · **Baseline Commit:** `f8d9a239574be683bf8fda3b8a545b1d235e6021` · **Code Mutability:** Strictly Read-Only (zero code/XAML/schema/package edits during Pass A).
 
 ---
@@ -18,7 +18,7 @@
 9. **`AUD-015` (`Medium` — Confirmed by code reading):** `CaseStatisticsService.GetQuickFilterChipCountsAsync` (`CaseStatisticsService.cs:61-64`) counts `«الشهر الحالي»` by `CreatedDate` instead of effective date `ReceivedDate ?? CreatedDate`, diverging from both the filtered complaint list and Dashboard `هذا الشهر` after backdated entries or Excel imports.
 10. **`AUD-018` (`Medium` — Confirmed by code reading):** `WordTemplateService.GenerateLetterFromTemplateAsync` (`WordTemplateService.cs:416-484`) commits `.docx` output, `Correspondence` (`YearlySequenceNumber`), physical attachment copy, and `Attachment` DB row non-atomically without file rollback, leaving orphaned files and creating duplicate official correspondence numbers on retry.
 
-### Audit Progress & 3-Tier Evidence Tally (A1 + A2-a + A2-b + A3-a + A3-b1 — 262 / 365 Files)
+### Audit Progress & 3-Tier Evidence Tally (A1 + A2-a + A2-b + A3-a + A3-b1 + A3-b2 — 312 / 365 Files)
 
 | Sub-Pass | Scope | Files | Status | Findings Logged |
 | :---: | :--- | :---: | :---: | :--- |
@@ -27,11 +27,11 @@
 | **A2-b** | Deep Audit — `Core/Services/` | 87 | **Done** | 17 (`AUD-009`–`AUD-025`, plus `AUD-001`/`AUD-005`/`AUD-006` expansions) |
 | **A3-a** | Deep Audit — `WPF` Shell, Lifecycle, ViewModels, Services, Controls, Styles, Converters & Helpers | 64 | **Done** | 6 (`AUD-026`–`AUD-031`, plus `AUD-006`/`AUD-015`/`AUD-019`/`AUD-021`/`AUD-025` expansions) |
 | **A3-b1** | Deep Audit — `WPF` 12 Heavy Operational Windows (`CaseDetail`, `Settings`, `Dashboard`, `AllCases`, `FlexibleReportBuilder`, `ExcelImport`, `MonthlyReport`, `MyWork`, `SubscriberProfile`, `Customers`, `AdvancedSearch`, `RecycleBin`) | 24 | **Done** | 5 (`AUD-032`–`AUD-036`, plus `AUD-006`/`AUD-009`/`AUD-015`/`AUD-021`/`AUD-029`/`AUD-030`/`AUD-031` expansions) |
-| **A3-b2** | Deep Audit — `WPF` Remaining 25 Admin/Utility/Progress/Auth Windows & Dialogs | 50 | Pending | — |
+| **A3-b2** | Deep Audit — `WPF` Remaining 25 Admin/Utility/Progress/Auth Windows & Dialogs | 50 | **Done** | 3 (`AUD-037`–`AUD-039`, plus `AUD-002`/`AUD-006`/`AUD-036` expansions) |
 | **A4** | Deep Audit — Tests, `packaging/`, `scripts/` + Second Pass | 53 | Pending | — |
 
 - **`Reproduced`:** `2` (`0` Critical · `2` High · `0` Medium · `0` Low) — `AUD-001`, `AUD-002`
-- **`Confirmed by code reading`:** `31` (`1` Critical · `4` High · `24` Medium · `2` Low) — `AUD-003`–`AUD-006`, `AUD-009`–`AUD-023`, `AUD-025`, `AUD-026` *(missing RBAC/AuditLog; latent deadlock)*, `AUD-027`–`AUD-036`
+- **`Confirmed by code reading`:** `34` (`1` Critical · `4` High · `26` Medium · `3` Low) — `AUD-003`–`AUD-006`, `AUD-009`–`AUD-023`, `AUD-025`, `AUD-026` *(missing RBAC/AuditLog; latent deadlock)*, `AUD-027`–`AUD-039`
 - **`Potential (Latent)`:** `3` (`0` Critical · `0` High · `2` Medium · `1` Low) — `AUD-007`, `AUD-008`, `AUD-024`
 - **Findings Requiring Separate DB Migration Approval:** `0` by default (`1` optional schema-hardening alternative on `AUD-005`) · **Requiring NuGet Approval:** `0`
 
@@ -87,7 +87,7 @@
 - **Location:** `CustomerIssuesManager.Core.Tests/Sprint30CPerformanceOptimizationTests.cs:643-655` (crash originates at `line 648`: `cts.Cancel();` inside `new Progress<ExportProgressInfo>(...)`)
 - **Root Cause:** In xUnit (`SynchronizationContext.Current == null`), `System.Progress<T>.Report(...)` dispatches callbacks asynchronously via `ThreadPool.QueueUserWorkItem`. Multiple `ProcessedRows >= 250` progress reports queue concurrently; the first cancels `cts`, causing the export to throw `OperationCanceledException` and exit `using var cts` (disposing `cts`), while already-queued ThreadPool callbacks invoke `cts.Cancel()` on the disposed instance without synchronization or `catch (ObjectDisposedException)`.
 - **Trigger Condition / Failure Scenario:** Rapid progress callbacks firing on ThreadPool threads while cancellation unwinds and disposes the owning `CancellationTokenSource`.
-- **Impact:** Immediate unhandled-exception process crash aborting `testhost.exe` (reproduced in Baseline Run 3 at test 331). *(Production WPF progress dialogs already catch `ObjectDisposedException`; all remaining test files will be swept in `A4`.)*
+- **Impact:** Immediate unhandled-exception process crash aborting `testhost.exe` (reproduced in Baseline Run 3 at test 331). *(Production WPF progress dialogs — `ExportProgressDialog.xaml.cs:68-90`, `BackupProgressDialog.xaml.cs:68-86`, `AttachmentCopyProgressDialog.xaml.cs:69-87`, and `ExitBackupStatusWindow.xaml.cs:37-43` — were explicitly audited in `A3-b2` Cluster 1: all four instantiate `Progress<T>` on the WPF UI thread (`DispatcherSynchronizationContext`), check `_canClose` before touching `_cts.IsCancellationRequested`, dispose `_cts` only after `_canClose = true` in `finally`, catch `ObjectDisposedException` in `RequestCancellation()`, cancel `Closing` while `!_canClose`, and every caller inspects `WasCancelled` / `*Exception`. Only a benign pre-`Loaded` `Closing` edge case exists: if `X` fires before `Loaded` sets `_isRunning = true`, `RequestCancellation()` exits early and the operation starts once before allowing cancellation; no crash or hang occurs. All remaining test files will be swept in `A4`.)*
 - **Reproduction Steps:** Run `dotnet test CustomerIssuesManager.sln -c Release --no-build` repeatedly; `testhost.exe` aborts with unhandled `ObjectDisposedException` at `Sprint30CPerformanceOptimizationTests.cs:648`.
 - **Proposed Fix:** Use a synchronous `IProgress<ExportProgressInfo>` helper or guard `cts.Cancel()` with `Interlocked.Exchange` + `catch (ObjectDisposedException)` in tests, and sweep all sibling `new Progress<` usages in `A3`/`A4`. *(Zero DB/package changes required.)*
 
@@ -207,9 +207,9 @@
 - **Severity & Likelihood:** Severity: `Medium` · Likelihood: `High`
 - **Dimension:** 9 (Arabic Language & RTL / `ADR-01`)
 - **Location:**
-  - **Colloquial Egyptian Arabic in user-facing messages:** `IAuthService.cs:38` (`"الحساب ده لسه مالوش كلمة مرور..."`), `CaseConcurrencyConflictException.cs:11` (`"البيانات اتغيرت من نافذة أو جلسة تانية... اضغط «تحديث البيانات» علشان..."` — also names non-existent button `«تحديث البيانات»` instead of `«إعادة تحميل»`), `FileManagerService.cs:737` (`"الملف مش موجود في المسار المحفوظ. ممكن يكون اتمسح أو اتنقل..."`), `CustomerIssuesManager/AttachmentQuickActionHelper.cs:88, 108-109, 148, 181` (`"المرفق ده ملوش مسار..."`, `"مش قادرين نلاقي الملف"`), `CustomerIssuesManager/SubscriberNumberInputHelper.cs:111-127` (`"مسجل قبل كده في ... حالة سابقة"`), `CustomerIssuesManager/SettingsWindow.xaml.cs:854, 990, 1004, 1916-1926` (`"حصل خطأ..."`, `"مش ملف قاعدة بيانات SQLite..."`, `"لازم يكون رقم صحيح"`), & `CustomerIssuesManager/DashboardWindow.xaml.cs:1399, 1593` (`"مش جاهزة دلوقتي... مرة تانية"`).
+  - **Colloquial Egyptian Arabic in user-facing messages:** `IAuthService.cs:38` (`"الحساب ده لسه مالوش كلمة مرور..."`), `CaseConcurrencyConflictException.cs:11` (`"البيانات اتغيرت من نافذة أو جلسة تانية... اضغط «تحديث البيانات» علشان..."` — also names non-existent button `«تحديث البيانات»` instead of `«إعادة تحميل»`), `FileManagerService.cs:737` (`"الملف مش موجود في المسار المحفوظ. ممكن يكون اتمسح أو اتنقل..."`), `CustomerIssuesManager/AttachmentQuickActionHelper.cs:88, 108-109, 148, 181` (`"المرفق ده ملوش مسار..."`, `"مش قادرين نلاقي الملف"`), `CustomerIssuesManager/AttachmentDetailsWindow.xaml.cs:154, 175, 208, 239` (4 exact sibling alerts: `"المرفق ده ملوش مسار..."`, `"مش قادرين نلاقي الملف"`), `CustomerIssuesManager/SubscriberNumberInputHelper.cs:111-127` (`"مسجل قبل كده في ... حالة سابقة"`), `CustomerIssuesManager/SettingsWindow.xaml.cs:854, 990, 1004, 1916-1926` (`"حصل خطأ..."`, `"مش ملف قاعدة بيانات SQLite..."`, `"لازم يكون رقم صحيح"`), `CustomerIssuesManager/DashboardWindow.xaml.cs:1399, 1593` (`"مش جاهزة دلوقتي... مرة تانية"`), `CustomerIssuesManager/LoginWindow.xaml.cs:216, 242` (`"الحساب ده لسه مالوش كلمة مرور..."`), `CustomerIssuesManager/ChangePasswordDialog.xaml.cs:71` (`"ده أول تسجيل دخول للحساب ده."`), `CustomerIssuesManager/AuditLogWindow.xaml.cs:411` (`"حصل خطأ أثناء تصدير سجل التدقيق:"`), & `CustomerIssuesManager/PendingCorrespondencesWindow.xaml.cs:348` (`"المراسلة دي مش موجودة حالياً... ممكن تكون اتحذفت."`).
   - **Untranslated English exceptions:** `CaseExportService.cs:136` (`"Case not found"`), `CorrespondenceService.cs:297, 301` (`"Correspondence with ID ... not found"`, `"Employee with ID ... not found"`), `CaseService.cs:541, 545, 572, 750, 766, 770, 838, 1039, 1043`.
-  - **Banned `«قضية»` / `«مشكلة»` / record-`«حالة»` & `yyyy-MM-dd` export dates:** `SearchCriteria.cs:37, 40-44` (`"عنوان القضية"`, `"تصنيف المشكلة"`), `CaseFilterHelper.cs:433, 444`, `CaseExportService.cs:59-82, 139-167, 360, 466, 643, 678-681, 727-770, 811` (sheet `"الحالات"`, `"عنوان القضية"`, `yyyy-MM-dd` in `FormatExportDate`), `StreamingExcelExporter.cs:115` (`"الحالات"`), `PdfReportService.cs:395-397, 425-432, 472-480, 567, 658, 784, 882-981, 1126, 1211` (`"تقرير تفصيلي لحالة عميل"`, `"عنوان القضية"`, `"المشاكل"`), `CustomerIssuesManager/Services/PrintService.cs:233, 250, 360, 396, 400, 404, 439, 442, 616, 675, 760, 1245` (`"تقرير تفصيلي لحالة عميل"`, `"عنوان القضية"`, `"المشاكل"`, `"توزيع عمر الحالات النشطة (Aging)"`, `"العنوان"`), `RecycleBinService.cs:187, 191, 211, 491, 496, 535`, `AuditLogDiffHelper.cs:316` (`"رقم القضية"`), `FileManagerService.cs:759-795, 1168, 1252`, `CorrespondenceService.cs:148`, `CaseService.cs:682, 731, 847, 941, 1054, 1118-1323, 1605, 1957, 3366-3388`.
+  - **Banned `«قضية»` / `«مشكلة»` / record-`«حالة»` & `yyyy-MM-dd` export dates:** `SearchCriteria.cs:37, 40-44` (`"عنوان القضية"`, `"تصنيف المشكلة"`), `CaseFilterHelper.cs:433, 444`, `CaseExportService.cs:59-82, 139-167, 360, 466, 643, 678-681, 727-770, 811` (sheet `"الحالات"`, `"عنوان القضية"`, `yyyy-MM-dd` in `FormatExportDate`), `StreamingExcelExporter.cs:115` (`"الحالات"`), `PdfReportService.cs:395-397, 425-432, 472-480, 567, 658, 784, 882-981, 1126, 1211` (`"تقرير تفصيلي لحالة عميل"`, `"عنوان القضية"`, `"المشاكل"`), `CustomerIssuesManager/Services/PrintService.cs:233, 250, 360, 396, 400, 404, 439, 442, 616, 675, 760, 1245` (`"تقرير تفصيلي لحالة عميل"`, `"عنوان القضية"`, `"المشاكل"`, `"توزيع عمر الحالات النشطة (Aging)"`, `"العنوان"`), `CustomerIssuesManager/PrintPreviewWindow.xaml.cs:33` (`"تقرير حالة العميل:"`), `RecycleBinService.cs:187, 191, 211, 491, 496, 535`, `AuditLogDiffHelper.cs:316` (`"رقم القضية"`), `FileManagerService.cs:759-795, 1168, 1252`, `CorrespondenceService.cs:148`, `CaseService.cs:682, 731, 847, 941, 1054, 1118-1323, 1605, 1957, 3366-3388`, & `CustomerIssuesManager/ManageCategoriesWindow.xaml.cs:188-190` (`"غير مرتبط بمشاكل"`, `"مرتبط بـ ... مشكلة"`).
 - **Root Cause:** Legacy `v1.0` strings and colloquial error drafts were never aligned to locked `ADR-01` (`AGENTS.md §7`: formal Arabic everywhere, `«شكوى / موضوع الشكوى / عنوان السكن»`, zero `«قضية»`, `«حالة»` strictly for workflow status, and `yyyy/MM/dd` dates).
 - **Trigger Condition / Failure Scenario:** First-login without password, concurrent edit conflict, opening a missing attachment, exporting CSV/Excel/PDF/Text reports, or viewing Audit Log diffs.
 - **Impact:** Direct `ADR-01` violations across user-facing dialogs and exported official reports, including a misleading concurrency button instruction (`«تحديث البيانات»`).
@@ -540,6 +540,40 @@
 
 ---
 
+#### `AUD-037` — Cross-Window Refresh Propagation Gaps After Category, Lookup & Employee Mutations
+- **ID:** `AUD-037`
+- **Label:** **`Confirmed by code reading`**
+- **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Medium`
+- **Dimension:** 1 (Logic & Edge Cases) & 7 (UI/UX Correctness)
+- **Location:** `CustomerIssuesManager/App.xaml.cs:1505-1546` (`RefreshCategoriesAcrossOpenWindowsAsync`, `RefreshLookupsAcrossOpenWindowsAsync`), `CustomerIssuesManager/ManageEmployeesWindow.xaml.cs:15-576` (missing `HasChanges` / refresh call), `CustomerIssuesManager/AllCasesWindow.xaml.cs` (missing refresh methods), & `CustomerIssuesManager/FlexibleReportBuilderWindow.xaml.cs` (missing refresh methods)
+- **Root Cause:**
+  1. `App.RefreshCategoriesAcrossOpenWindowsAsync()` refreshes `MainWindow`, `AdvancedSearchWindow`, `CaseDetailWindow`, and `DashboardWindow`, **but omits `AllCasesWindow` and `FlexibleReportBuilderWindow`**.
+  2. `App.RefreshLookupsAcrossOpenWindowsAsync()` refreshes `MainWindow` and `CaseDetailWindow`, **but omits `FlexibleReportBuilderWindow`** (which caches lookup filter combos at load).
+  3. `ManageEmployeesWindow` exposes no `HasChanges` flag and there is no `App.RefreshEmployeesAcrossOpenWindowsAsync()`, so adding, renaming, or deactivating an employee never updates open `MainWindow`, `CaseDetailWindow`, `AllCasesWindow`, `AuditLogWindow`, or `FlexibleReportBuilderWindow` employee selectors.
+- **Trigger Condition / Failure Scenario:** Admin leaves `AllCasesWindow` or `FlexibleReportBuilderWindow` open while adding/deactivating a category, lookup, or employee; dropdown filters and assignment lists remain stale until the window is closed and reopened.
+- **Impact:** Stale filter/assignment lists across concurrent open windows; newly created categories/lookups/employees cannot be picked or filtered immediately.
+- **Reproduction Steps:** Open `FlexibleReportBuilderWindow`, then open `ManageLookupsWindow` or `ManageCategoriesWindow` from `DashboardWindow`, add an item, save and close → return to `FlexibleReportBuilderWindow`; new item is absent from filter dropdowns.
+- **Proposed Fix:** Add `RefreshCategoriesAsync`/`RefreshLookupsAsync`/`RefreshEmployeesAsync` to `AllCasesWindow` and `FlexibleReportBuilderWindow` (plus `RefreshEmployeesAsync` on `MainWindow`, `CaseDetailWindow`, `AuditLogWindow`), add `HasChanges` + `App.RefreshEmployeesAcrossOpenWindowsAsync()` for `ManageEmployeesWindow`, and wire all three into `App.xaml.cs:1505-1546`. *(Zero DB/package changes required.)*
+
+---
+
+#### `AUD-038` — `GenerateWordLetterDialog` Misclassifies Missing Template `FileNotFoundException` as "Open in Word" and Lacks `Closing` Guard Mid-Generation
+- **ID:** `AUD-038`
+- **Label:** **`Confirmed by code reading`**
+- **Severity & Likelihood:** Severity: `Medium` · Likelihood: `Low–Medium`
+- **Dimension:** 6 (Error Handling) & 4 (Concurrency / Modal Safety)
+- **Location:** `CustomerIssuesManager/GenerateWordLetterDialog.xaml.cs:45-47, 118, 191, 256-288` (`GenerateButton_Click`, `LoadActiveEmployeesAsync`, `PlaceholdersDataGrid_MouseDoubleClick`)
+- **Root Cause:**
+  1. `catch (IOException)` (`line 273`) catches `FileNotFoundException` and `DirectoryNotFoundException` (both derive from `IOException`) and unconditionally tells the user: `"تعذر حفظ ملف Word لأن الملف مفتوح حالياً في برنامج آخر (مثل Microsoft Word)"` — misdirecting users when a template `.docx` file or directory is deleted/moved before clicking «إنشاء وحفظ الخطاب» *(contrast `MoveAttachmentDialog.xaml.cs:267`, which handles `FileNotFoundException` before `IOException`)*.
+  2. The dialog registers no `Closing` handler blocking `X`/`Alt+F4` while `_isGenerating == true` (so users can close the dialog mid-generation while `GenerateLetterFromTemplateAsync` commits the correspondence/attachment in the background, bypassing `HasDataChanges` refresh).
+  3. Minor siblings: `LoadActiveEmployeesAsync` (`line 118`) silently swallows exceptions (`catch {}`), and `PlaceholdersDataGrid_MouseDoubleClick` (`line 191`) omits a `FindParent<DataGridRow>` guard and calls `Clipboard.SetText` directly instead of `ClipboardHelper.SetText`.
+- **Trigger Condition / Failure Scenario:** Delete or rename the selected `.docx` template file after opening `GenerateWordLetterDialog`, click «إنشاء وحفظ الخطاب», choose a save path → misleading locked-file dialog appears. Or click `X` mid-generation.
+- **Impact:** Misleading recovery instructions on missing templates/paths; missed parent refresh if closed mid-generation.
+- **Reproduction Steps:** Open `GenerateWordLetterDialog`, move/delete the selected template `.docx` file externally, click «إنشاء وحفظ الخطاب» and pick a destination → shows `"الملف مفتوح حالياً في برنامج آخر"`.
+- **Proposed Fix:** Catch `FileNotFoundException` and `DirectoryNotFoundException` **before** `IOException` with accurate Arabic messages, add a `Closing` guard (`if (_isGenerating) e.Cancel = true;`), log/surface employee-load errors, and use `FindParent<DataGridRow>` + `ClipboardHelper.SetText`. *(Zero DB/package changes required.)*
+
+---
+
 #### `AUD-035` — `AllCasesWindow` Misses `detailWindow.HasChildChanges` Reload & Live `SessionChanged` Admin-Demotion Cleanup
 - **ID:** `AUD-035`
 - **Label:** **`Confirmed by code reading`**
@@ -572,16 +606,31 @@
 
 ---
 
-#### `AUD-036` — `RecycleBinWindow` Missing `_isBusy` Guard on `Escape`/Demotion Close & Premature Re-Enable (+ `SubscriberProfileWindow` Missing Phone Validation)
+#### `AUD-039` — `MoveAttachmentDialog.FindParent<T>` Calls `VisualTreeHelper.GetParent` Without `Visual`/`Visual3D` Check Inside Unguarded `async void`
+- **ID:** `AUD-039`
+- **Label:** **`Confirmed by code reading`**
+- **Severity & Likelihood:** Severity: `Low` · Likelihood: `Low`
+- **Dimension:** 6 (Error Handling)
+- **Location:** `CustomerIssuesManager/MoveAttachmentDialog.xaml.cs:190-198, 343-354` (`TargetCasesDataGrid_MouseDoubleClick`, `FindParent<T>`)
+- **Root Cause:** Unlike sibling `AuditLogWindow.xaml.cs:288` and `PendingCorrespondencesWindow.xaml.cs:419` (which check `current is Visual || current is Visual3D` and fall back to `LogicalTreeHelper.GetParent`), `MoveAttachmentDialog.FindParent<T>` calls `VisualTreeHelper.GetParent(child)` unconditionally inside an `async void` `MouseDoubleClick` handler with no `try/catch`.
+- **Trigger Condition / Failure Scenario:** Double-clicking a non-`Visual` `ContentElement` (e.g., `Run`) inside `TargetCasesDataGrid` throws `InvalidOperationException` straight to `App_DispatcherUnhandledException`.
+- **Impact:** Unnecessary unhandled exception crash on double-clicking a non-Visual cell element.
+- **Reproduction Steps:** Inspect `MoveAttachmentDialog.xaml.cs:352` vs `PendingCorrespondencesWindow.xaml.cs:419`.
+- **Proposed Fix:** Match `PendingCorrespondencesWindow.FindParent<T>` by guarding `current is Visual || current is Visual3D` with `LogicalTreeHelper.GetParent` fallback. *(Zero DB/package changes required.)*
+
+---
+
+#### `AUD-036` — Missing `_isBusy` Close Guards on `Escape`/Demotion Close (`RecycleBinWindow` & Admin Management Windows) (+ `SubscriberProfileWindow` Missing Phone Validation)
 - **ID:** `AUD-036`
 - **Label:** **`Confirmed by code reading`**
 - **Severity & Likelihood:** Severity: `Low` · Likelihood: `Low`
 - **Dimension:** 4 (Concurrency / Re-Entrancy) & 1 (Validation Parity)
-- **Location:** `CustomerIssuesManager/RecycleBinWindow.xaml.cs:96-112, 121-130, 560-590` (`CurrentUserSession_SessionChanged`, `RecycleBinWindow_PreviewKeyDown`, `ExecuteRecycleBinActionAsync`) & `CustomerIssuesManager/SubscriberProfileWindow.xaml.cs:310-355` (`EditCustomerInfoButton_Click`)
+- **Location:** `CustomerIssuesManager/RecycleBinWindow.xaml.cs:96-112, 121-130, 560-590` (`CurrentUserSession_SessionChanged`, `RecycleBinWindow_PreviewKeyDown`, `ExecuteRecycleBinActionAsync`), sibling admin windows `CustomerIssuesManager/ManageCategoriesWindow.xaml.cs:67, 106, 342`, `CustomerIssuesManager/ManageEmployeesWindow.xaml.cs:67` (plus `CloseWindowButton IsCancel="True"` closing over an open inline form), `CustomerIssuesManager/ManageLookupsWindow.xaml.cs:88-96`, & `CustomerIssuesManager/SubscriberProfileWindow.xaml.cs:310-355` (`EditCustomerInfoButton_Click`)
 - **Root Cause:**
   1. `RecycleBinWindow_PreviewKeyDown` closes on `Escape` without checking `if (!_isBusy)` (unlike `AllCasesWindow`, `ExcelImportWindow`, `FlexibleReportBuilderWindow`, and `MonthlyReportDialog`); `CurrentUserSession_SessionChanged` likewise calls `Close()` without deferring if `_isBusy` during a destructive permanent-delete/empty operation.
-  2. `ExecuteRecycleBinActionAsync` calls `LoadRecycleBinAsync()`, whose own `finally` resets `_isBusy = false` **before** `RefreshOpenWindowsAfterRecycleBinChangesAsync()` completes, leaving a brief re-entrancy window.
-  3. `SubscriberProfileWindow.EditCustomerInfoButton_Click` saves `EditPhoneTextBox.Text` without calling `ValidationHelper.ValidatePhoneNumber(...)` (unlike `CustomersWindow.SaveCustomerButton_Click:355` and `CaseDetailWindow`).
+  2. Sibling admin windows `ManageCategoriesWindow`, `ManageEmployeesWindow`, and `ManageLookupsWindow` similarly close immediately on live `SessionChanged` demotion or `Escape`/`IsCancel` without checking `_isActionInProgress` or active `LookupListEditorControl` busy state (`ManageCategoriesWindow.SaveCategoryButton_Click:342` also checks `_isActionInProgress` without ever setting it, though `BusyScope` disables the button; `ManageEmployeesWindow` has no `PreviewKeyDown` Escape handler, so `Esc` closes the entire window instead of the open inline form; `ManageEmployeesWindow.LoadEmployees():172` resets the grid to unfiltered `_allEmployees`, silently dropping an active `SearchTextBox` filter).
+  3. `ExecuteRecycleBinActionAsync` calls `LoadRecycleBinAsync()`, whose own `finally` resets `_isBusy = false` **before** `RefreshOpenWindowsAfterRecycleBinChangesAsync()` completes, leaving a brief re-entrancy window.
+  4. `SubscriberProfileWindow.EditCustomerInfoButton_Click` saves `EditPhoneTextBox.Text` without calling `ValidationHelper.ValidatePhoneNumber(...)` (unlike `CustomersWindow.SaveCustomerButton_Click:355` and `CaseDetailWindow`).
 - **Trigger Condition / Failure Scenario:** Pressing `Escape` during `EmptyRecycleBinAsync`, or saving arbitrary non-numeric phone text from `SubscriberProfileWindow`.
 - **Impact:** Premature window close mid-action or inconsistent phone-format validation between subscriber edit screens.
 - **Reproduction Steps:** Inspect `RecycleBinWindow.xaml.cs:109, 121, 587` and `SubscriberProfileWindow.xaml.cs:325-355`.
@@ -601,7 +650,7 @@
 
 ---
 
-## Section 3 — Second-Pass Sibling-Defect Summary *(In Progress — Updated After `A3-b1`; Completed in `A4`)*
+## Section 3 — Second-Pass Sibling-Defect Summary *(In Progress — Updated After `A3-b2`; Completed in `A4`)*
 
 - **Completed in `A2-b` (against `A2-a` Sibling Queue):**
   1. **SQLite `BackupDatabase` / raw `SqliteConnection` sweep:** Confirmed sibling unretried `BackupDatabase` in `LegacyDataMigrationService.cs:465-489` (`AUD-001`) and uncovered the WAL-header read-only validation/sidecar bug across `ValidateSqliteFileInternal` & `ReadDatabaseSequenceSnapshot` (`AUD-012`). Verified `DatabaseMaintenanceService` uses explicit locks and pre-maintenance backups.
@@ -621,13 +670,19 @@
   3. **Report/Import Builders (`FlexibleReportBuilderWindow`, `MonthlyReportDialog`, `ExcelImportWindow`):** Confirmed zero `AUD-002` `Progress<T>`/`cts.Dispose()` crashes in WPF code; verified `R3` `HasActiveDatabaseOperation` flags, live Admin-demotion stripping in `FlexibleReportBuilderWindow`, and locked-file `IOException` UX across all three. Noted minor `LoadingOverlay`/async-lambda polish in `FlexibleReportBuilderWindow` and `_activeCts` clear before post-import preview in `ExcelImportWindow`.
   4. **Operational Lists & Admin (`AllCasesWindow`, `MyWorkWindow`, `SubscriberProfileWindow`, `CustomersWindow`, `AdvancedSearchWindow`, `RecycleBinWindow`):** Confirmed `AllCasesWindow` missing `detailWindow.HasChildChanges` & `SessionChanged` (`AUD-035`) and `YearFilterComboBox` `CreatedDate` drift (`AUD-015`); confirmed `RecycleBinWindow` `Escape`/demotion close missing `_isBusy` guard & premature re-enable (`AUD-036`) plus `SubscriberProfileWindow` missing phone validation; verified `AdvancedSearchWindow` has zero `SearchFieldTypes` drift (`AUD-006`) and clean double-click guards on bulk actions and permanent deletes.
   5. **Phase 4 / Phase 5 Backlog Notes (Non-Bug):** Oversized code-behind split candidates (`CaseDetailWindow.xaml.cs` 3,462L, `SettingsWindow.xaml.cs` 2,198L, `DashboardWindow.xaml.cs` 1,892L, plus `OpenCaseDetailFromDashboardAsync` / `ActiveCasesDataGrid_MouseDoubleClick` duplication). Phase 5 visual/UI notes: white `HeaderTextBrush` icon on light `SecondaryButtonStyle` `ClearFiltersButton` (`FlexibleReportBuilderWindow.xaml:369`), non-wrapping `FontSize="22"` KPI text inside 6-col `UniformGrid` (`SubscriberProfileWindow.xaml:140`), `EmptyRecycleBinButton` using amber instead of red (`RecycleBinWindow.xaml:52`), duplicated report/export buttons across `DashboardWindow`/`AllCasesWindow`/`MainWindow`, and raw Unicode emojis vs vector `StreamGeometry` icons.
-- **Queued for `A3-b2` (Remaining 25 Admin/Utility/Progress/Auth Windows & Dialogs — 50 Files) & `A4` (Tests + Final Second Pass):**
-  - `ExportProgressDialog` / `BackupProgressDialog` / `AttachmentCopyProgressDialog` `Progress<T>` & `CancellationTokenSource` disposal audit (`AUD-002` sibling check), `LoginWindow` / `InitialAdminSetupDialog` / `ChangePasswordDialog` / `AdminResetPasswordDialog` auth & `ADR-01` checks, `Manage*` / `AuditLog*` / `PendingCorrespondences` / `GenerateWordLetterDialog` / `PrintPreviewWindow`, and test-suite `Progress<T>`/`ClearAllPools()`/`ClearLoginLockout` sweep in `A4`.
+- **Completed in `A3-b2` (25 Remaining WPF Admin/Utility/Progress/Auth Windows & Dialogs — 50 Files, 10,695 Lines):**
+  1. **`AUD-002` Progress Dialog Sibling Audit:** Explicitly verified `ExportProgressDialog`, `BackupProgressDialog`, `AttachmentCopyProgressDialog`, and `ExitBackupStatusWindow` — zero `ObjectDisposedException` crash in WPF production dialogs (`Progress<T>` marshals onto `DispatcherSynchronizationContext`, `_canClose` checked before `_cts.IsCancellationRequested`, `ObjectDisposedException` caught in `RequestCancellation()`, `Closing` blocks truncation, and all 8 callers inspect `WasCancelled` / `*Exception`); noted only a benign pre-`Loaded` `Closing` edge case.
+  2. **Auth & Password Dialogs (`LoginWindow`, `InitialAdminSetupDialog`, `ChangePasswordDialog`, `AdminResetPasswordDialog`):** Confirmed zero `AuthService.ClearLoginLockout` (`AUD-026`) callers across the entire WPF project, clean `_isSubmitting` close guards, proper password clearing on success/logout, and colloquial Egyptian Arabic siblings in `LoginWindow.xaml.cs:216, 242` & `ChangePasswordDialog.xaml.cs:71` (`AUD-006`).
+  3. **Admin Management, Cross-Window Sync & Diagnostics:** Logged **`AUD-037`** (cross-window refresh propagation gaps for Categories, Lookups, and Employees across `AllCasesWindow`/`FlexibleReportBuilderWindow`/`MainWindow`/`CaseDetailWindow`/`AuditLogWindow`), expanded **`AUD-036`** (`SessionChanged`/Esc close lacking busy guards on `ManageCategoriesWindow`, `ManageEmployeesWindow`, `ManageLookupsWindow`, plus `ManageEmployeesWindow.LoadEmployees()` dropping active search text), expanded **`AUD-006`** (`ManageCategoriesWindow`, `AuditLogWindow`, `PendingCorrespondencesWindow`), and noted `DiagnosticWindow.ResolveTodayLogFilePath()` fallback hyphen mismatch (`app-yyyy-MM-dd.log` vs `app_yyyy-MM-dd.log`).
+  4. **Print, Word Letters, Correspondences & Attachments:** Logged **`AUD-038`** (`GenerateWordLetterDialog` `catch (IOException)` misclassifying missing template `FileNotFoundException` as "open in Word" + missing `Closing` guard mid-generation), **`AUD-039`** (`MoveAttachmentDialog.FindParent<T>` missing `Visual`/`Visual3D` check inside unguarded `async void`), expanded **`AUD-006`** (`AttachmentDetailsWindow` 4 colloquial alerts, `PrintPreviewWindow` `"تقرير حالة العميل:"`), and verified `PendingCorrespondencesWindow.RecordReplyButton_Click` omitting `SentDate` is safe because `CorrespondenceDialog.LoadForEdit` locks `SentDatePicker`.
+  5. **Confirmations, Warnings & Shortcuts Hygiene:** Verified `ArabicConfirmDialog` enforces strict semantic red and never defaults destructive buttons, `LargeAttachmentWarningDialog` uses vector icons cleanly, and `ShortcutsWindow` matches implemented shortcuts in `MainWindow.xaml.cs:743-807` & `CaseDetailWindow.xaml.cs:254` 100%. Logged Phase 4 notes (`DiagnosticWindow.TestServicesButton_Click`/`MoveAttachmentDialog` loading full `Case` entities for counts/pickers, `AuditLogDetailsDialog`/`GenerateWordLetterDialog` direct `Clipboard.SetText`, unused `AttachmentModeDialog.defaultIsCopy`, `ManageCategoriesWindow.xaml:261` missing `ColorCodeToBrushConverter`) and Phase 5 notes (raw Unicode emojis, hardcoded numeric `FontSize`, `LoginWindow` red close-hover, `SplashScreen` static `"1.0.1"` fallback).
+- **Queued for `A4` (`Tests`, `packaging/`, `scripts/` — 53 Files + Final Second Pass):**
+  - Test-suite `Progress<T>` / `ClearAllPools()` / `ClearLoginLockout` sweep (`AUD-001`, `AUD-002`, `AUD-026`), `packaging/installer.iss` UTF-8 BOM + `CRLF` verification, `packaging/build-release.ps1` / `scripts/build-user-guide.ps1` / `scripts/postprocess_docx_rtl.py`, and final Top 10 ranking & report consolidation.
 
 ---
 
 ## Section 4 — Explicit «Not Reviewed / Not Tested» Disclosure *(Interim — Finalized in `A4`)*
 
-- **Audited so far (`262 / 365` files):** 100% of `CustomerIssuesManager.Core` (`174` files) + `88 / 138` `CustomerIssuesManager` WPF files (shell, ViewModels, services, controls, styles, converters, helpers, and all 12 heavy operational windows).
-- **Pending in `Sub-Pass A3-b2` & `Sub-Pass A4` (`103` files):** `CustomerIssuesManager` remaining 25 Admin/Utility/Progress/Auth Windows & Dialogs (`50` files), `CustomerIssuesManager.Core.Tests` (`49` files), `packaging/` (`2` files), and `scripts/` (`2` files).
+- **Audited so far (`312 / 365` files):** 100% of `CustomerIssuesManager.Core` (`174` files) + 100% of `CustomerIssuesManager` WPF (`138` files).
+- **Pending in `Sub-Pass A4` (`53` files):** `CustomerIssuesManager.Core.Tests` (`49` files), `packaging/` (`2` files), and `scripts/` (`2` files).
 - **Not Executed in Headless CLI Session (Manual Operator Gate):** Live interactive WPF window click-through, Windows DPI/multi-monitor visual rendering, Microsoft Word/Excel visual layout rendering, physical printer output, and Inno Setup GUI installer wizard.

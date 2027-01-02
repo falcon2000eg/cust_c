@@ -3,7 +3,7 @@
 - **Branch:** `stabilize/pre-v2.0-review` (from clean `main` at `f8d9a23`, post-Sprint 39 merge `42856ae`)
 - **Current Pass:** Pass A — Strict Read-Only Inventory & Deep Code Audit (`0` code/XAML/schema/package edits)
 - **Allowed Modified Files in Pass A:** `REVIEW_PROGRESS.md`, `docs/PRE_V2_INVENTORY.md`, `docs/PRE_V2_AUDIT_REPORT.md`
-- **Resume Checkpoint:** **Sub-Pass A3-b1 Completed (`262 / 365` files deep-audited — 100% of `CustomerIssuesManager.Core` + `88 / 138` `CustomerIssuesManager` WPF files including all 12 heavy operational windows; `AUD-001`–`AUD-036` logged in `docs/PRE_V2_AUDIT_REPORT.md`).** Next step on resume: **Sub-Pass A3-b2** (deep file-by-file audit of the remaining 50 `CustomerIssuesManager` Admin/Utility/Progress/Auth Windows & Dialogs = 25 `.xaml`/`.xaml.cs` pairs).
+- **Resume Checkpoint:** **Sub-Pass A3-b2 Completed (`312 / 365` files deep-audited — 100% of `CustomerIssuesManager.Core` (`174/174`) + 100% of `CustomerIssuesManager` WPF (`138/138`); `AUD-001`–`AUD-039` logged in `docs/PRE_V2_AUDIT_REPORT.md`).** Next step on resume: **Sub-Pass A4** (audit `CustomerIssuesManager.Core.Tests` (49), `packaging/` (2), `scripts/` (2) + Mandatory Second Pass & Final Report Consolidation).
 
 ---
 
@@ -21,9 +21,9 @@
   - Normalized `AUD-001` & `AUD-002` to **`Reproduced`** and logged 6 new findings in `docs/PRE_V2_AUDIT_REPORT.md`: **`AUD-003`**–**`AUD-006`** (`Confirmed by code reading`, Medium), **`AUD-007`** (`Potential (Latent)`, Medium), and **`AUD-008`** (`Potential (Latent)`, Low).
 - [x] **Sub-Pass A2-b — Phase 2 Deep File-by-File Audit of `CustomerIssuesManager.Core/Services/` (87 files)** *(Completed 2027-01-02 — `174 / 174` Core files audited; `AUD-009`–`AUD-025` logged and `AUD-001`/`AUD-005`/`AUD-006` expanded in `docs/PRE_V2_AUDIT_REPORT.md`)*
 - [x] **Sub-Pass A3-a — Phase 2 Deep File-by-File Audit of `CustomerIssuesManager` WPF Shell, Lifecycle, ViewModels, Services, Controls, Styles, Converters & Helpers (64 / 138 files)** *(Completed 2027-01-02 — `238 / 365` files audited; `AUD-026`–`AUD-031` logged and `AUD-006`/`AUD-015`/`AUD-019`/`AUD-021`/`AUD-025` expanded in `docs/PRE_V2_AUDIT_REPORT.md`)*
-- [~] **Sub-Pass A3-b — Phase 2 Deep File-by-File Audit of `CustomerIssuesManager` Secondary Windows & Dialogs (24 / 74 audited)**
+- [x] **Sub-Pass A3-b — Phase 2 Deep File-by-File Audit of `CustomerIssuesManager` Secondary Windows & Dialogs (74 / 74 audited)**
   - [x] **Sub-Pass A3-b1 — 12 Heavy Operational Windows (`24` files, `19,104` lines)** *(Completed 2027-01-02 — `262 / 365` files; `88 / 138` WPF; `AUD-032`–`AUD-036` logged and `AUD-006`/`AUD-009`/`AUD-015`/`AUD-021`/`AUD-029`/`AUD-030`/`AUD-031` expanded in `docs/PRE_V2_AUDIT_REPORT.md`)*
-  - [ ] **Sub-Pass A3-b2 — 25 Remaining Admin/Utility/Progress/Auth Windows & Dialogs (`50` files, `10,695` lines)**
+  - [x] **Sub-Pass A3-b2 — 25 Remaining Admin/Utility/Progress/Auth Windows & Dialogs (`50` files, `10,695` lines)** *(Completed 2027-01-02 — `312 / 365` files; `138 / 138` WPF — 100% of Core + WPF audited; `AUD-037`–`AUD-039` logged and `AUD-002`/`AUD-006`/`AUD-036` expanded in `docs/PRE_V2_AUDIT_REPORT.md`)*
 - [ ] **Sub-Pass A4 — Audit `CustomerIssuesManager.Core.Tests` (49), `packaging/` (2), `scripts/` (2) + Mandatory Second Pass & Final Report Consolidation**
 - [ ] **Stop Gate — User Review & Approval Before Phase 3 (Batch B Bug Fixes)**
 
@@ -42,7 +42,7 @@
 
 ---
 
-## 3. File-by-File Audit Coverage Register (262 / 365 Deep-Audited; 365 / 365 Inventoried)
+## 3. File-by-File Audit Coverage Register (312 / 365 Deep-Audited; 365 / 365 Inventoried)
 
 ### `CustomerIssuesManager.Core` (174 / 174 Deep-Audited)
 
@@ -223,12 +223,12 @@
 | 173 | `[x]` | `CustomerIssuesManager.Core/Services/WordRtlDocumentBuilder.cs` | 498 | Sprint 39 schema-valid OpenXML RTL builder (`TableBorders` canonical child order `Top,Left,Bottom,Right,InsideH,InsideV`, `BiDi`, `RightToLeftText`, XML char sanitization). |
 | 174 | `[x]` | `CustomerIssuesManager.Core/Services/WordTemplateService.cs` | 749 | Run-coalescing `.docx` template letter generator; non-atomic correspondence/copy/attachment pipeline risks orphaned files & duplicate sequence numbers (`AUD-018`) and lacks v2 placeholders (`AUD-025`). |
 
-### `CustomerIssuesManager` (88 / 138 Deep-Audited)
+### `CustomerIssuesManager` (138 / 138 Deep-Audited)
 
 | # | Status | File Path | Lines | Specific Audit Observation |
 | :-: | :---: | :--- | :---: | :--- |
-| 1 | `[ ]` | `CustomerIssuesManager/AdminResetPasswordDialog.xaml` | 106 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 2 | `[ ]` | `CustomerIssuesManager/AdminResetPasswordDialog.xaml.cs` | 153 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 1 | `[x]` | `CustomerIssuesManager/AdminResetPasswordDialog.xaml` | 106 | Clean RTL dialog, `ADR-01` compliant, scrollable body, semantic colors clean; raw `🔑` emoji & hardcoded `FontSize` (`13`/`14`) (Phase 5 hygiene). |
+| 2 | `[x]` | `CustomerIssuesManager/AdminResetPasswordDialog.xaml.cs` | 153 | Clean `_isSubmitting` `Closing`/Cancel guard, clears both `PasswordBox`es on success, calls `AdminResetPasswordAsync` (zero `AUD-026`); zero defects. |
 | 3 | `[x]` | `CustomerIssuesManager/AdvancedSearchWindow.xaml` | 340 | Clean RTL search criteria + resizable inline results grid, `ADR-01` compliant (no `SearchFieldTypes` drift); raw emojis (Phase 5); note no `FromDate`/`ToDate` pickers. |
 | 4 | `[x]` | `CustomerIssuesManager/AdvancedSearchWindow.xaml.cs` | 357 | Clean `FindParent<DataGridRow>` & `BusyScope`; minor: `LoadComboBoxData` omits `"(غير نشط)"` suffix used by `RefreshCategoriesAsync`; zero new bugs. |
 | 5 | `[x]` | `CustomerIssuesManager/AllCasesWindow.xaml` | 417 | Clean RTL/DPI list + Admin bulk actions bar, `ADR-01` compliant, semantic red strictly on bulk soft-delete; duplicated header export/report buttons & raw emojis (Phase 5). |
@@ -237,30 +237,30 @@
 | 8 | `[x]` | `CustomerIssuesManager/App.xaml` | 23 | Clean merged `Styles/AppTheme.xaml` + 8 global converters; zero missing resource keys. |
 | 9 | `[x]` | `CustomerIssuesManager/App.xaml.cs` | 1585 | Solid DI (`ValidateScopes`/`ValidateOnBuild`) & `R3` restore flow; `SwitchUserAsync`/forced-logout miss `CaseDetailWindow` dirty/force-close, `ShutdownMode` recovery & restore re-entrancy guard (`AUD-027`). |
 | 10 | `[x]` | `CustomerIssuesManager/AppVersionHelper.cs` | 34 | Clean informational/assembly version reader stripping `+commit` suffix; fallback string `"1.0.1"` is minor cosmetic only. |
-| 11 | `[ ]` | `CustomerIssuesManager/ArabicConfirmDialog.xaml` | 101 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 12 | `[ ]` | `CustomerIssuesManager/ArabicConfirmDialog.xaml.cs` | 258 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 11 | `[x]` | `CustomerIssuesManager/ArabicConfirmDialog.xaml` | 101 | Clean RTL confirmation dialog, `ADR-01` compliant, semantic red strictly on destructive buttons; raw Unicode glyphs (`⚠`/`ℹ`/`❓`) & hardcoded `FontSize` (`13`/`18`/`15`/`13.5`) (Phase 5 hygiene). |
+| 12 | `[x]` | `CustomerIssuesManager/ArabicConfirmDialog.xaml.cs` | 258 | Solid safety guards: never defaults destructive buttons, focuses Cancel when destructive, `_decisionCommitted` double-click guard, safe `Owner` resolution, `Escape` cancels; zero defects. |
 | 13 | `[x]` | `CustomerIssuesManager/AssemblyInfo.cs` | 10 | Standard WPF `ThemeInfo` assembly attribute; zero defects. |
 | 14 | `[x]` | `CustomerIssuesManager/Assets/app.ico` | Binary (18029 B) | Valid ICO binary (`00 00 01 00`, 4 images, 18,029 B) wired as `<ApplicationIcon>` in `.csproj`. |
-| 15 | `[ ]` | `CustomerIssuesManager/AttachmentCopyProgressDialog.xaml` | 95 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 16 | `[ ]` | `CustomerIssuesManager/AttachmentCopyProgressDialog.xaml.cs` | 159 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 17 | `[ ]` | `CustomerIssuesManager/AttachmentDetailsWindow.xaml` | 146 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 18 | `[ ]` | `CustomerIssuesManager/AttachmentDetailsWindow.xaml.cs` | 317 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 19 | `[ ]` | `CustomerIssuesManager/AttachmentModeDialog.xaml` | 125 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 20 | `[ ]` | `CustomerIssuesManager/AttachmentModeDialog.xaml.cs` | 135 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 15 | `[x]` | `CustomerIssuesManager/AttachmentCopyProgressDialog.xaml` | 95 | Very clean RTL progress dialog using vector `IconAttachGeometry` (zero raw emojis), `FontSizeBody` token, `ADR-01` compliant. |
+| 16 | `[x]` | `CustomerIssuesManager/AttachmentCopyProgressDialog.xaml.cs` | 159 | Zero `AUD-002` crash: `Progress<T>` runs on UI dispatcher & checks `_canClose` before `_cts.IsCancellationRequested`; blocks `X` mid-write; minor pre-`Loaded` `Closing` edge case (`AUD-002` note). |
+| 17 | `[x]` | `CustomerIssuesManager/AttachmentDetailsWindow.xaml` | 146 | Clean RTL attachment metadata window, `ADR-01` compliant, scrollable body, missing-file banner; raw emojis & hardcoded `FontSize` (`13`/`12.5`/`12`) (Phase 5 hygiene). |
+| 18 | `[x]` | `CustomerIssuesManager/AttachmentDetailsWindow.xaml.cs` | 317 | 4 colloquial Egyptian Arabic alerts (`lines 154, 175, 208, 239`, `AUD-006`); allocates unfrozen brushes (`lines 139, 145`), uses `App.CurrentUser?.Id` directly (`line 266`); clean move propagation. |
+| 19 | `[x]` | `CustomerIssuesManager/AttachmentModeDialog.xaml` | 125 | Clean RTL copy-mode confirmation dialog, `ADR-01` compliant, scrollable body; raw emojis (`📎`/`✅`) & hardcoded `FontSize` (`13`/`12`) (Phase 5 hygiene). |
+| 20 | `[x]` | `CustomerIssuesManager/AttachmentModeDialog.xaml.cs` | 135 | Clean mandatory copy-mode dialog handling single & batch files safely; unused `defaultIsCopy` parameter retained for compatibility (Phase 4 note). |
 | 21 | `[x]` | `CustomerIssuesManager/AttachmentQuickActionHelper.cs` | 536 | Solid batch copy/rollback & large-image guard; user-facing missing-file alerts use colloquial Egyptian Arabic (`AUD-006`). |
 | 22 | `[x]` | `CustomerIssuesManager/AttachmentZipBackupHelper.cs` | 219 | Clean case-attachments ZIP helper with `BusyScope` & missing-file summary; minor raw `"⚠"` glyph in dialog text (Phase 5 hygiene). |
-| 23 | `[ ]` | `CustomerIssuesManager/AuditLogDetailsDialog.xaml` | 218 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 24 | `[ ]` | `CustomerIssuesManager/AuditLogDetailsDialog.xaml.cs` | 170 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 25 | `[ ]` | `CustomerIssuesManager/AuditLogWindow.xaml` | 246 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 26 | `[ ]` | `CustomerIssuesManager/AuditLogWindow.xaml.cs` | 418 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 27 | `[ ]` | `CustomerIssuesManager/BackupProgressDialog.xaml` | 89 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 28 | `[ ]` | `CustomerIssuesManager/BackupProgressDialog.xaml.cs` | 158 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 23 | `[x]` | `CustomerIssuesManager/AuditLogDetailsDialog.xaml` | 218 | Clean RTL diff dialog, `ADR-01` compliant, legacy non-JSON fallback; raw `📋` emoji & hardcoded `FontSize` (`13`) (Phase 5 hygiene). |
+| 24 | `[x]` | `CustomerIssuesManager/AuditLogDetailsDialog.xaml.cs` | 170 | Clean diff rendering & `Escape` handler; calls `Clipboard.SetText` directly (`line 157`) instead of retrying `ClipboardHelper.SetText`; zero major defects. |
+| 25 | `[x]` | `CustomerIssuesManager/AuditLogWindow.xaml` | 246 | Clean RTL audit log grid, truncation banner, `ADR-01` compliant; raw emojis & hardcoded `FontSize` (`13`/`12`) (Phase 5 hygiene). |
+| 26 | `[x]` | `CustomerIssuesManager/AuditLogWindow.xaml.cs` | 418 | Colloquial Arabic on CSV export error (`line 411`, `AUD-006`); clean `SessionChanged`, `FindParent<DataGridRow>`, `IOException` UX, `ReloadAfterDatabaseRestoreAsync`; uses non-atomic CSV writer (`AUD-024`). |
+| 27 | `[x]` | `CustomerIssuesManager/BackupProgressDialog.xaml` | 89 | Clean RTL progress dialog, `ADR-01` compliant; raw `🗜` emoji & hardcoded `FontSize` (`13`/`15`/`13.5`) (Phase 5 hygiene). |
+| 28 | `[x]` | `CustomerIssuesManager/BackupProgressDialog.xaml.cs` | 158 | Zero `AUD-002` crash: checks `_canClose` before `_cts.IsCancellationRequested`, catches `ObjectDisposedException`, blocks `X` mid-write; caller inspects `BackupException`; minor pre-`Loaded` close note. |
 | 29 | `[x]` | `CustomerIssuesManager/BusyScope.cs` | 106 | Clean ref-counted nestable wait-cursor & control-disable scope restoring original `IsEnabled` states on `Dispose`; zero defects. |
 | 30 | `[x]` | `CustomerIssuesManager/CaseDetailWindow.xaml` | 822 | Clean RTL 6-tab complaint editor, `ADR-01` compliant, semantic red strictly on attachment delete; mixed raw Unicode emojis vs vector icons (Phase 5 hygiene). |
 | 31 | `[x]` | `CustomerIssuesManager/CaseDetailWindow.xaml.cs` | 3462 | `SaveButton_Click` sets `_bypassCloseGuard=true` & silently drops unsaved Tab 6 edits (`AUD-030`), `RefreshCategoriesAsync` omits `_isLoading=true` (`AUD-032`), unprotected `async void` lambdas (`AUD-029`), misses `CaseActionsPanel` dirty guard (`AUD-031`); Phase 4 split candidate. |
 | 32 | `[x]` | `CustomerIssuesManager/CategoryPickerOption.cs` | 88 | Clean active-only picker preserving deactivated legacy categories as `"{Name} (غير نشط)"`; zero defects. |
-| 33 | `[ ]` | `CustomerIssuesManager/ChangePasswordDialog.xaml` | 119 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 34 | `[ ]` | `CustomerIssuesManager/ChangePasswordDialog.xaml.cs` | 231 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 33 | `[x]` | `CustomerIssuesManager/ChangePasswordDialog.xaml` | 119 | Clean RTL dialog, `ADR-01` compliant, scrollable body; raw emojis (`🔑`/`🔒`/`💾`/`✅`) & hardcoded `FontSize` (`13`/`14`) (Phase 5 hygiene). |
+| 34 | `[x]` | `CustomerIssuesManager/ChangePasswordDialog.xaml.cs` | 231 | `FirstTimeSetup` banner uses colloquial Egyptian Arabic (`line 71`, `AUD-006`); clean `_isSubmitting` `Closing`/Cancel guards, clears all `PasswordBox`es on success, zero `AUD-026`. |
 | 35 | `[x]` | `CustomerIssuesManager/Controls/CaseActionsTimelinePanel.xaml` | 272 | Clean RTL timeline grid + collapsible inline form & legacy `ActionsTaken` banner; semantic red strictly on delete; `ADR-01` compliant. |
 | 36 | `[x]` | `CustomerIssuesManager/Controls/CaseActionsTimelinePanel.xaml.cs` | 578 | `RefreshActionsButton_Click` `async void` lacks `try/catch`, `SaveActionButton_Click` omits `originalStoredValue` (`AUD-016`), and dirty inline form isn't wired to parent navigation guard (`AUD-031`). |
 | 37 | `[x]` | `CustomerIssuesManager/Controls/CaseAttachmentsPanel.xaml` | 225 | Clean RTL attachments grid, drag-drop border, context menu & empty state; semantic red strictly on delete; `ADR-01` compliant. |
@@ -291,52 +291,52 @@
 | 62 | `[x]` | `CustomerIssuesManager/Converters/SafeDateDisplayConverter.cs` | 31 | Clean `yyyy/MM/dd` date/time converter delegating to `DateDisplayFormatter`; zero defects. |
 | 63 | `[x]` | `CustomerIssuesManager/Converters/StatusToColorConverter.cs` | 61 | Clean frozen-brush workflow-status converter (`>= 5.0:1` contrast with white); zero defects. |
 | 64 | `[x]` | `CustomerIssuesManager/Converters/SubscriberNumberDisplayConverter.cs` | 20 | Thin converter delegating to `SubscriberNumberFormatter.FormatForDisplay`; zero defects. |
-| 65 | `[ ]` | `CustomerIssuesManager/CorrespondenceDialog.xaml` | 306 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 66 | `[ ]` | `CustomerIssuesManager/CorrespondenceDialog.xaml.cs` | 486 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 65 | `[x]` | `CustomerIssuesManager/CorrespondenceDialog.xaml` | 306 | Clean RTL correspondence dialog, fixed bottom action bar, `ADR-01` compliant; raw `💾` emoji & hardcoded `FontSize` (`13`/`14`/`11.5`) (Phase 5 hygiene). |
+| 66 | `[x]` | `CustomerIssuesManager/CorrespondenceDialog.xaml.cs` | 486 | Verified `SentDatePicker` locked in edit mode (so `PendingCorrespondencesWindow` omitting `SentDate` is safe); good date/future/author validation; minor: no dirty-close guard on `Esc`/`X`, stale preview number on invalid year. |
 | 67 | `[x]` | `CustomerIssuesManager/CustomerIssuesManager.csproj` | 36 | Clean `net10.0-windows` WPF project; version `1.3.0` pending Sprint 40 bump; non-UI `<Title>`/`<Description>` retain «مشاكل». |
 | 68 | `[x]` | `CustomerIssuesManager/CustomersWindow.xaml` | 287 | Clean RTL subscriber registry & side form, `ADR-01` compliant, semantic red strictly on Admin delete; raw emojis (Phase 5 hygiene). |
 | 69 | `[x]` | `CustomerIssuesManager/CustomersWindow.xaml.cs` | 526 | Clean `SessionChanged` cleanup, legacy subscriber preservation, phone validation, and `_isSaving` double-click guard on delete; zero new bugs. |
 | 70 | `[x]` | `CustomerIssuesManager/DashboardWindow.xaml` | 706 | Clean RTL/DPI drill-down dashboard, `ADR-01` compliant, no misplaced red; omits `ActiveCasesUnknownAge` aging card (`AUD-021`); duplicated report buttons & raw emojis (Phase 5). |
 | 71 | `[x]` | `CustomerIssuesManager/DashboardWindow.xaml.cs` | 1892 | `UpdateProgressBars` omits `InProgressProgressBar.Value = 0` when `TotalCases == 0` (`AUD-034`); colloquial Arabic messages (`AUD-006`); clean `SessionChanged` cleanup & `IOException` UX; Phase 4 split candidate. |
 | 72 | `[x]` | `CustomerIssuesManager/DatePickerArabicBehavior.cs` | 378 | Solid `yyyy/MM/dd` attached behavior with `ConditionalWeakTable`, re-entrancy guard & `Unloaded` cleanup; zero defects. |
-| 73 | `[ ]` | `CustomerIssuesManager/DiagnosticWindow.xaml` | 261 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 74 | `[ ]` | `CustomerIssuesManager/DiagnosticWindow.xaml.cs` | 361 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 73 | `[x]` | `CustomerIssuesManager/DiagnosticWindow.xaml` | 261 | Clean RTL storage-mode & diagnostics UI, `ADR-01` compliant, scrollable paths; raw emojis & hardcoded `FontSize` (`13`/`12`) (Phase 5 hygiene). |
+| 74 | `[x]` | `CustomerIssuesManager/DiagnosticWindow.xaml.cs` | 361 | Fallback log filename uses hyphen `app-yyyy-MM-dd.log` (`line 286`) vs `LoggingService` `app_yyyy-MM-dd.log`; `TestServicesButton_Click` loads all full `Case` entities just for `.Count()` (`line 200`); clean `SessionChanged` & `FileShare.ReadWrite`. |
 | 75 | `[x]` | `CustomerIssuesManager/EmployeePickerOption.cs` | 202 | Clean active-employee picker preserving deactivated legacy assignees/authors as `"{Name} (غير نشط)"`; zero defects. |
 | 76 | `[x]` | `CustomerIssuesManager/ExcelImportWindow.xaml` | 394 | Very clean RTL step-by-step Excel import UI, vector icons only (zero raw emojis), `ADR-01` compliant, mandatory backup notice & clear empty/error states. |
 | 77 | `[x]` | `CustomerIssuesManager/ExcelImportWindow.xaml.cs` | 521 | Clean Admin guards, `R3` `HasActiveDatabaseOperation`, `IOException` UX & cancellation; minor: `_activeCts` stays non-null during post-import preview refresh & no `SessionChanged` listener. |
-| 78 | `[ ]` | `CustomerIssuesManager/ExitBackupStatusWindow.xaml` | 49 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 79 | `[ ]` | `CustomerIssuesManager/ExitBackupStatusWindow.xaml.cs` | 76 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 80 | `[ ]` | `CustomerIssuesManager/ExportProgressDialog.xaml` | 88 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 81 | `[ ]` | `CustomerIssuesManager/ExportProgressDialog.xaml.cs` | 162 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 78 | `[x]` | `CustomerIssuesManager/ExitBackupStatusWindow.xaml` | 49 | Clean non-dismissible RTL exit-backup status dialog, `ADR-01` compliant; raw `💾` emoji & hardcoded `FontSize` (`13`/`15`) (Phase 5 hygiene). |
+| 79 | `[x]` | `CustomerIssuesManager/ExitBackupStatusWindow.xaml.cs` | 76 | No `CancellationTokenSource` (zero `AUD-002` risk); `Progress<string>` guards `IsLoaded && !_canClose`, `Closing` blocks truncation, `App.xaml.cs:963` logs `BackupException`. |
+| 80 | `[x]` | `CustomerIssuesManager/ExportProgressDialog.xaml` | 88 | Clean RTL export progress dialog, `ADR-01` compliant; raw `📊` emoji & hardcoded `FontSize` (`13`/`15`/`13.5`) (Phase 5 hygiene). |
+| 81 | `[x]` | `CustomerIssuesManager/ExportProgressDialog.xaml.cs` | 162 | Zero `AUD-002` crash: checks `_canClose` before `_cts.IsCancellationRequested`, catches `ObjectDisposedException`, blocks `X` mid-write; all 8 callers check `ExportException`/`WasCancelled`; minor pre-`Loaded` close note. |
 | 82 | `[x]` | `CustomerIssuesManager/FlexibleReportBuilderWindow.xaml` | 577 | Clean 3-zone RTL report builder, `ADR-01` compliant, vector icons; minor Phase 5 visual defect: `ClearFiltersButton` uses white `HeaderTextBrush` icon on light `SecondaryButtonStyle` (`line 369`). |
 | 83 | `[x]` | `CustomerIssuesManager/FlexibleReportBuilderWindow.xaml.cs` | 995 | Clean live Admin-demotion `SessionChanged` stripping, `R3` guard, `IOException` UX & date-range check; minor: superseded `RunPreviewAsync` `finally` clears `LoadingOverlay` early & `SessionChanged` async lambda lacks `try/catch`. |
-| 84 | `[ ]` | `CustomerIssuesManager/GenerateWordLetterDialog.xaml` | 261 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 85 | `[ ]` | `CustomerIssuesManager/GenerateWordLetterDialog.xaml.cs` | 298 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 86 | `[ ]` | `CustomerIssuesManager/InitialAdminSetupDialog.xaml` | 148 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 87 | `[ ]` | `CustomerIssuesManager/InitialAdminSetupDialog.xaml.cs` | 241 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 88 | `[ ]` | `CustomerIssuesManager/LargeAttachmentWarningDialog.xaml` | 103 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 89 | `[ ]` | `CustomerIssuesManager/LargeAttachmentWarningDialog.xaml.cs` | 91 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 90 | `[ ]` | `CustomerIssuesManager/LoginWindow.xaml` | 152 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 91 | `[ ]` | `CustomerIssuesManager/LoginWindow.xaml.cs` | 336 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 84 | `[x]` | `CustomerIssuesManager/GenerateWordLetterDialog.xaml` | 261 | Very clean RTL letter-generator UI using vector icons only (zero raw emojis), `{StaticResource FontSizeBody}`, `ADR-01` compliant. |
+| 85 | `[x]` | `CustomerIssuesManager/GenerateWordLetterDialog.xaml.cs` | 298 | `catch (IOException)` mislabels missing template/folder `FileNotFoundException` as "open in Word" + no `Closing` guard while `_isGenerating` (`AUD-038`); silent `catch {}` (`line 118`); `MouseDoubleClick` lacks `DataGridRow` guard; inherits `AUD-018`/`AUD-025`. |
+| 86 | `[x]` | `CustomerIssuesManager/InitialAdminSetupDialog.xaml` | 148 | Clean RTL dialog, `ADR-01` compliant, scrollable body, semantic colors clean; raw emojis (`🛡`/`✅`) & hardcoded `FontSize` (`13`/`13.5`/`14`) (Phase 5 hygiene). |
+| 87 | `[x]` | `CustomerIssuesManager/InitialAdminSetupDialog.xaml.cs` | 241 | Clean `_isSubmitting` `Closing`/Cancel guards, clears passwords on success, validates policy/match, clamps after error; zero `AUD-026`; zero defects. |
+| 88 | `[x]` | `CustomerIssuesManager/LargeAttachmentWarningDialog.xaml` | 103 | Very clean RTL warning dialog using vector icons only (zero raw emojis), `{StaticResource FontSizeBody}`, semantic amber/primary (no red), `ADR-01` compliant; minor `#FFFFFF` literal (Phase 5). |
+| 89 | `[x]` | `CustomerIssuesManager/LargeAttachmentWarningDialog.xaml.cs` | 91 | Clean `_decisionCommitted` double-click guard, `Escape` cancel, and `InvalidOperationException` `DialogResult` fallback; zero defects. |
+| 90 | `[x]` | `CustomerIssuesManager/LoginWindow.xaml` | 152 | Clean RTL login dialog, scrollable errors, `ADR-01` formal banner (`line 97`); raw `🔐` emoji, hardcoded `FontSize` & red close-hover (`HeaderCloseButtonStyle`) (Phase 5 hygiene). |
+| 91 | `[x]` | `CustomerIssuesManager/LoginWindow.xaml.cs` | 336 | Colloquial Egyptian Arabic on `lines 216, 242` (`AUD-006`); clean lockout/forced-change UX & password clearing; minor: `ExitButton`/Esc lack `_isLoggingIn` guard; zero `AUD-026`. |
 | 92 | `[x]` | `CustomerIssuesManager/LookupPickerOption.cs` | 102 | Clean v2.0 lookup & subscriber-type picker preserving inactive legacy items as `"{Name} (غير نشط)"`; zero defects. |
 | 93 | `[x]` | `CustomerIssuesManager/MainWindow.xaml` | 1647 | Clean RTL/DPI layout, semantic red strictly on destructive delete, `ADR-01` compliant; duplicated toolbar/menu export & navigation actions queued for Phase 5 UI simplification. |
 | 94 | `[x]` | `CustomerIssuesManager/MainWindow.xaml.cs` | 5724 | `RelatedCasesPanel` never populated/cleared on selection (`AUD-028`), unprotected `async void` lambdas & timer leak (`AUD-029`), `Ctrl+S`/Save ignores Tab 6 & `Ctrl+Up/Down` ignores filters (`AUD-030`); top Phase 4 split candidate. |
-| 95 | `[ ]` | `CustomerIssuesManager/ManageCategoriesWindow.xaml` | 339 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 96 | `[ ]` | `CustomerIssuesManager/ManageCategoriesWindow.xaml.cs` | 561 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 97 | `[ ]` | `CustomerIssuesManager/ManageEmployeesWindow.xaml` | 284 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 98 | `[ ]` | `CustomerIssuesManager/ManageEmployeesWindow.xaml.cs` | 576 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 99 | `[ ]` | `CustomerIssuesManager/ManageLookupsWindow.xaml` | 87 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 100 | `[ ]` | `CustomerIssuesManager/ManageLookupsWindow.xaml.cs` | 214 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 95 | `[x]` | `CustomerIssuesManager/ManageCategoriesWindow.xaml` | 339 | Clean RTL category manager & WCAG swatch preview, `ADR-01` compliant, semantic red strictly on delete; raw emojis & `ColorCode` binding omits `ColorCodeToBrushConverter` (`line 261`, Phase 4/5). |
+| 96 | `[x]` | `CustomerIssuesManager/ManageCategoriesWindow.xaml.cs` | 561 | Forbidden «مشاكل»/«مشكلة» tooltips (`lines 188-190`, `AUD-006`); `SessionChanged`/`Esc` lack `_isActionInProgress` guard (`AUD-036`), `SaveCategoryButton_Click` checks but never sets `_isActionInProgress`, `MouseDoubleClick` lacks `DataGridRow` guard; cross-window refresh gap (`AUD-037`). |
+| 97 | `[x]` | `CustomerIssuesManager/ManageEmployeesWindow.xaml` | 284 | Clean RTL employee manager, `ADR-01` compliant, semantic red strictly on deactivation; raw emojis & hardcoded `FontSize` (Phase 5 hygiene). |
+| 98 | `[x]` | `CustomerIssuesManager/ManageEmployeesWindow.xaml.cs` | 576 | `LoadEmployees()` resets grid to unfiltered `_allEmployees` ignoring active `SearchTextBox` (`line 172`); `IsCancel`/demotion close lack `_isActionInProgress` guard (`AUD-036`); no `HasChanges` / cross-window employee refresh (`AUD-037`); clean last-Admin & `AdminUnlockEmployeeAsync` UX. |
+| 99 | `[x]` | `CustomerIssuesManager/ManageLookupsWindow.xaml` | 87 | Very clean RTL 4-tab lookup manager using vector `IconLookupsGeometry`, `FontSizeBody`, zero raw emojis, `ADR-01` compliant. |
+| 100 | `[x]` | `CustomerIssuesManager/ManageLookupsWindow.xaml.cs` | 214 | Clean `ComponentDispatcher.IsThreadModal` guard & lazy tab loading (`_loadedKinds.Add` runs before `LoadItemsAsync` completes); `SessionChanged` lacks busy guard (`AUD-036`); omits `FlexibleReportBuilderWindow` refresh (`AUD-037`). |
 | 101 | `[x]` | `CustomerIssuesManager/MonthlyReportDialog.xaml` | 337 | Clean RTL monthly report dialog, zero raw emojis (vector icons), `ADR-01` compliant, DPI-safe ScrollViewer & semantic colors clean. |
 | 102 | `[x]` | `CustomerIssuesManager/MonthlyReportDialog.xaml.cs` | 704 | Clean `R3` `HasActiveDatabaseOperation`, `IOException` UX, `Interlocked.Exchange` CTS cancellation/disposal, zero `AUD-002` crash; zero new bugs. |
-| 103 | `[ ]` | `CustomerIssuesManager/MoveAttachmentDialog.xaml` | 193 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 104 | `[ ]` | `CustomerIssuesManager/MoveAttachmentDialog.xaml.cs` | 354 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 103 | `[x]` | `CustomerIssuesManager/MoveAttachmentDialog.xaml` | 193 | Clean RTL move-attachment picker, `ADR-01` compliant, semantic colors clean; raw emojis (`↪`/`🔎`) & hardcoded `FontSize` (`13`) (Phase 5 hygiene). |
+| 104 | `[x]` | `CustomerIssuesManager/MoveAttachmentDialog.xaml.cs` | 354 | `FindParent<T>` calls `VisualTreeHelper.GetParent` without `Visual`/`Visual3D` check inside unguarded `async void` (`lines 190, 352`, `AUD-039`); clean `FileNotFoundException`/`IOException` handling, `_isMoving` `Closing` guard; loads all full `Case` entities (`line 96`, Phase 4). |
 | 105 | `[x]` | `CustomerIssuesManager/MyWorkWindow.xaml` | 468 | Very clean RTL daily work queue tabs/KPIs/empty states, vector icons only (zero raw emojis), `ADR-01` compliant, semantic colors clean. |
 | 106 | `[x]` | `CustomerIssuesManager/MyWorkWindow.xaml.cs` | 300 | Clean `BusyScope` re-entrancy guard, `ReloadAfterDatabaseRestoreAsync` `IsLoaded` check, `FindParent<DataGridRow>` guard & auto-fallback scope logic; zero new bugs. |
-| 107 | `[ ]` | `CustomerIssuesManager/PendingCorrespondencesWindow.xaml` | 312 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 108 | `[ ]` | `CustomerIssuesManager/PendingCorrespondencesWindow.xaml.cs` | 431 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 109 | `[ ]` | `CustomerIssuesManager/PrintPreviewWindow.xaml` | 128 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 110 | `[ ]` | `CustomerIssuesManager/PrintPreviewWindow.xaml.cs` | 183 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 107 | `[x]` | `CustomerIssuesManager/PendingCorrespondencesWindow.xaml` | 312 | Clean RTL pending-replies UI, `SafeDateDisplayConverter` (`yyyy/MM/dd`), `ADR-01` compliant; raw emojis & hardcoded `FontSize` (`13`/`12`/`11.5`) (Phase 5 hygiene). |
+| 108 | `[x]` | `CustomerIssuesManager/PendingCorrespondencesWindow.xaml.cs` | 431 | Colloquial Arabic on missing correspondence (`line 348`, `AUD-006`); clean `FindParent<DataGridRow>` & `_isRecordingReply` guards, `ReloadAfterDatabaseRestoreAsync`; `CloseButton_Click` assigns `DialogResult` unconditionally; `RecordReplyButton_Click` omits `SentDate` copy (verify in Cluster 4). |
+| 109 | `[x]` | `CustomerIssuesManager/PrintPreviewWindow.xaml` | 128 | Clean RTL `FlowDocumentScrollViewer` preview with zoom controls, `ADR-01` compliant; raw `🖨` emoji, hardcoded `FontSize` (`13`/`12`) & `#0F172A` (Phase 5 hygiene). |
+| 110 | `[x]` | `CustomerIssuesManager/PrintPreviewWindow.xaml.cs` | 183 | Record-`«حالة»` subtitle `"تقرير حالة العميل:"` (`line 33`, `AUD-006`); clean `_isPrinting` guard & print status dialogs; inherits `PrintService` `AUD-019`/`AUD-021`/`AUD-025`; minor: `Closing` allowed mid-print. |
 | 111 | `[x]` | `CustomerIssuesManager/RecycleBinWindow.xaml` | 264 | Clean RTL 2-tab Recycle Bin, `ADR-01` compliant; minor Phase 5 note: destructive `EmptyRecycleBinButton` uses `WarningButtonStyle` (amber) instead of `DangerButtonStyle`. |
 | 112 | `[x]` | `CustomerIssuesManager/RecycleBinWindow.xaml.cs` | 622 | Clean double-click confirmation guards & `SessionChanged` unsubscribe; `Escape`/demotion close lack `_isBusy` guard & `LoadRecycleBinAsync` clears `_isBusy` early (`AUD-036`). |
 | 113 | `[x]` | `CustomerIssuesManager/Services/AttachmentImageHelper.cs` | 275 | Clean WPF-only image compression & clipboard capture with `BitmapCacheOption.OnLoad`/`Freeze()` (zero file locks); zero defects. |
@@ -347,10 +347,10 @@
 | 118 | `[x]` | `CustomerIssuesManager/Services/PrintService.cs` | 1257 | Solid RTL `FlowDocument` layout & print error mapping; shares `ADR-01` drift (`AUD-006`), missing `!IsDeleted` (`AUD-019`), missing `ActiveCasesUnknownAge` (`AUD-021`), and missing `v2.0` fields (`AUD-025` / Phase 6). |
 | 119 | `[x]` | `CustomerIssuesManager/SettingsWindow.xaml` | 743 | Clean 4-tab RTL settings layout, `ADR-01` compliant, semantic red strictly on policy cleanup; note single shared Save/Reset across all 4 tabs; mixed raw emojis vs vector icons (Phase 5). |
 | 120 | `[x]` | `CustomerIssuesManager/SettingsWindow.xaml.cs` | 2198 | Missing `CustomAttachmentsFolder` overlap/drive-root UI guard (`AUD-009`), writes absolute default path breaking Portable Mode + saves before `ValidateSettings()` (`AUD-033`), colloquial Arabic (`AUD-006`); clean `SessionChanged` cleanup. |
-| 121 | `[ ]` | `CustomerIssuesManager/ShortcutsWindow.xaml` | 260 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 122 | `[ ]` | `CustomerIssuesManager/ShortcutsWindow.xaml.cs` | 30 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 123 | `[ ]` | `CustomerIssuesManager/SplashScreen.xaml` | 60 | *(Inventoried in A1; deep Phase 2 audit pending)* |
-| 124 | `[ ]` | `CustomerIssuesManager/SplashScreen.xaml.cs` | 20 | *(Inventoried in A1; deep Phase 2 audit pending)* |
+| 121 | `[x]` | `CustomerIssuesManager/ShortcutsWindow.xaml` | 260 | 100% accurate vs actual shortcuts in `MainWindow.xaml.cs:743-807` & `CaseDetailWindow.xaml.cs:254`, `ADR-01` compliant; raw `⌨` emoji & hardcoded `FontSize` (`13`/`12.5`) (Phase 5 hygiene). |
+| 122 | `[x]` | `CustomerIssuesManager/ShortcutsWindow.xaml.cs` | 30 | Minimal RTL help window with work-area clamp & `Escape` handler; zero defects. |
+| 123 | `[x]` | `CustomerIssuesManager/SplashScreen.xaml` | 60 | Clean RTL borderless splash screen, `ADR-01` compliant; static fallback `"الإصدار 1.0.1"` (overwritten in ctor), hardcoded hex colors & `FontSize` (Phase 5 hygiene). |
+| 124 | `[x]` | `CustomerIssuesManager/SplashScreen.xaml.cs` | 20 | Minimal splash code-behind setting version from `AppVersionHelper.GetDisplayVersion()` and clamping to work area; zero defects. |
 | 125 | `[x]` | `CustomerIssuesManager/ss.ico` | Binary (67646 B) | Valid ICO binary (`00 00 01 00`, 1 image, 67,646 B); unused root icon asset (Phase 4 dead-asset cleanup candidate). |
 | 126 | `[x]` | `CustomerIssuesManager/StaTestResourceContext.cs` | 56 | Clean `[ThreadStatic]` headless-STA resource scope completely inactive when `Application.Current != null`; zero defects. |
 | 127 | `[x]` | `CustomerIssuesManager/Styles/AppTheme.xaml` | 810 | Clean WCAG AA palette, `FontSize*` tokens, crisp vector `StreamGeometry` icons, global `DatePicker` Arabic watermark («اختر تاريخاً»), zero raw emojis, semantic red strictly on destructive styles. |
