@@ -331,7 +331,7 @@ public sealed class Sprint29BMainWindowRefactorTests : IDisposable
             Assert.True(attEmpty.AllowDrop);
             Assert.NotNull(attGrid.ContextMenu);
             Assert.Equal(FlowDirection.RightToLeft, attGrid.ContextMenu!.FlowDirection);
-            Assert.Equal(7, attGrid.ContextMenu.Items.OfType<MenuItem>().Count()); // +2 in Wave G2: ربط بمراسلة / فك ارتباط عن المراسلة
+            Assert.Equal(8, attGrid.ContextMenu.Items.OfType<MenuItem>().Count()); // +2 in Wave G2 (ربط/فك ارتباط), +1 in Wave G3 (تعديل الوصف)
 
             attachmentsPanel.ClearItems("اختر شكوى من القائمة لعرض مرفقاتها", string.Empty);
             Assert.Equal(Visibility.Visible, attEmpty.Visibility);

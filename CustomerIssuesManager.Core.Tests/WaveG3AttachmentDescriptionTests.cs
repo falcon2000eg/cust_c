@@ -1,3 +1,4 @@
+using CustomerIssuesManager.Controls;
 using CustomerIssuesManager.Core.Data;
 using CustomerIssuesManager.Core.Models;
 using CustomerIssuesManager.Core.Services;
@@ -6,7 +7,11 @@ using Microsoft.EntityFrameworkCore;
 using System;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
 using Xunit;
 
 namespace CustomerIssuesManager.Core.Tests;
@@ -268,5 +273,117 @@ public sealed class WaveG3AttachmentDescriptionTests : IDisposable
         var deletedCaseEx = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             env.CaseService.UpdateAttachmentDescriptionAsync(env.SavedAttachment.Id, "وصف جديد", env.Admin.Id));
         Assert.Contains("سلة المحذوفات", deletedCaseEx.Message, StringComparison.Ordinal);
+    }
+
+    private static void RunOnStaThread(Action action)
+    {
+        Exception? captured = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                captured = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        if (captured != null)
+        {
+            throw new Xunit.Sdk.XunitException($"STA test failed: {captured}");
+        }
+    }
+
+    [Fact]
+    public async Task AttachmentDetailsWindow_StaEditableAndReadOnlyModes_SaveAndDirtyGuards_WorkCleanly()
+    {
+        var env = await CreateEnvironmentAsync(initialDescription: "وصف أصلي");
+
+        // Strictly one public constructor for DI / call-site safety
+        var publicCtors = typeof(AttachmentDetailsWindow).GetConstructors(BindingFlags.Public | BindingFlags.Instance);
+        Assert.Single(publicCtors);
+
+        RunOnStaThread(() =>
+        {
+            Assert.Null(System.Windows.Application.Current);
+            var mergedResources = Sprint32BulkActionsAndExcelImportTests.LoadMergedAppResources();
+
+            // 1. Editable mode (with ICaseService)
+            var editWindow = new AttachmentDetailsWindow(
+                env.SavedAttachment,
+                env.FileManager,
+                env.CaseService,
+                env.SavedCase.CustomerName,
+                mergedResources,
+                actorId: env.Admin.Id,
+                focusDescriptionOnOpen: true);
+
+            var descBox = Assert.IsType<System.Windows.Controls.TextBox>(editWindow.FindName("DescriptionTextBox"));
+            var saveBtn = Assert.IsType<System.Windows.Controls.Button>(editWindow.FindName("SaveDescriptionButton"));
+
+            Assert.False(descBox.IsReadOnly);
+            Assert.Equal(Visibility.Visible, saveBtn.Visibility);
+            Assert.Equal("وصف أصلي", descBox.Text);
+            Assert.False(saveBtn.IsEnabled);
+            Assert.False(editWindow.HasChanges);
+
+            // Adding only surrounding spaces must NOT enable save
+            descBox.Text = "   وصف أصلي   ";
+            Assert.False(saveBtn.IsEnabled);
+
+            // Actual change enables save
+            descBox.Text = "  وصف محدّث من النافذة  ";
+            Assert.True(saveBtn.IsEnabled);
+
+            // Reverting back disables save
+            descBox.Text = "وصف أصلي";
+            Assert.False(saveBtn.IsEnabled);
+
+            // Actual save persists via ICaseService and updates window state
+            descBox.Text = "  وصف محدّث من النافذة  ";
+            Assert.True(saveBtn.IsEnabled);
+            var saved = editWindow.SaveDescriptionAsync().GetAwaiter().GetResult();
+            Assert.True(saved);
+            Assert.True(editWindow.HasChanges);
+            Assert.Equal("وصف محدّث من النافذة", editWindow.UpdatedDescription);
+            Assert.Equal("وصف محدّث من النافذة", env.SavedAttachment.Description);
+            Assert.Equal("وصف محدّث من النافذة", descBox.Text);
+            Assert.False(saveBtn.IsEnabled);
+
+            editWindow.Close();
+
+            // 2. Read-only mode (caseService == null)
+            var readOnlyWindow = new AttachmentDetailsWindow(
+                env.SavedAttachment,
+                env.FileManager,
+                caseService: null,
+                env.SavedCase.CustomerName,
+                mergedResources);
+
+            var roDescBox = Assert.IsType<System.Windows.Controls.TextBox>(readOnlyWindow.FindName("DescriptionTextBox"));
+            var roSaveBtn = Assert.IsType<System.Windows.Controls.Button>(readOnlyWindow.FindName("SaveDescriptionButton"));
+
+            Assert.True(roDescBox.IsReadOnly);
+            Assert.Equal(Visibility.Collapsed, roSaveBtn.Visibility);
+            Assert.False(readOnlyWindow.HasChanges);
+            readOnlyWindow.Close();
+
+            // 3. ContextMenu in CaseAttachmentsPanel includes «تعديل الوصف»
+            var panel = new CaseAttachmentsPanel(mergedResources);
+            var grid = Assert.IsType<DataGrid>(panel.FindName("AttachmentsDataGrid"));
+            var editDescItem = grid.ContextMenu!.Items
+                .OfType<MenuItem>()
+                .FirstOrDefault(m => string.Equals(m.Header?.ToString(), "تعديل الوصف", StringComparison.Ordinal));
+            Assert.NotNull(editDescItem);
+        });
+
+        await using var verifyCtx = env.Factory.CreateDbContext();
+        var reloaded = await verifyCtx.Attachments.AsNoTracking().SingleAsync(a => a.Id == env.SavedAttachment.Id);
+        Assert.Equal("وصف محدّث من النافذة", reloaded.Description);
     }
 }
