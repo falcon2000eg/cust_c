@@ -7,8 +7,22 @@ namespace CustomerIssuesManager;
 public partial class ShortcutsWindow : Window
 {
     public ShortcutsWindow()
+        : this(testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal ShortcutsWindow(ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
+
         SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
         Loaded += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
         PreviewKeyDown += ShortcutsWindow_PreviewKeyDown;

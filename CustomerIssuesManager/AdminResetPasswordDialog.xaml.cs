@@ -18,8 +18,26 @@ public partial class AdminResetPasswordDialog : Window
         IAuthService authService,
         IPasswordHasher passwordHasher,
         Employee targetEmployee)
+        : this(authService, passwordHasher, targetEmployee, testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal AdminResetPasswordDialog(
+        IAuthService authService,
+        IPasswordHasher passwordHasher,
+        Employee targetEmployee,
+        ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
+
         _authService = authService ?? throw new ArgumentNullException(nameof(authService));
         _passwordHasher = passwordHasher ?? throw new ArgumentNullException(nameof(passwordHasher));
         _targetEmployee = targetEmployee ?? throw new ArgumentNullException(nameof(targetEmployee));

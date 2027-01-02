@@ -12,8 +12,26 @@ namespace CustomerIssuesManager
         public string AttachmentDescription { get; private set; } = string.Empty;
 
         public AttachmentModeDialog(string fileName, string formattedFileSize, bool defaultIsCopy = true)
+            : this(fileName, formattedFileSize, defaultIsCopy, testResources: null)
         {
-            InitializeComponent();
+        }
+
+        internal AttachmentModeDialog(
+            string fileName,
+            string formattedFileSize,
+            bool defaultIsCopy,
+            ResourceDictionary? testResources)
+        {
+            if (testResources != null)
+            {
+                Resources.MergedDictionaries.Add(testResources);
+            }
+
+            using (StaTestResourceContext.Push(testResources))
+            {
+                InitializeComponent();
+            }
+
             InitializeCommon(isBatch: false);
 
             FileNameTextBlock.Text = $"الملف: {fileName}";

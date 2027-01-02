@@ -23,8 +23,25 @@ public partial class AttachmentCopyProgressDialog : Window
     public AttachmentCopyProgressDialog(
         string dialogTitle,
         Func<IProgress<AttachmentCopyProgressInfo>, CancellationToken, Task<AttachmentBatchResult>> copyOperation)
+        : this(dialogTitle, copyOperation, testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal AttachmentCopyProgressDialog(
+        string dialogTitle,
+        Func<IProgress<AttachmentCopyProgressInfo>, CancellationToken, Task<AttachmentBatchResult>> copyOperation,
+        ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
+
         _copyOperation = copyOperation ?? throw new ArgumentNullException(nameof(copyOperation));
 
         if (!string.IsNullOrWhiteSpace(dialogTitle))
@@ -36,6 +53,15 @@ public partial class AttachmentCopyProgressDialog : Window
         SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
         Loaded += AttachmentCopyProgressDialog_Loaded;
         Closing += AttachmentCopyProgressDialog_Closing;
+    }
+
+    internal void PrepareForTestClose()
+    {
+        _canClose = true;
+        if (!_isRunning)
+        {
+            _cts.Dispose();
+        }
     }
 
     private async void AttachmentCopyProgressDialog_Loaded(object sender, RoutedEventArgs e)

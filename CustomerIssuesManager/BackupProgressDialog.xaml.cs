@@ -23,8 +23,25 @@ public partial class BackupProgressDialog : Window
     public BackupProgressDialog(
         string dialogTitle,
         Func<IProgress<FullBackupProgressInfo>, CancellationToken, Task<FullBackupResult>> backupOperation)
+        : this(dialogTitle, backupOperation, testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal BackupProgressDialog(
+        string dialogTitle,
+        Func<IProgress<FullBackupProgressInfo>, CancellationToken, Task<FullBackupResult>> backupOperation,
+        ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
+
         _backupOperation = backupOperation ?? throw new ArgumentNullException(nameof(backupOperation));
 
         if (!string.IsNullOrWhiteSpace(dialogTitle))
@@ -36,6 +53,15 @@ public partial class BackupProgressDialog : Window
         SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
         Loaded += BackupProgressDialog_Loaded;
         Closing += BackupProgressDialog_Closing;
+    }
+
+    internal void PrepareForTestClose()
+    {
+        _canClose = true;
+        if (!_isRunning)
+        {
+            _cts.Dispose();
+        }
     }
 
     private async void BackupProgressDialog_Loaded(object sender, RoutedEventArgs e)

@@ -37,8 +37,30 @@ public partial class ArabicConfirmDialog : Window
         string cancelButtonText,
         bool isPrimaryDestructive,
         bool isSecondaryDestructive)
+        : this(title, message, tone, primaryButtonText, secondaryButtonText, cancelButtonText, isPrimaryDestructive, isSecondaryDestructive, testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal ArabicConfirmDialog(
+        string title,
+        string message,
+        ArabicConfirmTone tone,
+        string primaryButtonText,
+        string? secondaryButtonText,
+        string cancelButtonText,
+        bool isPrimaryDestructive,
+        bool isSecondaryDestructive,
+        ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
 
         Title = title;
         HeaderTitleTextBlock.Text = title;

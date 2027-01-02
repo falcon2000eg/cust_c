@@ -31,8 +31,28 @@ public partial class ChangePasswordDialog : Window
         int employeeId,
         string employeeName,
         ChangePasswordMode mode)
+        : this(authService, passwordHasher, employeeId, employeeName, mode, testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal ChangePasswordDialog(
+        IAuthService authService,
+        IPasswordHasher passwordHasher,
+        int employeeId,
+        string employeeName,
+        ChangePasswordMode mode,
+        ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
+
         _authService = authService ?? throw new ArgumentNullException(nameof(authService));
         _passwordHasher = passwordHasher ?? throw new ArgumentNullException(nameof(passwordHasher));
         _employeeId = employeeId;

@@ -19,8 +19,25 @@ public partial class LargeAttachmentWarningDialog : Window
     public LargeAttachmentDecision Decision { get; private set; } = LargeAttachmentDecision.Cancel;
 
     public LargeAttachmentWarningDialog(string fileName, long fileSizeBytes, bool isCompressibleImage)
+        : this(fileName, fileSizeBytes, isCompressibleImage, testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal LargeAttachmentWarningDialog(
+        string fileName,
+        long fileSizeBytes,
+        bool isCompressibleImage,
+        ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
 
         var safeName = string.IsNullOrWhiteSpace(fileName) ? "ملف غير معروف" : fileName.Trim();
         var formattedSize = FileManagerService.FormatFileSizeBytes(fileSizeBytes);

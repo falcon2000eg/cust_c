@@ -16,13 +16,34 @@ public partial class ExitBackupStatusWindow : Window
     public Exception? BackupException { get; private set; }
 
     public ExitBackupStatusWindow(Func<IProgress<string>, Task<AutomaticBackupResult>> exitBackupOperation)
+        : this(exitBackupOperation, testResources: null)
     {
-        InitializeComponent();
+    }
+
+    internal ExitBackupStatusWindow(
+        Func<IProgress<string>, Task<AutomaticBackupResult>> exitBackupOperation,
+        ResourceDictionary? testResources)
+    {
+        if (testResources != null)
+        {
+            Resources.MergedDictionaries.Add(testResources);
+        }
+
+        using (StaTestResourceContext.Push(testResources))
+        {
+            InitializeComponent();
+        }
+
         _exitBackupOperation = exitBackupOperation ?? throw new ArgumentNullException(nameof(exitBackupOperation));
 
         SourceInitialized += (_, _) => WindowBoundsHelper.ClampToWorkArea(this);
         Loaded += ExitBackupStatusWindow_Loaded;
         Closing += ExitBackupStatusWindow_Closing;
+    }
+
+    internal void PrepareForTestClose()
+    {
+        _canClose = true;
     }
 
     private async void ExitBackupStatusWindow_Loaded(object sender, RoutedEventArgs e)
