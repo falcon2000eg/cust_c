@@ -360,4 +360,117 @@ public class StabilizationWaveB1Tests : IDisposable
     }
 
     #endregion
+
+    #region AUD-010 — Atomic CaseService.UpdateCaseAsync Transaction
+
+    [Fact]
+    public async Task Aud010_UpdateCaseAsync_RollsBackPartialEditsAndOrphanCustomer_OnFailureAndConcurrencyConflict()
+    {
+        var root = Path.Combine(_tempRoot, "aud010_atomic_update");
+        var dbPath = Path.Combine(root, "CustomerIssues.db");
+        var backupDir = Path.Combine(root, "Backups");
+        var attachmentsDir = Path.Combine(root, "Attachments");
+        Directory.CreateDirectory(root);
+        Directory.CreateDirectory(backupDir);
+        Directory.CreateDirectory(attachmentsDir);
+
+        var session = CreateAdminSession();
+        var factory = new SimpleDbContextFactory(dbPath);
+        var fileManager = new FileManagerService(attachmentsDir, session);
+        var backupService = new BackupService(dbPath, backupDir, currentUserSession: session, contextFactory: factory);
+        var migrationService = new DatabaseMigrationService(backupService, factory);
+        await migrationService.InitializeDatabaseAsync(backupDir);
+        SqliteConnection.ClearAllPools();
+
+        var caseService = new CaseService(factory, fileManager, session);
+        var original = await caseService.CreateCaseAsync(new Case
+        {
+            CustomerName = "العميل الأصلي",
+            Title = "الموضوع الأصلي",
+            SubscriberNumber = "01/01/01/01/01/01/01",
+            CategoryId = 1,
+            Category = null!,
+            Status = CaseStatuses.New,
+            ProblemDescription = "الوصف الأصلي",
+            CreatedById = 1,
+            CreatedBy = null!
+        }, 1);
+
+        // Scenario 1: Failure during final SaveChanges (AuditLog insert fails via SQLite trigger).
+        // Without a transaction, ResolveOrCreateCustomerForCaseAsync commits both the new Customer
+        // AND partial Case edits (CustomerName/Title/SubscriberNumber) before the trigger fires!
+        await using (var triggerCtx = factory.CreateDbContext())
+        {
+            await triggerCtx.Database.ExecuteSqlRawAsync("""
+                CREATE TRIGGER trg_aud010_fail_audit_insert
+                BEFORE INSERT ON AuditLogs
+                WHEN NEW.ActionType = 'تعديل'
+                BEGIN
+                    SELECT RAISE(ABORT, 'simulated-audit-failure');
+                END;
+                """);
+        }
+
+        var attempt1 = await caseService.GetCaseByIdAsync(original.Id);
+        Assert.NotNull(attempt1);
+        attempt1!.CustomerName = "العميل المعدل جزئياً";
+        attempt1.Title = "موضوع معدل جزئياً";
+        attempt1.SubscriberNumber = "02/02/02/02/02/02/02";
+        attempt1.ProblemDescription = "وصف معدل";
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => caseService.UpdateCaseAsync(attempt1, 1));
+
+        // Verify ZERO partial Case edits and ZERO orphaned Customer rows
+        await using (var verifyCtx = factory.CreateDbContext())
+        {
+            var reloaded = await verifyCtx.Cases.AsNoTracking().FirstAsync(c => c.Id == original.Id);
+            Assert.Equal("العميل الأصلي", reloaded.CustomerName);
+            Assert.Equal("الموضوع الأصلي", reloaded.Title);
+            Assert.Equal("01/01/01/01/01/01/01", reloaded.SubscriberNumber);
+            Assert.Equal("الوصف الأصلي", reloaded.ProblemDescription);
+            Assert.Equal(original.RowVersion, reloaded.RowVersion);
+
+            var orphanExists = await verifyCtx.Customers.AsNoTracking()
+                .AnyAsync(cu => cu.NormalizedSubscriberNumber == "02/02/02/02/02/02/02");
+            Assert.False(orphanExists, "Orphaned Customer row was committed despite UpdateCaseAsync failure.");
+
+            await verifyCtx.Database.ExecuteSqlRawAsync("DROP TRIGGER trg_aud010_fail_audit_insert;");
+        }
+
+        // Scenario 2: Concurrency conflict simulated mid-update (RowVersion bumped when Customer inserts)
+        await using (var conflictCtx = factory.CreateDbContext())
+        {
+            await conflictCtx.Database.ExecuteSqlRawAsync("""
+                CREATE TRIGGER trg_aud010_bump_rowversion
+                AFTER INSERT ON Customers
+                BEGIN
+                    UPDATE Cases SET RowVersion = RowVersion + 10;
+                END;
+                """);
+        }
+
+        var attempt2 = await caseService.GetCaseByIdAsync(original.Id);
+        Assert.NotNull(attempt2);
+        attempt2!.CustomerName = "عميل تعارض تزامن";
+        attempt2.SubscriberNumber = "03/03/03/03/03/03/03";
+        attempt2.ProblemDescription = "وصف تعارض تزامن";
+
+        await Assert.ThrowsAsync<CaseConcurrencyConflictException>(() => caseService.UpdateCaseAsync(attempt2, 1));
+
+        await using (var verifyCtx2 = factory.CreateDbContext())
+        {
+            var reloaded = await verifyCtx2.Cases.AsNoTracking().FirstAsync(c => c.Id == original.Id);
+            Assert.Equal("العميل الأصلي", reloaded.CustomerName);
+            Assert.Equal("01/01/01/01/01/01/01", reloaded.SubscriberNumber);
+            Assert.Equal(original.RowVersion, reloaded.RowVersion);
+
+            var orphanExists = await verifyCtx2.Customers.AsNoTracking()
+                .AnyAsync(cu => cu.NormalizedSubscriberNumber == "03/03/03/03/03/03/03");
+            Assert.False(orphanExists, "Orphaned Customer row was committed despite concurrency conflict.");
+
+            await verifyCtx2.Database.ExecuteSqlRawAsync("DROP TRIGGER trg_aud010_bump_rowversion;");
+        }
+    }
+
+    #endregion
 }

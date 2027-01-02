@@ -743,295 +743,333 @@ namespace CustomerIssuesManager.Core.Services
             await using var lease = await AcquireContextAsync();
             var context = lease.Context;
 
-            var originalCase = await context.Cases
-                .AsNoTracking()
-                .Include(c => c.ResponsibleEmployee)
-                .FirstOrDefaultAsync(c => c.Id == caseToUpdate.Id);
-            if (originalCase == null)
-                throw new ArgumentException($"Case with ID {caseToUpdate.Id} not found", nameof(caseToUpdate));
-
-            var receivedDateCheck = CaseDateValidator.ValidateNotFutureDate(
-                caseToUpdate.ReceivedDate,
-                "تاريخ الاستلام",
-                originalStoredValue: originalCase.ReceivedDate);
-            if (!receivedDateCheck.IsValid)
-            {
-                throw new ArgumentException(receivedDateCheck.ErrorMessage, nameof(caseToUpdate));
-            }
-
-            var lastReadingDateCheck = CaseDateValidator.ValidateNotFutureDate(
-                caseToUpdate.LastReadingDate,
-                "تاريخ آخر قراءة",
-                originalStoredValue: originalCase.LastReadingDate);
-            if (!lastReadingDateCheck.IsValid)
-            {
-                throw new ArgumentException(lastReadingDateCheck.ErrorMessage, nameof(caseToUpdate));
-            }
-
-            var modifier = await context.Employees.FindAsync(modifierId);
-            if (modifier == null)
-                throw new ArgumentException($"Employee with ID {modifierId} not found", nameof(modifierId));
-
-            var category = await context.IssueCategories.FindAsync(caseToUpdate.CategoryId);
-            if (category == null)
-                throw new ArgumentException($"Category with ID {caseToUpdate.CategoryId} not found", nameof(caseToUpdate));
-
-            if (!SubscriberTypes.IsValid(caseToUpdate.SubscriberType))
-            {
-                throw new ArgumentException("نوع المشترك غير صالح. القيم المعتمدة: غير محدد، منزلي، تجاري.", nameof(caseToUpdate));
-            }
-
-            var normalizedMeterNumber = NormalizeOptionalTextWithMaxLength(caseToUpdate.MeterNumber, MaxMeterNumberLength, "رقم العداد");
-
-            int? normalizedBusinessActivityId = SubscriberTypes.IsCommercial(caseToUpdate.SubscriberType)
-                ? caseToUpdate.BusinessActivityId
+            var startedTransaction = context.Database.CurrentTransaction == null;
+            await using var transaction = startedTransaction
+                ? await context.Database.BeginTransactionAsync()
                 : null;
-            if (SubscriberTypes.IsCommercial(caseToUpdate.SubscriberType) &&
-                (!normalizedBusinessActivityId.HasValue || normalizedBusinessActivityId.Value <= 0))
-            {
-                throw new ArgumentException("النشاط التجاري مطلوب عند اختيار نوع المشترك «تجاري».", nameof(caseToUpdate));
-            }
 
-            BusinessActivity? newBusinessActivity = null;
-            if (normalizedBusinessActivityId.HasValue)
-            {
-                newBusinessActivity = await context.BusinessActivities.FindAsync(normalizedBusinessActivityId.Value);
-                if (newBusinessActivity == null)
-                    throw new ArgumentException("النشاط التجاري المحدد غير موجود.", nameof(caseToUpdate));
-
-                bool isChangedBusinessActivity = normalizedBusinessActivityId != originalCase.BusinessActivityId;
-                if (isChangedBusinessActivity && !newBusinessActivity.IsActive)
-                {
-                    throw new InvalidOperationException("النشاط التجاري المحدد غير نشط حالياً. يرجى اختيار نشاط تجاري نشط.");
-                }
-            }
-
-            int? normalizedMeterCodeId = caseToUpdate.MeterCodeId;
-            if (normalizedMeterCodeId.HasValue && normalizedMeterCodeId.Value <= 0)
-            {
-                throw new ArgumentException("كود العداد المحدد غير صالح.", nameof(caseToUpdate));
-            }
-
-            MeterCode? newMeterCode = null;
-            if (normalizedMeterCodeId.HasValue)
-            {
-                newMeterCode = await context.MeterCodes.FindAsync(normalizedMeterCodeId.Value);
-                if (newMeterCode == null)
-                    throw new ArgumentException("كود العداد المحدد غير موجود.", nameof(caseToUpdate));
-
-                bool isChangedMeterCode = normalizedMeterCodeId != originalCase.MeterCodeId;
-                if (isChangedMeterCode && !newMeterCode.IsActive)
-                {
-                    throw new InvalidOperationException("كود العداد المحدد غير نشط حالياً. يرجى اختيار كود عداد نشط.");
-                }
-            }
-
-            Employee? newResponsibleEmployee = null;
-            if (caseToUpdate.ResponsibleEmployeeId.HasValue)
-            {
-                newResponsibleEmployee = await context.Employees.FindAsync(caseToUpdate.ResponsibleEmployeeId.Value);
-                if (newResponsibleEmployee == null)
-                    throw new ArgumentException($"Employee with ID {caseToUpdate.ResponsibleEmployeeId.Value} not found", nameof(caseToUpdate));
-            }
-
-            var existing = await context.Cases.FirstAsync(c => c.Id == caseToUpdate.Id);
-
-            var expectedRowVersion = caseToUpdate.RowVersion;
-            if (expectedRowVersion != existing.RowVersion)
-            {
-                throw new CaseConcurrencyConflictException(
-                    caseToUpdate.Id,
-                    expectedRowVersion,
-                    existing.RowVersion);
-            }
-
-            var normalizedTitle = NormalizeOptionalTextWithMaxLength(caseToUpdate.Title, MaxCaseTitleLength, "عنوان القضية");
-            var originalPriority = CasePriorities.Normalize(originalCase.Priority);
-            var normalizedNewPriority = CasePriorities.Normalize(caseToUpdate.Priority);
-            var now = _timeProvider.GetLocalNow().DateTime;
-            var wasSolved = IsSolvedStatus(originalCase.Status);
-            var isNowSolved = IsSolvedStatus(caseToUpdate.Status);
-            var isNowClosed = IsClosedStatus(caseToUpdate.Status);
-
+            Case originalCase;
+            Case existing;
+            Employee modifier;
+            string? normalizedTitle;
+            string normalizedNewPriority;
+            DateTime now;
             DateTime? resolvedSolvedDate;
             int? resolvedSolvedById;
             Employee? resolvedSolvedBy = null;
-
-            if (isNowSolved)
-            {
-                if (!wasSolved)
-                {
-                    // Transition INTO "تم حلها" -> stamp SolvedDate = now (if null/invalid) & SolvedById = modifierId (if null)
-                    resolvedSolvedDate = IsValidDate(caseToUpdate.SolvedDate) ? caseToUpdate.SolvedDate : now;
-                    resolvedSolvedById = caseToUpdate.SolvedById is int suppliedSolvedId && suppliedSolvedId > 0
-                        ? suppliedSolvedId
-                        : modifierId;
-                    resolvedSolvedBy = resolvedSolvedById == modifierId
-                        ? modifier
-                        : await context.Employees.FindAsync(resolvedSolvedById.Value) ?? modifier;
-                    resolvedSolvedById = resolvedSolvedBy.Id;
-                }
-                else
-                {
-                    // Stays "تم حلها" -> preserve existing SolvedDate/SolvedById (or backfill if previously null/invalid)
-                    resolvedSolvedDate = IsValidDate(originalCase.SolvedDate) ? originalCase.SolvedDate : now;
-                    resolvedSolvedById = originalCase.SolvedById is int origSolvedId && origSolvedId > 0
-                        ? origSolvedId
-                        : modifierId;
-                    resolvedSolvedBy = resolvedSolvedById == modifierId
-                        ? modifier
-                        : await context.Employees.FindAsync(resolvedSolvedById.Value);
-                }
-            }
-            else if (isNowClosed)
-            {
-                // Transition to / staying "مغلقة" -> preserve existing SolvedDate & SolvedById untouched
-                resolvedSolvedDate = originalCase.SolvedDate;
-                resolvedSolvedById = originalCase.SolvedById;
-                if (resolvedSolvedById.HasValue)
-                {
-                    resolvedSolvedBy = resolvedSolvedById.Value == modifierId
-                        ? modifier
-                        : await context.Employees.FindAsync(resolvedSolvedById.Value);
-                }
-            }
-            else
-            {
-                // Reopened / active status -> clear SolvedDate & SolvedById
-                resolvedSolvedDate = null;
-                resolvedSolvedById = null;
-                resolvedSolvedBy = null;
-            }
-
-            // Explicitly copy only editable fields onto the loaded entity
-            existing.CustomerName = caseToUpdate.CustomerName;
-            existing.Title = normalizedTitle;
-            existing.SubscriberNumber = caseToUpdate.SubscriberNumber;
-            var (resolvedUpdatedCustomerId, _) = await ResolveOrCreateCustomerForCaseAsync(
-                context,
-                caseToUpdate.SubscriberNumber,
-                caseToUpdate.CustomerName,
-                caseToUpdate.Phone,
-                caseToUpdate.Address,
-                modifierId,
-                now);
-            existing.CustomerId = resolvedUpdatedCustomerId;
-            existing.Phone = caseToUpdate.Phone;
-            existing.Address = caseToUpdate.Address;
-            existing.SubscriberType = caseToUpdate.SubscriberType;
-            existing.BusinessActivityId = normalizedBusinessActivityId;
-            existing.BusinessActivity = newBusinessActivity;
-            existing.MeterNumber = normalizedMeterNumber;
-            existing.MeterCodeId = normalizedMeterCodeId;
-            existing.MeterCode = newMeterCode;
-            existing.CategoryId = category.Id;
-            existing.Category = category;
-            existing.Status = caseToUpdate.Status;
-            existing.Priority = normalizedNewPriority;
-            existing.ProblemDescription = caseToUpdate.ProblemDescription;
-            existing.ActionsTaken = caseToUpdate.ActionsTaken;
-            existing.LastMeterReading = caseToUpdate.LastMeterReading;
-            existing.LastReadingDate = caseToUpdate.LastReadingDate;
-            existing.DebtAmount = caseToUpdate.DebtAmount;
-            existing.ReceivedDate = caseToUpdate.ReceivedDate;
-            existing.SolvedDate = resolvedSolvedDate;
-            existing.SolvedById = resolvedSolvedById;
-            existing.SolvedBy = resolvedSolvedBy;
-            existing.ResponsibleEmployeeId = caseToUpdate.ResponsibleEmployeeId;
-            existing.ResponsibleEmployee = newResponsibleEmployee;
-
-            // Unconditionally protect immutable creation metadata & official CaseNumber
-            existing.CaseNumber = originalCase.CaseNumber;
-            existing.CreatedDate = originalCase.CreatedDate;
-            existing.CreatedById = originalCase.CreatedById;
-            var entry = context.Entry(existing);
-            entry.Property(c => c.CaseNumber).IsModified = false;
-            entry.Property(c => c.CreatedDate).IsModified = false;
-            entry.Property(c => c.CreatedById).IsModified = false;
-
-            // Update modification metadata & advance optimistic concurrency token
-            existing.ModifiedById = modifierId;
-            existing.ModifiedDate = now;
-            entry.Property(c => c.RowVersion).OriginalValue = expectedRowVersion;
-            existing.RowVersion = expectedRowVersion + 1;
-
-            var auditLog = new AuditLog
-            {
-                Case = existing,
-                CaseId = existing.Id,
-                ActionType = "تعديل",
-                ActionDescription = $"تم تعديل المشكلة الخاصة بالعميل: {existing.CustomerName}",
-                PerformedById = modifierId,
-                PerformedBy = modifier,
-                PerformedByName = modifier.Name,
-                Timestamp = now,
-                OldValues = SerializeCaseAuditSnapshot(originalCase),
-                NewValues = SerializeCaseAuditSnapshot(existing)
-            };
-            context.AuditLogs.Add(auditLog);
-
-            if (!string.Equals(originalPriority, normalizedNewPriority, StringComparison.Ordinal))
-            {
-                var priorityAuditLog = new AuditLog
-                {
-                    Case = existing,
-                    CaseId = existing.Id,
-                    ActionType = "تغيير الأولوية",
-                    ActionDescription = $"تم تغيير أولوية المشكلة من '{originalPriority}' إلى '{normalizedNewPriority}'",
-                    PerformedById = modifierId,
-                    PerformedBy = modifier,
-                    PerformedByName = modifier.Name,
-                    Timestamp = now,
-                    OldValues = JsonSerializer.Serialize(new { Priority = originalPriority }, ReadableAuditJsonOptions),
-                    NewValues = JsonSerializer.Serialize(new { Priority = normalizedNewPriority }, ReadableAuditJsonOptions)
-                };
-                context.AuditLogs.Add(priorityAuditLog);
-            }
-
-            if (originalCase.ResponsibleEmployeeId != existing.ResponsibleEmployeeId)
-            {
-                var oldResponsibleName = !string.IsNullOrWhiteSpace(originalCase.ResponsibleEmployee?.Name)
-                    ? originalCase.ResponsibleEmployee.Name
-                    : "غير محدد";
-                var newResponsibleName = !string.IsNullOrWhiteSpace(newResponsibleEmployee?.Name)
-                    ? newResponsibleEmployee.Name
-                    : "غير محدد";
-
-                var responsibleAuditLog = new AuditLog
-                {
-                    Case = existing,
-                    CaseId = existing.Id,
-                    ActionType = "تغيير الموظف المسؤول",
-                    ActionDescription = $"تم تغيير الموظف المسؤول من '{oldResponsibleName}' إلى '{newResponsibleName}'",
-                    PerformedById = modifierId,
-                    PerformedBy = modifier,
-                    PerformedByName = modifier.Name,
-                    Timestamp = now,
-                    OldValues = JsonSerializer.Serialize(new
-                    {
-                        ResponsibleEmployeeId = originalCase.ResponsibleEmployeeId,
-                        ResponsibleEmployeeName = oldResponsibleName
-                    }, ReadableAuditJsonOptions),
-                    NewValues = JsonSerializer.Serialize(new
-                    {
-                        ResponsibleEmployeeId = existing.ResponsibleEmployeeId,
-                        ResponsibleEmployeeName = newResponsibleName
-                    }, ReadableAuditJsonOptions)
-                };
-                context.AuditLogs.Add(responsibleAuditLog);
-            }
+            BusinessActivity? newBusinessActivity = null;
+            MeterCode? newMeterCode = null;
+            Employee? newResponsibleEmployee = null;
+            int expectedRowVersion = caseToUpdate.RowVersion;
 
             try
             {
+                originalCase = await context.Cases
+                    .AsNoTracking()
+                    .Include(c => c.ResponsibleEmployee)
+                    .FirstOrDefaultAsync(c => c.Id == caseToUpdate.Id)
+                    ?? throw new ArgumentException($"Case with ID {caseToUpdate.Id} not found", nameof(caseToUpdate));
+
+                var receivedDateCheck = CaseDateValidator.ValidateNotFutureDate(
+                    caseToUpdate.ReceivedDate,
+                    "تاريخ الاستلام",
+                    originalStoredValue: originalCase.ReceivedDate);
+                if (!receivedDateCheck.IsValid)
+                {
+                    throw new ArgumentException(receivedDateCheck.ErrorMessage, nameof(caseToUpdate));
+                }
+
+                var lastReadingDateCheck = CaseDateValidator.ValidateNotFutureDate(
+                    caseToUpdate.LastReadingDate,
+                    "تاريخ آخر قراءة",
+                    originalStoredValue: originalCase.LastReadingDate);
+                if (!lastReadingDateCheck.IsValid)
+                {
+                    throw new ArgumentException(lastReadingDateCheck.ErrorMessage, nameof(caseToUpdate));
+                }
+
+                modifier = await context.Employees.FindAsync(modifierId)
+                    ?? throw new ArgumentException($"Employee with ID {modifierId} not found", nameof(modifierId));
+
+                var category = await context.IssueCategories.FindAsync(caseToUpdate.CategoryId)
+                    ?? throw new ArgumentException($"Category with ID {caseToUpdate.CategoryId} not found", nameof(caseToUpdate));
+
+                if (!SubscriberTypes.IsValid(caseToUpdate.SubscriberType))
+                {
+                    throw new ArgumentException("نوع المشترك غير صالح. القيم المعتمدة: غير محدد، منزلي، تجاري.", nameof(caseToUpdate));
+                }
+
+                var normalizedMeterNumber = NormalizeOptionalTextWithMaxLength(caseToUpdate.MeterNumber, MaxMeterNumberLength, "رقم العداد");
+
+                int? normalizedBusinessActivityId = SubscriberTypes.IsCommercial(caseToUpdate.SubscriberType)
+                    ? caseToUpdate.BusinessActivityId
+                    : null;
+                if (SubscriberTypes.IsCommercial(caseToUpdate.SubscriberType) &&
+                    (!normalizedBusinessActivityId.HasValue || normalizedBusinessActivityId.Value <= 0))
+                {
+                    throw new ArgumentException("النشاط التجاري مطلوب عند اختيار نوع المشترك «تجاري».", nameof(caseToUpdate));
+                }
+
+                if (normalizedBusinessActivityId.HasValue)
+                {
+                    newBusinessActivity = await context.BusinessActivities.FindAsync(normalizedBusinessActivityId.Value);
+                    if (newBusinessActivity == null)
+                        throw new ArgumentException("النشاط التجاري المحدد غير موجود.", nameof(caseToUpdate));
+
+                    bool isChangedBusinessActivity = normalizedBusinessActivityId != originalCase.BusinessActivityId;
+                    if (isChangedBusinessActivity && !newBusinessActivity.IsActive)
+                    {
+                        throw new InvalidOperationException("النشاط التجاري المحدد غير نشط حالياً. يرجى اختيار نشاط تجاري نشط.");
+                    }
+                }
+
+                int? normalizedMeterCodeId = caseToUpdate.MeterCodeId;
+                if (normalizedMeterCodeId.HasValue && normalizedMeterCodeId.Value <= 0)
+                {
+                    throw new ArgumentException("كود العداد المحدد غير صالح.", nameof(caseToUpdate));
+                }
+
+                if (normalizedMeterCodeId.HasValue)
+                {
+                    newMeterCode = await context.MeterCodes.FindAsync(normalizedMeterCodeId.Value);
+                    if (newMeterCode == null)
+                        throw new ArgumentException("كود العداد المحدد غير موجود.", nameof(caseToUpdate));
+
+                    bool isChangedMeterCode = normalizedMeterCodeId != originalCase.MeterCodeId;
+                    if (isChangedMeterCode && !newMeterCode.IsActive)
+                    {
+                        throw new InvalidOperationException("كود العداد المحدد غير نشط حالياً. يرجى اختيار كود عداد نشط.");
+                    }
+                }
+
+                if (caseToUpdate.ResponsibleEmployeeId.HasValue)
+                {
+                    newResponsibleEmployee = await context.Employees.FindAsync(caseToUpdate.ResponsibleEmployeeId.Value);
+                    if (newResponsibleEmployee == null)
+                        throw new ArgumentException($"Employee with ID {caseToUpdate.ResponsibleEmployeeId.Value} not found", nameof(caseToUpdate));
+                }
+
+                existing = await context.Cases.FirstAsync(c => c.Id == caseToUpdate.Id);
+
+                if (expectedRowVersion != existing.RowVersion)
+                {
+                    throw new CaseConcurrencyConflictException(
+                        caseToUpdate.Id,
+                        expectedRowVersion,
+                        existing.RowVersion);
+                }
+
+                normalizedTitle = NormalizeOptionalTextWithMaxLength(caseToUpdate.Title, MaxCaseTitleLength, "عنوان القضية");
+                var originalPriority = CasePriorities.Normalize(originalCase.Priority);
+                normalizedNewPriority = CasePriorities.Normalize(caseToUpdate.Priority);
+                now = _timeProvider.GetLocalNow().DateTime;
+                var wasSolved = IsSolvedStatus(originalCase.Status);
+                var isNowSolved = IsSolvedStatus(caseToUpdate.Status);
+                var isNowClosed = IsClosedStatus(caseToUpdate.Status);
+
+                if (isNowSolved)
+                {
+                    if (!wasSolved)
+                    {
+                        // Transition INTO "تم حلها" -> stamp SolvedDate = now (if null/invalid) & SolvedById = modifierId (if null)
+                        resolvedSolvedDate = IsValidDate(caseToUpdate.SolvedDate) ? caseToUpdate.SolvedDate : now;
+                        resolvedSolvedById = caseToUpdate.SolvedById is int suppliedSolvedId && suppliedSolvedId > 0
+                            ? suppliedSolvedId
+                            : modifierId;
+                        resolvedSolvedBy = resolvedSolvedById == modifierId
+                            ? modifier
+                            : await context.Employees.FindAsync(resolvedSolvedById.Value) ?? modifier;
+                        resolvedSolvedById = resolvedSolvedBy.Id;
+                    }
+                    else
+                    {
+                        // Stays "تم حلها" -> preserve existing SolvedDate/SolvedById (or backfill if previously null/invalid)
+                        resolvedSolvedDate = IsValidDate(originalCase.SolvedDate) ? originalCase.SolvedDate : now;
+                        resolvedSolvedById = originalCase.SolvedById is int origSolvedId && origSolvedId > 0
+                            ? origSolvedId
+                            : modifierId;
+                        resolvedSolvedBy = resolvedSolvedById == modifierId
+                            ? modifier
+                            : await context.Employees.FindAsync(resolvedSolvedById.Value);
+                    }
+                }
+                else if (isNowClosed)
+                {
+                    // Transition to / staying "مغلقة" -> preserve existing SolvedDate & SolvedById untouched
+                    resolvedSolvedDate = originalCase.SolvedDate;
+                    resolvedSolvedById = originalCase.SolvedById;
+                    if (resolvedSolvedById.HasValue)
+                    {
+                        resolvedSolvedBy = resolvedSolvedById.Value == modifierId
+                            ? modifier
+                            : await context.Employees.FindAsync(resolvedSolvedById.Value);
+                    }
+                }
+                else
+                {
+                    // Reopened / active status -> clear SolvedDate & SolvedById
+                    resolvedSolvedDate = null;
+                    resolvedSolvedById = null;
+                    resolvedSolvedBy = null;
+                }
+
+                // Resolve or create Customer inside the transaction BEFORE mutating tracked Case fields
+                // so SaveChangesAsync inside ResolveOrCreateCustomerForCaseAsync never flushes partial Case edits.
+                var (resolvedUpdatedCustomerId, _) = await ResolveOrCreateCustomerForCaseAsync(
+                    context,
+                    caseToUpdate.SubscriberNumber,
+                    caseToUpdate.CustomerName,
+                    caseToUpdate.Phone,
+                    caseToUpdate.Address,
+                    modifierId,
+                    now);
+
+                // Explicitly copy only editable fields onto the loaded entity
+                existing.CustomerName = caseToUpdate.CustomerName;
+                existing.Title = normalizedTitle;
+                existing.SubscriberNumber = caseToUpdate.SubscriberNumber;
+                existing.CustomerId = resolvedUpdatedCustomerId;
+                existing.Phone = caseToUpdate.Phone;
+                existing.Address = caseToUpdate.Address;
+                existing.SubscriberType = caseToUpdate.SubscriberType;
+                existing.BusinessActivityId = normalizedBusinessActivityId;
+                existing.BusinessActivity = newBusinessActivity;
+                existing.MeterNumber = normalizedMeterNumber;
+                existing.MeterCodeId = normalizedMeterCodeId;
+                existing.MeterCode = newMeterCode;
+                existing.CategoryId = category.Id;
+                existing.Category = category;
+                existing.Status = caseToUpdate.Status;
+                existing.Priority = normalizedNewPriority;
+                existing.ProblemDescription = caseToUpdate.ProblemDescription;
+                existing.ActionsTaken = caseToUpdate.ActionsTaken;
+                existing.LastMeterReading = caseToUpdate.LastMeterReading;
+                existing.LastReadingDate = caseToUpdate.LastReadingDate;
+                existing.DebtAmount = caseToUpdate.DebtAmount;
+                existing.ReceivedDate = caseToUpdate.ReceivedDate;
+                existing.SolvedDate = resolvedSolvedDate;
+                existing.SolvedById = resolvedSolvedById;
+                existing.SolvedBy = resolvedSolvedBy;
+                existing.ResponsibleEmployeeId = caseToUpdate.ResponsibleEmployeeId;
+                existing.ResponsibleEmployee = newResponsibleEmployee;
+
+                // Unconditionally protect immutable creation metadata & official CaseNumber
+                existing.CaseNumber = originalCase.CaseNumber;
+                existing.CreatedDate = originalCase.CreatedDate;
+                existing.CreatedById = originalCase.CreatedById;
+                var entry = context.Entry(existing);
+                entry.Property(c => c.CaseNumber).IsModified = false;
+                entry.Property(c => c.CreatedDate).IsModified = false;
+                entry.Property(c => c.CreatedById).IsModified = false;
+
+                // Update modification metadata & advance optimistic concurrency token
+                existing.ModifiedById = modifierId;
+                existing.ModifiedDate = now;
+                entry.Property(c => c.RowVersion).OriginalValue = expectedRowVersion;
+                existing.RowVersion = expectedRowVersion + 1;
+
+                var auditLog = new AuditLog
+                {
+                    Case = existing,
+                    CaseId = existing.Id,
+                    ActionType = "تعديل",
+                    ActionDescription = $"تم تعديل المشكلة الخاصة بالعميل: {existing.CustomerName}",
+                    PerformedById = modifierId,
+                    PerformedBy = modifier,
+                    PerformedByName = modifier.Name,
+                    Timestamp = now,
+                    OldValues = SerializeCaseAuditSnapshot(originalCase),
+                    NewValues = SerializeCaseAuditSnapshot(existing)
+                };
+                context.AuditLogs.Add(auditLog);
+
+                if (!string.Equals(originalPriority, normalizedNewPriority, StringComparison.Ordinal))
+                {
+                    var priorityAuditLog = new AuditLog
+                    {
+                        Case = existing,
+                        CaseId = existing.Id,
+                        ActionType = "تغيير الأولوية",
+                        ActionDescription = $"تم تغيير أولوية المشكلة من '{originalPriority}' إلى '{normalizedNewPriority}'",
+                        PerformedById = modifierId,
+                        PerformedBy = modifier,
+                        PerformedByName = modifier.Name,
+                        Timestamp = now,
+                        OldValues = JsonSerializer.Serialize(new { Priority = originalPriority }, ReadableAuditJsonOptions),
+                        NewValues = JsonSerializer.Serialize(new { Priority = normalizedNewPriority }, ReadableAuditJsonOptions)
+                    };
+                    context.AuditLogs.Add(priorityAuditLog);
+                }
+
+                if (originalCase.ResponsibleEmployeeId != existing.ResponsibleEmployeeId)
+                {
+                    var oldResponsibleName = !string.IsNullOrWhiteSpace(originalCase.ResponsibleEmployee?.Name)
+                        ? originalCase.ResponsibleEmployee.Name
+                        : "غير محدد";
+                    var newResponsibleName = !string.IsNullOrWhiteSpace(newResponsibleEmployee?.Name)
+                        ? newResponsibleEmployee.Name
+                        : "غير محدد";
+
+                    var responsibleAuditLog = new AuditLog
+                    {
+                        Case = existing,
+                        CaseId = existing.Id,
+                        ActionType = "تغيير الموظف المسؤول",
+                        ActionDescription = $"تم تغيير الموظف المسؤول من '{oldResponsibleName}' إلى '{newResponsibleName}'",
+                        PerformedById = modifierId,
+                        PerformedBy = modifier,
+                        PerformedByName = modifier.Name,
+                        Timestamp = now,
+                        OldValues = JsonSerializer.Serialize(new
+                        {
+                            ResponsibleEmployeeId = originalCase.ResponsibleEmployeeId,
+                            ResponsibleEmployeeName = oldResponsibleName
+                        }, ReadableAuditJsonOptions),
+                        NewValues = JsonSerializer.Serialize(new
+                        {
+                            ResponsibleEmployeeId = existing.ResponsibleEmployeeId,
+                            ResponsibleEmployeeName = newResponsibleName
+                        }, ReadableAuditJsonOptions)
+                    };
+                    context.AuditLogs.Add(responsibleAuditLog);
+                }
+
                 await context.SaveChangesAsync();
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
             }
             catch (DbUpdateConcurrencyException ex)
             {
+                if (transaction != null)
+                {
+                    await TransactionRollbackHelper.RollbackSafelyAsync(
+                        transaction,
+                        ex,
+                        nameof(UpdateCaseAsync),
+                        _loggingService);
+                }
+
                 throw new CaseConcurrencyConflictException(
                     caseToUpdate.Id,
                     expectedRowVersion,
                     actualRowVersion: null,
                     innerException: ex);
+            }
+            catch (Exception ex)
+            {
+                if (transaction != null)
+                {
+                    await TransactionRollbackHelper.RollbackSafelyAsync(
+                        transaction,
+                        ex,
+                        nameof(UpdateCaseAsync),
+                        _loggingService);
+                }
+
+                throw;
             }
 
             // Sync caller reference ONLY after database commit succeeds
