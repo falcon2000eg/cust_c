@@ -143,7 +143,7 @@ namespace CustomerIssuesManager
             {
                 SetStatus(StatusLoading);
                 Case fullCase;
-                using (BusyScope.Enter(ExportSingleCaseWordButton))
+                using (BusyScope.Enter(ExportSingleCaseWordMenuItem))
                 {
                     try { fullCase = await LoadFullCaseForPrintAsync(_editorViewModel.SelectedCase.Id, _editorViewModel.SelectedCase); }
                     finally { SetStatus(StatusReady); }
@@ -162,7 +162,7 @@ namespace CustomerIssuesManager
 
                 var filePath = CaseExportPrintCoordinator.EnsureDocxExtension(saveFileDialog.FileName);
 
-                using (BusyScope.Enter(ExportSingleCaseWordButton))
+                using (BusyScope.Enter(ExportSingleCaseWordMenuItem))
                 await _loadingService.ExecuteWithLoadingAsync(async () =>
                 {
                     SetStatus("جاري إنشاء بطاقة الشكوى بصيغة Word...");
@@ -283,7 +283,7 @@ namespace CustomerIssuesManager
             {
                 SetStatus(StatusLoading);
                 Case fullCase;
-                using (BusyScope.Enter(GenerateWordLetterButton))
+                using (BusyScope.Enter(GenerateWordLetterMenuItem))
                 {
                     try { fullCase = await LoadFullCaseForPrintAsync(_editorViewModel.SelectedCase.Id, _editorViewModel.SelectedCase); }
                     finally { SetStatus(StatusReady); }
@@ -334,7 +334,7 @@ namespace CustomerIssuesManager
             {
                 SetStatus(StatusLoading);
                 Case fullCase;
-                using (BusyScope.Enter(ExportCaseDossierButton))
+                using (BusyScope.Enter(ExportCaseDossierMenuItem))
                 {
                     try { fullCase = await LoadFullCaseForPrintAsync(_editorViewModel.SelectedCase.Id, _editorViewModel.SelectedCase); }
                     finally { SetStatus(StatusReady); }
@@ -422,7 +422,7 @@ namespace CustomerIssuesManager
             {
                 SetStatus(StatusLoading);
                 Case fullCase;
-                using (BusyScope.Enter(ExportSingleCasePdfButton))
+                using (BusyScope.Enter(ExportSingleCasePdfMenuItem))
                 {
                     try { fullCase = await LoadFullCaseForPrintAsync(_editorViewModel.SelectedCase.Id, _editorViewModel.SelectedCase); }
                     finally { SetStatus(StatusReady); }
@@ -441,7 +441,7 @@ namespace CustomerIssuesManager
 
                 var filePath = CaseExportPrintCoordinator.EnsurePdfExtension(saveFileDialog.FileName);
 
-                using (BusyScope.Enter(ExportSingleCasePdfButton))
+                using (BusyScope.Enter(ExportSingleCasePdfMenuItem))
                 await _loadingService.ExecuteWithLoadingAsync(async () =>
                 {
                     SetStatus("جاري إنشاء تقرير PDF...");

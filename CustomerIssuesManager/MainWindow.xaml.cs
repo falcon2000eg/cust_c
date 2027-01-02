@@ -669,8 +669,7 @@ namespace CustomerIssuesManager
                 AuditLogMenuItem,
                 RecycleBinMenuItem,
                 ImportExcelMenuItem,
-                BackupMenuItem,
-                SettingsMenuItem
+                BackupMenuItem
             })
             {
                 if (menuItem != null)
@@ -1878,43 +1877,37 @@ namespace CustomerIssuesManager
                     ? "نسخ ملخص الشكوى المنسّق إلى الحافظة"
                     : "اختر شكوى من القائمة أولاً لنسخ ملخصها إلى الحافظة";
             }
-            if (PrintButton != null)
+            if (PrintCaseMenuItem != null)
             {
-                PrintButton.IsEnabled = hasSavedCase;
-                PrintButton.ToolTip = state.PrintButtonToolTip;
+                PrintCaseMenuItem.IsEnabled = hasSavedCase;
+                PrintCaseMenuItem.ToolTip = state.PrintButtonToolTip;
             }
-            if (ExportSingleCasePdfButton != null)
+            if (ExportSingleCaseWordMenuItem != null)
             {
-                ExportSingleCasePdfButton.IsEnabled = hasSavedCase;
-                ExportSingleCasePdfButton.ToolTip = state.ExportPdfButtonToolTip;
-            }
-            if (ExportSingleCaseWordButton != null)
-            {
-                ExportSingleCaseWordButton.IsEnabled = hasSavedCase;
-                ExportSingleCaseWordButton.ToolTip = hasSavedCase
+                ExportSingleCaseWordMenuItem.IsEnabled = hasSavedCase;
+                ExportSingleCaseWordMenuItem.ToolTip = hasSavedCase
                     ? "تصدير بطاقة الشكوى بصيغة Word (.docx) قابلة للتعديل"
                     : "اختر شكوى من القائمة أولاً لتصدير بطاقتها بصيغة Word";
             }
-            if (GenerateWordLetterButton != null)
+            if (GenerateWordLetterMenuItem != null)
             {
-                GenerateWordLetterButton.IsEnabled = hasSavedCase;
-                GenerateWordLetterButton.ToolTip = hasSavedCase
+                GenerateWordLetterMenuItem.IsEnabled = hasSavedCase;
+                GenerateWordLetterMenuItem.ToolTip = hasSavedCase
                     ? "إنشاء خطاب Word من قالب قابل للتعديل مع خيار التسجيل التلقائي في المراسلات"
                     : "اختر شكوى من القائمة أولاً لإنشاء خطاب من قالب";
             }
-            if (ExportCaseDossierButton != null)
+            if (ExportCaseDossierMenuItem != null)
             {
-                ExportCaseDossierButton.IsEnabled = hasSavedCase;
-                ExportCaseDossierButton.ToolTip = hasSavedCase
+                ExportCaseDossierMenuItem.IsEnabled = hasSavedCase;
+                ExportCaseDossierMenuItem.ToolTip = hasSavedCase
                     ? "تصدير ملف الشكوى الشامل بضغطة واحدة (بطاقة Word + المراسلات + المرفقات في ZIP)"
                     : "اختر شكوى من القائمة أولاً لتصدير ملفها الشامل";
             }
-            if (PrintCaseMenuItem != null) PrintCaseMenuItem.IsEnabled = hasSavedCase;
-            if (CopyCaseSummaryMenuItem != null) CopyCaseSummaryMenuItem.IsEnabled = hasSavedCase;
-            if (ExportSingleCaseWordMenuItem != null) ExportSingleCaseWordMenuItem.IsEnabled = hasSavedCase;
-            if (GenerateWordLetterMenuItem != null) GenerateWordLetterMenuItem.IsEnabled = hasSavedCase;
-            if (ExportCaseDossierMenuItem != null) ExportCaseDossierMenuItem.IsEnabled = hasSavedCase;
-            if (ExportSingleCasePdfMenuItem != null) ExportSingleCasePdfMenuItem.IsEnabled = hasSavedCase;
+            if (ExportSingleCasePdfMenuItem != null)
+            {
+                ExportSingleCasePdfMenuItem.IsEnabled = hasSavedCase;
+                ExportSingleCasePdfMenuItem.ToolTip = state.ExportPdfButtonToolTip;
+            }
             if (DeleteCaseMenuItem != null) DeleteCaseMenuItem.IsEnabled = hasSavedCase;
 
             AttachmentsPanel?.ApplyActionState(state);
